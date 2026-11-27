@@ -113,27 +113,3 @@ The receiver displays the decrypted message. The sender receives a signed delive
 The network payload remains end-to-end encrypted. A separate local AES-256-GCM key, derived from the vault master key, encrypts message text before it is saved to SQLite. The local history key is different from the identity key and from E2E session keys. The `history <nodeId> [limit]` command displays saved conversation history after restart.
 
 SQLite still contains peer IDs, message IDs, timestamps and delivery statuses as metadata. Existing messages saved before local-history encryption was introduced do not have a recoverable local plaintext copy.
-
-## Checks
-
-The vault check verifies password unlock, independent derived keys, identity encryption, encrypted history, wrong-password rejection and password changes:
-
-```bash
-mvn -q test-compile exec:java -Dexec.mainClass=io.github.q7nm.spark.VaultManagerCheck -Dexec.classpathScope=test
-```
-
-The routed integration check creates four local nodes and verifies automatic route discovery, end-to-end session establishment, encrypted delivery, signed delivery acknowledgement and relay isolation:
-
-```bash
-mvn -q test-compile exec:java -Dexec.mainClass=io.github.q7nm.spark.RoutedHandshakeCheck -Dexec.classpathScope=test
-```
-
-## Data location
-
-SPARK stores its database, encrypted identity and password vault in the user's application data directory.
-
-- Linux: `~/.local/share/spark` by default
-- Windows: `%LOCALAPPDATA%/SPARK`
-- macOS: `~/Library/Application Support/SPARK`
-
-On Linux, `XDG_DATA_HOME` can override the default data directory.
