@@ -2,9 +2,7 @@ package io.github.q7nm.spark.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.messaging.Message;
 import io.github.q7nm.spark.peer.PeerInfo;
-import io.github.q7nm.spark.messaging.ReceivedMessage;
 import io.github.q7nm.spark.protocol.DataPayload;
 import io.github.q7nm.spark.protocol.DeliveryAckPayload;
 import io.github.q7nm.spark.protocol.Packet;

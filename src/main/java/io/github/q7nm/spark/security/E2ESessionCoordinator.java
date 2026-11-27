@@ -9,9 +9,6 @@ import io.github.q7nm.spark.protocol.HelloPayload;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.routing.DataRoutingService;
-import io.github.q7nm.spark.security.E2EHandshakeState;
-import io.github.q7nm.spark.security.EndToEndHandshakeService;
-import io.github.q7nm.spark.security.SessionKeys;
 
 import java.io.IOException;
 import java.util.ArrayList;

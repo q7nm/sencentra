@@ -1,8 +1,6 @@
 package io.github.q7nm.spark.peer;
 
 import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.peer.PeerAddress;
-import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
 import io.github.q7nm.spark.protocol.PeerListPayload;
 import io.github.q7nm.spark.storage.PeerStorage;
