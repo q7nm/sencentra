@@ -1,4 +1,3 @@
-
 package io.github.q7nm.spark.util;
 
 import java.io.IOException;
@@ -9,7 +8,13 @@ public final class AppPaths {
 
     private static final String APP_NAME = "spark";
 
-    private static final boolean WINDOWS = System.getProperty("os.name").toLowerCase().contains("win");
+    private static final boolean WINDOWS = System.getProperty("os.name")
+            .toLowerCase()
+            .contains("win");
+
+    private static final boolean MACOS = System.getProperty("os.name")
+            .toLowerCase()
+            .contains("mac");
 
     private static final Path DATA_DIRECTORY = resolveDataDirectory();
     private static final Path CONFIG_DIRECTORY = resolveConfigDirectory();
@@ -28,6 +33,10 @@ public final class AppPaths {
             }
 
             return Path.of(home, "AppData", "Local", "SPARK");
+        }
+
+        if (MACOS) {
+            return Path.of(home, "Library", "Application Support", "SPARK");
         }
 
         String xdgDataHome = System.getenv("XDG_DATA_HOME");
@@ -50,6 +59,10 @@ public final class AppPaths {
             }
 
             return Path.of(home, "AppData", "Roaming", "SPARK");
+        }
+
+        if (MACOS) {
+            return Path.of(home, "Library", "Preferences", "SPARK");
         }
 
         String xdgConfigHome = System.getenv("XDG_CONFIG_HOME");

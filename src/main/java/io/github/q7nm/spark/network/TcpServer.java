@@ -1,9 +1,7 @@
-
 package io.github.q7nm.spark.network;
 
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
-import lombok.Getter;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -22,7 +20,6 @@ public class TcpServer implements AutoCloseable {
     private ServerSocket serverSocket;
     private Thread acceptThread;
 
-    @Getter
     private volatile boolean running;
 
     public TcpServer(
@@ -95,6 +92,10 @@ public class TcpServer implements AutoCloseable {
                 }
             }
         }
+    }
+
+    public boolean isRunning() {
+        return running;
     }
 
     public int getPort() {

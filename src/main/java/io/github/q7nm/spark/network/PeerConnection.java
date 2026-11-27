@@ -1,6 +1,5 @@
 package io.github.q7nm.spark.network;
 
-import lombok.Getter;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
 
@@ -11,9 +10,7 @@ import java.util.function.Consumer;
 
 public class PeerConnection implements AutoCloseable {
 
-    @Getter
     private final Socket socket;
-
     private final FrameCodec codec;
     private final Consumer<Throwable> errorHandler;
 
@@ -41,6 +38,10 @@ public class PeerConnection implements AutoCloseable {
         this.codec = codec;
         this.packetHandler = packetHandler;
         this.errorHandler = errorHandler;
+    }
+
+    public Socket getSocket() {
+        return socket;
     }
 
     public void setPacketHandler(Consumer<Packet> packetHandler) {

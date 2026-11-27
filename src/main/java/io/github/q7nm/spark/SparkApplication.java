@@ -1,0 +1,190 @@
+package io.github.q7nm.spark;
+
+import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.cli.ConsoleApplication;
+import io.github.q7nm.spark.identity.IdentityManager;
+import io.github.q7nm.spark.identity.IdentityStorage;
+import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.util.AppPaths;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.util.Arrays;
+
+public final class SparkApplication {
+
+    private static final int DEFAULT_PORT = 5000;
+    private static boolean passwordWarningShown;
+
+    private SparkApplication() {
+    }
+
+    public static void main(String[] args) {
+        try {
+            Options options = parseOptions(args);
+
+            if (options.help()) {
+                printUsage();
+                return;
+            }
+
+            AppPaths.initialize();
+
+            BufferedReader input = new BufferedReader(
+                    new InputStreamReader(System.in));
+
+            IdentityStorage identityStorage = new IdentityStorage();
+            IdentityManager identityManager = new IdentityManager(identityStorage);
+
+            NodeIdentity identity = loadOrCreateIdentity(
+                    identityManager,
+                    identityStorage,
+                    input);
+
+            try (NodeRuntime runtime = new NodeRuntime(
+                    identity,
+                    options.port(),
+                    options.advertisedHost())) {
+
+                runtime.start();
+
+                System.out.println();
+                System.out.println("SPARK is running.");
+                System.out.println("Node ID: " + identity.nodeId());
+                System.out.println("Listening on port: " + runtime.getPort());
+                System.out.println("Advertised address: " + runtime.getAdvertisedHost());
+                System.out.println("Type 'help' to see available commands.");
+
+                new ConsoleApplication(runtime, input).run();
+            }
+
+        } catch (Exception exception) {
+            System.err.println("SPARK could not start: " + exception.getMessage());
+            exception.printStackTrace();
+            System.exit(1);
+        }
+    }
+
+    private static NodeIdentity loadOrCreateIdentity(
+            IdentityManager identityManager,
+            IdentityStorage identityStorage,
+            BufferedReader input) throws Exception {
+
+        if (identityStorage.exists()) {
+            System.out.println("Existing identity found.");
+            char[] password = readPassword(input, "Identity password: ");
+
+            try {
+                return identityManager.loadIdentity(password);
+            } finally {
+                Arrays.fill(password, '\0');
+            }
+        }
+
+        System.out.println("No identity found. Creating a new identity.");
+
+        char[] password = readPassword(input, "Create password: ");
+        char[] confirmation = readPassword(input, "Repeat password: ");
+
+        try {
+            if (!Arrays.equals(password, confirmation)) {
+                throw new IllegalArgumentException("Passwords do not match");
+            }
+
+            return identityManager.createIdentity(password);
+        } finally {
+            Arrays.fill(password, '\0');
+            Arrays.fill(confirmation, '\0');
+        }
+    }
+
+    private static char[] readPassword(
+            BufferedReader input,
+            String prompt) throws IOException {
+
+        java.io.Console console = System.console();
+
+        if (console != null) {
+            char[] password = console.readPassword("%s", prompt);
+
+            if (password == null) {
+                throw new IOException("Input was closed");
+            }
+
+            return password;
+        }
+
+        if (!passwordWarningShown) {
+            System.out.println(
+                    "Warning: password input cannot be hidden in this terminal.");
+            passwordWarningShown = true;
+        }
+
+        System.out.print(prompt);
+        String password = input.readLine();
+
+        if (password == null) {
+            throw new IOException("Input was closed");
+        }
+
+        return password.toCharArray();
+    }
+
+    private static Options parseOptions(String[] args) throws Exception {
+        int port = DEFAULT_PORT;
+        String advertisedHost = InetAddress.getLocalHost().getHostAddress();
+
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--port" -> {
+                    if (i + 1 >= args.length) {
+                        throw new IllegalArgumentException("Missing value for --port");
+                    }
+
+                    port = Integer.parseInt(args[++i]);
+
+                    if (port < 1 || port > 65535) {
+                        throw new IllegalArgumentException("Port must be between 1 and 65535");
+                    }
+                }
+                case "--host" -> {
+                    if (i + 1 >= args.length) {
+                        throw new IllegalArgumentException("Missing value for --host");
+                    }
+
+                    advertisedHost = args[++i];
+
+                    if (advertisedHost.isBlank()) {
+                        throw new IllegalArgumentException("Host must not be empty");
+                    }
+                }
+                case "--help", "-h" -> {
+                    return new Options(port, advertisedHost, true);
+                }
+                default -> throw new IllegalArgumentException(
+                        "Unknown argument: " + args[i]);
+            }
+        }
+
+        return new Options(port, advertisedHost, false);
+    }
+
+    private static void printUsage() {
+        System.out.println("SPARK P2P");
+        System.out.println();
+        System.out.println("Usage: mvn exec:java -Dexec.args=\"[options]\"");
+        System.out.println();
+        System.out.println("Options:");
+        System.out.println("  --port <port>   TCP port to listen on (default: 5000)");
+        System.out.println("  --host <host>   Address announced to other peers");
+        System.out.println("  --help          Show this help");
+    }
+
+    private record Options(
+            int port,
+            String advertisedHost,
+            boolean help) {
+    }
+}
