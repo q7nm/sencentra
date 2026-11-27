@@ -103,7 +103,7 @@ public final class SparkApplication {
         if (identityStorage.exists()) {
             throw new IOException(
                     "An identity file exists without a vault. "
-                            + "This development build does not support legacy identity migration. "
+                            + "The current build requires a vault. "
                             + "Delete the SPARK data directory and restart.");
         }
 
