@@ -33,7 +33,7 @@ public class PeerStorage {
                 VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(node_id) DO UPDATE SET
                     public_key = excluded.public_key,
-                    display_name = excluded.display_name,
+                    display_name = COALESCE(excluded.display_name, peers.display_name),
                     last_seen = excluded.last_seen
                 """;
 
@@ -108,7 +108,9 @@ public class PeerStorage {
                 )
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT(node_id, host, port) DO UPDATE SET
-                    last_successful = excluded.last_successful
+                    last_successful = COALESCE(
+                        excluded.last_successful,
+                        peer_addresses.last_successful)
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -135,6 +137,7 @@ public class PeerStorage {
                 SELECT node_id, host, port, last_successful
                 FROM peer_addresses
                 WHERE node_id = ?
+                ORDER BY last_successful DESC
                 """;
 
         List<PeerAddress> addresses = new ArrayList<>();

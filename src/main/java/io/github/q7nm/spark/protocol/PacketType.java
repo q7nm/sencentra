@@ -4,6 +4,7 @@ public enum PacketType {
     HELLO,
     AUTH,
     PEER_ANNOUNCE,
+    PEER_LIST,
     ROUTE_REQUEST,
     ROUTE_REPLY,
     PROBE,

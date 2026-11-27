@@ -223,8 +223,8 @@ public class PacketDispatcher {
             routingTable.removeRoutesThrough(peerId);
         });
 
-        session.connection.send(
-                peerExchangeService.createAnnouncementPacket(peerId));
+        session.connection.send(peerExchangeService.createPeerListPacket(peerId));
+        broadcastPeerList(peerId);
     }
 
     private void handleAuthenticated(Session session, Packet packet)
@@ -233,12 +233,21 @@ public class PacketDispatcher {
         String peerId = session.peerId;
 
         switch (packet.type()) {
-            case PEER_ANNOUNCE -> peerExchangeService.processAnnouncementPacket(packet, peerId);
+            case PEER_ANNOUNCE -> {
+                if (peerExchangeService.processAnnouncementPacket(packet, peerId)) {
+                    broadcastPeerList(peerId);
+                }
+            }
+            case PEER_LIST -> {
+                if (!peerExchangeService.processPeerListPacket(packet, peerId).isEmpty()) {
+                    broadcastPeerList(peerId);
+                }
+            }
             case ROUTE_REQUEST -> routeDiscoveryService.processRouteRequest(packet, peerId);
             case ROUTE_REPLY -> routeDiscoveryService.processRouteReply(packet, peerId);
             case PROBE -> routeProbeService.processProbe(packet, peerId);
             case PROBE_ACK -> routeProbeService.processProbeAck(packet, peerId);
-            case DATA, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY ->
+            case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY ->
                 dataRoutingService.processRoutedPacket(packet, peerId);
             case PING -> session.connection.send(createPacket(PacketType.PONG, peerId, null));
             case PONG -> {
@@ -246,6 +255,22 @@ public class PacketDispatcher {
             case HELLO, AUTH -> throw new SecurityException("Repeated handshake packet");
             default -> throw new IllegalArgumentException(
                     "Packet type is not supported yet: " + packet.type());
+        }
+    }
+
+    private void broadcastPeerList(String excludedPeerId) throws Exception {
+        for (String peerId : peerManager.getConnectedPeerIds()) {
+            if (peerId.equals(excludedPeerId)) {
+                continue;
+            }
+
+            PeerConnection connection = peerManager.getConnection(peerId).orElse(null);
+
+            if (connection == null || connection.isClosed()) {
+                continue;
+            }
+
+            connection.send(peerExchangeService.createPeerListPacket(peerId));
         }
     }
 

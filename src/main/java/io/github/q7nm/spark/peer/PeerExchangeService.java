@@ -5,7 +5,9 @@ import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
+import io.github.q7nm.spark.protocol.PeerListPayload;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class PeerExchangeService {
@@ -30,7 +32,6 @@ public class PeerExchangeService {
     }
 
     public Packet createAnnouncementPacket(String destinationId) {
-
         PeerAnnouncePayload announcement = announcementService.createAnnouncement();
 
         return new Packet(
@@ -44,7 +45,22 @@ public class PeerExchangeService {
                 objectMapper.valueToTree(announcement));
     }
 
-    public void processAnnouncementPacket(
+    public Packet createPeerListPacket(String destinationId) throws Exception {
+        PeerListPayload payload = new PeerListPayload(
+                announcementService.createKnownAnnouncements());
+
+        return new Packet(
+                PacketType.PEER_LIST,
+                localIdentity.nodeId(),
+                destinationId,
+                null,
+                0,
+                List.of(),
+                0,
+                objectMapper.valueToTree(payload));
+    }
+
+    public boolean processAnnouncementPacket(
             Packet packet,
             String authenticatedPeerId) throws Exception {
 
@@ -52,17 +68,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Invalid packet type");
         }
 
-        if (authenticatedPeerId == null || authenticatedPeerId.isBlank()) {
-            throw new SecurityException("Peer is not authenticated");
-        }
-
-        if (!authenticatedPeerId.equals(packet.sourceId())) {
-            throw new SecurityException("Packet source does not match authenticated peer");
-        }
-
-        if (!localIdentity.nodeId().equals(packet.destinationId())) {
-            throw new SecurityException("Packet is addressed to another node");
-        }
+        validatePacketSender(packet, authenticatedPeerId);
 
         if (packet.payload() == null || packet.payload().isNull()) {
             throw new IllegalArgumentException("Announcement payload is missing");
@@ -76,6 +82,56 @@ public class PeerExchangeService {
             throw new SecurityException("Announcement identity mismatch");
         }
 
-        announcementService.processAnnouncement(announcement);
+        return announcementService.processAnnouncement(announcement);
+    }
+
+    public List<String> processPeerListPacket(
+            Packet packet,
+            String authenticatedPeerId) throws Exception {
+
+        if (packet == null || packet.type() != PacketType.PEER_LIST) {
+            throw new IllegalArgumentException("Invalid peer list packet");
+        }
+
+        validatePacketSender(packet, authenticatedPeerId);
+
+        if (packet.payload() == null || packet.payload().isNull()) {
+            throw new IllegalArgumentException("Peer list payload is missing");
+        }
+
+        PeerListPayload payload = objectMapper.treeToValue(
+                packet.payload(),
+                PeerListPayload.class);
+
+        List<String> newlyKnownPeers = new ArrayList<>();
+
+        for (PeerAnnouncePayload announcement : payload.peers()) {
+            if (localIdentity.nodeId().equals(announcement.nodeId())) {
+                continue;
+            }
+
+            if (announcementService.processAnnouncement(announcement)) {
+                newlyKnownPeers.add(announcement.nodeId());
+            }
+        }
+
+        return List.copyOf(newlyKnownPeers);
+    }
+
+    private void validatePacketSender(
+            Packet packet,
+            String authenticatedPeerId) {
+
+        if (authenticatedPeerId == null || authenticatedPeerId.isBlank()) {
+            throw new SecurityException("Peer is not authenticated");
+        }
+
+        if (!authenticatedPeerId.equals(packet.sourceId())) {
+            throw new SecurityException("Packet source does not match authenticated peer");
+        }
+
+        if (!localIdentity.nodeId().equals(packet.destinationId())) {
+            throw new SecurityException("Packet is addressed to another node");
+        }
     }
 }
