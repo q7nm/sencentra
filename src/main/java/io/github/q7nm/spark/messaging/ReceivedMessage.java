@@ -1,4 +1,4 @@
-package io.github.q7nm.spark.model;
+package io.github.q7nm.spark.messaging;
 
 public record ReceivedMessage(
         String messageId,

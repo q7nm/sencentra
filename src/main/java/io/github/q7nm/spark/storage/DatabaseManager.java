@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.storage;
 
-import io.github.q7nm.spark.util.AppPaths;
+import io.github.q7nm.spark.config.AppPaths;
 
 import java.nio.file.Path;
 import java.sql.Connection;

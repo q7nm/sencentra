@@ -1,4 +1,4 @@
-package io.github.q7nm.spark.util;
+package io.github.q7nm.spark.cli;
 
 public final class ConsoleColors {
 

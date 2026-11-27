@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.storage;
 
-import io.github.q7nm.spark.model.Message;
+import io.github.q7nm.spark.messaging.Message;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;

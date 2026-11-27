@@ -1,4 +1,4 @@
-package io.github.q7nm.spark.app;
+package io.github.q7nm.spark.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;

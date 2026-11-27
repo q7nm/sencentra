@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -22,6 +24,7 @@ public class RouteDiscoveryService {
     private static final int MAX_TTL = 32;
     private static final long REQUEST_CACHE_LIFETIME = 60_000;
     private static final long ROUTE_LIFETIME = 60_000;
+    private static final long DISCOVERY_TIMEOUT_SECONDS = 10;
 
     private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
@@ -32,7 +35,7 @@ public class RouteDiscoveryService {
 
     private final ConcurrentMap<String, SeenRequest> seenRequests = new ConcurrentHashMap<>();
 
-    private final ConcurrentMap<String, String> pendingRequests = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, PendingRequest> pendingRequests = new ConcurrentHashMap<>();
 
     public RouteDiscoveryService(
             String localNodeId,
@@ -55,7 +58,18 @@ public class RouteDiscoveryService {
     }
 
     public String discoverRoute(String destinationId) throws IOException {
+        return startDiscovery(destinationId).requestId();
+    }
 
+    public CompletableFuture<Route> discoverRouteAsync(String destinationId) {
+        try {
+            return startDiscovery(destinationId).future();
+        } catch (IOException | RuntimeException exception) {
+            return CompletableFuture.failedFuture(exception);
+        }
+    }
+
+    private DiscoveryAttempt startDiscovery(String destinationId) throws IOException {
         if (destinationId == null
                 || !NODE_ID_PATTERN.matcher(destinationId).matches()) {
             throw new IllegalArgumentException("Invalid destination ID");
@@ -84,22 +98,30 @@ public class RouteDiscoveryService {
                 0,
                 objectMapper.valueToTree(payload));
 
-        pendingRequests.put(requestId, destinationId);
+        CompletableFuture<Route> future = new CompletableFuture<>();
+        PendingRequest pending = new PendingRequest(destinationId, future);
+        pendingRequests.put(requestId, pending);
+
+        future.orTimeout(DISCOVERY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        future.whenComplete((route, error) -> pendingRequests.remove(requestId, pending));
 
         seenRequests.put(
                 requestId,
-                new SeenRequest(1, System.currentTimeMillis()
-                        + REQUEST_CACHE_LIFETIME));
+                new SeenRequest(1, System.currentTimeMillis() + REQUEST_CACHE_LIFETIME));
 
-        int sentCount = sendToNeighbors(packet, null);
+        try {
+            int sentCount = sendToNeighbors(packet, null);
 
-        if (sentCount == 0) {
-            pendingRequests.remove(requestId);
-            seenRequests.remove(requestId);
-            throw new IOException("No connected peers available for route discovery");
+            if (sentCount == 0) {
+                throw new IOException("No connected peers available for route discovery");
+            }
+        } catch (IOException | RuntimeException exception) {
+            pendingRequests.remove(requestId, pending);
+            future.completeExceptionally(exception);
+            throw exception;
         }
 
-        return requestId;
+        return new DiscoveryAttempt(requestId, future);
     }
 
     public void processRouteRequest(
@@ -231,12 +253,21 @@ public class RouteDiscoveryService {
         }
 
         List<String> path = reply.path();
-        int hopIndex = packet.hopIndex();
 
         if (!packet.requestId().equals(reply.requestId())
                 || !packet.path().equals(path)) {
             throw new SecurityException("Reply metadata mismatch");
         }
+
+        if (path == null || path.size() < 2 || path.size() > MAX_TTL + 1
+                || path.stream().anyMatch(id -> id == null || id.isBlank())
+                || path.stream().distinct().count() != path.size()
+                || !path.get(0).equals(reply.originId())
+                || !path.get(path.size() - 1).equals(reply.destinationId())) {
+            throw new SecurityException("Invalid route reply path");
+        }
+
+        int hopIndex = packet.hopIndex();
 
         if (hopIndex < 0 || hopIndex >= path.size() - 1) {
             throw new SecurityException("Invalid reply hop index");
@@ -259,10 +290,14 @@ public class RouteDiscoveryService {
                 throw new SecurityException("Reply reached an invalid origin");
             }
 
-            String expectedDestination = pendingRequests.get(reply.requestId());
+            PendingRequest pending = pendingRequests.get(reply.requestId());
 
-            if (!reply.destinationId().equals(expectedDestination)) {
-                throw new SecurityException("Unknown route discovery request");
+            if (pending == null) {
+                return;
+            }
+
+            if (!reply.destinationId().equals(pending.destinationId())) {
+                throw new SecurityException("Route reply destination mismatch");
             }
 
             Route route = new Route(
@@ -274,7 +309,11 @@ public class RouteDiscoveryService {
                     System.currentTimeMillis() + ROUTE_LIFETIME);
 
             routingTable.addRoute(route);
-            pendingRequests.remove(reply.requestId());
+            Route selectedRoute = routingTable.findRoute(reply.destinationId()).orElse(route);
+
+            if (pendingRequests.remove(reply.requestId(), pending)) {
+                pending.future().complete(selectedRoute);
+            }
             return;
         }
 
@@ -349,6 +388,16 @@ public class RouteDiscoveryService {
         }
 
         return sentCount;
+    }
+
+    private record DiscoveryAttempt(
+            String requestId,
+            CompletableFuture<Route> future) {
+    }
+
+    private record PendingRequest(
+            String destinationId,
+            CompletableFuture<Route> future) {
     }
 
     private record SeenRequest(

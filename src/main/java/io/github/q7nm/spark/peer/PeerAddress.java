@@ -1,5 +1,5 @@
 
-package io.github.q7nm.spark.model;
+package io.github.q7nm.spark.peer;
 
 public record PeerAddress(
         String nodeId,

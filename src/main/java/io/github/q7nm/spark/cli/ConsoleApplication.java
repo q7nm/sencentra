@@ -1,10 +1,9 @@
 package io.github.q7nm.spark.cli;
 
 import io.github.q7nm.spark.app.NodeRuntime;
-import io.github.q7nm.spark.model.PeerInfo;
-import io.github.q7nm.spark.model.ReceivedMessage;
+import io.github.q7nm.spark.peer.PeerInfo;
+import io.github.q7nm.spark.messaging.ReceivedMessage;
 import io.github.q7nm.spark.routing.Route;
-import io.github.q7nm.spark.util.ConsoleColors;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -24,8 +23,8 @@ public final class ConsoleApplication {
 
         this.runtime = runtime;
         this.input = input;
-        this.runtime.setMessageHandler(this::printIncomingMessage);
-        this.runtime.setDeliveryHandler(this::printDeliveryConfirmation);
+        this.runtime.getChatService().setMessageHandler(this::printIncomingMessage);
+        this.runtime.getChatService().setDeliveryHandler(this::printDeliveryConfirmation);
     }
 
     public void run() throws IOException {
@@ -139,9 +138,9 @@ public final class ConsoleApplication {
             return;
         }
 
-        System.out.println(ConsoleColors.blue("Establishing end-to-end session..."));
-        runtime.establishSession(parts[1]).get(12, TimeUnit.SECONDS);
-        System.out.println(ConsoleColors.green("Secure session established."));
+        System.out.println(ConsoleColors.blue("Preparing route and secure session..."));
+        runtime.getChatService().prepareConversation(parts[1]).get(30, TimeUnit.SECONDS);
+        System.out.println(ConsoleColors.green("Route ready. Secure session established."));
     }
 
     private void sendMessage(String[] parts) throws Exception {
@@ -149,7 +148,9 @@ public final class ConsoleApplication {
             throw new IllegalArgumentException("Usage: send <nodeId> <message>");
         }
 
-        String messageId = runtime.sendMessage(parts[1], parts[2]);
+        String messageId = runtime.getChatService()
+                .sendMessage(parts[1], parts[2])
+                .get(30, TimeUnit.SECONDS);
 
         System.out.println(ConsoleColors.green("Message sent to network.")
                 + " Waiting for delivery confirmation. ID: "
@@ -242,8 +243,8 @@ public final class ConsoleApplication {
         printCommand("routes", "Show known routes");
         printCommand("discover <nodeId>", "Discover a route");
         printCommand("probe <nodeId>", "Check a known route");
-        printCommand("session <nodeId>", "Establish an end-to-end secure session");
-        printCommand("send <nodeId> <message>", "Send an encrypted message");
+        printCommand("session <nodeId>", "Find a route and establish a secure session");
+        printCommand("send <nodeId> <message>", "Prepare connection and send an encrypted message");
         printCommand("quit", "Stop SPARK");
     }
 

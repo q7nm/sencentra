@@ -5,8 +5,8 @@ import io.github.q7nm.spark.cli.ConsoleApplication;
 import io.github.q7nm.spark.identity.IdentityManager;
 import io.github.q7nm.spark.identity.IdentityStorage;
 import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.util.AppPaths;
-import io.github.q7nm.spark.util.ConsoleColors;
+import io.github.q7nm.spark.config.AppPaths;
+import io.github.q7nm.spark.cli.ConsoleColors;
 
 import java.io.BufferedReader;
 import java.io.IOException;

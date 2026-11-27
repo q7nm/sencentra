@@ -75,6 +75,22 @@ send <nodeId-of-B> Hello from SPARK!
 
 The receiver displays the decrypted message. The sender receives a signed delivery acknowledgement and changes the stored message status to `DELIVERED`.
 
+## Project structure
+
+- `app` — application startup and high-level chat workflow
+- `cli` — interactive console and terminal colors
+- `config` — platform-specific application paths
+- `identity` — node identity and protected key storage
+- `messaging` — message encryption, signatures and delivery
+- `network` — TCP connections
+- `peer` — known peers and peer exchange
+- `protocol` — packets, payloads, framing and packet dispatch
+- `routing` — route discovery, route probing and packet forwarding
+- `security` — authentication, key agreement and secure sessions
+- `storage` — SQLite database and repositories
+
+`ChatService` is the interface intended for both the console and the future GTK user interface. It prepares the route and secure session before sending a message. The console does not implement that workflow itself.
+
 ## Console commands
 
 | Command | Description |
@@ -87,11 +103,19 @@ The receiver displays the decrypted message. The sender receives a signed delive
 | `routes` | Show known routes |
 | `discover <nodeId>` | Start route discovery |
 | `probe <nodeId>` | Check an existing route |
-| `session <nodeId>` | Establish an end-to-end encrypted session |
-| `send <nodeId> <message>` | Send a signed and encrypted message |
+| `session <nodeId>` | Find or verify a route and establish a secure session |
+| `send <nodeId> <message>` | Prepare the route/session and send an encrypted message |
 | `quit` | Stop SPARK |
 
 Messages are stored in SQLite as encrypted payloads. The console displays received plaintext when it is delivered, but this version does not persist plaintext chat history.
+
+## Integration check
+
+The routed integration check creates four local nodes and verifies automatic route discovery, end-to-end session establishment, encrypted delivery, signed delivery acknowledgement and relay isolation:
+
+```bash
+mvn -q test-compile exec:java -Dexec.mainClass=io.github.q7nm.spark.RoutedHandshakeCheck -Dexec.classpathScope=test
+```
 
 ## Data location
 

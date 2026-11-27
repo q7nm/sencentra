@@ -1,4 +1,4 @@
-package io.github.q7nm.spark.util;
+package io.github.q7nm.spark.config;
 
 import java.io.IOException;
 import java.nio.file.Files;

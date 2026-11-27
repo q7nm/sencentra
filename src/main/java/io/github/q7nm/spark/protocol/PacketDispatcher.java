@@ -1,9 +1,9 @@
-package io.github.q7nm.spark.app;
+package io.github.q7nm.spark.protocol;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.model.PeerInfo;
+import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.peer.PeerExchangeService;
 import io.github.q7nm.spark.peer.PeerManager;

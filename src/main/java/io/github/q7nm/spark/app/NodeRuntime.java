@@ -3,7 +3,6 @@ package io.github.q7nm.spark.app;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService;
-import io.github.q7nm.spark.model.ReceivedMessage;
 import io.github.q7nm.spark.network.ConnectionManager;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.network.TcpClient;
@@ -11,12 +10,15 @@ import io.github.q7nm.spark.network.TcpServer;
 import io.github.q7nm.spark.peer.PeerAnnouncementService;
 import io.github.q7nm.spark.peer.PeerExchangeService;
 import io.github.q7nm.spark.peer.PeerManager;
+import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.protocol.PacketDispatcher;
 import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
 import io.github.q7nm.spark.security.AuthService;
+import io.github.q7nm.spark.security.E2ESessionCoordinator;
 import io.github.q7nm.spark.security.EncryptionService;
 import io.github.q7nm.spark.security.EndToEndHandshakeService;
 import io.github.q7nm.spark.security.HelloService;
@@ -26,22 +28,18 @@ import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
-import io.github.q7nm.spark.util.AppPaths;
-import io.github.q7nm.spark.util.ConsoleColors;
+import io.github.q7nm.spark.config.AppPaths;
 
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
 
 public final class NodeRuntime implements AutoCloseable {
 
     private final NodeIdentity identity;
     private final String advertisedHost;
-    private final DatabaseManager databaseManager;
     private final PeerStorage peerStorage;
-    private final MessageStorage messageStorage;
     private final ConnectionManager connectionManager;
     private final PeerManager peerManager;
     private final RoutingTable routingTable;
@@ -49,7 +47,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final RouteProbeService routeProbeService;
     private final PacketDispatcher packetDispatcher;
     private final E2ESessionCoordinator sessionCoordinator;
-    private final MessagingService messagingService;
+    private final ChatService chatService;
     private final TcpServer tcpServer;
     private final TcpClient tcpClient;
 
@@ -77,11 +75,11 @@ public final class NodeRuntime implements AutoCloseable {
 
         AppPaths.initialize();
 
-        this.databaseManager = new DatabaseManager();
+        DatabaseManager databaseManager = new DatabaseManager();
         databaseManager.initialize();
 
         this.peerStorage = new PeerStorage(databaseManager);
-        this.messageStorage = new MessageStorage(databaseManager);
+        MessageStorage messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
         this.peerManager = new PeerManager(connectionManager);
         this.routingTable = new RoutingTable(identity.nodeId());
@@ -141,7 +139,7 @@ public final class NodeRuntime implements AutoCloseable {
                 packetDispatcher.getDataRoutingService(),
                 objectMapper);
 
-        this.messagingService = new MessagingService(
+        MessagingService messagingService = new MessagingService(
                 identity,
                 sessionCoordinator::findSession,
                 packetDispatcher.getDataRoutingService(),
@@ -150,6 +148,13 @@ public final class NodeRuntime implements AutoCloseable {
                 new EncryptionService(),
                 new MessageSignatureService(),
                 objectMapper);
+
+        this.chatService = new ChatService(
+                routeDiscoveryService,
+                routingTable,
+                routeProbeService,
+                sessionCoordinator,
+                messagingService);
 
         sessionCoordinator.setDataHandler(messagingService::handleDelivered);
         packetDispatcher.setLocalDeliveryHandler(sessionCoordinator::handleDelivered);
@@ -199,7 +204,7 @@ public final class NodeRuntime implements AutoCloseable {
         return peerManager.getConnectedPeerIds().stream().sorted().toList();
     }
 
-    public List<io.github.q7nm.spark.model.PeerInfo> getKnownPeers()
+    public List<PeerInfo> getKnownPeers()
             throws SQLException {
         return peerStorage.findAllPeers();
     }
@@ -217,26 +222,8 @@ public final class NodeRuntime implements AutoCloseable {
         return routeProbeService.probeRoute(destinationId);
     }
 
-    public CompletableFuture<Void> establishSession(String destinationId)
-            throws Exception {
-        return sessionCoordinator.establishSession(destinationId);
-    }
-
-    public boolean hasSession(String peerId) {
-        return sessionCoordinator.findSession(peerId).isPresent();
-    }
-
-    public String sendMessage(String destinationId, String text)
-            throws Exception {
-        return messagingService.sendMessage(destinationId, text);
-    }
-
-    public void setMessageHandler(Consumer<ReceivedMessage> handler) {
-        messagingService.setMessageHandler(handler);
-    }
-
-    public void setDeliveryHandler(Consumer<String> handler) {
-        messagingService.setDeliveryHandler(handler);
+    public ChatService getChatService() {
+        return chatService;
     }
 
     public String getNodeId() {
@@ -282,7 +269,7 @@ public final class NodeRuntime implements AutoCloseable {
         if (!closed) {
             String message = error.getMessage();
 
-            System.err.println(ConsoleColors.red("[spark] Network error: ")
+            System.err.println("[spark] Network error: "
                     + (message == null ? error.getClass().getSimpleName() : message));
         }
     }

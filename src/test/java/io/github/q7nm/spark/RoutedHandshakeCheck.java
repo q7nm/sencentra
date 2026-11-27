@@ -1,9 +1,13 @@
 package io.github.q7nm.spark;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.q7nm.spark.app.E2ESessionCoordinator;
-import io.github.q7nm.spark.app.PacketDispatcher;
+import io.github.q7nm.spark.security.E2ESessionCoordinator;
+import io.github.q7nm.spark.protocol.PacketDispatcher;
 import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.app.ChatService;
+import io.github.q7nm.spark.messaging.Message;
+import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.messaging.ReceivedMessage;
 import io.github.q7nm.spark.network.ConnectionManager;
 import io.github.q7nm.spark.network.TcpClient;
 import io.github.q7nm.spark.network.TcpServer;
@@ -11,16 +15,20 @@ import io.github.q7nm.spark.peer.PeerAnnouncementService;
 import io.github.q7nm.spark.peer.PeerExchangeService;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
 import io.github.q7nm.spark.security.AuthService;
 import io.github.q7nm.spark.security.EndToEndHandshakeService;
+import io.github.q7nm.spark.security.EncryptionService;
+import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.security.HelloService;
 import io.github.q7nm.spark.security.KeyAgreementService;
 import io.github.q7nm.spark.security.KeyConfirmationService;
 import io.github.q7nm.spark.security.SessionKeys;
 import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
 
 import java.nio.file.Files;
@@ -32,6 +40,8 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 public class RoutedHandshakeCheck {
@@ -63,21 +73,59 @@ public class RoutedHandshakeCheck {
 
             System.out.println("Neighbor authentication: passed");
 
-            a.discovery.discoverRoute(d.id());
+            CountDownLatch messageReceived = new CountDownLatch(1);
+            CountDownLatch messageDelivered = new CountDownLatch(1);
+            AtomicReference<ReceivedMessage> receivedMessage = new AtomicReference<>();
 
-            waitFor("route discovery", () -> a.table.findRoute(d.id()).isPresent());
+            d.chatService.setMessageHandler(message -> {
+                receivedMessage.set(message);
+                messageReceived.countDown();
+            });
 
-            List<String> expectedPath = List.of(a.id(), b.id(), c.id(), d.id());
+            a.chatService.setDeliveryHandler(messageId -> messageDelivered.countDown());
 
-            if (!a.table.findRoute(d.id()).orElseThrow().path().equals(expectedPath)) {
-                throw new IllegalStateException("Unexpected route path");
+            String messageId = a.chatService.sendMessage(
+                    d.id(),
+                    "Hello through SPARK").get(30, TimeUnit.SECONDS);
+
+            if (!messageReceived.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Message was not received");
             }
 
-            System.out.println("Route discovery A -> B -> C -> D: passed");
+            if (!messageDelivered.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Delivery acknowledgement was not received");
+            }
 
-            a.coordinator.establishSession(d.id()).get(10, TimeUnit.SECONDS);
+            ReceivedMessage received = receivedMessage.get();
 
-            System.out.println("Routed end-to-end handshake: passed");
+            if (received == null || !"Hello through SPARK".equals(received.text())) {
+                throw new IllegalStateException("Received message content is incorrect");
+            }
+
+            List<String> expectedPath = List.of(a.id(), b.id(), c.id(), d.id());
+            Route discoveredRoute = a.table.findRoute(d.id()).orElseThrow();
+
+            if (!discoveredRoute.path().equals(expectedPath)) {
+                throw new IllegalStateException("Unexpected route path: " + discoveredRoute.path());
+            }
+
+            System.out.println("Automatic route discovery: passed");
+            System.out.println("Automatic end-to-end handshake: passed");
+            System.out.println("Encrypted message delivery A -> B -> C -> D: passed");
+
+            Message sentMessage = a.messageStorage.findMessageById(messageId).orElseThrow();
+            Message receivedStoredMessage = d.messageStorage.findMessageById(messageId).orElseThrow();
+
+            if (!"DELIVERED".equals(sentMessage.status())) {
+                throw new IllegalStateException("Sender message status was not updated");
+            }
+
+            if (!"RECEIVED".equals(receivedStoredMessage.status())) {
+                throw new IllegalStateException("Receiver message was not stored");
+            }
+
+            System.out.println("Signed delivery acknowledgement: passed");
+            System.out.println("Message storage: passed");
 
             SessionKeys keysA = a.coordinator.findSession(d.id()).orElseThrow();
             SessionKeys keysD = d.coordinator.findSession(a.id()).orElseThrow();
@@ -97,7 +145,7 @@ public class RoutedHandshakeCheck {
             }
 
             System.out.println("Relays hold no session keys: passed");
-            System.out.println("Routed handshake check passed");
+            System.out.println("Routed messaging integration check passed");
 
         } finally {
             for (int i = nodes.length - 1; i >= 0; i--) {
@@ -139,6 +187,8 @@ public class RoutedHandshakeCheck {
         private final RoutingTable table;
         private final RouteDiscoveryService discovery;
         private final E2ESessionCoordinator coordinator;
+        private final MessageStorage messageStorage;
+        private final ChatService chatService;
         private final TcpServer server;
         private final TcpClient client;
 
@@ -157,6 +207,7 @@ public class RoutedHandshakeCheck {
             database.initialize();
 
             PeerStorage storage = new PeerStorage(database);
+            this.messageStorage = new MessageStorage(database);
 
             this.peerManager = new PeerManager(new ConnectionManager());
             this.table = new RoutingTable(identity.nodeId());
@@ -198,7 +249,25 @@ public class RoutedHandshakeCheck {
                     dispatcher.getDataRoutingService(),
                     mapper);
 
+            MessagingService messaging = new MessagingService(
+                    identity,
+                    coordinator::findSession,
+                    dispatcher.getDataRoutingService(),
+                    storage,
+                    messageStorage,
+                    new EncryptionService(),
+                    new MessageSignatureService(),
+                    mapper);
+
+            coordinator.setDataHandler(messaging::handleDelivered);
             dispatcher.setLocalDeliveryHandler(coordinator::handleDelivered);
+
+            this.chatService = new ChatService(
+                    discovery,
+                    table,
+                    probe,
+                    coordinator,
+                    messaging);
 
             this.server = new TcpServer(
                     port,

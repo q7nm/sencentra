@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.storage;
 
-import io.github.q7nm.spark.model.PeerAddress;
-import io.github.q7nm.spark.model.PeerInfo;
+import io.github.q7nm.spark.peer.PeerAddress;
+import io.github.q7nm.spark.peer.PeerInfo;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
