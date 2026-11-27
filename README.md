@@ -31,7 +31,9 @@ mvn exec:java -Dexec.args="--port 5001 --host 192.168.1.10"
 
 The host value is the address other nodes should use to connect to this node. It is not the address used to bind the server socket.
 
-On the first launch, SPARK creates an identity protected by a password. On later launches, the same password is required to load it.
+On the first launch, SPARK creates a local vault protected by a master password. The vault contains a random master key encrypted with Argon2id-derived key material and AES-256-GCM. The same password unlocks the node's private identity key and local conversation history. The password itself is never stored.
+
+Existing version 1 identity files are upgraded automatically on the next launch using the old identity password. The node identity and node ID are preserved.
 
 ## Testing two nodes on one computer
 
@@ -107,9 +109,17 @@ The receiver displays the decrypted message. The sender receives a signed delive
 | `send <nodeId> <message>` | Prepare the route/session and send an encrypted message |
 | `quit` | Stop SPARK |
 
-Messages are stored in SQLite as encrypted payloads. The console displays received plaintext when it is delivered, but this version does not persist plaintext chat history.
+The network payload remains end-to-end encrypted. A separate local AES-256-GCM key, derived from the vault master key, encrypts message text before it is saved to SQLite. The local history key is different from the identity key and from E2E session keys. The `history <nodeId> [limit]` command displays saved conversation history after restart.
 
-## Integration check
+SQLite still contains peer IDs, message IDs, timestamps and delivery statuses as metadata. Existing messages saved before local-history encryption was introduced do not have a recoverable local plaintext copy.
+
+## Checks
+
+The vault check verifies password unlock, independent derived keys, identity encryption, encrypted history, wrong-password rejection and password changes:
+
+```bash
+mvn -q test-compile exec:java -Dexec.mainClass=io.github.q7nm.spark.VaultManagerCheck -Dexec.classpathScope=test
+```
 
 The routed integration check creates four local nodes and verifies automatic route discovery, end-to-end session establishment, encrypted delivery, signed delivery acknowledgement and relay isolation:
 

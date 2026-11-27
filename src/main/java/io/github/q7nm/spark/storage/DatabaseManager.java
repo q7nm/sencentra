@@ -72,6 +72,7 @@ public class DatabaseManager {
                         source_id TEXT NOT NULL,
                         destination_id TEXT NOT NULL,
                         encrypted_payload BLOB NOT NULL,
+                        local_payload BLOB,
                         created_at INTEGER NOT NULL,
                         status TEXT NOT NULL
                     )
@@ -83,6 +84,10 @@ public class DatabaseManager {
                         setting_value TEXT NOT NULL
                     )
                     """);
+
+            if (!hasColumn(connection, "messages", "local_payload")) {
+                statement.execute("ALTER TABLE messages ADD COLUMN local_payload BLOB");
+            }
 
             statement.execute("""
                     CREATE INDEX IF NOT EXISTS idx_messages_created_at
@@ -98,5 +103,21 @@ public class DatabaseManager {
 
     public Path getDatabasePath() {
         return databasePath;
+    }
+
+    private boolean hasColumn(
+            Connection connection,
+            String table,
+            String column) throws SQLException {
+
+        try (Statement statement = connection.createStatement();
+                var resultSet = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (resultSet.next()) {
+                if (column.equalsIgnoreCase(resultSet.getString("name"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

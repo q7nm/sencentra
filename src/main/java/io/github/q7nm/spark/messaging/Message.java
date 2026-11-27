@@ -5,6 +5,7 @@ public record Message(
         String sourceId,
         String destinationId,
         byte[] encryptedPayload,
+        byte[] localPayload,
         long createdAt,
         String status) {
 
@@ -12,28 +13,30 @@ public record Message(
         if (messageId == null || messageId.isBlank()) {
             throw new IllegalArgumentException("Message ID must not be empty");
         }
-
         if (sourceId == null || sourceId.isBlank()) {
             throw new IllegalArgumentException("Source ID must not be empty");
         }
-
         if (destinationId == null || destinationId.isBlank()) {
             throw new IllegalArgumentException("Destination ID must not be empty");
         }
-
         if (encryptedPayload == null || encryptedPayload.length == 0) {
             throw new IllegalArgumentException("Payload must not be empty");
         }
-
         if (status == null || status.isBlank()) {
             throw new IllegalArgumentException("Status must not be empty");
         }
 
         encryptedPayload = encryptedPayload.clone();
+        localPayload = localPayload == null ? null : localPayload.clone();
     }
 
     @Override
     public byte[] encryptedPayload() {
         return encryptedPayload.clone();
+    }
+
+    @Override
+    public byte[] localPayload() {
+        return localPayload == null ? null : localPayload.clone();
     }
 }

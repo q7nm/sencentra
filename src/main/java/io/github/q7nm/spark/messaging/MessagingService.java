@@ -9,6 +9,7 @@ import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.routing.DataRoutingService;
 import io.github.q7nm.spark.security.EncryptionService;
+import io.github.q7nm.spark.security.HistoryEncryptionService;
 import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.security.SessionKeys;
 import io.github.q7nm.spark.storage.MessageStorage;
@@ -22,10 +23,12 @@ import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 public class MessagingService {
@@ -36,6 +39,7 @@ public class MessagingService {
     private final PeerStorage peerStorage;
     private final MessageStorage messageStorage;
     private final EncryptionService encryptionService;
+    private final HistoryEncryptionService historyEncryptionService;
     private final MessageSignatureService signatureService;
     private final ObjectMapper objectMapper;
 
@@ -51,14 +55,15 @@ public class MessagingService {
             PeerStorage peerStorage,
             MessageStorage messageStorage,
             EncryptionService encryptionService,
+            HistoryEncryptionService historyEncryptionService,
             MessageSignatureService signatureService,
             ObjectMapper objectMapper) {
 
         if (identity == null || identity.keyPair() == null
                 || sessionAccess == null || dataRoutingService == null
                 || peerStorage == null || messageStorage == null
-                || encryptionService == null || signatureService == null
-                || objectMapper == null) {
+                || encryptionService == null || historyEncryptionService == null
+                || signatureService == null || objectMapper == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -68,6 +73,7 @@ public class MessagingService {
         this.peerStorage = peerStorage;
         this.messageStorage = messageStorage;
         this.encryptionService = encryptionService;
+        this.historyEncryptionService = historyEncryptionService;
         this.signatureService = signatureService;
         this.objectMapper = objectMapper;
     }
@@ -108,12 +114,26 @@ public class MessagingService {
         String messageId = UUID.randomUUID().toString();
         long createdAt = System.currentTimeMillis();
 
-        byte[] encryptedPayload = encryptionService.encrypt(
-                keys,
-                messageId,
-                identity.nodeId(),
-                destinationId,
-                text.getBytes(StandardCharsets.UTF_8));
+        byte[] plaintext = text.getBytes(StandardCharsets.UTF_8);
+        byte[] encryptedPayload;
+        byte[] localPayload;
+
+        try {
+            encryptedPayload = encryptionService.encrypt(
+                    keys,
+                    messageId,
+                    identity.nodeId(),
+                    destinationId,
+                    plaintext);
+
+            localPayload = historyEncryptionService.encrypt(
+                    plaintext,
+                    messageId,
+                    identity.nodeId(),
+                    destinationId);
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
+        }
 
         byte[] signature = signatureService.sign(
                 identity.keyPair().getPrivate(),
@@ -127,13 +147,18 @@ public class MessagingService {
                 encryptedPayload,
                 signature);
 
-        messageStorage.saveMessage(new Message(
-                messageId,
-                identity.nodeId(),
-                destinationId,
-                encryptedPayload,
-                createdAt,
-                "SENT"));
+        try {
+            messageStorage.saveMessage(new Message(
+                    messageId,
+                    identity.nodeId(),
+                    destinationId,
+                    encryptedPayload,
+                    localPayload,
+                    createdAt,
+                    "SENT"));
+        } finally {
+            Arrays.fill(localPayload, (byte) 0);
+        }
 
         Packet packet = new Packet(
                 PacketType.DATA,
@@ -208,26 +233,86 @@ public class MessagingService {
                 identity.nodeId(),
                 payload.encryptedPayload());
 
-        String text = new String(plaintext, StandardCharsets.UTF_8);
         long receivedAt = System.currentTimeMillis();
 
-        boolean newMessage = messageStorage.saveMessageIfAbsent(new Message(
-                payload.messageId(),
-                packet.sourceId(),
-                identity.nodeId(),
-                payload.encryptedPayload(),
-                receivedAt,
-                "RECEIVED"));
-
-        if (newMessage) {
-            messageHandler.accept(new ReceivedMessage(
+        try {
+            String text = new String(plaintext, StandardCharsets.UTF_8);
+            byte[] localPayload = historyEncryptionService.encrypt(
+                    plaintext,
                     payload.messageId(),
                     packet.sourceId(),
-                    text,
-                    receivedAt));
+                    identity.nodeId());
+
+            boolean newMessage;
+
+            try {
+                newMessage = messageStorage.saveMessageIfAbsent(new Message(
+                        payload.messageId(),
+                        packet.sourceId(),
+                        identity.nodeId(),
+                        payload.encryptedPayload(),
+                        localPayload,
+                        receivedAt,
+                        "RECEIVED"));
+            } finally {
+                Arrays.fill(localPayload, (byte) 0);
+            }
+
+            if (newMessage) {
+                messageHandler.accept(new ReceivedMessage(
+                        payload.messageId(),
+                        packet.sourceId(),
+                        text,
+                        receivedAt));
+            }
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
         }
 
         sendDeliveryAck(packet, payload.messageId());
+    }
+
+    public List<ConversationMessage> getConversationHistory(
+            String peerId,
+            int limit) throws Exception {
+
+        if (peerId == null || peerId.isBlank()) {
+            throw new IllegalArgumentException("Peer ID must not be empty");
+        }
+
+        List<Message> storedMessages = messageStorage.findMessagesWithPeer(peerId, limit);
+        List<ConversationMessage> history = new ArrayList<>();
+
+        for (Message message : storedMessages) {
+            byte[] localPayload = message.localPayload();
+
+            if (localPayload == null) {
+                continue;
+            }
+
+            byte[] plaintext = historyEncryptionService.decrypt(
+                    localPayload,
+                    message.messageId(),
+                    message.sourceId(),
+                    message.destinationId());
+
+            try {
+                history.add(new ConversationMessage(
+                        message.messageId(),
+                        peerId,
+                        message.sourceId(),
+                        new String(plaintext, StandardCharsets.UTF_8),
+                        message.createdAt(),
+                        message.status(),
+                        identity.nodeId().equals(message.sourceId())));
+            } finally {
+                Arrays.fill(plaintext, (byte) 0);
+                Arrays.fill(localPayload, (byte) 0);
+            }
+        }
+
+        history.sort(Comparator.comparingLong(ConversationMessage::createdAt));
+        return List.copyOf(history);
     }
 
     private void receiveDeliveryAck(Packet packet) throws Exception {

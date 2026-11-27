@@ -5,6 +5,7 @@ import io.github.q7nm.spark.cli.ConsoleApplication;
 import io.github.q7nm.spark.identity.IdentityManager;
 import io.github.q7nm.spark.identity.IdentityStorage;
 import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.security.VaultManager;
 import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.cli.ConsoleColors;
 
@@ -36,32 +37,36 @@ public final class SparkApplication {
             BufferedReader input = new BufferedReader(
                     new InputStreamReader(System.in));
 
-            IdentityStorage identityStorage = new IdentityStorage();
-            IdentityManager identityManager = new IdentityManager(identityStorage);
+            try (VaultManager vaultManager = new VaultManager()) {
+                IdentityStorage identityStorage = new IdentityStorage(vaultManager);
+                IdentityManager identityManager = new IdentityManager(identityStorage);
 
-            NodeIdentity identity = loadOrCreateIdentity(
-                    identityManager,
-                    identityStorage,
-                    input);
+                NodeIdentity identity = loadOrCreateIdentity(
+                        identityManager,
+                        identityStorage,
+                        vaultManager,
+                        input);
 
-            try (NodeRuntime runtime = new NodeRuntime(
-                    identity,
-                    options.port(),
-                    options.advertisedHost())) {
+                try (NodeRuntime runtime = new NodeRuntime(
+                        identity,
+                        options.port(),
+                        options.advertisedHost(),
+                        vaultManager)) {
 
-                runtime.start();
+                    runtime.start();
 
-                System.out.println();
-                System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
-                System.out.println(ConsoleColors.green("SPARK is running."));
-                System.out.println("Node ID: " + ConsoleColors.cyan(identity.nodeId()));
-                System.out.println("Listening on port: "
-                        + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
-                System.out.println("Advertised address: " + runtime.getAdvertisedHost());
-                System.out.println("Type " + ConsoleColors.yellow("help")
-                        + " to see available commands.");
+                    System.out.println();
+                    System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
+                    System.out.println(ConsoleColors.green("SPARK is running."));
+                    System.out.println("Node ID: " + ConsoleColors.cyan(identity.nodeId()));
+                    System.out.println("Listening on port: "
+                            + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
+                    System.out.println("Advertised address: " + runtime.getAdvertisedHost());
+                    System.out.println("Type " + ConsoleColors.yellow("help")
+                            + " to see available commands.");
 
-                new ConsoleApplication(runtime, input).run();
+                    new ConsoleApplication(runtime, input).run();
+                }
             }
 
         } catch (Exception exception) {
@@ -75,31 +80,84 @@ public final class SparkApplication {
     private static NodeIdentity loadOrCreateIdentity(
             IdentityManager identityManager,
             IdentityStorage identityStorage,
+            VaultManager vaultManager,
             BufferedReader input) throws Exception {
 
-        if (identityStorage.exists()) {
-            System.out.println(ConsoleColors.green("Existing identity found."));
-            char[] password = readPassword(input, "Identity password: ");
+        if (vaultManager.exists()) {
+            if (!identityStorage.exists()) {
+                throw new IOException(
+                        "Vault exists, but the identity file is missing");
+            }
+
+            char[] password = readPassword(input, "Master password: ");
 
             try {
-                return identityManager.loadIdentity(password);
+                vaultManager.unlock(password);
+
+                if (identityStorage.isLegacyFormat()) {
+                    NodeIdentity identity = identityStorage.loadLegacy(password);
+                    identityStorage.save(identity);
+                    System.out.println(ConsoleColors.green(
+                            "Legacy identity format upgraded successfully."));
+                    return identity;
+                }
+
+                return identityManager.loadIdentity();
+            } finally {
+                Arrays.fill(password, '\0');
+            }
+        }
+
+        if (identityStorage.exists()) {
+            System.out.println(ConsoleColors.yellow(
+                    "Existing identity found. A one-time upgrade is required."));
+
+            char[] password = readPassword(
+                    input,
+                    "Current identity password: ");
+
+            try {
+                NodeIdentity identity = identityStorage.loadLegacy(password);
+
+                vaultManager.create(password);
+
+                try {
+                    identityStorage.save(identity);
+                } catch (Exception exception) {
+                    vaultManager.deleteVault();
+                    throw exception;
+                }
+
+                System.out.println(ConsoleColors.green(
+                        "Identity upgraded to the shared master-password vault."));
+
+                return identity;
+
             } finally {
                 Arrays.fill(password, '\0');
             }
         }
 
         System.out.println(ConsoleColors.yellow(
-                "No identity found. Creating a new identity."));
+                "No identity found. Creating a new SPARK vault."));
 
-        char[] password = readPassword(input, "Create password: ");
-        char[] confirmation = readPassword(input, "Repeat password: ");
+        char[] password = readPassword(input, "Create master password: ");
+        char[] confirmation = readPassword(input, "Repeat master password: ");
 
         try {
             if (!Arrays.equals(password, confirmation)) {
                 throw new IllegalArgumentException("Passwords do not match");
             }
 
-            return identityManager.createIdentity(password);
+            vaultManager.create(password);
+
+            try {
+                return identityManager.createIdentity();
+            } catch (Exception exception) {
+                vaultManager.deleteVault();
+                throw exception;
+            }
+
         } finally {
             Arrays.fill(password, '\0');
             Arrays.fill(confirmation, '\0');

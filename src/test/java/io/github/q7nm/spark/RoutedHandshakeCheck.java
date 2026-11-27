@@ -127,6 +127,30 @@ public class RoutedHandshakeCheck {
             System.out.println("Signed delivery acknowledgement: passed");
             System.out.println("Message storage: passed");
 
+            List<ConversationMessage> senderHistory =
+                    a.chatService.getConversationHistory(d.id(), 20);
+            List<ConversationMessage> receiverHistory =
+                    d.chatService.getConversationHistory(a.id(), 20);
+
+            ConversationMessage senderCopy = senderHistory.stream()
+                    .filter(item -> item.messageId().equals(messageId))
+                    .findFirst()
+                    .orElseThrow();
+
+            ConversationMessage receiverCopy = receiverHistory.stream()
+                    .filter(item -> item.messageId().equals(messageId))
+                    .findFirst()
+                    .orElseThrow();
+
+            if (!"Hello through SPARK".equals(senderCopy.text())
+                    || !senderCopy.outgoing()
+                    || !"Hello through SPARK".equals(receiverCopy.text())
+                    || receiverCopy.outgoing()) {
+                throw new IllegalStateException("Local encrypted history is incorrect");
+            }
+
+            System.out.println("Encrypted local conversation history: passed");
+
             SessionKeys keysA = a.coordinator.findSession(d.id()).orElseThrow();
             SessionKeys keysD = d.coordinator.findSession(a.id()).orElseThrow();
 

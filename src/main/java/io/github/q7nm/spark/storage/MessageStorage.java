@@ -27,10 +27,11 @@ public class MessageStorage {
                     source_id,
                     destination_id,
                     encrypted_payload,
+                    local_payload,
                     created_at,
                     status
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -40,8 +41,9 @@ public class MessageStorage {
             statement.setString(2, message.sourceId());
             statement.setString(3, message.destinationId());
             statement.setBytes(4, message.encryptedPayload());
-            statement.setLong(5, message.createdAt());
-            statement.setString(6, message.status());
+            statement.setBytes(5, message.localPayload());
+            statement.setLong(6, message.createdAt());
+            statement.setString(7, message.status());
 
             statement.executeUpdate();
         }
@@ -52,7 +54,7 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, created_at, status
+                       encrypted_payload, local_payload, created_at, status
                 FROM messages
                 WHERE message_id = ?
                 """;
@@ -81,7 +83,7 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, created_at, status
+                       encrypted_payload, local_payload, created_at, status
                 FROM messages
                 ORDER BY created_at DESC
                 LIMIT ?
@@ -119,7 +121,7 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, created_at, status
+                       encrypted_payload, local_payload, created_at, status
                 FROM messages
                 WHERE source_id = ? OR destination_id = ?
                 ORDER BY created_at DESC
@@ -196,6 +198,7 @@ public class MessageStorage {
                 resultSet.getString("source_id"),
                 resultSet.getString("destination_id"),
                 resultSet.getBytes("encrypted_payload"),
+                resultSet.getBytes("local_payload"),
                 resultSet.getLong("created_at"),
                 resultSet.getString("status"));
     }
@@ -208,9 +211,10 @@ public class MessageStorage {
                     source_id,
                     destination_id,
                     encrypted_payload,
+                    local_payload,
                     created_at,
                     status
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -220,8 +224,9 @@ public class MessageStorage {
             statement.setString(2, message.sourceId());
             statement.setString(3, message.destinationId());
             statement.setBytes(4, message.encryptedPayload());
-            statement.setLong(5, message.createdAt());
-            statement.setString(6, message.status());
+            statement.setBytes(5, message.localPayload());
+            statement.setLong(6, message.createdAt());
+            statement.setString(7, message.status());
 
             return statement.executeUpdate() == 1;
         }

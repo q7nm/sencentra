@@ -3,12 +3,14 @@ package io.github.q7nm.spark.cli;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.messaging.ReceivedMessage;
+import io.github.q7nm.spark.messaging.ConversationMessage;
 import io.github.q7nm.spark.routing.Route;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
 public final class ConsoleApplication {
@@ -61,6 +63,7 @@ public final class ConsoleApplication {
                 case "probe" -> probe(parts);
                 case "session" -> establishSession(parts);
                 case "send" -> sendMessage(parts);
+                case "history" -> showHistory(parts);
                 case "quit", "exit" -> {
                     return false;
                 }
@@ -152,6 +155,38 @@ public final class ConsoleApplication {
                 + ConsoleColors.gray(messageId));
     }
 
+    private void showHistory(String[] parts) throws Exception {
+        if (parts.length < 2 || parts.length > 3) {
+            throw new IllegalArgumentException("Usage: history <nodeId> [limit]");
+        }
+
+        int limit = parts.length == 3 ? Integer.parseInt(parts[2]) : 50;
+
+        if (limit < 1 || limit > 500) {
+            throw new IllegalArgumentException("History limit must be between 1 and 500");
+        }
+
+        List<ConversationMessage> messages =
+                runtime.getChatService().getConversationHistory(parts[1], limit);
+
+        if (messages.isEmpty()) {
+            System.out.println(ConsoleColors.gray("No saved messages with this peer."));
+            return;
+        }
+
+        System.out.println(ConsoleColors.bold("Conversation history"));
+
+        for (ConversationMessage message : messages) {
+            String direction = message.outgoing() ? "YOU" : "PEER";
+            String timestamp = Instant.ofEpochMilli(message.createdAt()).toString();
+
+            System.out.println(ConsoleColors.gray(timestamp)
+                    + " " + ConsoleColors.cyan(direction)
+                    + " " + message.text()
+                    + " " + ConsoleColors.gray("[" + message.status() + "]"));
+        }
+    }
+
     private void printStatus() throws Exception {
         System.out.println(ConsoleColors.bold("Node status"));
         System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
@@ -240,6 +275,7 @@ public final class ConsoleApplication {
         printCommand("probe <nodeId>", "Check a known route");
         printCommand("session <nodeId>", "Find a route and establish a secure session");
         printCommand("send <nodeId> <message>", "Prepare connection and send an encrypted message");
+        printCommand("history <nodeId> [limit]", "Show locally saved conversation history");
         printCommand("quit", "Stop SPARK");
     }
 

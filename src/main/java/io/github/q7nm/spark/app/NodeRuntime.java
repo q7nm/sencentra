@@ -22,6 +22,8 @@ import io.github.q7nm.spark.security.E2ESessionCoordinator;
 import io.github.q7nm.spark.security.EncryptionService;
 import io.github.q7nm.spark.security.EndToEndHandshakeService;
 import io.github.q7nm.spark.security.HelloService;
+import io.github.q7nm.spark.security.HistoryEncryptionService;
+import io.github.q7nm.spark.security.VaultManager;
 import io.github.q7nm.spark.security.KeyAgreementService;
 import io.github.q7nm.spark.security.KeyConfirmationService;
 import io.github.q7nm.spark.security.MessageSignatureService;
@@ -33,6 +35,7 @@ import io.github.q7nm.spark.config.AppPaths;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 
 public final class NodeRuntime implements AutoCloseable {
@@ -47,6 +50,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final RouteProbeService routeProbeService;
     private final PacketDispatcher packetDispatcher;
     private final E2ESessionCoordinator sessionCoordinator;
+    private final HistoryEncryptionService historyEncryptionService;
     private final ChatService chatService;
     private final TcpServer tcpServer;
     private final TcpClient tcpClient;
@@ -56,7 +60,12 @@ public final class NodeRuntime implements AutoCloseable {
     public NodeRuntime(
             NodeIdentity identity,
             int port,
-            String advertisedHost) throws IOException, SQLException {
+            String advertisedHost,
+            VaultManager vaultManager) throws IOException, SQLException, java.security.GeneralSecurityException {
+
+        if (vaultManager == null || !vaultManager.isUnlocked()) {
+            throw new IllegalArgumentException("An unlocked vault is required");
+        }
 
         if (identity == null || identity.keyPair() == null) {
             throw new IllegalArgumentException("Identity must not be null");
@@ -139,6 +148,13 @@ public final class NodeRuntime implements AutoCloseable {
                 packetDispatcher.getDataRoutingService(),
                 objectMapper);
 
+        byte[] historyKey = vaultManager.deriveKey("history");
+        try {
+            this.historyEncryptionService = new HistoryEncryptionService(historyKey);
+        } finally {
+            Arrays.fill(historyKey, (byte) 0);
+        }
+
         MessagingService messagingService = new MessagingService(
                 identity,
                 sessionCoordinator::findSession,
@@ -146,6 +162,7 @@ public final class NodeRuntime implements AutoCloseable {
                 peerStorage,
                 messageStorage,
                 new EncryptionService(),
+                historyEncryptionService,
                 new MessageSignatureService(),
                 objectMapper);
 
@@ -284,5 +301,6 @@ public final class NodeRuntime implements AutoCloseable {
         tcpServer.close();
         peerManager.closeAll();
         connectionManager.closeAll();
+        historyEncryptionService.close();
     }
 }

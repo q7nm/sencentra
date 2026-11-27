@@ -1,10 +1,9 @@
-
 package io.github.q7nm.spark.identity;
 
 import io.github.q7nm.spark.config.AppPaths;
+import io.github.q7nm.spark.security.VaultManager;
 
 import javax.crypto.Cipher;
-import javax.crypto.SecretKey;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
@@ -14,82 +13,79 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
-
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.security.Signature;
-
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
-
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HexFormat;
 
-public class IdentityStorage {
+public final class IdentityStorage {
 
     private static final int MAGIC = 0x53504152;
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+    private static final int LEGACY_VERSION = 1;
 
-    private static final int ITERATIONS = 600_000;
-    private static final int MIN_ITERATIONS = 100_000;
-    private static final int MAX_ITERATIONS = 2_000_000;
-
-    private static final int KEY_LENGTH = 256;
+    private static final int LEGACY_ITERATIONS_MIN = 100_000;
+    private static final int LEGACY_ITERATIONS_MAX = 2_000_000;
+    private static final int LEGACY_KEY_LENGTH = 256;
 
     private static final int SALT_LENGTH = 16;
     private static final int IV_LENGTH = 12;
-
     private static final int GCM_TAG_LENGTH_BITS = 128;
     private static final int GCM_TAG_LENGTH_BYTES = 16;
-
     private static final int MAX_KEY_SIZE = 4096;
 
-    private static final Path IDENTITY_FILE = AppPaths.getKeysDirectory().resolve("identity.bin");
-
+    private final Path identityFile;
+    private final VaultManager vaultManager;
     private final SecureRandom random = new SecureRandom();
 
-    public boolean exists() {
-        return Files.exists(IDENTITY_FILE);
+    public IdentityStorage(VaultManager vaultManager) {
+        this(vaultManager, AppPaths.getKeysDirectory().resolve("identity.bin"));
     }
 
-    public void save(NodeIdentity identity, char[] password)
+    public IdentityStorage(VaultManager vaultManager, Path identityFile) {
+        if (vaultManager == null || identityFile == null) {
+            throw new IllegalArgumentException("Arguments must not be null");
+        }
+
+        this.vaultManager = vaultManager;
+        this.identityFile = identityFile.toAbsolutePath().normalize();
+    }
+
+    public boolean exists() {
+        return Files.isRegularFile(identityFile);
+    }
+
+    public void save(NodeIdentity identity)
             throws IOException, GeneralSecurityException {
 
         if (identity == null || identity.keyPair() == null) {
             throw new IllegalArgumentException("Identity must not be null");
         }
 
-        validatePassword(password);
-
-        byte[] publicKey = identity.keyPair()
-                .getPublic()
-                .getEncoded();
-
-        byte[] privateKey = identity.keyPair()
-                .getPrivate()
-                .getEncoded();
+        byte[] publicKey = identity.keyPair().getPublic().getEncoded();
+        byte[] privateKey = identity.keyPair().getPrivate().getEncoded();
+        byte[] encryptionKey = null;
+        byte[] nonce = new byte[IV_LENGTH];
+        byte[] encryptedPrivateKey = null;
 
         if (publicKey == null || privateKey == null) {
             throw new GeneralSecurityException("Keys cannot be encoded");
         }
 
-        byte[] encryptedPrivateKey = null;
-
         try {
-            String calculatedNodeId = calculateNodeId(publicKey);
-
-            if (!calculatedNodeId.equals(identity.nodeId())) {
+            if (!calculateNodeId(publicKey).equals(identity.nodeId())) {
                 throw new GeneralSecurityException(
                         "Node ID does not match public key");
             }
@@ -98,157 +94,269 @@ public class IdentityStorage {
                     identity.keyPair().getPublic(),
                     identity.keyPair().getPrivate());
 
-            byte[] salt = new byte[SALT_LENGTH];
-            byte[] iv = new byte[IV_LENGTH];
-
-            random.nextBytes(salt);
-            random.nextBytes(iv);
-
-            SecretKey secretKey = deriveKey(
-                    password,
-                    salt,
-                    ITERATIONS);
+            encryptionKey = vaultManager.deriveKey("identity");
+            random.nextBytes(nonce);
 
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-
             cipher.init(
                     Cipher.ENCRYPT_MODE,
-                    secretKey,
-                    new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
-
-            cipher.updateAAD(
-                    createAad(ITERATIONS, salt, iv, publicKey));
-
+                    new SecretKeySpec(encryptionKey, "AES"),
+                    new GCMParameterSpec(GCM_TAG_LENGTH_BITS, nonce));
+            cipher.updateAAD(createAad(publicKey));
             encryptedPrivateKey = cipher.doFinal(privateKey);
 
-            Path directory = IDENTITY_FILE.getParent();
-
+            Path directory = identityFile.getParent();
             Files.createDirectories(directory);
-
             restrictDirectoryPermissions(directory);
 
-            Path tempFile = createRestrictedTempFile(directory);
+            Path temporaryFile = createRestrictedTempFile(directory);
 
             try {
-                try (DataOutputStream out = new DataOutputStream(
-                        Files.newOutputStream(tempFile))) {
+                try (DataOutputStream output = new DataOutputStream(
+                        Files.newOutputStream(temporaryFile))) {
 
-                    out.writeInt(MAGIC);
-                    out.writeInt(VERSION);
-                    out.writeInt(ITERATIONS);
-
-                    writeBytes(out, salt);
-                    writeBytes(out, iv);
-                    writeBytes(out, publicKey);
-                    writeBytes(out, encryptedPrivateKey);
+                    output.writeInt(MAGIC);
+                    output.writeInt(VERSION);
+                    writeBytes(output, publicKey);
+                    writeBytes(output, nonce);
+                    writeBytes(output, encryptedPrivateKey);
                 }
 
-                replaceFile(tempFile, IDENTITY_FILE);
-
-                restrictFilePermissions(IDENTITY_FILE);
+                replaceFile(temporaryFile, identityFile);
+                restrictFilePermissions(identityFile);
 
             } finally {
-                Files.deleteIfExists(tempFile);
+                Files.deleteIfExists(temporaryFile);
             }
 
         } finally {
             Arrays.fill(privateKey, (byte) 0);
-
+            if (encryptionKey != null) {
+                Arrays.fill(encryptionKey, (byte) 0);
+            }
             if (encryptedPrivateKey != null) {
                 Arrays.fill(encryptedPrivateKey, (byte) 0);
             }
         }
     }
 
-    public NodeIdentity load(char[] password)
+    public NodeIdentity load()
             throws IOException, GeneralSecurityException {
 
-        validatePassword(password);
+        if (!vaultManager.isUnlocked()) {
+            throw new IllegalStateException("Vault is locked");
+        }
 
-        int iterations;
-
-        byte[] salt;
-        byte[] iv;
         byte[] publicKeyBytes;
+        byte[] nonce;
         byte[] encryptedPrivateKey;
 
-        try (DataInputStream in = new DataInputStream(
-                Files.newInputStream(IDENTITY_FILE))) {
+        try (DataInputStream input = new DataInputStream(
+                Files.newInputStream(identityFile))) {
 
-            if (in.readInt() != MAGIC) {
+            if (input.readInt() != MAGIC) {
                 throw new IOException("Invalid identity file");
             }
 
-            if (in.readInt() != VERSION) {
-                throw new IOException("Unsupported identity version");
+            if (input.readInt() != VERSION) {
+                throw new IOException(
+                        "Unsupported identity format. Migration may be required.");
             }
 
-            iterations = in.readInt();
-
-            if (iterations < MIN_ITERATIONS
-                    || iterations > MAX_ITERATIONS) {
-
-                throw new IOException("Invalid PBKDF2 iteration count");
-            }
-
-            salt = readBytes(in, SALT_LENGTH, SALT_LENGTH);
-            iv = readBytes(in, IV_LENGTH, IV_LENGTH);
-
-            publicKeyBytes = readBytes(in, 1, MAX_KEY_SIZE);
-
+            publicKeyBytes = readBytes(input, 1, MAX_KEY_SIZE);
+            nonce = readBytes(input, IV_LENGTH, IV_LENGTH);
             encryptedPrivateKey = readBytes(
-                    in,
+                    input,
                     GCM_TAG_LENGTH_BYTES + 1,
                     MAX_KEY_SIZE);
 
-            if (in.read() != -1) {
+            if (input.read() != -1) {
                 throw new IOException("Unexpected data in identity file");
             }
         }
 
+        byte[] encryptionKey = null;
         byte[] privateKeyBytes = null;
 
         try {
-            SecretKey secretKey = deriveKey(
-                    password,
-                    salt,
-                    iterations);
+            encryptionKey = vaultManager.deriveKey("identity");
 
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-
             cipher.init(
                     Cipher.DECRYPT_MODE,
-                    secretKey,
-                    new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
-
-            cipher.updateAAD(
-                    createAad(iterations, salt, iv, publicKeyBytes));
+                    new SecretKeySpec(encryptionKey, "AES"),
+                    new GCMParameterSpec(GCM_TAG_LENGTH_BITS, nonce));
+            cipher.updateAAD(createAad(publicKeyBytes));
 
             privateKeyBytes = cipher.doFinal(encryptedPrivateKey);
 
             KeyFactory keyFactory = KeyFactory.getInstance("Ed25519");
-
             var publicKey = keyFactory.generatePublic(
                     new X509EncodedKeySpec(publicKeyBytes));
-
             var privateKey = keyFactory.generatePrivate(
                     new PKCS8EncodedKeySpec(privateKeyBytes));
 
             verifyKeyPair(publicKey, privateKey);
 
-            String nodeId = calculateNodeId(publicKeyBytes);
-
             return new NodeIdentity(
-                    nodeId,
+                    calculateNodeId(publicKeyBytes),
                     new java.security.KeyPair(publicKey, privateKey));
 
         } finally {
             Arrays.fill(encryptedPrivateKey, (byte) 0);
-
+            if (encryptionKey != null) {
+                Arrays.fill(encryptionKey, (byte) 0);
+            }
             if (privateKeyBytes != null) {
                 Arrays.fill(privateKeyBytes, (byte) 0);
             }
         }
+    }
+
+    public boolean isLegacyFormat() throws IOException {
+        if (!exists()) {
+            return false;
+        }
+
+        try (DataInputStream input = new DataInputStream(
+                Files.newInputStream(identityFile))) {
+            return input.readInt() == MAGIC
+                    && input.readInt() == LEGACY_VERSION;
+        }
+    }
+
+    public NodeIdentity loadLegacy(char[] password)
+            throws IOException, GeneralSecurityException {
+
+        if (password == null || password.length == 0) {
+            throw new IllegalArgumentException("Password must not be empty");
+        }
+
+        int iterations;
+        byte[] salt;
+        byte[] iv;
+        byte[] publicKeyBytes;
+        byte[] encryptedPrivateKey;
+
+        try (DataInputStream input = new DataInputStream(
+                Files.newInputStream(identityFile))) {
+
+            if (input.readInt() != MAGIC
+                    || input.readInt() != LEGACY_VERSION) {
+                throw new IOException("Identity is not in the legacy format");
+            }
+
+            iterations = input.readInt();
+
+            if (iterations < LEGACY_ITERATIONS_MIN
+                    || iterations > LEGACY_ITERATIONS_MAX) {
+                throw new IOException("Invalid legacy password parameters");
+            }
+
+            salt = readBytes(input, SALT_LENGTH, SALT_LENGTH);
+            iv = readBytes(input, IV_LENGTH, IV_LENGTH);
+            publicKeyBytes = readBytes(input, 1, MAX_KEY_SIZE);
+            encryptedPrivateKey = readBytes(
+                    input,
+                    GCM_TAG_LENGTH_BYTES + 1,
+                    MAX_KEY_SIZE);
+
+            if (input.read() != -1) {
+                throw new IOException("Unexpected data in legacy identity file");
+            }
+        }
+
+        byte[] encryptionKey = null;
+        byte[] privateKeyBytes = null;
+
+        try {
+            PBEKeySpec passwordSpec = new PBEKeySpec(
+                    password,
+                    salt,
+                    iterations,
+                    LEGACY_KEY_LENGTH);
+
+            try {
+                encryptionKey = SecretKeyFactory.getInstance(
+                        "PBKDF2WithHmacSHA256")
+                        .generateSecret(passwordSpec)
+                        .getEncoded();
+            } finally {
+                passwordSpec.clearPassword();
+            }
+
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    new SecretKeySpec(encryptionKey, "AES"),
+                    new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
+            cipher.updateAAD(createLegacyAad(
+                    iterations,
+                    salt,
+                    iv,
+                    publicKeyBytes));
+
+            privateKeyBytes = cipher.doFinal(encryptedPrivateKey);
+
+            KeyFactory keyFactory = KeyFactory.getInstance("Ed25519");
+            var publicKey = keyFactory.generatePublic(
+                    new X509EncodedKeySpec(publicKeyBytes));
+            var privateKey = keyFactory.generatePrivate(
+                    new PKCS8EncodedKeySpec(privateKeyBytes));
+
+            verifyKeyPair(publicKey, privateKey);
+
+            return new NodeIdentity(
+                    calculateNodeId(publicKeyBytes),
+                    new java.security.KeyPair(publicKey, privateKey));
+
+        } finally {
+            Arrays.fill(encryptedPrivateKey, (byte) 0);
+            if (encryptionKey != null) {
+                Arrays.fill(encryptionKey, (byte) 0);
+            }
+            if (privateKeyBytes != null) {
+                Arrays.fill(privateKeyBytes, (byte) 0);
+            }
+        }
+    }
+
+    private byte[] createAad(byte[] publicKey) throws IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+
+        try (DataOutputStream output = new DataOutputStream(buffer)) {
+            output.writeInt(MAGIC);
+            output.writeInt(VERSION);
+            writeBytes(output, publicKey);
+        }
+
+        return buffer.toByteArray();
+    }
+
+    private byte[] createLegacyAad(
+            int iterations,
+            byte[] salt,
+            byte[] iv,
+            byte[] publicKey) throws IOException {
+
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+
+        try (DataOutputStream output = new DataOutputStream(buffer)) {
+            output.writeInt(MAGIC);
+            output.writeInt(LEGACY_VERSION);
+            output.writeInt(iterations);
+            writeBytes(output, salt);
+            writeBytes(output, iv);
+            writeBytes(output, publicKey);
+        }
+
+        return buffer.toByteArray();
+    }
+
+    private String calculateNodeId(byte[] publicKey)
+            throws GeneralSecurityException {
+        return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(publicKey));
     }
 
     private void verifyKeyPair(
@@ -257,19 +365,15 @@ public class IdentityStorage {
 
         byte[] challenge = new byte[32];
         byte[] signatureBytes = null;
-
         random.nextBytes(challenge);
 
         try {
             Signature signer = Signature.getInstance("Ed25519");
-
             signer.initSign(privateKey);
             signer.update(challenge);
-
             signatureBytes = signer.sign();
 
             Signature verifier = Signature.getInstance("Ed25519");
-
             verifier.initVerify(publicKey);
             verifier.update(challenge);
 
@@ -277,106 +381,33 @@ public class IdentityStorage {
                 throw new GeneralSecurityException(
                         "Public and private keys do not match");
             }
-
         } finally {
             Arrays.fill(challenge, (byte) 0);
-
             if (signatureBytes != null) {
                 Arrays.fill(signatureBytes, (byte) 0);
             }
         }
     }
 
-    private String calculateNodeId(byte[] publicKey)
-            throws GeneralSecurityException {
-
-        byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(publicKey);
-
-        return HexFormat.of().formatHex(hash);
-    }
-
-    private SecretKey deriveKey(
-            char[] password,
-            byte[] salt,
-            int iterations) throws GeneralSecurityException {
-
-        PBEKeySpec spec = new PBEKeySpec(
-                password,
-                salt,
-                iterations,
-                KEY_LENGTH);
-
-        try {
-            SecretKeyFactory factory = SecretKeyFactory.getInstance(
-                    "PBKDF2WithHmacSHA256");
-
-            byte[] keyBytes = factory.generateSecret(spec).getEncoded();
-
-            try {
-                return new SecretKeySpec(keyBytes, "AES");
-
-            } finally {
-                Arrays.fill(keyBytes, (byte) 0);
-            }
-
-        } finally {
-            spec.clearPassword();
-        }
-    }
-
-    private byte[] createAad(
-            int iterations,
-            byte[] salt,
-            byte[] iv,
-            byte[] publicKey) throws IOException {
-
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-
-        try (DataOutputStream out = new DataOutputStream(buffer)) {
-
-            out.writeInt(MAGIC);
-            out.writeInt(VERSION);
-            out.writeInt(iterations);
-
-            writeBytes(out, salt);
-            writeBytes(out, iv);
-            writeBytes(out, publicKey);
-        }
-
-        return buffer.toByteArray();
-    }
-
-    private void validatePassword(char[] password) {
-
-        if (password == null || password.length == 0) {
-            throw new IllegalArgumentException(
-                    "Password must not be empty");
-        }
-    }
-
-    private void writeBytes(DataOutputStream out, byte[] data)
+    private void writeBytes(DataOutputStream output, byte[] data)
             throws IOException {
-
-        out.writeInt(data.length);
-        out.write(data);
+        output.writeInt(data.length);
+        output.write(data);
     }
 
     private byte[] readBytes(
-            DataInputStream in,
-            int minSize,
-            int maxSize) throws IOException {
+            DataInputStream input,
+            int minLength,
+            int maxLength) throws IOException {
 
-        int length = in.readInt();
+        int length = input.readInt();
 
-        if (length < minSize || length > maxSize) {
-            throw new IOException("Invalid data length");
+        if (length < minLength || length > maxLength) {
+            throw new IOException("Invalid identity field length");
         }
 
         byte[] data = new byte[length];
-
-        in.readFully(data);
-
+        input.readFully(data);
         return data;
     }
 
@@ -384,7 +415,6 @@ public class IdentityStorage {
             throws IOException {
 
         if (supportsPosix(directory)) {
-
             return Files.createTempFile(
                     directory,
                     "identity-",
@@ -395,17 +425,13 @@ public class IdentityStorage {
                                     PosixFilePermission.OWNER_WRITE)));
         }
 
-        return Files.createTempFile(
-                directory,
-                "identity-",
-                ".tmp");
+        return Files.createTempFile(directory, "identity-", ".tmp");
     }
 
     private void restrictDirectoryPermissions(Path directory)
             throws IOException {
 
         if (supportsPosix(directory)) {
-
             Files.setPosixFilePermissions(
                     directory,
                     EnumSet.of(
@@ -419,7 +445,6 @@ public class IdentityStorage {
             throws IOException {
 
         if (supportsPosix(file)) {
-
             Files.setPosixFilePermissions(
                     file,
                     EnumSet.of(
@@ -428,9 +453,7 @@ public class IdentityStorage {
         }
     }
 
-    private boolean supportsPosix(Path path)
-            throws IOException {
-
+    private boolean supportsPosix(Path path) throws IOException {
         return Files.getFileStore(path)
                 .supportsFileAttributeView("posix");
     }
@@ -444,9 +467,7 @@ public class IdentityStorage {
                     target,
                     StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE);
-
-        } catch (AtomicMoveNotSupportedException e) {
-
+        } catch (AtomicMoveNotSupportedException exception) {
             Files.move(
                     source,
                     target,

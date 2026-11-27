@@ -1,25 +1,25 @@
-
 package io.github.q7nm.spark.identity;
 
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
-
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
-
 import java.util.HexFormat;
 
-public class IdentityManager {
+public final class IdentityManager {
 
     private final IdentityStorage storage;
 
     public IdentityManager(IdentityStorage storage) {
+        if (storage == null) {
+            throw new IllegalArgumentException("Identity storage must not be null");
+        }
         this.storage = storage;
     }
 
-    public NodeIdentity createIdentity(char[] password)
+    public NodeIdentity createIdentity()
             throws IOException, GeneralSecurityException {
 
         if (storage.exists()) {
@@ -27,30 +27,26 @@ public class IdentityManager {
         }
 
         KeyPairGenerator generator = KeyPairGenerator.getInstance("Ed25519");
-
         KeyPair keyPair = generator.generateKeyPair();
 
-        byte[] publicKey = keyPair.getPublic().getEncoded();
-
         byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(publicKey);
+                .digest(keyPair.getPublic().getEncoded());
 
-        String nodeId = HexFormat.of().formatHex(hash);
+        NodeIdentity identity = new NodeIdentity(
+                HexFormat.of().formatHex(hash),
+                keyPair);
 
-        NodeIdentity identity = new NodeIdentity(nodeId, keyPair);
-
-        storage.save(identity, password);
-
+        storage.save(identity);
         return identity;
     }
 
-    public NodeIdentity loadIdentity(char[] password)
+    public NodeIdentity loadIdentity()
             throws IOException, GeneralSecurityException {
 
         if (!storage.exists()) {
             throw new NoSuchFileException("Identity file does not exist");
         }
 
-        return storage.load(password);
+        return storage.load();
     }
 }

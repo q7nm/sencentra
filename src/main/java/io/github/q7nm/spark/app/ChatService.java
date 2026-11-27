@@ -2,6 +2,7 @@ package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.messaging.ReceivedMessage;
+import io.github.q7nm.spark.messaging.ConversationMessage;
 import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
@@ -10,6 +11,7 @@ import io.github.q7nm.spark.security.E2ESessionCoordinator;
 
 import java.io.IOException;
 import java.util.Optional;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -114,6 +116,13 @@ public final class ChatService {
     public boolean hasSecureSession(String destinationId) {
         validateNodeId(destinationId);
         return sessionCoordinator.findSession(destinationId).isPresent();
+    }
+
+    public List<ConversationMessage> getConversationHistory(
+            String peerId,
+            int limit) throws Exception {
+        validateNodeId(peerId);
+        return messagingService.getConversationHistory(peerId, limit);
     }
 
     public void setMessageHandler(Consumer<ReceivedMessage> handler) {
