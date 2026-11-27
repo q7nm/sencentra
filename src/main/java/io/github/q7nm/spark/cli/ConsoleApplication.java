@@ -133,11 +133,6 @@ public final class ConsoleApplication {
             throw new IllegalArgumentException("Usage: session <nodeId>");
         }
 
-        if (runtime.hasSession(parts[1])) {
-            System.out.println(ConsoleColors.yellow("Secure session already exists."));
-            return;
-        }
-
         System.out.println(ConsoleColors.blue("Preparing route and secure session..."));
         runtime.getChatService().prepareConversation(parts[1]).get(30, TimeUnit.SECONDS);
         System.out.println(ConsoleColors.green("Route ready. Secure session established."));
