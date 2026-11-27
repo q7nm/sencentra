@@ -94,14 +94,6 @@ public final class SparkApplication {
             try {
                 vaultManager.unlock(password);
 
-                if (identityStorage.isLegacyFormat()) {
-                    NodeIdentity identity = identityStorage.loadLegacy(password);
-                    identityStorage.save(identity);
-                    System.out.println(ConsoleColors.green(
-                            "Legacy identity format upgraded successfully."));
-                    return identity;
-                }
-
                 return identityManager.loadIdentity();
             } finally {
                 Arrays.fill(password, '\0');
@@ -109,33 +101,10 @@ public final class SparkApplication {
         }
 
         if (identityStorage.exists()) {
-            System.out.println(ConsoleColors.yellow(
-                    "Existing identity found. A one-time upgrade is required."));
-
-            char[] password = readPassword(
-                    input,
-                    "Current identity password: ");
-
-            try {
-                NodeIdentity identity = identityStorage.loadLegacy(password);
-
-                vaultManager.create(password);
-
-                try {
-                    identityStorage.save(identity);
-                } catch (Exception exception) {
-                    vaultManager.deleteVault();
-                    throw exception;
-                }
-
-                System.out.println(ConsoleColors.green(
-                        "Identity upgraded to the shared master-password vault."));
-
-                return identity;
-
-            } finally {
-                Arrays.fill(password, '\0');
-            }
+            throw new IOException(
+                    "An identity file exists without a vault. "
+                            + "This development build does not support legacy identity migration. "
+                            + "Delete the SPARK data directory and restart.");
         }
 
         System.out.println(ConsoleColors.yellow(

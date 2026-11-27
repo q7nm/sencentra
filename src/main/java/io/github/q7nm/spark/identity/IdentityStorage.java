@@ -4,9 +4,7 @@ import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.security.VaultManager;
 
 import javax.crypto.Cipher;
-import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import java.io.ByteArrayOutputStream;
@@ -34,12 +32,6 @@ public final class IdentityStorage {
 
     private static final int MAGIC = 0x53504152;
     private static final int VERSION = 2;
-    private static final int LEGACY_VERSION = 1;
-
-    private static final int LEGACY_ITERATIONS_MIN = 100_000;
-    private static final int LEGACY_ITERATIONS_MAX = 2_000_000;
-    private static final int LEGACY_KEY_LENGTH = 256;
-
     private static final int SALT_LENGTH = 16;
     private static final int IV_LENGTH = 12;
     private static final int GCM_TAG_LENGTH_BITS = 128;
@@ -160,7 +152,7 @@ public final class IdentityStorage {
 
             if (input.readInt() != VERSION) {
                 throw new IOException(
-                        "Unsupported identity format. Migration may be required.");
+                        "Unsupported identity format. This build supports identity format version 2.");
             }
 
             publicKeyBytes = readBytes(input, 1, MAX_KEY_SIZE);
@@ -213,140 +205,12 @@ public final class IdentityStorage {
         }
     }
 
-    public boolean isLegacyFormat() throws IOException {
-        if (!exists()) {
-            return false;
-        }
-
-        try (DataInputStream input = new DataInputStream(
-                Files.newInputStream(identityFile))) {
-            return input.readInt() == MAGIC
-                    && input.readInt() == LEGACY_VERSION;
-        }
-    }
-
-    public NodeIdentity loadLegacy(char[] password)
-            throws IOException, GeneralSecurityException {
-
-        if (password == null || password.length == 0) {
-            throw new IllegalArgumentException("Password must not be empty");
-        }
-
-        int iterations;
-        byte[] salt;
-        byte[] iv;
-        byte[] publicKeyBytes;
-        byte[] encryptedPrivateKey;
-
-        try (DataInputStream input = new DataInputStream(
-                Files.newInputStream(identityFile))) {
-
-            if (input.readInt() != MAGIC
-                    || input.readInt() != LEGACY_VERSION) {
-                throw new IOException("Identity is not in the legacy format");
-            }
-
-            iterations = input.readInt();
-
-            if (iterations < LEGACY_ITERATIONS_MIN
-                    || iterations > LEGACY_ITERATIONS_MAX) {
-                throw new IOException("Invalid legacy password parameters");
-            }
-
-            salt = readBytes(input, SALT_LENGTH, SALT_LENGTH);
-            iv = readBytes(input, IV_LENGTH, IV_LENGTH);
-            publicKeyBytes = readBytes(input, 1, MAX_KEY_SIZE);
-            encryptedPrivateKey = readBytes(
-                    input,
-                    GCM_TAG_LENGTH_BYTES + 1,
-                    MAX_KEY_SIZE);
-
-            if (input.read() != -1) {
-                throw new IOException("Unexpected data in legacy identity file");
-            }
-        }
-
-        byte[] encryptionKey = null;
-        byte[] privateKeyBytes = null;
-
-        try {
-            PBEKeySpec passwordSpec = new PBEKeySpec(
-                    password,
-                    salt,
-                    iterations,
-                    LEGACY_KEY_LENGTH);
-
-            try {
-                encryptionKey = SecretKeyFactory.getInstance(
-                        "PBKDF2WithHmacSHA256")
-                        .generateSecret(passwordSpec)
-                        .getEncoded();
-            } finally {
-                passwordSpec.clearPassword();
-            }
-
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    new SecretKeySpec(encryptionKey, "AES"),
-                    new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
-            cipher.updateAAD(createLegacyAad(
-                    iterations,
-                    salt,
-                    iv,
-                    publicKeyBytes));
-
-            privateKeyBytes = cipher.doFinal(encryptedPrivateKey);
-
-            KeyFactory keyFactory = KeyFactory.getInstance("Ed25519");
-            var publicKey = keyFactory.generatePublic(
-                    new X509EncodedKeySpec(publicKeyBytes));
-            var privateKey = keyFactory.generatePrivate(
-                    new PKCS8EncodedKeySpec(privateKeyBytes));
-
-            verifyKeyPair(publicKey, privateKey);
-
-            return new NodeIdentity(
-                    calculateNodeId(publicKeyBytes),
-                    new java.security.KeyPair(publicKey, privateKey));
-
-        } finally {
-            Arrays.fill(encryptedPrivateKey, (byte) 0);
-            if (encryptionKey != null) {
-                Arrays.fill(encryptionKey, (byte) 0);
-            }
-            if (privateKeyBytes != null) {
-                Arrays.fill(privateKeyBytes, (byte) 0);
-            }
-        }
-    }
-
     private byte[] createAad(byte[] publicKey) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 
         try (DataOutputStream output = new DataOutputStream(buffer)) {
             output.writeInt(MAGIC);
             output.writeInt(VERSION);
-            writeBytes(output, publicKey);
-        }
-
-        return buffer.toByteArray();
-    }
-
-    private byte[] createLegacyAad(
-            int iterations,
-            byte[] salt,
-            byte[] iv,
-            byte[] publicKey) throws IOException {
-
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-
-        try (DataOutputStream output = new DataOutputStream(buffer)) {
-            output.writeInt(MAGIC);
-            output.writeInt(LEGACY_VERSION);
-            output.writeInt(iterations);
-            writeBytes(output, salt);
-            writeBytes(output, iv);
             writeBytes(output, publicKey);
         }
 

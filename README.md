@@ -33,7 +33,7 @@ The host value is the address other nodes should use to connect to this node. It
 
 On the first launch, SPARK creates a local vault protected by a master password. The vault contains a random master key encrypted with Argon2id-derived key material and AES-256-GCM. The same password unlocks the node's private identity key and local conversation history. The password itself is never stored.
 
-Existing version 1 identity files are upgraded automatically on the next launch using the old identity password. The node identity and node ID are preserved.
+This development build supports only the current identity format and does not import identity files from older builds. If an old identity file exists without a vault, remove the SPARK data directory and restart to create a new identity.
 
 ## Testing two nodes on one computer
 
