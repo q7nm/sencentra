@@ -17,6 +17,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 public final class ChatService {
@@ -28,6 +29,7 @@ public final class ChatService {
     private final RouteProbeService routeProbeService;
     private final E2ESessionCoordinator sessionCoordinator;
     private final MessagingService messagingService;
+    private final Function<String, CompletableFuture<Boolean>> directConnectionAttempt;
 
     private final ConcurrentMap<String, CompletableFuture<Void>> pendingPreparations =
             new ConcurrentHashMap<>();
@@ -37,11 +39,12 @@ public final class ChatService {
             RoutingTable routingTable,
             RouteProbeService routeProbeService,
             E2ESessionCoordinator sessionCoordinator,
-            MessagingService messagingService) {
+            MessagingService messagingService,
+            Function<String, CompletableFuture<Boolean>> directConnectionAttempt) {
 
         if (routeDiscoveryService == null || routingTable == null
                 || routeProbeService == null || sessionCoordinator == null
-                || messagingService == null) {
+                || messagingService == null || directConnectionAttempt == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -50,6 +53,7 @@ public final class ChatService {
         this.routeProbeService = routeProbeService;
         this.sessionCoordinator = sessionCoordinator;
         this.messagingService = messagingService;
+        this.directConnectionAttempt = directConnectionAttempt;
     }
 
     public CompletableFuture<Void> prepareConversation(String destinationId) {
@@ -134,6 +138,19 @@ public final class ChatService {
     }
 
     private CompletableFuture<Route> ensureRoute(String destinationId) {
+        return directConnectionAttempt.apply(destinationId)
+                .handle((connected, error) ->
+                        routeDiscoveryService.findDirectRoute(destinationId).orElse(null))
+                .thenCompose(directRoute -> {
+                    if (directRoute != null) {
+                        return CompletableFuture.completedFuture(directRoute);
+                    }
+
+                    return ensureRoutedRoute(destinationId);
+                });
+    }
+
+    private CompletableFuture<Route> ensureRoutedRoute(String destinationId) {
         Optional<Route> currentRoute = routingTable.findRoute(destinationId);
 
         if (currentRoute.isEmpty()) {
@@ -144,7 +161,8 @@ public final class ChatService {
             return routeProbeService.probeRoute(destinationId)
                     .handle((reachable, error) -> {
                         if (error == null && Boolean.TRUE.equals(reachable)) {
-                            return CompletableFuture.completedFuture(currentRoute.get());
+                            return CompletableFuture.completedFuture(
+                                    routingTable.findRoute(destinationId).orElse(currentRoute.get()));
                         }
 
                         routingTable.removeRoute(destinationId);

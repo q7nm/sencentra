@@ -52,6 +52,21 @@ public class PeerManager {
         return Optional.ofNullable(connections.get(peerId));
     }
 
+    public Optional<String> findPeerId(PeerConnection connection) {
+        if (connection == null) {
+            return Optional.empty();
+        }
+
+        return connections.entrySet().stream()
+                .filter(entry -> entry.getValue() == connection)
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+
+    public void unregisterConnection(PeerConnection connection) {
+        findPeerId(connection).ifPresent(this::unregisterPeer);
+    }
+
     public boolean isConnected(String peerId) {
         return peerId != null && connections.containsKey(peerId);
     }

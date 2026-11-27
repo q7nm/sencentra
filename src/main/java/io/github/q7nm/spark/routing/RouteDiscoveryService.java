@@ -14,6 +14,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,6 +28,15 @@ public class RouteDiscoveryService {
     private static final long REQUEST_CACHE_LIFETIME = 60_000;
     private static final long ROUTE_LIFETIME = 60_000;
     private static final long DISCOVERY_TIMEOUT_SECONDS = 10;
+    private static final long ROUTE_COLLECTION_QUIET_PERIOD_MILLIS = 500;
+    private static final long ROUTE_COLLECTION_MAX_MILLIS = 2_000;
+
+    private static final ScheduledExecutorService COMPLETION_SCHEDULER =
+            Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread thread = new Thread(task, "spark-route-discovery");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
@@ -59,6 +71,27 @@ public class RouteDiscoveryService {
 
     public String discoverRoute(String destinationId) throws IOException {
         return startDiscovery(destinationId).requestId();
+    }
+
+    public java.util.Optional<Route> findDirectRoute(String destinationId) {
+        if (destinationId == null
+                || !NODE_ID_PATTERN.matcher(destinationId).matches()
+                || destinationId.equals(localNodeId)
+                || !peerManager.isConnected(destinationId)) {
+            return java.util.Optional.empty();
+        }
+
+        long now = System.currentTimeMillis();
+        Route directRoute = new Route(
+                destinationId,
+                destinationId,
+                List.of(localNodeId, destinationId),
+                1,
+                now,
+                now + ROUTE_LIFETIME);
+
+        routingTable.addRoute(directRoute);
+        return routingTable.findRoute(destinationId);
     }
 
     public CompletableFuture<Route> discoverRouteAsync(String destinationId) {
@@ -103,7 +136,10 @@ public class RouteDiscoveryService {
         pendingRequests.put(requestId, pending);
 
         future.orTimeout(DISCOVERY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        future.whenComplete((route, error) -> pendingRequests.remove(requestId, pending));
+        future.whenComplete((route, error) -> {
+            pendingRequests.remove(requestId, pending);
+            pending.cancelCompletionTask();
+        });
 
         seenRequests.put(
                 requestId,
@@ -300,20 +336,20 @@ public class RouteDiscoveryService {
                 throw new SecurityException("Route reply destination mismatch");
             }
 
+            long now = System.currentTimeMillis();
             Route route = new Route(
                     reply.destinationId(),
                     path.get(1),
                     path,
                     path.size() - 1,
-                    System.currentTimeMillis(),
-                    System.currentTimeMillis() + ROUTE_LIFETIME);
+                    now,
+                    now + ROUTE_LIFETIME);
 
             routingTable.addRoute(route);
             Route selectedRoute = routingTable.findRoute(reply.destinationId()).orElse(route);
 
-            if (pendingRequests.remove(reply.requestId(), pending)) {
-                pending.future().complete(selectedRoute);
-            }
+            pending.consider(selectedRoute, () ->
+                    completeDiscovery(reply.requestId(), pending));
             return;
         }
 
@@ -335,6 +371,26 @@ public class RouteDiscoveryService {
                 .orElseThrow(() -> new IOException("Previous peer is disconnected"));
 
         connection.send(forwardedPacket);
+    }
+
+    private void completeDiscovery(
+            String requestId,
+            PendingRequest pending) {
+
+        if (!pendingRequests.remove(requestId, pending)) {
+            return;
+        }
+
+        Route bestRoute = routingTable.findRoute(pending.destinationId())
+                .orElse(pending.bestRoute());
+
+        if (bestRoute == null) {
+            pending.future().completeExceptionally(
+                    new IOException("Route discovery completed without a route"));
+            return;
+        }
+
+        pending.future().complete(bestRoute);
     }
 
     private boolean markRequest(String requestId, int pathLength) {
@@ -395,9 +451,65 @@ public class RouteDiscoveryService {
             CompletableFuture<Route> future) {
     }
 
-    private record PendingRequest(
-            String destinationId,
-            CompletableFuture<Route> future) {
+    private static final class PendingRequest {
+
+        private final String destinationId;
+        private final CompletableFuture<Route> future;
+        private final long startedAt = System.currentTimeMillis();
+
+        private Route bestRoute;
+        private ScheduledFuture<?> completionTask;
+
+        private PendingRequest(
+                String destinationId,
+                CompletableFuture<Route> future) {
+            this.destinationId = destinationId;
+            this.future = future;
+        }
+
+        private synchronized void consider(Route route, Runnable completion) {
+            if (route == null) {
+                return;
+            }
+
+            if (bestRoute != null && route.hopCount() >= bestRoute.hopCount()) {
+                return;
+            }
+
+            bestRoute = route;
+
+            if (completionTask != null) {
+                completionTask.cancel(false);
+            }
+
+            long elapsed = System.currentTimeMillis() - startedAt;
+            long remaining = Math.max(0, ROUTE_COLLECTION_MAX_MILLIS - elapsed);
+            long delay = Math.min(ROUTE_COLLECTION_QUIET_PERIOD_MILLIS, remaining);
+
+            completionTask = COMPLETION_SCHEDULER.schedule(
+                    completion,
+                    delay,
+                    TimeUnit.MILLISECONDS);
+        }
+
+        private synchronized Route bestRoute() {
+            return bestRoute;
+        }
+
+        private synchronized void cancelCompletionTask() {
+            if (completionTask != null) {
+                completionTask.cancel(false);
+                completionTask = null;
+            }
+        }
+
+        private String destinationId() {
+            return destinationId;
+        }
+
+        private CompletableFuture<Route> future() {
+            return future;
+        }
     }
 
     private record SeenRequest(
