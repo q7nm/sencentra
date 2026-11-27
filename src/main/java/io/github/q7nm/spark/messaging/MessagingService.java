@@ -5,8 +5,8 @@ import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.model.Message;
 import io.github.q7nm.spark.model.PeerInfo;
 import io.github.q7nm.spark.model.ReceivedMessage;
+import io.github.q7nm.spark.protocol.DataPayload;
 import io.github.q7nm.spark.protocol.DeliveryAckPayload;
-import io.github.q7nm.spark.protocol.MessagePayload;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.routing.DataRoutingService;
@@ -124,9 +124,8 @@ public class MessagingService {
                 destinationId,
                 encryptedPayload);
 
-        MessagePayload payload = new MessagePayload(
+        DataPayload payload = new DataPayload(
                 messageId,
-                createdAt,
                 encryptedPayload,
                 signature);
 
@@ -178,9 +177,9 @@ public class MessagingService {
     private void receiveMessage(Packet packet) throws Exception {
         validateDestination(packet);
 
-        MessagePayload payload = objectMapper.treeToValue(
+        DataPayload payload = objectMapper.treeToValue(
                 packet.payload(),
-                MessagePayload.class);
+                DataPayload.class);
 
         if (!packet.requestId().equals(payload.messageId())) {
             throw new GeneralSecurityException("Message ID mismatch");
@@ -212,13 +211,14 @@ public class MessagingService {
                 payload.encryptedPayload());
 
         String text = new String(plaintext, StandardCharsets.UTF_8);
+        long receivedAt = System.currentTimeMillis();
 
         boolean newMessage = messageStorage.saveMessageIfAbsent(new Message(
                 payload.messageId(),
                 packet.sourceId(),
                 identity.nodeId(),
                 payload.encryptedPayload(),
-                payload.createdAt(),
+                receivedAt,
                 "RECEIVED"));
 
         if (newMessage) {
@@ -226,7 +226,7 @@ public class MessagingService {
                     payload.messageId(),
                     packet.sourceId(),
                     text,
-                    System.currentTimeMillis()));
+                    receivedAt));
         }
 
         sendDeliveryAck(packet, payload.messageId());
