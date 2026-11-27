@@ -32,7 +32,7 @@ public class PeerAnnouncementService {
     private final PeerStorage peerStorage;
     private final String localHost;
     private final int localPort;
-    private final String displayName;
+    private volatile String displayName;
 
     public PeerAnnouncementService(
             NodeIdentity localIdentity,
@@ -60,6 +60,22 @@ public class PeerAnnouncementService {
         this.peerStorage = peerStorage;
         this.localHost = localHost;
         this.localPort = localPort;
+        this.displayName = displayName;
+    }
+
+    public void setDisplayName(String displayName) {
+        if (displayName != null) {
+            displayName = displayName.trim();
+
+            if (displayName.isEmpty()) {
+                displayName = null;
+            }
+
+            if (displayName != null && displayName.length() > 64) {
+                throw new IllegalArgumentException("Display name must not exceed 64 characters");
+            }
+        }
+
         this.displayName = displayName;
     }
 

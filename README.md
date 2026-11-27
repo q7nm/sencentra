@@ -85,7 +85,7 @@ A contact is identified by its stable Node ID, which is derived from the node's 
 
 Peer address announcements are signed by the announcing node. Other peers verify the signature and the Node ID before saving or forwarding an address. Announcements include a timestamp and expire after seven days. A newer signed announcement updates the address information; older announcements cannot replace newer information. This protects the address book from unsigned or modified third-party announcements, but it does not solve NAT traversal or discover a public address when a node has no way to announce to the network.
 
-The `peers` command displays the stable Node ID. A user can assign a local contact name with `rename <nodeId> <name>`. This name is stored only in the local database and is not sent to other peers. Use `rename <nodeId> -` to clear it. If two contacts have the same name, their Node IDs still distinguish them.
+The `peers` command displays the stable Node ID. Each user can set a public profile name with `profile <name>`; it is included in the node's signed announcement and shared with peers. Use `profile -` to clear it. A user can also assign a private local contact name with `rename <nodeId> <name>`. This local name overrides the profile name in that user's contact list and is never sent to other peers. Use `rename <nodeId> -` to clear it. If two contacts have the same name, their Node IDs still distinguish them.
 
 ## Project structure
 
@@ -111,6 +111,7 @@ The `peers` command displays the stable Node ID. A user can assign a local conta
 | `status` | Show node status |
 | `peers` | Show known peers |
 | `rename <nodeId> <name|->` | Set or clear a local contact name |
+| `profile [name| -]` | Show, set or clear your public profile name |
 | `connect <host> <port>` | Connect to another node |
 | `disconnect <nodeId>` | Disconnect from a peer |
 | `routes` | Show known routes |

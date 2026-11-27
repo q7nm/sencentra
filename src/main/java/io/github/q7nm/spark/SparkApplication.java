@@ -59,6 +59,9 @@ public final class SparkApplication {
                     System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
                     System.out.println(ConsoleColors.green("SPARK is running."));
                     System.out.println("Node ID: " + ConsoleColors.cyan(identity.nodeId()));
+                    if (runtime.getProfileName() != null) {
+                        System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
+                    }
                     System.out.println("Listening on port: "
                             + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
                     System.out.println("Advertised address: " + runtime.getAdvertisedHost());

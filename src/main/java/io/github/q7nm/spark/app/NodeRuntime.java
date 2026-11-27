@@ -31,6 +31,7 @@ import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
+import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.config.AppPaths;
 
 import java.io.IOException;
@@ -46,6 +47,8 @@ public final class NodeRuntime implements AutoCloseable {
     private final NodeIdentity identity;
     private final String advertisedHost;
     private final PeerStorage peerStorage;
+    private final SettingsStorage settingsStorage;
+    private final PeerAnnouncementService announcementService;
     private final ConnectionManager connectionManager;
     private final PeerManager peerManager;
     private final RoutingTable routingTable;
@@ -93,6 +96,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.peerStorage = new PeerStorage(databaseManager);
         this.peerStorage.deleteExpiredAddresses(
                 System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
+        this.settingsStorage = new SettingsStorage(databaseManager);
         MessageStorage messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
         this.peerManager = new PeerManager(connectionManager);
@@ -104,12 +108,13 @@ public final class NodeRuntime implements AutoCloseable {
         HelloService helloService = new HelloService();
         AuthService authService = new AuthService();
 
-        PeerAnnouncementService announcementService = new PeerAnnouncementService(
+        String profileName = settingsStorage.findSetting("profile_name").orElse(null);
+        this.announcementService = new PeerAnnouncementService(
                 identity,
                 peerStorage,
                 advertisedHost,
                 port,
-                null);
+                profileName);
 
         PeerExchangeService peerExchangeService = new PeerExchangeService(
                 identity,
@@ -236,6 +241,35 @@ public final class NodeRuntime implements AutoCloseable {
             throws SQLException {
         peerStorage.updateNickname(peerId, nickname);
     }
+
+    public void setProfileName(String profileName)
+            throws Exception {
+
+        String normalizedName = profileName == null ? null : profileName.trim();
+
+        if (normalizedName != null && normalizedName.isEmpty()) {
+            normalizedName = null;
+        }
+
+        if (normalizedName != null && normalizedName.length() > 64) {
+            throw new IllegalArgumentException("Profile name must not exceed 64 characters");
+        }
+
+        if (normalizedName == null) {
+            settingsStorage.deleteSetting("profile_name");
+        } else {
+            settingsStorage.saveSetting("profile_name", normalizedName);
+        }
+
+        announcementService.setDisplayName(normalizedName);
+        packetDispatcher.announceToPeers();
+    }
+
+    public String getProfileName()
+            throws SQLException {
+        return settingsStorage.findSetting("profile_name").orElse(null);
+    }
+
 
     public String getPeerLabel(String peerId)
             throws SQLException {

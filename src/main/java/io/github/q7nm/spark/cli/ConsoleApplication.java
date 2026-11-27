@@ -57,6 +57,7 @@ public final class ConsoleApplication {
                 case "status" -> printStatus();
                 case "peers" -> printPeers();
                 case "rename" -> renamePeer(parts);
+                case "profile" -> manageProfile(parts);
                 case "routes" -> printRoutes();
                 case "connect" -> connect(parts);
                 case "disconnect" -> disconnect(parts);
@@ -240,6 +241,33 @@ public final class ConsoleApplication {
                 : ConsoleColors.green("Contact renamed to ") + nickname);
     }
 
+    private void manageProfile(String[] parts) throws Exception {
+        if (parts.length == 1) {
+            String profileName = runtime.getProfileName();
+
+            System.out.println(profileName == null
+                    ? ConsoleColors.gray("No public profile name is set.")
+                    : "Public profile name: " + ConsoleColors.bold(profileName));
+            return;
+        }
+
+        if (parts.length != 2 && parts.length != 3) {
+            throw new IllegalArgumentException("Usage: profile <name|->");
+        }
+
+        String profileName = parts.length == 2 ? parts[1] : parts[1] + " " + parts[2];
+
+        if (profileName.equals("-")) {
+            runtime.setProfileName(null);
+            System.out.println(ConsoleColors.green("Public profile name cleared."));
+            return;
+        }
+
+        runtime.setProfileName(profileName);
+        System.out.println(ConsoleColors.green("Public profile name updated.")
+                + " It will be shared with connected peers.");
+    }
+
     private void printRoutes() {
         List<Route> routes = runtime.getRoutes();
 
@@ -297,6 +325,7 @@ public final class ConsoleApplication {
         printCommand("status", "Show node status");
         printCommand("peers", "Show known peers");
         printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
+        printCommand("profile [name| -]", "Set, show or clear your public profile name");
         printCommand("connect <host> <port>", "Connect to a peer");
         printCommand("disconnect <nodeId>", "Disconnect from a peer");
         printCommand("routes", "Show known routes");

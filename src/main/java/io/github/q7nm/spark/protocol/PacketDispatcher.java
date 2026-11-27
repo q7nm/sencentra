@@ -254,6 +254,10 @@ public class PacketDispatcher {
         }
     }
 
+    public void announceToPeers() throws Exception {
+        broadcastPeerList(null);
+    }
+
     private void broadcastPeerList(String excludedPeerId) throws Exception {
         for (String peerId : peerManager.getConnectedPeerIds()) {
             if (peerId.equals(excludedPeerId)) {
