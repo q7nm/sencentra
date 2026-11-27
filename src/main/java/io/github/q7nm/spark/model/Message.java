@@ -1,0 +1,39 @@
+package io.github.q7nm.spark.model;
+
+public record Message(
+        String messageId,
+        String sourceId,
+        String destinationId,
+        byte[] encryptedPayload,
+        long createdAt,
+        String status) {
+
+    public Message {
+        if (messageId == null || messageId.isBlank()) {
+            throw new IllegalArgumentException("Message ID must not be empty");
+        }
+
+        if (sourceId == null || sourceId.isBlank()) {
+            throw new IllegalArgumentException("Source ID must not be empty");
+        }
+
+        if (destinationId == null || destinationId.isBlank()) {
+            throw new IllegalArgumentException("Destination ID must not be empty");
+        }
+
+        if (encryptedPayload == null || encryptedPayload.length == 0) {
+            throw new IllegalArgumentException("Payload must not be empty");
+        }
+
+        if (status == null || status.isBlank()) {
+            throw new IllegalArgumentException("Status must not be empty");
+        }
+
+        encryptedPayload = encryptedPayload.clone();
+    }
+
+    @Override
+    public byte[] encryptedPayload() {
+        return encryptedPayload.clone();
+    }
+}

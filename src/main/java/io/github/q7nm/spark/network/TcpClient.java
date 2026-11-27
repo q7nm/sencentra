@@ -1,0 +1,80 @@
+package io.github.q7nm.spark.network;
+
+import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.protocol.Packet;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.function.Consumer;
+
+public class TcpClient {
+
+    private final FrameCodec codec;
+    private final Consumer<Packet> packetHandler;
+    private final Consumer<Throwable> errorHandler;
+    private final Consumer<PeerConnection> connectionHandler;
+    private final int connectTimeout;
+
+    public TcpClient(
+            FrameCodec codec,
+            Consumer<Packet> packetHandler,
+            Consumer<Throwable> errorHandler,
+            Consumer<PeerConnection> connectionHandler,
+            int connectTimeout) {
+        if (codec == null || packetHandler == null
+                || errorHandler == null || connectionHandler == null) {
+            throw new IllegalArgumentException("Arguments must not be null");
+        }
+
+        if (connectTimeout <= 0) {
+            throw new IllegalArgumentException("Invalid connection timeout");
+        }
+
+        this.codec = codec;
+        this.packetHandler = packetHandler;
+        this.errorHandler = errorHandler;
+        this.connectionHandler = connectionHandler;
+        this.connectTimeout = connectTimeout;
+    }
+
+    public PeerConnection connect(String host, int port) throws IOException {
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException("Host must not be empty");
+        }
+
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("Invalid port");
+        }
+
+        Socket socket = new Socket();
+
+        try {
+            socket.connect(
+                    new InetSocketAddress(host, port),
+                    connectTimeout);
+
+            socket.setTcpNoDelay(true);
+
+            PeerConnection connection = new PeerConnection(
+                    socket,
+                    codec,
+                    packetHandler,
+                    errorHandler);
+
+            connectionHandler.accept(connection);
+            connection.start();
+
+            return connection;
+
+        } catch (IOException | RuntimeException e) {
+            try {
+                socket.close();
+            } catch (IOException closeError) {
+                e.addSuppressed(closeError);
+            }
+
+            throw e;
+        }
+    }
+}

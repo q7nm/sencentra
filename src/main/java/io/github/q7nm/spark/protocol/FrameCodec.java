@@ -1,0 +1,75 @@
+package io.github.q7nm.spark.protocol;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+import java.nio.ByteBuffer;
+
+public class FrameCodec {
+
+    private static final int HEADER_SIZE = 4;
+    private static final int MAX_FRAME_SIZE = 1024 * 1024;
+
+    private final ObjectMapper objectMapper;
+
+    public FrameCodec() {
+        this.objectMapper = new ObjectMapper();
+    }
+
+    public void write(OutputStream output, Packet packet)
+            throws IOException {
+
+        if (packet == null) {
+            throw new IllegalArgumentException("Packet must not be null");
+        }
+
+        byte[] data = objectMapper.writeValueAsBytes(packet);
+
+        if (data.length == 0 || data.length > MAX_FRAME_SIZE) {
+            throw new IOException("Invalid frame size");
+        }
+
+        synchronized (output) {
+            DataOutputStream out = new DataOutputStream(output);
+
+            out.writeInt(data.length);
+            out.write(data);
+            out.flush();
+        }
+    }
+
+    public Packet read(InputStream input) throws IOException {
+
+        DataInputStream in = new DataInputStream(input);
+
+        int firstByte = in.read();
+
+        if (firstByte == -1) {
+            return null;
+        }
+
+        byte[] header = new byte[HEADER_SIZE];
+        header[0] = (byte) firstByte;
+
+        in.readFully(header, 1, HEADER_SIZE - 1);
+
+        int frameLength = ByteBuffer.wrap(header).getInt();
+
+        if (frameLength <= 0 || frameLength > MAX_FRAME_SIZE) {
+            throw new IOException("Invalid frame size: " + frameLength);
+        }
+
+        byte[] data = new byte[frameLength];
+
+        in.readFully(data);
+
+        Packet packet = objectMapper.readValue(data, Packet.class);
+
+        return packet;
+    }
+}

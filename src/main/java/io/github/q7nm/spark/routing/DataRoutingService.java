@@ -1,0 +1,230 @@
+package io.github.q7nm.spark.routing;
+
+import io.github.q7nm.spark.network.PeerConnection;
+import io.github.q7nm.spark.peer.PeerManager;
+import io.github.q7nm.spark.protocol.Packet;
+import io.github.q7nm.spark.protocol.PacketType;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+public class DataRoutingService {
+
+    private final String localNodeId;
+    private final PeerManager peerManager;
+    private final RoutingTable routingTable;
+    private final Consumer<Packet> deliveryHandler;
+
+    public DataRoutingService(
+            String localNodeId,
+            PeerManager peerManager,
+            RoutingTable routingTable,
+            Consumer<Packet> deliveryHandler) {
+
+        if (localNodeId == null || localNodeId.isBlank()) {
+            throw new IllegalArgumentException("Local node ID must not be empty");
+        }
+
+        if (peerManager == null) {
+            throw new IllegalArgumentException("Peer manager must not be null");
+        }
+
+        if (routingTable == null) {
+            throw new IllegalArgumentException("Routing table must not be null");
+        }
+
+        if (deliveryHandler == null) {
+            throw new IllegalArgumentException("Delivery handler must not be null");
+        }
+
+        this.localNodeId = localNodeId;
+        this.peerManager = peerManager;
+        this.routingTable = routingTable;
+        this.deliveryHandler = deliveryHandler;
+    }
+
+    public void sendData(Packet packet) throws IOException {
+        if (packet == null || packet.type() != PacketType.DATA) {
+            throw new IllegalArgumentException("Invalid DATA packet");
+        }
+
+        sendRoutedPacket(packet);
+    }
+
+    public void processData(
+            Packet packet,
+            String authenticatedPeerId) throws IOException {
+
+        if (packet == null || packet.type() != PacketType.DATA) {
+            throw new IllegalArgumentException("Invalid DATA packet");
+        }
+
+        processRoutedPacket(packet, authenticatedPeerId);
+    }
+
+    public void sendRoutedPacket(Packet packet) throws IOException {
+        validateRoutablePacket(packet);
+
+        if (!localNodeId.equals(packet.sourceId())) {
+            throw new SecurityException("Invalid packet source");
+        }
+
+        Route route = routingTable.findRoute(packet.destinationId())
+                .orElseThrow(() -> new IllegalStateException("Route not found"));
+
+        sendAlongPath(packet, route.path());
+    }
+
+    public void sendAlongPath(
+            Packet packet,
+            List<String> path) throws IOException {
+
+        validateRoutablePacket(packet);
+        validatePath(path, packet.destinationId());
+
+        if (!localNodeId.equals(packet.sourceId())) {
+            throw new SecurityException("Invalid packet source");
+        }
+
+        if (!localNodeId.equals(path.get(0))) {
+            throw new SecurityException("Route does not start with local node");
+        }
+
+        Packet routedPacket = new Packet(
+                packet.type(),
+                packet.sourceId(),
+                packet.destinationId(),
+                packet.requestId(),
+                path.size() - 1,
+                path,
+                1,
+                packet.payload());
+
+        sendToPeer(path.get(1), routedPacket);
+    }
+
+    public void processRoutedPacket(
+            Packet packet,
+            String authenticatedPeerId) throws IOException {
+
+        validateRoutablePacket(packet);
+
+        if (authenticatedPeerId == null || authenticatedPeerId.isBlank()) {
+            throw new SecurityException("Unauthenticated packet sender");
+        }
+
+        List<String> path = packet.path();
+
+        validatePath(path, packet.destinationId());
+
+        if (!packet.sourceId().equals(path.get(0))) {
+            throw new SecurityException("Invalid packet source");
+        }
+
+        int currentIndex = packet.hopIndex();
+
+        if (currentIndex < 1 || currentIndex >= path.size()) {
+            throw new IllegalArgumentException("Invalid packet hop index");
+        }
+
+        if (!localNodeId.equals(path.get(currentIndex))) {
+            throw new SecurityException("Packet reached an unexpected node");
+        }
+
+        if (!authenticatedPeerId.equals(path.get(currentIndex - 1))) {
+            throw new SecurityException("Packet arrived from an unexpected peer");
+        }
+
+        int expectedTtl = path.size() - currentIndex;
+
+        if (packet.ttl() != expectedTtl) {
+            throw new IllegalArgumentException("Invalid packet TTL");
+        }
+
+        if (currentIndex == path.size() - 1) {
+            deliveryHandler.accept(packet);
+            return;
+        }
+
+        String nextHopId = path.get(currentIndex + 1);
+
+        Packet forwardedPacket = new Packet(
+                packet.type(),
+                packet.sourceId(),
+                packet.destinationId(),
+                packet.requestId(),
+                packet.ttl() - 1,
+                path,
+                currentIndex + 1,
+                packet.payload());
+
+        sendToPeer(nextHopId, forwardedPacket);
+    }
+
+    private void validateRoutablePacket(Packet packet) {
+        if (packet == null || !isRoutableType(packet.type())) {
+            throw new IllegalArgumentException("Unsupported packet type");
+        }
+
+        if (packet.sourceId() == null || packet.sourceId().isBlank()) {
+            throw new IllegalArgumentException("Packet source must not be empty");
+        }
+
+        if (packet.destinationId() == null || packet.destinationId().isBlank()) {
+            throw new IllegalArgumentException("Packet destination must not be empty");
+        }
+
+        if (isHandshakePacket(packet.type())
+                && (packet.requestId() == null || packet.requestId().isBlank())) {
+            throw new IllegalArgumentException("Handshake ID must not be empty");
+        }
+    }
+
+    private boolean isRoutableType(PacketType type) {
+        return type == PacketType.DATA
+                || isHandshakePacket(type);
+    }
+
+    private boolean isHandshakePacket(PacketType type) {
+        return type == PacketType.E2E_HELLO
+                || type == PacketType.E2E_HELLO_REPLY
+                || type == PacketType.E2E_AUTH
+                || type == PacketType.E2E_READY;
+    }
+
+    private void validatePath(
+            List<String> path,
+            String destinationId) {
+
+        if (path == null || path.size() < 2 || path.size() > 33) {
+            throw new IllegalArgumentException("Invalid route path");
+        }
+
+        if (path.stream().anyMatch(id -> id == null || id.isBlank())) {
+            throw new IllegalArgumentException("Route contains invalid node ID");
+        }
+
+        if (path.stream().distinct().count() != path.size()) {
+            throw new IllegalArgumentException("Route contains a loop");
+        }
+
+        if (!destinationId.equals(path.get(path.size() - 1))) {
+            throw new IllegalArgumentException("Invalid route destination");
+        }
+    }
+
+    private void sendToPeer(
+            String peerId,
+            Packet packet) throws IOException {
+
+        Optional<PeerConnection> connection = peerManager.getConnection(peerId);
+
+        if (connection.isEmpty() || connection.get().isClosed()) {
+            throw new IOException("Peer is not connected: " + peerId);
+        }
+
+        connection.get().send(packet);
+    }
+}

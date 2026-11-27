@@ -1,0 +1,311 @@
+
+package io.github.q7nm.spark.security;
+
+import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.protocol.AuthPayload;
+import io.github.q7nm.spark.protocol.E2EAuthPayload;
+import io.github.q7nm.spark.protocol.E2EHelloReplyPayload;
+import io.github.q7nm.spark.protocol.E2EReadyPayload;
+import io.github.q7nm.spark.protocol.HelloPayload;
+
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class EndToEndHandshakeService {
+
+    private final NodeIdentity localIdentity;
+    private final HelloService helloService;
+    private final AuthService authService;
+    private final KeyAgreementService keyAgreementService;
+    private final KeyConfirmationService keyConfirmationService;
+
+    private final ConcurrentHashMap<String, E2EHandshakeState> handshakes;
+    private final ConcurrentHashMap<String, PendingSession> pendingSessions;
+    private final ConcurrentHashMap<String, SessionKeys> sessions;
+
+    public EndToEndHandshakeService(
+            NodeIdentity localIdentity,
+            HelloService helloService,
+            AuthService authService,
+            KeyAgreementService keyAgreementService,
+            KeyConfirmationService keyConfirmationService) {
+        if (localIdentity == null || localIdentity.keyPair() == null) {
+            throw new IllegalArgumentException("Invalid local identity");
+        }
+
+        if (helloService == null || authService == null
+                || keyAgreementService == null
+                || keyConfirmationService == null) {
+            throw new IllegalArgumentException("Handshake services must not be null");
+        }
+
+        this.localIdentity = localIdentity;
+        this.helloService = helloService;
+        this.authService = authService;
+        this.keyAgreementService = keyAgreementService;
+        this.keyConfirmationService = keyConfirmationService;
+
+        this.handshakes = new ConcurrentHashMap<>();
+        this.pendingSessions = new ConcurrentHashMap<>();
+        this.sessions = new ConcurrentHashMap<>();
+    }
+
+    public E2EHandshakeState beginHandshake(String destinationId)
+            throws GeneralSecurityException {
+
+        if (destinationId == null || destinationId.isBlank()) {
+            throw new IllegalArgumentException("Destination ID must not be empty");
+        }
+
+        if (localIdentity.nodeId().equals(destinationId)) {
+            throw new IllegalArgumentException("Cannot handshake with self");
+        }
+
+        HelloSession localSession = helloService.createHello(localIdentity);
+
+        E2EHandshakeState state = E2EHandshakeState.createInitiatorState(
+                localIdentity.nodeId(),
+                destinationId,
+                localSession);
+
+        handshakes.put(state.handshakeId(), state);
+
+        return state;
+    }
+
+    public E2EHelloReplyPayload processHello(
+            String handshakeId,
+            String initiatorId,
+            HelloPayload remotePayload) throws GeneralSecurityException, IOException {
+
+        if (handshakeId == null || handshakeId.isBlank()) {
+            throw new IllegalArgumentException("Handshake ID must not be empty");
+        }
+
+        if (initiatorId == null || initiatorId.isBlank()) {
+            throw new IllegalArgumentException("Initiator ID must not be empty");
+        }
+
+        if (remotePayload == null
+                || !initiatorId.equals(remotePayload.nodeId())) {
+            throw new GeneralSecurityException("Initiator identity mismatch");
+        }
+
+        VerifiedHello remoteHello = helloService.verifyHello(remotePayload);
+
+        HelloSession localSession = helloService.createHello(localIdentity);
+
+        E2EHandshakeState state = E2EHandshakeState.createResponderState(
+                initiatorId,
+                localIdentity.nodeId(),
+                handshakeId,
+                localSession,
+                remoteHello);
+
+        if (handshakes.putIfAbsent(handshakeId, state) != null) {
+            throw new GeneralSecurityException("Duplicate handshake ID");
+        }
+
+        AuthPayload authentication = authService.createAuth(
+                localIdentity,
+                localSession.payload(),
+                remoteHello);
+
+        return new E2EHelloReplyPayload(
+                localSession.payload(),
+                authentication);
+    }
+
+    public E2EAuthPayload processHelloReply(
+            String handshakeId,
+            E2EHelloReplyPayload reply) throws GeneralSecurityException, IOException {
+
+        E2EHandshakeState state = requireHandshake(handshakeId);
+
+        if (state.role() != E2EHandshakeState.Role.INITIATOR) {
+            throw new GeneralSecurityException("Invalid handshake role");
+        }
+
+        if (reply == null) {
+            throw new IllegalArgumentException("Reply must not be null");
+        }
+
+        if (state.hasRemoteHello()) {
+            throw new GeneralSecurityException(
+                    "Handshake reply already processed");
+        }
+
+        VerifiedHello remoteHello = helloService.verifyHello(reply.hello());
+
+        if (!state.responderId().equals(remoteHello.payload().nodeId())) {
+            throw new GeneralSecurityException("Responder identity mismatch");
+        }
+
+        authService.verifyAuth(
+                reply.authentication(),
+                remoteHello,
+                state.localSession().payload());
+
+        E2EHandshakeState updatedState = state.withRemoteHello(remoteHello);
+
+        AuthPayload authentication = authService.createAuth(
+                localIdentity,
+                updatedState.localSession().payload(),
+                remoteHello);
+
+        SessionKeys keys = keyAgreementService.deriveKeys(
+                updatedState.localSession(),
+                remoteHello);
+
+        byte[] confirmation = keyConfirmationService.createSendConfirmation(
+                keys,
+                handshakeId,
+                updatedState.initiatorId(),
+                updatedState.responderId(),
+                KeyConfirmationService.Phase.INITIATOR);
+
+        PendingSession pending = new PendingSession(
+                updatedState.responderId(),
+                keys);
+
+        if (!handshakes.replace(handshakeId, state, updatedState)) {
+            throw new GeneralSecurityException("Handshake state changed");
+        }
+
+        if (pendingSessions.putIfAbsent(handshakeId, pending) != null) {
+            handshakes.remove(handshakeId, updatedState);
+            throw new GeneralSecurityException("Pending session already exists");
+        }
+
+        return new E2EAuthPayload(authentication, confirmation);
+    }
+
+    public E2EReadyPayload processAuth(
+            String handshakeId,
+            E2EAuthPayload authPayload) throws GeneralSecurityException, IOException {
+
+        E2EHandshakeState state = requireHandshake(handshakeId);
+
+        if (state.role() != E2EHandshakeState.Role.RESPONDER) {
+            throw new GeneralSecurityException("Invalid handshake role");
+        }
+
+        if (!state.hasRemoteHello()) {
+            throw new GeneralSecurityException("Remote hello is missing");
+        }
+
+        if (authPayload == null) {
+            throw new IllegalArgumentException("Auth payload must not be null");
+        }
+
+        authService.verifyAuth(
+                authPayload.authentication(),
+                state.remoteHello(),
+                state.localSession().payload());
+
+        SessionKeys keys = keyAgreementService.deriveKeys(
+                state.localSession(),
+                state.remoteHello());
+
+        boolean validConfirmation = keyConfirmationService.verifyReceiveConfirmation(
+                keys,
+                handshakeId,
+                state.initiatorId(),
+                state.responderId(),
+                KeyConfirmationService.Phase.INITIATOR,
+                authPayload.keyConfirmation());
+
+        if (!validConfirmation) {
+            throw new GeneralSecurityException(
+                    "Initiator key confirmation failed");
+        }
+
+        byte[] confirmation = keyConfirmationService.createSendConfirmation(
+                keys,
+                handshakeId,
+                state.initiatorId(),
+                state.responderId(),
+                KeyConfirmationService.Phase.RESPONDER);
+
+        sessions.put(state.initiatorId(), keys);
+        handshakes.remove(handshakeId, state);
+
+        return new E2EReadyPayload(confirmation);
+    }
+
+    public void processReady(
+            String handshakeId,
+            E2EReadyPayload readyPayload) throws GeneralSecurityException {
+
+        E2EHandshakeState state = requireHandshake(handshakeId);
+
+        if (state.role() != E2EHandshakeState.Role.INITIATOR) {
+            throw new GeneralSecurityException("Invalid handshake role");
+        }
+
+        if (readyPayload == null) {
+            throw new IllegalArgumentException("Ready payload must not be null");
+        }
+
+        PendingSession pending = pendingSessions.get(handshakeId);
+
+        if (pending == null) {
+            throw new GeneralSecurityException("Pending session does not exist");
+        }
+
+        boolean validConfirmation = keyConfirmationService.verifyReceiveConfirmation(
+                pending.keys(),
+                handshakeId,
+                state.initiatorId(),
+                state.responderId(),
+                KeyConfirmationService.Phase.RESPONDER,
+                readyPayload.keyConfirmation());
+
+        if (!validConfirmation) {
+            throw new GeneralSecurityException(
+                    "Responder key confirmation failed");
+        }
+
+        sessions.put(pending.remoteNodeId(), pending.keys());
+        pendingSessions.remove(handshakeId, pending);
+        handshakes.remove(handshakeId, state);
+    }
+
+    public Optional<SessionKeys> findSession(String remoteNodeId) {
+        if (remoteNodeId == null || remoteNodeId.isBlank()) {
+            throw new IllegalArgumentException("Remote node ID must not be empty");
+        }
+
+        return Optional.ofNullable(sessions.get(remoteNodeId));
+    }
+
+    public void abortHandshake(String handshakeId) {
+        if (handshakeId == null || handshakeId.isBlank()) {
+            return;
+        }
+
+        handshakes.remove(handshakeId);
+        pendingSessions.remove(handshakeId);
+    }
+
+    private E2EHandshakeState requireHandshake(String handshakeId) {
+        if (handshakeId == null || handshakeId.isBlank()) {
+            throw new IllegalArgumentException("Handshake ID must not be empty");
+        }
+
+        E2EHandshakeState state = handshakes.get(handshakeId);
+
+        if (state == null) {
+            throw new IllegalStateException("Handshake does not exist");
+        }
+
+        return state;
+    }
+
+    private record PendingSession(
+            String remoteNodeId,
+            SessionKeys keys) {
+    }
+}

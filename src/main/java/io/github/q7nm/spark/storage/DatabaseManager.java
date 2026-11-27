@@ -1,0 +1,102 @@
+package io.github.q7nm.spark.storage;
+
+import io.github.q7nm.spark.util.AppPaths;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+public class DatabaseManager {
+
+    private static final String JDBC_PREFIX = "jdbc:sqlite:";
+
+    private final Path databasePath;
+
+    public DatabaseManager() {
+        this.databasePath = AppPaths.getDatabasePath();
+    }
+
+    @Deprecated 
+    public DatabaseManager(Path database) {
+        this.databasePath = database;
+    }
+
+    public Connection getConnection() throws SQLException {
+
+        Connection connection = DriverManager.getConnection(
+                JDBC_PREFIX + databasePath.toAbsolutePath());
+
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("PRAGMA foreign_keys = ON");
+            statement.execute("PRAGMA busy_timeout = 5000");
+        }
+
+        return connection;
+    }
+
+    public void initialize() throws SQLException {
+
+        try (Connection connection = getConnection();
+                Statement statement = connection.createStatement()) {
+
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS peers (
+                        node_id TEXT PRIMARY KEY,
+                        public_key BLOB NOT NULL,
+                        display_name TEXT,
+                        first_seen INTEGER NOT NULL,
+                        last_seen INTEGER NOT NULL
+                    )
+                    """);
+
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS peer_addresses (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        node_id TEXT NOT NULL,
+                        host TEXT NOT NULL,
+                        port INTEGER NOT NULL,
+                        last_successful INTEGER,
+                        FOREIGN KEY (node_id)
+                            REFERENCES peers(node_id)
+                            ON DELETE CASCADE,
+                        UNIQUE (node_id, host, port),
+                        CHECK (port BETWEEN 1 AND 65535)
+                    )
+                    """);
+
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS messages (
+                        message_id TEXT PRIMARY KEY,
+                        source_id TEXT NOT NULL,
+                        destination_id TEXT NOT NULL,
+                        encrypted_payload BLOB NOT NULL,
+                        created_at INTEGER NOT NULL,
+                        status TEXT NOT NULL
+                    )
+                    """);
+
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS settings (
+                        setting_key TEXT PRIMARY KEY,
+                        setting_value TEXT NOT NULL
+                    )
+                    """);
+
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_messages_created_at
+                    ON messages(created_at)
+                    """);
+
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_peer_addresses_node_id
+                    ON peer_addresses(node_id)
+                    """);
+        }
+    }
+
+    public Path getDatabasePath() {
+        return databasePath;
+    }
+}

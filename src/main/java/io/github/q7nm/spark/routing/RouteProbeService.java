@@ -1,0 +1,320 @@
+package io.github.q7nm.spark.routing;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.peer.PeerManager;
+import io.github.q7nm.spark.network.PeerConnection;
+import io.github.q7nm.spark.protocol.Packet;
+import io.github.q7nm.spark.protocol.PacketType;
+import io.github.q7nm.spark.protocol.ProbePayload;
+import io.github.q7nm.spark.protocol.ProbeAckPayload;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
+
+public class RouteProbeService {
+
+    private final String localNodeId;
+    private final PeerManager peerManager;
+    private final RoutingTable routingTable;
+    private final ObjectMapper objectMapper;
+
+    private final ConcurrentMap<String, PendingProbe> pendingProbes = new ConcurrentHashMap<>();
+
+    public RouteProbeService(
+            String localNodeId,
+            PeerManager peerManager,
+            RoutingTable routingTable,
+            ObjectMapper objectMapper) {
+        if (localNodeId == null || localNodeId.isBlank()) {
+            throw new IllegalArgumentException("Local node ID must not be empty");
+        }
+
+        if (peerManager == null) {
+            throw new IllegalArgumentException("Peer manager must not be null");
+        }
+
+        if (routingTable == null) {
+            throw new IllegalArgumentException("Routing table must not be null");
+        }
+
+        if (objectMapper == null) {
+            throw new IllegalArgumentException("Object mapper must not be null");
+        }
+
+        this.localNodeId = localNodeId;
+        this.peerManager = peerManager;
+        this.routingTable = routingTable;
+        this.objectMapper = objectMapper;
+    }
+
+    public CompletableFuture<Boolean> probeRoute(String destinationId)
+            throws IOException {
+
+        if (destinationId == null || destinationId.isBlank()) {
+            throw new IllegalArgumentException("Destination ID must not be empty");
+        }
+
+        Route route = routingTable.findRoute(destinationId)
+                .orElseThrow(() -> new IllegalStateException("Route not found"));
+
+        if (route.path().size() < 2) {
+            throw new IllegalStateException("Invalid route");
+        }
+
+        String probeId = UUID.randomUUID().toString();
+
+        ProbePayload payload = new ProbePayload(
+                probeId,
+                System.currentTimeMillis());
+
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        result.orTimeout(5, TimeUnit.SECONDS);
+
+        PendingProbe pendingProbe = new PendingProbe(
+                destinationId,
+                route.path(),
+                result);
+
+        pendingProbes.put(probeId, pendingProbe);
+
+        result.whenComplete((success, error) -> pendingProbes.remove(probeId, pendingProbe));
+
+        Packet packet = new Packet(
+                PacketType.PROBE,
+                localNodeId,
+                destinationId,
+                probeId,
+                route.hopCount(),
+                route.path(),
+                1,
+                objectMapper.valueToTree(payload));
+
+        try {
+            sendToPeer(route.nextHopId(), packet);
+        } catch (IOException | RuntimeException exception) {
+            pendingProbes.remove(probeId);
+            throw exception;
+        }
+
+        return result;
+    }
+
+    public void processProbe(
+            Packet packet,
+            String authenticatedPeerId) throws IOException {
+
+        if (packet == null || packet.type() != PacketType.PROBE) {
+            throw new IllegalArgumentException("Invalid PROBE packet");
+        }
+
+        if (authenticatedPeerId == null || authenticatedPeerId.isBlank()
+                || !authenticatedPeerId.equals(packet.sourceId())) {
+            throw new SecurityException("Unauthenticated PROBE sender");
+        }
+
+        ProbePayload payload = objectMapper.treeToValue(
+                packet.payload(),
+                ProbePayload.class);
+
+        if (!payload.probeId().equals(packet.requestId())) {
+            throw new SecurityException("Probe ID mismatch");
+        }
+
+        List<String> path = packet.path();
+
+        validatePath(path, packet.destinationId());
+
+        int currentIndex = packet.hopIndex();
+
+        if (currentIndex < 1 || currentIndex >= path.size()) {
+            throw new IllegalArgumentException("Invalid PROBE hop index");
+        }
+
+        if (!localNodeId.equals(path.get(currentIndex))) {
+            throw new SecurityException("PROBE reached an unexpected node");
+        }
+
+        if (!authenticatedPeerId.equals(path.get(currentIndex - 1))) {
+            throw new SecurityException("PROBE arrived from an unexpected peer");
+        }
+
+        if (packet.ttl() < 1) {
+            throw new IllegalArgumentException("PROBE TTL expired");
+        }
+
+        if (currentIndex == path.size() - 1) {
+            sendProbeAck(packet, payload);
+            return;
+        }
+
+        if (packet.ttl() <= 1) {
+            throw new IllegalArgumentException("PROBE TTL expired");
+        }
+
+        String nextHopId = path.get(currentIndex + 1);
+
+        Packet forwardedPacket = new Packet(
+                PacketType.PROBE,
+                localNodeId,
+                packet.destinationId(),
+                packet.requestId(),
+                packet.ttl() - 1,
+                path,
+                currentIndex + 1,
+                packet.payload());
+
+        sendToPeer(nextHopId, forwardedPacket);
+    }
+
+    private void sendProbeAck(
+            Packet originalPacket,
+            ProbePayload probePayload) throws IOException {
+
+        List<String> path = originalPacket.path();
+
+        int previousIndex = path.size() - 2;
+        String previousPeerId = path.get(previousIndex);
+
+        ProbeAckPayload ackPayload = new ProbeAckPayload(
+                probePayload.probeId(),
+                System.currentTimeMillis());
+
+        Packet ackPacket = new Packet(
+                PacketType.PROBE_ACK,
+                localNodeId,
+                previousPeerId,
+                originalPacket.requestId(),
+                path.size() - 1,
+                path,
+                previousIndex,
+                objectMapper.valueToTree(ackPayload));
+
+        sendToPeer(previousPeerId, ackPacket);
+    }
+
+    public boolean processProbeAck(
+            Packet packet,
+            String authenticatedPeerId) throws IOException {
+
+        if (packet == null || packet.type() != PacketType.PROBE_ACK) {
+            throw new IllegalArgumentException("Invalid PROBE_ACK packet");
+        }
+
+        if (authenticatedPeerId == null || authenticatedPeerId.isBlank()
+                || !authenticatedPeerId.equals(packet.sourceId())) {
+            throw new SecurityException("Unauthenticated PROBE_ACK sender");
+        }
+
+        ProbeAckPayload payload = objectMapper.treeToValue(
+                packet.payload(),
+                ProbeAckPayload.class);
+
+        if (!payload.probeId().equals(packet.requestId())) {
+            throw new SecurityException("Probe acknowledgment ID mismatch");
+        }
+
+        List<String> path = packet.path();
+
+        validatePath(path, path.get(path.size() - 1));
+
+        int currentIndex = packet.hopIndex();
+
+        if (currentIndex < 0 || currentIndex >= path.size() - 1) {
+            throw new IllegalArgumentException("Invalid PROBE_ACK hop index");
+        }
+
+        if (!localNodeId.equals(path.get(currentIndex))) {
+            throw new SecurityException("PROBE_ACK reached an unexpected node");
+        }
+
+        if (!authenticatedPeerId.equals(path.get(currentIndex + 1))) {
+            throw new SecurityException("PROBE_ACK arrived from an unexpected peer");
+        }
+
+        if (!localNodeId.equals(packet.destinationId())) {
+            throw new SecurityException("Invalid PROBE_ACK destination");
+        }
+
+        if (currentIndex == 0) {
+            PendingProbe pending = pendingProbes.remove(packet.requestId());
+
+            if (pending == null) {
+                return false;
+            }
+
+            if (!pending.destinationId().equals(path.get(path.size() - 1))
+                    || !pending.path().equals(path)) {
+                pending.result().completeExceptionally(
+                        new SecurityException("PROBE_ACK route mismatch"));
+                return false;
+            }
+
+            pending.result().complete(true);
+            return true;
+        }
+
+        String previousPeerId = path.get(currentIndex - 1);
+
+        Packet forwardedPacket = new Packet(
+                PacketType.PROBE_ACK,
+                localNodeId,
+                previousPeerId,
+                packet.requestId(),
+                packet.ttl() - 1,
+                path,
+                currentIndex - 1,
+                packet.payload());
+
+        sendToPeer(previousPeerId, forwardedPacket);
+
+        return true;
+    }
+
+    private void validatePath(
+            List<String> path,
+            String destinationId) {
+        if (path == null || path.size() < 2 || path.size() > 33) {
+            throw new IllegalArgumentException("Invalid route path");
+        }
+
+        if (path.stream().anyMatch(id -> id == null || id.isBlank())) {
+            throw new IllegalArgumentException("Route contains invalid node ID");
+        }
+
+        if (path.stream().distinct().count() != path.size()) {
+            throw new IllegalArgumentException("Route contains a loop");
+        }
+
+        if (!destinationId.equals(path.get(path.size() - 1))) {
+            throw new IllegalArgumentException("Invalid route destination");
+        }
+    }
+
+    private void sendToPeer(
+            String peerId,
+            Packet packet) throws IOException {
+
+        Optional<PeerConnection> connection = peerManager.getConnection(peerId);
+
+        if (connection.isEmpty() || connection.get().isClosed()) {
+            throw new IOException("Peer is not connected: " + peerId);
+        }
+
+        connection.get().send(packet);
+    }
+
+    private record PendingProbe(
+            String destinationId,
+            List<String> path,
+            CompletableFuture<Boolean> result) {
+        private PendingProbe {
+            path = List.copyOf(path);
+        }
+    }
+}

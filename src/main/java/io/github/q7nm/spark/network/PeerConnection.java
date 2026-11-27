@@ -1,0 +1,128 @@
+package io.github.q7nm.spark.network;
+
+import lombok.Getter;
+import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.protocol.Packet;
+
+import java.io.IOException;
+import java.net.Socket;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+public class PeerConnection implements AutoCloseable {
+
+    @Getter
+    private final Socket socket;
+
+    private final FrameCodec codec;
+    private final Consumer<Throwable> errorHandler;
+
+    private volatile Consumer<Packet> packetHandler;
+
+    private boolean started;
+    private Thread readerThread;
+
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    private volatile Consumer<PeerConnection> closeHandler = connection -> {
+    };
+
+    public PeerConnection(
+            Socket socket,
+            FrameCodec codec,
+            Consumer<Packet> packetHandler,
+            Consumer<Throwable> errorHandler) {
+        if (socket == null || codec == null
+                || packetHandler == null || errorHandler == null) {
+            throw new IllegalArgumentException("Arguments must not be null");
+        }
+
+        this.socket = socket;
+        this.codec = codec;
+        this.packetHandler = packetHandler;
+        this.errorHandler = errorHandler;
+    }
+
+    public void setPacketHandler(Consumer<Packet> packetHandler) {
+        if (packetHandler == null) {
+            throw new IllegalArgumentException("Packet handler must not be null");
+        }
+
+        this.packetHandler = packetHandler;
+    }
+
+    public synchronized void start() {
+        if (this.isClosed()) {
+            throw new IllegalStateException("Connection is closed");
+        }
+
+        if (started) {
+            throw new IllegalStateException("Connection already started");
+        }
+
+        started = true;
+
+        readerThread = new Thread(this::readLoop);
+        readerThread.setName("spark-peer-reader");
+        readerThread.setDaemon(true);
+        readerThread.start();
+    }
+
+    public synchronized void send(Packet packet) throws IOException {
+        if (this.isClosed()) {
+            throw new IOException("Connection is closed");
+        }
+
+        codec.write(socket.getOutputStream(), packet);
+    }
+
+    private void readLoop() {
+        try {
+            while (!this.isClosed()) {
+                Packet packet = codec.read(socket.getInputStream());
+
+                if (packet == null) {
+                    break;
+                }
+
+                packetHandler.accept(packet);
+            }
+        } catch (IOException | RuntimeException e) {
+            if (!this.isClosed()) {
+                errorHandler.accept(e);
+            }
+        } finally {
+            close();
+        }
+    }
+
+    public boolean isOpen() {
+        return !this.isClosed() && socket.isConnected() && !socket.isClosed();
+    }
+
+    public void setCloseHandler(Consumer<PeerConnection> closeHandler) {
+        this.closeHandler = closeHandler == null
+                ? connection -> {
+                }
+                : closeHandler;
+    }
+
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+
+        try {
+            socket.close();
+        } catch (IOException exception) {
+            errorHandler.accept(exception);
+        } finally {
+            closeHandler.accept(this);
+        }
+    }
+
+    public boolean isClosed() {
+        return closed.get() || socket.isClosed();
+    }
+}
