@@ -1,14 +1,16 @@
 package io.github.q7nm.spark.protocol;
 
-public record DeliveryAckPayload(String messageId, byte[] signature) {
+public record DeliveryAckPayload(
+        String messageId,
+        byte[] signature) {
 
     public DeliveryAckPayload {
         if (messageId == null || messageId.isBlank()) {
             throw new IllegalArgumentException("Message ID must not be empty");
         }
 
-        if (signature == null || signature.length != 64) {
-            throw new IllegalArgumentException("Invalid signature");
+        if (signature == null || signature.length == 0) {
+            throw new IllegalArgumentException("Signature must not be empty");
         }
 
         signature = signature.clone();

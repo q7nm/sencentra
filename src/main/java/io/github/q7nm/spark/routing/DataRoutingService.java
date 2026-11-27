@@ -176,14 +176,17 @@ public class DataRoutingService {
             throw new IllegalArgumentException("Packet destination must not be empty");
         }
 
-        if (isHandshakePacket(packet.type())
+        if ((isHandshakePacket(packet.type())
+                || packet.type() == PacketType.DATA
+                || packet.type() == PacketType.DELIVERY_ACK)
                 && (packet.requestId() == null || packet.requestId().isBlank())) {
-            throw new IllegalArgumentException("Handshake ID must not be empty");
+            throw new IllegalArgumentException("Packet request ID must not be empty");
         }
     }
 
     private boolean isRoutableType(PacketType type) {
         return type == PacketType.DATA
+                || type == PacketType.DELIVERY_ACK
                 || isHandshakePacket(type);
     }
 

@@ -6,6 +6,7 @@ import io.github.q7nm.spark.identity.IdentityManager;
 import io.github.q7nm.spark.identity.IdentityStorage;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.util.AppPaths;
+import io.github.q7nm.spark.util.ConsoleColors;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -51,17 +52,21 @@ public final class SparkApplication {
                 runtime.start();
 
                 System.out.println();
-                System.out.println("SPARK is running.");
-                System.out.println("Node ID: " + identity.nodeId());
-                System.out.println("Listening on port: " + runtime.getPort());
+                System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
+                System.out.println(ConsoleColors.green("SPARK is running."));
+                System.out.println("Node ID: " + ConsoleColors.cyan(identity.nodeId()));
+                System.out.println("Listening on port: "
+                        + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
                 System.out.println("Advertised address: " + runtime.getAdvertisedHost());
-                System.out.println("Type 'help' to see available commands.");
+                System.out.println("Type " + ConsoleColors.yellow("help")
+                        + " to see available commands.");
 
                 new ConsoleApplication(runtime, input).run();
             }
 
         } catch (Exception exception) {
-            System.err.println("SPARK could not start: " + exception.getMessage());
+            System.err.println(ConsoleColors.red(
+                    "SPARK could not start: " + exception.getMessage()));
             exception.printStackTrace();
             System.exit(1);
         }
@@ -73,7 +78,7 @@ public final class SparkApplication {
             BufferedReader input) throws Exception {
 
         if (identityStorage.exists()) {
-            System.out.println("Existing identity found.");
+            System.out.println(ConsoleColors.green("Existing identity found."));
             char[] password = readPassword(input, "Identity password: ");
 
             try {
@@ -83,7 +88,8 @@ public final class SparkApplication {
             }
         }
 
-        System.out.println("No identity found. Creating a new identity.");
+        System.out.println(ConsoleColors.yellow(
+                "No identity found. Creating a new identity."));
 
         char[] password = readPassword(input, "Create password: ");
         char[] confirmation = readPassword(input, "Repeat password: ");
@@ -117,8 +123,8 @@ public final class SparkApplication {
         }
 
         if (!passwordWarningShown) {
-            System.out.println(
-                    "Warning: password input cannot be hidden in this terminal.");
+            System.out.println(ConsoleColors.yellow(
+                    "Warning: password input cannot be hidden in this terminal."));
             passwordWarningShown = true;
         }
 
@@ -172,7 +178,7 @@ public final class SparkApplication {
     }
 
     private static void printUsage() {
-        System.out.println("SPARK P2P");
+        System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
         System.out.println();
         System.out.println("Usage: mvn exec:java -Dexec.args=\"[options]\"");
         System.out.println();

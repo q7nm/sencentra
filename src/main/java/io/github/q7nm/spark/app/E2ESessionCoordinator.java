@@ -57,7 +57,7 @@ public class E2ESessionCoordinator {
 
     public void setDataHandler(Consumer<Packet> handler) {
         if (handler == null) {
-            throw new IllegalArgumentException("Handler must not be null");
+            throw new IllegalArgumentException("Data handler must not be null");
         }
 
         this.dataHandler = handler;
@@ -113,7 +113,7 @@ public class E2ESessionCoordinator {
                 case E2E_HELLO_REPLY -> onHelloReply(packet);
                 case E2E_AUTH -> onAuth(packet);
                 case E2E_READY -> onReady(packet);
-                case DATA -> dataHandler.accept(packet);
+                case DATA, DELIVERY_ACK -> dataHandler.accept(packet);
                 default -> throw new IllegalArgumentException(
                         "Unsupported delivered packet: " + packet.type());
             }

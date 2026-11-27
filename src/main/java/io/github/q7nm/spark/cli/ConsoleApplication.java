@@ -2,7 +2,9 @@ package io.github.q7nm.spark.cli;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.model.PeerInfo;
+import io.github.q7nm.spark.model.ReceivedMessage;
 import io.github.q7nm.spark.routing.Route;
+import io.github.q7nm.spark.util.ConsoleColors;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -22,12 +24,13 @@ public final class ConsoleApplication {
 
         this.runtime = runtime;
         this.input = input;
+        this.runtime.setMessageHandler(this::printIncomingMessage);
+        this.runtime.setDeliveryHandler(this::printDeliveryConfirmation);
     }
 
     public void run() throws IOException {
         while (true) {
-            System.out.print("spark> ");
-            System.out.flush();
+            printPrompt();
 
             String line = input.readLine();
 
@@ -36,7 +39,7 @@ public final class ConsoleApplication {
             }
         }
 
-        System.out.println("Stopping SPARK...");
+        System.out.println(ConsoleColors.gray("Stopping SPARK..."));
     }
 
     private boolean execute(String line) {
@@ -57,17 +60,22 @@ public final class ConsoleApplication {
                 case "disconnect" -> disconnect(parts);
                 case "discover" -> discover(parts);
                 case "probe" -> probe(parts);
+                case "session" -> establishSession(parts);
+                case "send" -> sendMessage(parts);
                 case "quit", "exit" -> {
                     return false;
                 }
-                default -> System.out.println("Unknown command. Type 'help'.");
+                default -> System.out.println(
+                        ConsoleColors.red("Unknown command.")
+                                + " Type " + ConsoleColors.yellow("help") + ".");
             }
         } catch (Exception exception) {
             if (exception instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
 
-            System.out.println("Error: " + rootMessage(exception));
+            System.out.println(ConsoleColors.red("Error: ")
+                    + rootMessage(exception));
         }
 
         return true;
@@ -81,7 +89,8 @@ public final class ConsoleApplication {
         int port = Integer.parseInt(parts[2]);
         runtime.connect(parts[1], port);
 
-        System.out.println("Connection started. Waiting for peer authentication.");
+        System.out.println(ConsoleColors.green("Connection started.")
+                + " Waiting for peer authentication.");
     }
 
     private void disconnect(String[] parts) {
@@ -90,12 +99,12 @@ public final class ConsoleApplication {
         }
 
         if (!runtime.isConnected(parts[1])) {
-            System.out.println("Peer is not connected.");
+            System.out.println(ConsoleColors.yellow("Peer is not connected."));
             return;
         }
 
         runtime.disconnect(parts[1]);
-        System.out.println("Peer disconnected.");
+        System.out.println(ConsoleColors.green("Peer disconnected."));
     }
 
     private void discover(String[] parts) throws IOException {
@@ -104,7 +113,8 @@ public final class ConsoleApplication {
         }
 
         String requestId = runtime.discoverRoute(parts[1]);
-        System.out.println("Route discovery started. Request ID: " + requestId);
+        System.out.println(ConsoleColors.green("Route discovery started.")
+                + " Request ID: " + requestId);
     }
 
     private void probe(String[] parts) throws Exception {
@@ -115,12 +125,40 @@ public final class ConsoleApplication {
         boolean reachable = runtime.probeRoute(parts[1]).get(6, TimeUnit.SECONDS);
 
         System.out.println(reachable
-                ? "Route is reachable."
-                : "Route is not reachable.");
+                ? ConsoleColors.green("Route is reachable.")
+                : ConsoleColors.red("Route is not reachable."));
+    }
+
+    private void establishSession(String[] parts) throws Exception {
+        if (parts.length != 2) {
+            throw new IllegalArgumentException("Usage: session <nodeId>");
+        }
+
+        if (runtime.hasSession(parts[1])) {
+            System.out.println(ConsoleColors.yellow("Secure session already exists."));
+            return;
+        }
+
+        System.out.println(ConsoleColors.blue("Establishing end-to-end session..."));
+        runtime.establishSession(parts[1]).get(12, TimeUnit.SECONDS);
+        System.out.println(ConsoleColors.green("Secure session established."));
+    }
+
+    private void sendMessage(String[] parts) throws Exception {
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Usage: send <nodeId> <message>");
+        }
+
+        String messageId = runtime.sendMessage(parts[1], parts[2]);
+
+        System.out.println(ConsoleColors.green("Message sent to network.")
+                + " Waiting for delivery confirmation. ID: "
+                + ConsoleColors.gray(messageId));
     }
 
     private void printStatus() throws Exception {
-        System.out.println("Node ID: " + runtime.getNodeId());
+        System.out.println(ConsoleColors.bold("Node status"));
+        System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
         System.out.println("Listening: " + runtime.getAdvertisedHost()
                 + ":" + runtime.getPort());
         System.out.println("Connected peers: " + runtime.getConnectedPeerCount());
@@ -132,20 +170,23 @@ public final class ConsoleApplication {
         List<PeerInfo> peers = runtime.getKnownPeers();
 
         if (peers.isEmpty()) {
-            System.out.println("No known peers.");
+            System.out.println(ConsoleColors.gray("No known peers."));
             return;
         }
 
+        System.out.println(ConsoleColors.bold("Known peers"));
+
         for (PeerInfo peer : peers) {
             String status = runtime.isConnected(peer.nodeId())
-                    ? "ONLINE"
-                    : "OFFLINE";
+                    ? ConsoleColors.green("ONLINE")
+                    : ConsoleColors.gray("OFFLINE");
 
             String name = peer.displayName() == null
                     ? "-"
                     : peer.displayName();
 
-            System.out.println(status + "  " + peer.nodeId() + "  " + name);
+            System.out.println(status + "  "
+                    + ConsoleColors.cyan(peer.nodeId()) + "  " + name);
         }
     }
 
@@ -153,29 +194,63 @@ public final class ConsoleApplication {
         List<Route> routes = runtime.getRoutes();
 
         if (routes.isEmpty()) {
-            System.out.println("No routes found.");
+            System.out.println(ConsoleColors.gray("No routes found."));
             return;
         }
 
+        System.out.println(ConsoleColors.bold("Known routes"));
+
         for (Route route : routes) {
             System.out.println(
-                    route.destinationId()
+                    ConsoleColors.cyan(route.destinationId())
                             + "  hops=" + route.hopCount()
-                            + "  " + String.join(" -> ", route.path()));
+                            + "  " + ConsoleColors.green(String.join(" -> ", route.path())));
         }
     }
 
+    private void printIncomingMessage(ReceivedMessage message) {
+        synchronized (System.out) {
+            System.out.println();
+            System.out.println(ConsoleColors.magenta("[NEW MESSAGE]")
+                    + " from " + ConsoleColors.cyan(message.sourceId()));
+            System.out.println(ConsoleColors.bold(message.text()));
+            printPrompt();
+        }
+    }
+
+    private void printDeliveryConfirmation(String messageId) {
+        synchronized (System.out) {
+            System.out.println();
+            System.out.println(ConsoleColors.green("[DELIVERED]")
+                    + " Message " + ConsoleColors.gray(messageId));
+            printPrompt();
+        }
+    }
+
+    private void printPrompt() {
+        System.out.print(ConsoleColors.bold(ConsoleColors.cyan("spark> ")));
+        System.out.flush();
+    }
+
     private void printHelp() {
-        System.out.println("Available commands:");
-        System.out.println("  help                       Show this help");
-        System.out.println("  status                     Show node status");
-        System.out.println("  peers                      Show known peers");
-        System.out.println("  connect <host> <port>      Connect to a peer");
-        System.out.println("  disconnect <nodeId>        Disconnect from a peer");
-        System.out.println("  routes                     Show known routes");
-        System.out.println("  discover <nodeId>          Discover a route");
-        System.out.println("  probe <nodeId>             Check a known route");
-        System.out.println("  quit                       Stop SPARK");
+        System.out.println(ConsoleColors.bold("Available commands:"));
+        printCommand("help", "Show this help");
+        printCommand("status", "Show node status");
+        printCommand("peers", "Show known peers");
+        printCommand("connect <host> <port>", "Connect to a peer");
+        printCommand("disconnect <nodeId>", "Disconnect from a peer");
+        printCommand("routes", "Show known routes");
+        printCommand("discover <nodeId>", "Discover a route");
+        printCommand("probe <nodeId>", "Check a known route");
+        printCommand("session <nodeId>", "Establish an end-to-end secure session");
+        printCommand("send <nodeId> <message>", "Send an encrypted message");
+        printCommand("quit", "Stop SPARK");
+    }
+
+    private void printCommand(String command, String description) {
+        System.out.printf("  %-36s %s%n",
+                ConsoleColors.yellow(command),
+                ConsoleColors.gray(description));
     }
 
     private String rootMessage(Throwable error) {

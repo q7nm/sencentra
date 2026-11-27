@@ -2,6 +2,8 @@ package io.github.q7nm.spark.app;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.model.ReceivedMessage;
 import io.github.q7nm.spark.network.ConnectionManager;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.network.TcpClient;
@@ -15,18 +17,23 @@ import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
 import io.github.q7nm.spark.security.AuthService;
+import io.github.q7nm.spark.security.EncryptionService;
 import io.github.q7nm.spark.security.EndToEndHandshakeService;
 import io.github.q7nm.spark.security.HelloService;
 import io.github.q7nm.spark.security.KeyAgreementService;
 import io.github.q7nm.spark.security.KeyConfirmationService;
+import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
 import io.github.q7nm.spark.util.AppPaths;
+import io.github.q7nm.spark.util.ConsoleColors;
 
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 public final class NodeRuntime implements AutoCloseable {
 
@@ -34,12 +41,15 @@ public final class NodeRuntime implements AutoCloseable {
     private final String advertisedHost;
     private final DatabaseManager databaseManager;
     private final PeerStorage peerStorage;
+    private final MessageStorage messageStorage;
     private final ConnectionManager connectionManager;
     private final PeerManager peerManager;
     private final RoutingTable routingTable;
     private final RouteDiscoveryService routeDiscoveryService;
     private final RouteProbeService routeProbeService;
     private final PacketDispatcher packetDispatcher;
+    private final E2ESessionCoordinator sessionCoordinator;
+    private final MessagingService messagingService;
     private final TcpServer tcpServer;
     private final TcpClient tcpClient;
 
@@ -71,6 +81,7 @@ public final class NodeRuntime implements AutoCloseable {
         databaseManager.initialize();
 
         this.peerStorage = new PeerStorage(databaseManager);
+        this.messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
         this.peerManager = new PeerManager(connectionManager);
         this.routingTable = new RoutingTable(identity.nodeId());
@@ -124,12 +135,23 @@ public final class NodeRuntime implements AutoCloseable {
                 new KeyAgreementService(),
                 new KeyConfirmationService());
 
-        E2ESessionCoordinator sessionCoordinator = new E2ESessionCoordinator(
+        this.sessionCoordinator = new E2ESessionCoordinator(
                 identity,
                 handshakeService,
                 packetDispatcher.getDataRoutingService(),
                 objectMapper);
 
+        this.messagingService = new MessagingService(
+                identity,
+                sessionCoordinator::findSession,
+                packetDispatcher.getDataRoutingService(),
+                peerStorage,
+                messageStorage,
+                new EncryptionService(),
+                new MessageSignatureService(),
+                objectMapper);
+
+        sessionCoordinator.setDataHandler(messagingService::handleDelivered);
         packetDispatcher.setLocalDeliveryHandler(sessionCoordinator::handleDelivered);
 
         this.tcpServer = new TcpServer(
@@ -195,6 +217,28 @@ public final class NodeRuntime implements AutoCloseable {
         return routeProbeService.probeRoute(destinationId);
     }
 
+    public CompletableFuture<Void> establishSession(String destinationId)
+            throws Exception {
+        return sessionCoordinator.establishSession(destinationId);
+    }
+
+    public boolean hasSession(String peerId) {
+        return sessionCoordinator.findSession(peerId).isPresent();
+    }
+
+    public String sendMessage(String destinationId, String text)
+            throws Exception {
+        return messagingService.sendMessage(destinationId, text);
+    }
+
+    public void setMessageHandler(Consumer<ReceivedMessage> handler) {
+        messagingService.setMessageHandler(handler);
+    }
+
+    public void setDeliveryHandler(Consumer<String> handler) {
+        messagingService.setDeliveryHandler(handler);
+    }
+
     public String getNodeId() {
         return identity.nodeId();
     }
@@ -238,7 +282,7 @@ public final class NodeRuntime implements AutoCloseable {
         if (!closed) {
             String message = error.getMessage();
 
-            System.err.println("[spark] Network error: "
+            System.err.println(ConsoleColors.red("[spark] Network error: ")
                     + (message == null ? error.getClass().getSimpleName() : message));
         }
     }
