@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 public class PeerAnnouncementService {
@@ -154,7 +155,11 @@ public class PeerAnnouncementService {
 
         verifyAnnouncement(payload);
 
-        boolean newPeer = peerStorage.findPeerById(payload.nodeId()).isEmpty();
+        PeerInfo existingPeer = peerStorage.findPeerById(payload.nodeId()).orElse(null);
+        boolean newPeer = existingPeer == null;
+        boolean updatedProfile = existingPeer != null
+                && !Objects.equals(existingPeer.displayName(), payload.displayName());
+
         List<PeerAddress> existingAddresses = peerStorage.findAddresses(payload.nodeId());
 
         long latestAnnouncement = existingAddresses.stream()
@@ -166,10 +171,9 @@ public class PeerAnnouncementService {
             return false;
         }
 
-        boolean updatedAnnouncement = existingAddresses.stream().noneMatch(address ->
+        boolean newAddress = existingAddresses.stream().noneMatch(address ->
                 address.host().equals(payload.host())
-                        && address.port() == payload.port()
-                        && address.announcedAt() >= payload.announcedAt());
+                        && address.port() == payload.port());
 
         long currentTime = System.currentTimeMillis();
 
@@ -192,7 +196,7 @@ public class PeerAnnouncementService {
         peerStorage.savePeer(peerInfo);
         peerStorage.saveAddress(peerAddress);
 
-        return newPeer || updatedAnnouncement;
+        return newPeer || newAddress || updatedProfile;
     }
 
     private void verifyAnnouncement(PeerAnnouncePayload payload)
