@@ -53,11 +53,6 @@ public final class ChatService {
     public CompletableFuture<Void> prepareConversation(String destinationId) {
         validateNodeId(destinationId);
 
-        if (routingTable.findRoute(destinationId).isPresent()
-                && sessionCoordinator.findSession(destinationId).isPresent()) {
-            return CompletableFuture.completedFuture(null);
-        }
-
         CompletableFuture<Void> preparation = new CompletableFuture<>();
         CompletableFuture<Void> existing = pendingPreparations.putIfAbsent(
                 destinationId,
