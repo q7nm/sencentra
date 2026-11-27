@@ -114,6 +114,27 @@ public final class VaultManagerCheck {
                     throw new IllegalStateException("History key changed after password change");
                 }
 
+                HistoryEncryptionService restoredHistory =
+                        new HistoryEncryptionService(restoredHistoryKey);
+                byte[] historyAfterRestart = restoredHistory.decrypt(
+                        encrypted,
+                        "message-1",
+                        nodeId,
+                        "peer-id");
+
+                if (!"Persistent encrypted history".equals(
+                        new String(historyAfterRestart, StandardCharsets.UTF_8))) {
+                    throw new IllegalStateException("History could not be opened after password change");
+                }
+
+                restoredHistory.close();
+                Arrays.fill(historyAfterRestart, (byte) 0);
+
+                NodeIdentity identityAfterPasswordChange = identityStorage.load();
+                if (!nodeId.equals(identityAfterPasswordChange.nodeId())) {
+                    throw new IllegalStateException("Identity could not be opened after password change");
+                }
+
                 System.out.println("Vault create and unlock: passed");
                 System.out.println("Independent purpose keys: passed");
                 System.out.println("Wrong password rejection: passed");
@@ -125,6 +146,7 @@ public final class VaultManagerCheck {
                 Arrays.fill(historyKey, (byte) 0);
                 Arrays.fill(restoredIdentityKey, (byte) 0);
                 Arrays.fill(restoredHistoryKey, (byte) 0);
+                Arrays.fill(encrypted, (byte) 0);
                 Arrays.fill(password, '\0');
                 Arrays.fill(wrongPassword, '\0');
                 Arrays.fill(replacementPassword, '\0');

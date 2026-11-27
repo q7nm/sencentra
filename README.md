@@ -88,7 +88,7 @@ The receiver displays the decrypted message. The sender receives a signed delive
 - `peer` — known peers and peer exchange
 - `protocol` — packets, payloads, framing and packet dispatch
 - `routing` — route discovery, route probing and packet forwarding
-- `security` — authentication, key agreement and secure sessions
+- `security` — authentication, key agreement, secure sessions and the local password vault
 - `storage` — SQLite database and repositories
 
 `ChatService` is the interface intended for both the console and the future GTK user interface. It prepares the route and secure session before sending a message. The console does not implement that workflow itself.
@@ -107,6 +107,7 @@ The receiver displays the decrypted message. The sender receives a signed delive
 | `probe <nodeId>` | Check an existing route |
 | `session <nodeId>` | Find or verify a route and establish a secure session |
 | `send <nodeId> <message>` | Prepare the route/session and send an encrypted message |
+| `history <nodeId> [limit]` | Show locally saved conversation history |
 | `quit` | Stop SPARK |
 
 The network payload remains end-to-end encrypted. A separate local AES-256-GCM key, derived from the vault master key, encrypts message text before it is saved to SQLite. The local history key is different from the identity key and from E2E session keys. The `history <nodeId> [limit]` command displays saved conversation history after restart.
@@ -129,7 +130,7 @@ mvn -q test-compile exec:java -Dexec.mainClass=io.github.q7nm.spark.RoutedHandsh
 
 ## Data location
 
-SPARK stores its database and encrypted identity in the user's application data directory.
+SPARK stores its database, encrypted identity and password vault in the user's application data directory.
 
 - Linux: `~/.local/share/spark` by default
 - Windows: `%LOCALAPPDATA%/SPARK`
