@@ -136,7 +136,8 @@ public final class ConsoleApplication {
             throw new IllegalArgumentException("Usage: session <nodeId>");
         }
 
-        System.out.println(ConsoleColors.blue("Preparing route and secure session..."));
+        System.out.println(ConsoleColors.blue(
+                "Trying a direct connection, selecting the best route and establishing a secure session..."));
         runtime.getChatService().prepareConversation(parts[1]).get(30, TimeUnit.SECONDS);
         System.out.println(ConsoleColors.green("Route ready. Secure session established."));
     }

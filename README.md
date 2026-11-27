@@ -69,6 +69,8 @@ Establish an end-to-end session:
 session <nodeId-of-B>
 ```
 
+When preparing a conversation, SPARK first tries a direct TCP connection using the peer addresses learned through peer exchange. If that does not work, it checks an existing routed path or discovers one through connected peers. Route discovery collects replies briefly and keeps the route with the fewest hops. A directly connected peer is represented as a one-hop route and takes priority over multi-hop routes.
+
 Send a message:
 
 ```text
@@ -105,7 +107,7 @@ The receiver displays the decrypted message. The sender receives a signed delive
 | `routes` | Show known routes |
 | `discover <nodeId>` | Start route discovery |
 | `probe <nodeId>` | Check an existing route |
-| `session <nodeId>` | Find or verify a route and establish a secure session |
+| `session <nodeId>` | Try a direct connection, select the best route and establish a secure session |
 | `send <nodeId> <message>` | Prepare the route/session and send an encrypted message |
 | `history <nodeId> [limit]` | Show locally saved conversation history |
 | `quit` | Stop SPARK |

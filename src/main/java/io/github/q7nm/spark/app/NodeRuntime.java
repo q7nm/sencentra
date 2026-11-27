@@ -289,8 +289,11 @@ public final class NodeRuntime implements AutoCloseable {
                 throw new CompletionException(exception);
             }
 
+            long overallDeadline = System.currentTimeMillis() + 8_000;
+
             for (PeerAddress address : addresses) {
-                if (peerManager.isConnected(destinationId)) {
+                if (System.currentTimeMillis() >= overallDeadline
+                        || peerManager.isConnected(destinationId)) {
                     return true;
                 }
 
@@ -302,7 +305,9 @@ public final class NodeRuntime implements AutoCloseable {
                     continue;
                 }
 
-                long deadline = System.currentTimeMillis() + 6_000;
+                long deadline = Math.min(
+                        overallDeadline,
+                        System.currentTimeMillis() + 6_000);
 
                 while (System.currentTimeMillis() < deadline) {
                     if (peerManager.isConnected(destinationId)) {
