@@ -56,6 +56,7 @@ public final class ConsoleApplication {
                 case "help" -> printHelp();
                 case "status" -> printStatus();
                 case "peers" -> printPeers();
+                case "rename" -> renamePeer(parts);
                 case "routes" -> printRoutes();
                 case "connect" -> connect(parts);
                 case "disconnect" -> disconnect(parts);
@@ -213,13 +214,30 @@ public final class ConsoleApplication {
                     ? ConsoleColors.green("ONLINE")
                     : ConsoleColors.gray("OFFLINE");
 
-            String name = peer.displayName() == null
-                    ? "-"
+            String name = peer.nickname() != null && !peer.nickname().isBlank()
+                    ? peer.nickname()
                     : peer.displayName();
 
-            System.out.println(status + "  "
-                    + ConsoleColors.cyan(peer.nodeId()) + "  " + name);
+            if (name == null || name.isBlank()) {
+                System.out.println(status + "  " + ConsoleColors.cyan(peer.nodeId()));
+            } else {
+                System.out.println(status + "  " + ConsoleColors.bold(name));
+                System.out.println("         " + ConsoleColors.gray(peer.nodeId()));
+            }
         }
+    }
+
+    private void renamePeer(String[] parts) throws Exception {
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Usage: rename <nodeId> <name|->");
+        }
+
+        String nickname = parts[2].equals("-") ? null : parts[2];
+        runtime.renamePeer(parts[1], nickname);
+
+        System.out.println(nickname == null
+                ? ConsoleColors.green("Contact name cleared.")
+                : ConsoleColors.green("Contact renamed to ") + nickname);
     }
 
     private void printRoutes() {
@@ -242,9 +260,18 @@ public final class ConsoleApplication {
 
     private void printIncomingMessage(ReceivedMessage message) {
         synchronized (System.out) {
+            String label;
+
+            try {
+                label = runtime.getPeerLabel(message.sourceId());
+            } catch (Exception exception) {
+                label = message.sourceId();
+            }
+
             System.out.println();
             System.out.println(ConsoleColors.magenta("[NEW MESSAGE]")
-                    + " from " + ConsoleColors.cyan(message.sourceId()));
+                    + " from " + ConsoleColors.bold(label));
+            System.out.println(ConsoleColors.gray(message.sourceId()));
             System.out.println(ConsoleColors.bold(message.text()));
             printPrompt();
         }
@@ -269,6 +296,7 @@ public final class ConsoleApplication {
         printCommand("help", "Show this help");
         printCommand("status", "Show node status");
         printCommand("peers", "Show known peers");
+        printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
         printCommand("connect <host> <port>", "Connect to a peer");
         printCommand("disconnect <nodeId>", "Disconnect from a peer");
         printCommand("routes", "Show known routes");

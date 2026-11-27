@@ -79,6 +79,14 @@ send <nodeId-of-B> Hello from SPARK!
 
 The receiver displays the decrypted message. The sender receives a signed delivery acknowledgement and changes the stored message status to `DELIVERED`.
 
+## Contacts and peer addresses
+
+A contact is identified by its stable Node ID, which is derived from the node's Ed25519 public key. IP addresses and ports are only connection hints and can change.
+
+Peer address announcements are signed by the announcing node. Other peers verify the signature and the Node ID before saving or forwarding an address. Announcements include a timestamp and expire after seven days. A newer signed announcement updates the address information; older announcements cannot replace newer information. This protects the address book from unsigned or modified third-party announcements, but it does not solve NAT traversal or discover a public address when a node has no way to announce to the network.
+
+The `peers` command displays the stable Node ID. A user can assign a local contact name with `rename <nodeId> <name>`. This name is stored only in the local database and is not sent to other peers. Use `rename <nodeId> -` to clear it. If two contacts have the same name, their Node IDs still distinguish them.
+
 ## Project structure
 
 - `app` — application startup and high-level chat workflow
@@ -102,6 +110,7 @@ The receiver displays the decrypted message. The sender receives a signed delive
 | `help` | Show available commands |
 | `status` | Show node status |
 | `peers` | Show known peers |
+| `rename <nodeId> <name|->` | Set or clear a local contact name |
 | `connect <host> <port>` | Connect to another node |
 | `disconnect <nodeId>` | Disconnect from a peer |
 | `routes` | Show known routes |

@@ -27,13 +27,14 @@ public class PeerStorage {
                     node_id,
                     public_key,
                     display_name,
+                    nickname,
                     first_seen,
                     last_seen
                 )
-                VALUES (?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(node_id) DO UPDATE SET
                     public_key = excluded.public_key,
-                    display_name = COALESCE(excluded.display_name, peers.display_name),
+                    display_name = excluded.display_name,
                     last_seen = excluded.last_seen
                 """;
 
@@ -43,8 +44,9 @@ public class PeerStorage {
             statement.setString(1, peer.nodeId());
             statement.setBytes(2, peer.publicKey());
             statement.setString(3, peer.displayName());
-            statement.setLong(4, peer.firstSeen());
-            statement.setLong(5, peer.lastSeen());
+            statement.setString(4, peer.nickname());
+            statement.setLong(5, peer.firstSeen());
+            statement.setLong(6, peer.lastSeen());
 
             statement.executeUpdate();
         }
@@ -54,7 +56,7 @@ public class PeerStorage {
             throws SQLException {
 
         String sql = """
-                SELECT node_id, public_key, display_name, first_seen, last_seen
+                SELECT node_id, public_key, display_name, nickname, first_seen, last_seen
                 FROM peers
                 WHERE node_id = ?
                 """;
@@ -78,7 +80,7 @@ public class PeerStorage {
     public List<PeerInfo> findAllPeers() throws SQLException {
 
         String sql = """
-                SELECT node_id, public_key, display_name, first_seen, last_seen
+                SELECT node_id, public_key, display_name, nickname, first_seen, last_seen
                 FROM peers
                 ORDER BY last_seen DESC
                 """;
@@ -97,6 +99,41 @@ public class PeerStorage {
         return peers;
     }
 
+    public void updateNickname(String nodeId, String nickname)
+            throws SQLException {
+
+        if (nodeId == null || nodeId.isBlank()) {
+            throw new IllegalArgumentException("Node ID must not be empty");
+        }
+
+        String normalizedNickname = nickname == null ? null : nickname.trim();
+
+        if (normalizedNickname != null && normalizedNickname.isEmpty()) {
+            normalizedNickname = null;
+        }
+
+        if (normalizedNickname != null && normalizedNickname.length() > 64) {
+            throw new IllegalArgumentException("Nickname must not exceed 64 characters");
+        }
+
+        String sql = """
+                UPDATE peers
+                SET nickname = ?
+                WHERE node_id = ?
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, normalizedNickname);
+            statement.setString(2, nodeId);
+
+            if (statement.executeUpdate() == 0) {
+                throw new IllegalArgumentException("Unknown peer: " + nodeId);
+            }
+        }
+    }
+
     public void saveAddress(PeerAddress address) throws SQLException {
 
         String sql = """
@@ -104,13 +141,25 @@ public class PeerStorage {
                     node_id,
                     host,
                     port,
-                    last_successful
+                    last_successful,
+                    announced_at,
+                    signature
                 )
-                VALUES (?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(node_id, host, port) DO UPDATE SET
                     last_successful = COALESCE(
                         excluded.last_successful,
-                        peer_addresses.last_successful)
+                        peer_addresses.last_successful),
+                    announced_at = CASE
+                        WHEN excluded.announced_at >= peer_addresses.announced_at
+                        THEN excluded.announced_at
+                        ELSE peer_addresses.announced_at
+                    END,
+                    signature = CASE
+                        WHEN excluded.announced_at >= peer_addresses.announced_at
+                        THEN excluded.signature
+                        ELSE peer_addresses.signature
+                    END
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -126,6 +175,9 @@ public class PeerStorage {
                 statement.setLong(4, address.lastSuccessful());
             }
 
+            statement.setLong(5, address.announcedAt());
+            statement.setBytes(6, address.signature());
+
             statement.executeUpdate();
         }
     }
@@ -134,10 +186,12 @@ public class PeerStorage {
             throws SQLException {
 
         String sql = """
-                SELECT node_id, host, port, last_successful
+                SELECT node_id, host, port, last_successful, announced_at, signature
                 FROM peer_addresses
                 WHERE node_id = ?
-                ORDER BY last_successful DESC
+                  AND announced_at >= ?
+                  AND signature IS NOT NULL
+                ORDER BY announced_at DESC, last_successful DESC
                 """;
 
         List<PeerAddress> addresses = new ArrayList<>();
@@ -146,6 +200,8 @@ public class PeerStorage {
                 PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, nodeId);
+            statement.setLong(2, System.currentTimeMillis()
+                    - PeerAddress.ADDRESS_TTL_MILLIS);
 
             try (ResultSet resultSet = statement.executeQuery()) {
 
@@ -161,12 +217,30 @@ public class PeerStorage {
                             resultSet.getString("node_id"),
                             resultSet.getString("host"),
                             resultSet.getInt("port"),
-                            timestamp));
+                            timestamp,
+                            resultSet.getLong("announced_at"),
+                            resultSet.getBytes("signature")));
                 }
             }
         }
 
         return addresses;
+    }
+
+    public void deleteExpiredAddresses(long cutoff)
+            throws SQLException {
+
+        String sql = """
+                DELETE FROM peer_addresses
+                WHERE announced_at < ? OR signature IS NULL
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, cutoff);
+            statement.executeUpdate();
+        }
     }
 
     public void updateLastSeen(String nodeId, long timestamp)
@@ -234,6 +308,7 @@ public class PeerStorage {
                 resultSet.getString("node_id"),
                 resultSet.getBytes("public_key"),
                 resultSet.getString("display_name"),
+                resultSet.getString("nickname"),
                 resultSet.getLong("first_seen"),
                 resultSet.getLong("last_seen"));
     }

@@ -46,6 +46,7 @@ public class DatabaseManager {
                         node_id TEXT PRIMARY KEY,
                         public_key BLOB NOT NULL,
                         display_name TEXT,
+                        nickname TEXT,
                         first_seen INTEGER NOT NULL,
                         last_seen INTEGER NOT NULL
                     )
@@ -58,6 +59,8 @@ public class DatabaseManager {
                         host TEXT NOT NULL,
                         port INTEGER NOT NULL,
                         last_successful INTEGER,
+                        announced_at INTEGER NOT NULL DEFAULT 0,
+                        signature BLOB,
                         FOREIGN KEY (node_id)
                             REFERENCES peers(node_id)
                             ON DELETE CASCADE,
@@ -84,6 +87,19 @@ public class DatabaseManager {
                         setting_value TEXT NOT NULL
                     )
                     """);
+
+            if (!hasColumn(connection, "peers", "nickname")) {
+                statement.execute("ALTER TABLE peers ADD COLUMN nickname TEXT");
+            }
+
+            if (!hasColumn(connection, "peer_addresses", "announced_at")) {
+                statement.execute(
+                        "ALTER TABLE peer_addresses ADD COLUMN announced_at INTEGER NOT NULL DEFAULT 0");
+            }
+
+            if (!hasColumn(connection, "peer_addresses", "signature")) {
+                statement.execute("ALTER TABLE peer_addresses ADD COLUMN signature BLOB");
+            }
 
             if (!hasColumn(connection, "messages", "local_payload")) {
                 statement.execute("ALTER TABLE messages ADD COLUMN local_payload BLOB");

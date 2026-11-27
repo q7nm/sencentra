@@ -7,7 +7,9 @@ public record PeerAnnouncePayload(
         byte[] publicKey,
         String displayName,
         String host,
-        int port) {
+        int port,
+        long announcedAt,
+        byte[] signature) {
 
     private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
@@ -32,11 +34,25 @@ public record PeerAnnouncePayload(
             throw new IllegalArgumentException("Invalid port");
         }
 
+        if (announcedAt <= 0) {
+            throw new IllegalArgumentException("Invalid announcement timestamp");
+        }
+
+        if (signature == null || signature.length != 64) {
+            throw new IllegalArgumentException("Invalid announcement signature");
+        }
+
         publicKey = publicKey.clone();
+        signature = signature.clone();
     }
 
     @Override
     public byte[] publicKey() {
         return publicKey.clone();
+    }
+
+    @Override
+    public byte[] signature() {
+        return signature.clone();
     }
 }

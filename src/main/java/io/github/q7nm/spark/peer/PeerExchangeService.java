@@ -7,6 +7,7 @@ import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
 import io.github.q7nm.spark.protocol.PeerListPayload;
 
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,7 +32,8 @@ public class PeerExchangeService {
         this.objectMapper = objectMapper;
     }
 
-    public Packet createAnnouncementPacket(String destinationId) {
+    public Packet createAnnouncementPacket(String destinationId)
+            throws GeneralSecurityException {
         PeerAnnouncePayload announcement = announcementService.createAnnouncement();
 
         return new Packet(

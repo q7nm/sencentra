@@ -1,11 +1,14 @@
-
 package io.github.q7nm.spark.peer;
 
 public record PeerAddress(
         String nodeId,
         String host,
         int port,
-        Long lastSuccessful) {
+        Long lastSuccessful,
+        long announcedAt,
+        byte[] signature) {
+
+    public static final long ADDRESS_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000;
 
     public PeerAddress {
         if (nodeId == null || nodeId.isBlank()) {
@@ -19,5 +22,20 @@ public record PeerAddress(
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("Invalid port");
         }
+
+        signature = signature == null ? null : signature.clone();
+    }
+
+    public PeerAddress(
+            String nodeId,
+            String host,
+            int port,
+            Long lastSuccessful) {
+        this(nodeId, host, port, lastSuccessful, 0, null);
+    }
+
+    @Override
+    public byte[] signature() {
+        return signature == null ? null : signature.clone();
     }
 }

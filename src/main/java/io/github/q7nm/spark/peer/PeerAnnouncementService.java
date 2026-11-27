@@ -5,7 +5,14 @@ import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
 import io.github.q7nm.spark.protocol.PeerListPayload;
 import io.github.q7nm.spark.storage.PeerStorage;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.MessageDigest;
+import java.security.Signature;
+import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,6 +21,11 @@ import java.util.List;
 import java.util.Set;
 
 public class PeerAnnouncementService {
+
+    public static final long ADDRESS_TTL_MILLIS = PeerAddress.ADDRESS_TTL_MILLIS;
+
+    private static final long MAX_CLOCK_SKEW_MILLIS = 5L * 60 * 1000;
+    private static final String SIGNATURE_DOMAIN = "SPARK-PEER-ANNOUNCEMENT-V1";
 
     private final NodeIdentity localIdentity;
     private final PeerStorage peerStorage;
@@ -39,6 +51,10 @@ public class PeerAnnouncementService {
             throw new IllegalArgumentException("Invalid local port");
         }
 
+        if (displayName != null && displayName.length() > 64) {
+            throw new IllegalArgumentException("Display name is too long");
+        }
+
         this.localIdentity = localIdentity;
         this.peerStorage = peerStorage;
         this.localHost = localHost;
@@ -46,17 +62,33 @@ public class PeerAnnouncementService {
         this.displayName = displayName;
     }
 
-    public PeerAnnouncePayload createAnnouncement() {
-        return new PeerAnnouncePayload(
-                localIdentity.nodeId(),
-                localIdentity.keyPair().getPublic().getEncoded(),
+    public PeerAnnouncePayload createAnnouncement()
+            throws GeneralSecurityException {
+
+        String nodeId = localIdentity.nodeId();
+        byte[] publicKey = localIdentity.keyPair().getPublic().getEncoded();
+        long announcedAt = System.currentTimeMillis();
+
+        byte[] signature = signAnnouncement(
+                nodeId,
+                publicKey,
                 displayName,
                 localHost,
-                localPort);
+                localPort,
+                announcedAt);
+
+        return new PeerAnnouncePayload(
+                nodeId,
+                publicKey,
+                displayName,
+                localHost,
+                localPort,
+                announcedAt,
+                signature);
     }
 
     public List<PeerAnnouncePayload> createKnownAnnouncements()
-            throws SQLException {
+            throws SQLException, GeneralSecurityException {
 
         List<PeerAnnouncePayload> announcements = new ArrayList<>();
         Set<String> includedIds = new HashSet<>();
@@ -81,13 +113,20 @@ public class PeerAnnouncementService {
             }
 
             PeerAddress address = addresses.get(0);
+            byte[] signature = address.signature();
+
+            if (signature == null) {
+                continue;
+            }
 
             announcements.add(new PeerAnnouncePayload(
                     peer.nodeId(),
                     peer.publicKey(),
                     peer.displayName(),
                     address.host(),
-                    address.port()));
+                    address.port(),
+                    address.announcedAt(),
+                    signature));
         }
 
         return List.copyOf(announcements);
@@ -113,13 +152,24 @@ public class PeerAnnouncementService {
             throw new SecurityException("Node ID does not match public key");
         }
 
-        boolean newPeer = peerStorage.findPeerById(payload.nodeId()).isEmpty();
+        verifyAnnouncement(payload);
 
+        boolean newPeer = peerStorage.findPeerById(payload.nodeId()).isEmpty();
         List<PeerAddress> existingAddresses = peerStorage.findAddresses(payload.nodeId());
 
-        boolean newAddress = existingAddresses.stream().noneMatch(address ->
+        long latestAnnouncement = existingAddresses.stream()
+                .mapToLong(PeerAddress::announcedAt)
+                .max()
+                .orElse(0);
+
+        if (payload.announcedAt() < latestAnnouncement) {
+            return false;
+        }
+
+        boolean updatedAnnouncement = existingAddresses.stream().noneMatch(address ->
                 address.host().equals(payload.host())
-                        && address.port() == payload.port());
+                        && address.port() == payload.port()
+                        && address.announcedAt() >= payload.announcedAt());
 
         long currentTime = System.currentTimeMillis();
 
@@ -127,6 +177,7 @@ public class PeerAnnouncementService {
                 payload.nodeId(),
                 payload.publicKey(),
                 payload.displayName(),
+                null,
                 currentTime,
                 currentTime);
 
@@ -134,11 +185,89 @@ public class PeerAnnouncementService {
                 payload.nodeId(),
                 payload.host(),
                 payload.port(),
-                null);
+                null,
+                payload.announcedAt(),
+                payload.signature());
 
         peerStorage.savePeer(peerInfo);
         peerStorage.saveAddress(peerAddress);
 
-        return newPeer || newAddress;
+        return newPeer || updatedAnnouncement;
+    }
+
+    private void verifyAnnouncement(PeerAnnouncePayload payload)
+            throws GeneralSecurityException {
+
+        long now = System.currentTimeMillis();
+
+        if (payload.announcedAt() > now + MAX_CLOCK_SKEW_MILLIS
+                || now - payload.announcedAt() > ADDRESS_TTL_MILLIS) {
+            throw new SecurityException("Peer announcement has expired");
+        }
+
+        var publicKey = KeyFactory.getInstance("Ed25519").generatePublic(
+                new X509EncodedKeySpec(payload.publicKey()));
+
+        Signature verifier = Signature.getInstance("Ed25519");
+        verifier.initVerify(publicKey);
+        verifier.update(createSignedData(
+                payload.nodeId(),
+                payload.publicKey(),
+                payload.displayName(),
+                payload.host(),
+                payload.port(),
+                payload.announcedAt()));
+
+        if (!verifier.verify(payload.signature())) {
+            throw new SecurityException("Invalid peer announcement signature");
+        }
+    }
+
+    private byte[] signAnnouncement(
+            String nodeId,
+            byte[] publicKey,
+            String displayName,
+            String host,
+            int port,
+            long announcedAt) throws GeneralSecurityException {
+
+        Signature signer = Signature.getInstance("Ed25519");
+        signer.initSign(localIdentity.keyPair().getPrivate());
+        signer.update(createSignedData(
+                nodeId, publicKey, displayName, host, port, announcedAt));
+        return signer.sign();
+    }
+
+    private byte[] createSignedData(
+            String nodeId,
+            byte[] publicKey,
+            String displayName,
+            String host,
+            int port,
+            long announcedAt) {
+
+        try {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+
+            try (DataOutputStream output = new DataOutputStream(buffer)) {
+                output.writeUTF(SIGNATURE_DOMAIN);
+                output.writeUTF(nodeId);
+                output.writeInt(publicKey.length);
+                output.write(publicKey);
+                output.writeBoolean(displayName != null);
+
+                if (displayName != null) {
+                    output.writeUTF(displayName);
+                }
+
+                output.writeUTF(host);
+                output.writeInt(port);
+                output.writeLong(announcedAt);
+            }
+
+            return buffer.toByteArray();
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not encode peer announcement", exception);
+        }
     }
 }

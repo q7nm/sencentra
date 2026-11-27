@@ -91,6 +91,8 @@ public final class NodeRuntime implements AutoCloseable {
         databaseManager.initialize();
 
         this.peerStorage = new PeerStorage(databaseManager);
+        this.peerStorage.deleteExpiredAddresses(
+                System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         MessageStorage messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
         this.peerManager = new PeerManager(connectionManager);
@@ -230,6 +232,32 @@ public final class NodeRuntime implements AutoCloseable {
         return peerStorage.findAllPeers();
     }
 
+    public void renamePeer(String peerId, String nickname)
+            throws SQLException {
+        peerStorage.updateNickname(peerId, nickname);
+    }
+
+    public String getPeerLabel(String peerId)
+            throws SQLException {
+        Optional<PeerInfo> peer = peerStorage.findPeerById(peerId);
+
+        if (peer.isEmpty()) {
+            return peerId;
+        }
+
+        PeerInfo info = peer.get();
+
+        if (info.nickname() != null && !info.nickname().isBlank()) {
+            return info.nickname();
+        }
+
+        if (info.displayName() != null && !info.displayName().isBlank()) {
+            return info.displayName();
+        }
+
+        return peerId;
+    }
+
     public List<Route> getRoutes() {
         return routingTable.getAllRoutes();
     }
@@ -311,6 +339,7 @@ public final class NodeRuntime implements AutoCloseable {
 
                 while (System.currentTimeMillis() < deadline) {
                     if (peerManager.isConnected(destinationId)) {
+                        markAddressSuccessful(destinationId, address);
                         return true;
                     }
 
@@ -319,6 +348,7 @@ public final class NodeRuntime implements AutoCloseable {
 
                     if (authenticatedPeer.isPresent()) {
                         if (authenticatedPeer.get().equals(destinationId)) {
+                            markAddressSuccessful(destinationId, address);
                             return true;
                         }
 
@@ -346,6 +376,21 @@ public final class NodeRuntime implements AutoCloseable {
 
             return peerManager.isConnected(destinationId);
         });
+    }
+
+    private void markAddressSuccessful(
+            String nodeId,
+            PeerAddress address) {
+
+        try {
+            peerStorage.updateAddressLastSuccessful(
+                    nodeId,
+                    address.host(),
+                    address.port(),
+                    System.currentTimeMillis());
+        } catch (SQLException exception) {
+            throw new CompletionException(exception);
+        }
     }
 
     private void prepareConnection(PeerConnection connection) {
