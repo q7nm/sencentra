@@ -19,6 +19,7 @@ public final class FileExpiryCheck {
     private static final long WEEK = MessageStorage.FILE_OFFER_TTL, MONTH = MessageStorage.FILE_IDLE_TTL;
 
     public static void main(String[] args) throws Exception {
+        checkExpiredMessageModel();
         var dir = Files.createTempDirectory("spark-file-expiry-");
         try {
             var db = new DatabaseManager(dir.resolve("test.db"));
@@ -63,7 +64,13 @@ public final class FileExpiryCheck {
                     require(messages.expireFileOffers(A, NOW+WEEK-1)==0, "premature expiry");
                     require(messages.expireFileOffers(A, NOW+WEEK)==1, "pending expiry boundary");
                     require(messages.findFileOffer(pending).orElseThrow().state()==FileOffer.State.EXPIRED, "pending not expired");
-                    require(messages.findMessageById(pending).orElseThrow().status().equals("EXPIRED"), "expired offer still queued");
+                    var expired = messages.findMessageById(pending).orElseThrow();
+                    require(expired.status().equals("EXPIRED") && expired.control()
+                            && expired.encryptedPayload().length == 0 && expired.localPayload().length > 0,
+                            "expired unsent offer cannot be read");
+                    require(!messages.reserveAttempt(pending,NOW+WEEK,NOW+WEEK+1000), "expired offer retry reserved");
+                    require(!messages.recordTransmission(pending,new byte[]{3},NOW+WEEK+1000), "expired offer retransmitted");
+                    require(!messages.markDelivered(pending), "late message ACK revived expired offer");
                     require(spool.discardTerminalTransfers()==1, "expired spool retained");
                     messages.recordFileDecision(message(id(), B, A, NOW+WEEK, false), pending, true);
                     require(messages.findFileOffer(pending).orElseThrow().state()==FileOffer.State.EXPIRED, "late accept revived expired");
@@ -105,8 +112,8 @@ public final class FileExpiryCheck {
             try (var connection=db.getConnection()) {
                 connection.setAutoCommit(false);
                 try (var insert=connection.prepareStatement("""
-                        INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,created_at,status,control,file_offer_record)
-                        VALUES(?,?,?,X'',?,'RECEIVED',1,1)
+                        INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,local_payload,created_at,status,control,file_offer_record)
+                        VALUES(?,?,?,X'01',X'02',?,'RECEIVED',1,1)
                         """); var offer=connection.prepareStatement("""
                         INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,last_progress_at,terminal_at)
                         VALUES(?,?,?,'REJECTED',?,?,?)
@@ -135,6 +142,26 @@ public final class FileExpiryCheck {
         }
         System.out.println("SPARK file expiry, terminal retention and replay checks passed");
     }
+    private static void checkExpiredMessageModel() {
+        for (byte[] wire : new byte[][]{new byte[0], new byte[]{1}}) {
+            var expired = new Message(id(), A, B, wire, new byte[]{2}, NOW, "EXPIRED", false, true);
+            require(expired.status().equals("EXPIRED") && expired.localPayload().length == 1, "valid expired control");
+        }
+        rejectInvalidExpired(new byte[0], null, true, false);
+        rejectInvalidExpired(new byte[]{1}, new byte[0], true, false);
+        rejectInvalidExpired(null, new byte[]{2}, true, false);
+        rejectInvalidExpired(new byte[0], new byte[]{2}, false, false);
+        rejectInvalidExpired(new byte[]{1}, new byte[]{2}, false, false);
+        rejectInvalidExpired(new byte[0], new byte[]{2}, true, true);
+    }
+
+    private static void rejectInvalidExpired(byte[] wire, byte[] local, boolean control, boolean unread) {
+        try {
+            new Message(id(), A, B, wire, local, NOW, "EXPIRED", unread, control);
+            throw new AssertionError("Invalid expired message accepted");
+        } catch (IllegalArgumentException expected) {}
+    }
+
     private static String id(){return UUID.randomUUID().toString();}
     private static Message message(String id,String source,String destination,long now,boolean outgoing){
         return new Message(id,source,destination,outgoing?new byte[0]:new byte[]{1},
