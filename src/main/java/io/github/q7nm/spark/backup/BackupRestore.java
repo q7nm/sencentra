@@ -41,7 +41,15 @@ public final class BackupRestore {
                                           byte[] recoveryKey, char[] newPassword, boolean replaceExisting)
             throws IOException, SQLException, GeneralSecurityException {
         try (var lock = ProfileLock.acquire(requestedProfile)) {
-            lock.recoverInterruptedReplacement();
+            return restoreLocked(archive, lock, password, recoveryKey, newPassword, replaceExisting);
+        }
+    }
+
+    public static Result restoreLocked(Path archive, ProfileLock lock, char[] password,
+                                       byte[] recoveryKey, char[] newPassword, boolean replaceExisting)
+            throws IOException, SQLException, GeneralSecurityException {
+        java.util.Objects.requireNonNull(lock);
+        lock.recoverInterruptedReplacement();
             Path profile = lock.profile(), previous = lock.previousProfile();
             boolean exists = Files.exists(profile, LinkOption.NOFOLLOW_LINKS);
             if (exists && !replaceExisting) throw new FileAlreadyExistsException(profile.toString());
@@ -101,7 +109,6 @@ public final class BackupRestore {
                         Files.deleteIfExists(path);
                 }
             }
-        }
     }
 
     private static void privateDirectory(Path path) throws IOException {

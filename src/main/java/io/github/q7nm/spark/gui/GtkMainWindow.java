@@ -161,8 +161,14 @@ final class GtkMainWindow {
         Box sidebar = new Box(Orientation.VERTICAL, 8);
         sidebar.setSizeRequest(180, -1);
         sidebar.setMarginEnd(6);
-        compactLabel(connection);
-        compactLabel(self);
+        connection.setWrap(true);
+        connection.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
+        connection.setWidthChars(1);
+        connection.setMaxWidthChars(24);
+        connection.setHalign(Align.START);
+        self.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
+        self.setWidthChars(1);
+        self.setMaxWidthChars(24);
         Label brand = new Label("SPARK");
         brand.addCssClass("title-1");
         brand.setHalign(Align.START);
@@ -210,7 +216,7 @@ final class GtkMainWindow {
         sidebar.append(pagination);
         String profile = session.profileName();
         self.setText(profile == null || profile.isBlank() ? "Local profile" : profile);
-        self.setWrap(false);
+        self.setWrap(true);
         self.setHalign(Align.START);
         sidebar.append(self);
         Button profileButton = Button.withLabel("My profile");
@@ -606,7 +612,7 @@ final class GtkMainWindow {
         }
         peerProfileStatus.setText(snapshot.peerStatus() == null ? "" : snapshot.peerStatus());
         peerProfileStatus.setVisible(snapshot.peerStatus() != null && !snapshot.peerStatus().isBlank());
-        connection.setText(snapshot.connected() + " directly connected peers · port " + session.port());
+        connection.setText(snapshot.connected() + " connected peers\nTCP " + session.port());
         page.setText(Integer.toString(request.offset() / PAGE_SIZE + 1));
         previous.setSensitive(request.offset() > 0);
         next.setSensitive(snapshot.more());

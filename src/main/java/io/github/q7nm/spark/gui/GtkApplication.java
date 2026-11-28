@@ -27,10 +27,16 @@ public final class GtkApplication {
         Session open(char[] password, char[] confirmation) throws Exception;
     }
 
+    @FunctionalInterface
+    public interface Restore {
+        io.github.q7nm.spark.backup.BackupRestore.Result restore(java.nio.file.Path archive, char[] password,
+                java.nio.file.Path recovery, char[] newPassword, boolean replace) throws Exception;
+    }
+
     public record Session(NodeRuntime runtime, String nodeId, String profileName, int port) {
     }
 
-    public static void run(BooleanSupplier vaultExists, Startup startup) throws Exception {
+    public static void run(BooleanSupplier vaultExists, Startup startup, Restore restore) throws Exception {
         Application application = new Application("io.github.q7nm.spark", ApplicationFlags.NON_UNIQUE);
         AtomicReference<Session> session = new AtomicReference<>();
         ApplicationWindow[] active = new ApplicationWindow[1];
@@ -46,7 +52,7 @@ public final class GtkApplication {
                     active[0] = window;
                     window.setTitle("SPARK");
                     window.setDefaultSize(480, 360);
-                    showUnlock(window, worker, session, vaultExists, startup);
+                    showUnlock(window, worker, session, vaultExists, startup, restore);
                     window.present();
                 });
                 int result = application.run(new String[0]);
@@ -61,7 +67,7 @@ public final class GtkApplication {
     }
 
     private static void showUnlock(ApplicationWindow window, ExecutorService worker,
-            AtomicReference<Session> session, BooleanSupplier vaultExists, Startup startup) {
+            AtomicReference<Session> session, BooleanSupplier vaultExists, Startup startup, Restore restore) {
         Box content = panel();
         Label title = new Label("SPARK");
         title.addCssClass("title-1");
@@ -80,6 +86,8 @@ public final class GtkApplication {
         content.append(status);
         Button submit = Button.withLabel("Unlock");
         content.append(submit);
+        Button restoreButton = Button.withLabel("Restore from backup…");
+        content.append(restoreButton);
         Button quit = Button.withLabel("Quit");
         content.append(quit);
 
@@ -92,6 +100,20 @@ public final class GtkApplication {
             submit.setLabel(create[0] ? "Create profile" : "Unlock");
         };
         refresh.run();
+        restoreButton.onClicked(() -> {
+            if (busy[0]) return;
+            password.setText("");
+            confirmation.setText("");
+            busy[0] = true;
+            content.setSensitive(false);
+            new GtkRestoreWindow(window, worker, restore, () -> {
+                busy[0] = false;
+                create[0] = !vaultExists.getAsBoolean();
+                refresh.run();
+                content.setSensitive(true);
+                password.grabFocus();
+            }).show();
+        });
         window.onCloseRequest(() -> busy[0]);
         quit.onClicked(window::close);
         Runnable unlock = () -> {
@@ -109,6 +131,7 @@ public final class GtkApplication {
             busy[0] = true;
             submit.setSensitive(false);
             quit.setSensitive(false);
+            restoreButton.setSensitive(false);
             password.setSensitive(false);
             confirmation.setSensitive(false);
             status.setText("Starting SPARK…");
@@ -141,6 +164,7 @@ public final class GtkApplication {
                         confirmation.setSensitive(true);
                         submit.setSensitive(true);
                         quit.setSensitive(true);
+                        restoreButton.setSensitive(true);
                         password.grabFocus();
                     }
                     return false;

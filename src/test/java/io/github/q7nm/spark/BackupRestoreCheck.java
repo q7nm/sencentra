@@ -103,13 +103,22 @@ public final class BackupRestoreCheck {
             BackupArchive.write(malformed,malformedArchive,vault,null);
             rejected(()->BackupRestore.restore(malformedArchive,profile,password,true));
             check(Files.exists(sentinel),"Existing profile lost on invalid snapshot");
-            var restored=BackupRestore.restore(archive,profile,password,true);
+            BackupRestore.Result restored;
+            try (var guard=ProfileLock.acquire(profile)) {
+                rejected(()->BackupRestore.restoreLocked(archive,guard,newPassword,null,null,true));
+                check(Files.readString(sentinel).equals("old profile"),"Locked restore altered existing profile on failure");
+                restored=BackupRestore.restoreLocked(archive,guard,password,null,null,true);
+                rejected(()->{try(var ignored=ProfileLock.acquire(profile)) {}});
+            }
             check(restored.nodeId().equals(local),"Restored node ID mismatch");
             check(Files.readString(restored.previousProfile().resolve("existing")).equals("old profile"),"Previous profile missing");
             verify(profile,password,local,peer,messageId,text,transferId,file,offline,incoming,queued,incomingText,queuedText,profileDescription);
             rejected(()->BackupRestore.restore(archive,profile,password,true));
             Path recovered=root.resolve("recovered");
-            var result=BackupRestore.restoreWithRecovery(archive,recovered,recovery,newPassword,false);
+            BackupRestore.Result result;
+            try (var guard=ProfileLock.acquire(recovered)) {
+                result=BackupRestore.restoreLocked(archive,guard,null,recovery,newPassword,false);
+            }
             check(result.previousProfile()==null && result.nodeId().equals(local),"Recovery result mismatch");
             verify(recovered,newPassword,local,peer,messageId,text,transferId,file,offline,incoming,queued,incomingText,queuedText,profileDescription);
             Path interrupted=root.resolve("interrupted");

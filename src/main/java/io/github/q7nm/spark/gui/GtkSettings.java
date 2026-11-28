@@ -41,6 +41,7 @@ final class GtkSettings {
         button(body,"Local storage",this::storage);
         button(body,"Notifications",this::notifications);
         button(body,"Security",this::security);
+        button(body,"Backups",() -> new GtkBackupSettings(panel,runtime,this::show).show());
     }
 
     private void section(String title) {

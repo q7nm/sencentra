@@ -47,8 +47,6 @@ public final class SparkApplication {
 
             try (var profileLock = ProfileLock.acquire(AppPaths.getDataDirectory())) {
                 profileLock.recoverInterruptedReplacement();
-                AppPaths.initialize();
-
                 BufferedReader input = new BufferedReader(
                         new InputStreamReader(System.in));
 
@@ -57,10 +55,10 @@ public final class SparkApplication {
                     IdentityManager identityManager = new IdentityManager(identityStorage);
 
                     if (options.gui()) {
-                        validateIdentityFiles(identityStorage, vaultManager);
                         GtkApplication.run(vaultManager::exists, (password, confirmation) -> {
                             NodeRuntime runtime = null;
                             try {
+                                AppPaths.initialize();
                                 NodeIdentity identity = authenticateIdentity(identityManager, identityStorage,
                                         vaultManager, password, confirmation);
                                 var network = networkPreferences(options);
@@ -77,10 +75,20 @@ public final class SparkApplication {
                                 }
                                 throw failure;
                             }
+                        }, (archive, password, recovery, newPassword, replace) -> {
+                            if (vaultManager.isUnlocked()) throw new IllegalStateException("Profile is unlocked");
+                            byte[] key = null;
+                            try {
+                                if (recovery != null) key = BackupRecoveryKeyFile.read(recovery);
+                                return BackupRestore.restoreLocked(archive, profileLock, password, key, newPassword, replace);
+                            } finally {
+                                if (key != null) Arrays.fill(key, (byte)0);
+                            }
                         });
                         return;
                     }
 
+                    AppPaths.initialize();
                     NodeIdentity identity = loadOrCreateIdentity(
                             identityManager,
                             identityStorage,
