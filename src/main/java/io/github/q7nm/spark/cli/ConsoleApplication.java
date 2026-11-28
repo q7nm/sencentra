@@ -267,7 +267,17 @@ public final class ConsoleApplication {
         runtime.getContactService().addContact(parts[1],
                 parts.length == 3 ? parts[2] : null);
         System.out.println(ConsoleColors.green("Contact saved."));
-        System.out.println("Use session <nodeId> to resolve the contact.");
+        try {
+            runtime.getContactService().resolveContact(parts[1]).get(30, TimeUnit.SECONDS);
+            System.out.println(ConsoleColors.green("Contact resolved. Secure session established."));
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw exception;
+        } catch (Exception exception) {
+            System.out.println(ConsoleColors.yellow("Contact saved, but resolution failed: ")
+                    + rootMessage(exception));
+            System.out.println("Retry with session <nodeId> or set a manual address.");
+        }
     }
 
     private void removeContact(String[] parts) throws Exception {

@@ -41,6 +41,12 @@ public final class ContactService {
         notifyChanged();
     }
 
+    public CompletableFuture<Void> addAndResolveContact(String nodeId, String nickname)
+            throws SQLException {
+        addContact(nodeId, nickname);
+        return resolveContact(nodeId);
+    }
+
     public void removeContact(String nodeId) throws SQLException {
         validateId(nodeId);
         contacts.remove(nodeId);
