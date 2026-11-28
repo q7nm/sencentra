@@ -92,10 +92,26 @@ public final class FileSpoolCheck {
                             () -> receiver.export(manifest.transferId(), export));
                     check(receiver.snapshot(manifest.transferId()).isPresent(), "export removed temporary file");
                     check(receiver.cleanupExpired(Long.MAX_VALUE) == 0, "default retention deleted file");
-                    receiver.setPolicy(new FileStoragePolicy(25 * FileStoragePolicy.MIB, 0, 1000));
+                    check(receiver.snapshot(manifest.transferId()).orElseThrow().exportedAt() > 0,
+                            "export marker missing");
+                    receiver.setPolicy(new FileStoragePolicy(25 * FileStoragePolicy.MIB,
+                            FileStoragePolicy.DEFAULT_QUOTA, 1000));
+                    var empty = new FileManifest(java.util.UUID.randomUUID().toString(), a, b,
+                            System.currentTimeMillis(), "empty.txt", "text/plain", 0,
+                            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+                    byte[] emptyKey = FileChunkCipher.generateKey();
+                    try {
+                        receiver.acceptIncoming(empty, emptyKey);
+                        receiver.complete(empty.transferId());
+                    } finally {
+                        Arrays.fill(emptyKey, (byte) 0);
+                    }
                     check(receiver.cleanupExpired(System.currentTimeMillis() + 2000) == 1, "configured expiry failed");
-                    check(receiver.usage().reservedBytes() == 0 && receiver.usage().transfers() == 0,
-                            "expired quota not released");
+                    check(receiver.snapshot(empty.transferId()).isEmpty(), "unsaved expired file retained");
+                    check(receiver.snapshot(manifest.transferId()).isPresent(), "saved spool expired");
+                    check(receiver.usage().transfers() == 1, "expired quota not released");
+                    check(receiver.discard(manifest.transferId()), "saved spool manual discard failed");
+                    check(receiver.usage().reservedBytes() == 0, "discard did not release quota");
                     check(Arrays.equals(Files.readAllBytes(export), original), "export removed by cleanup");
                     check(sender.snapshot(manifest.transferId()).isPresent(), "sender spool lost");
                     check(sender.discard(manifest.transferId()) && sender.usage().reservedBytes() == 0,

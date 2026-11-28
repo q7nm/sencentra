@@ -39,14 +39,14 @@ public final class FileSpool implements AutoCloseable {
     public enum State { PREPARING, RECEIVING, COMPLETE }
 
     public record Snapshot(FileManifest manifest, Direction direction, State state,
-            long reservedBytes, long storedBytes, int receivedChunks, long confirmedPlaintextBytes, long completedAt) {
+            long reservedBytes, long storedBytes, int receivedChunks, long confirmedPlaintextBytes, long completedAt, long exportedAt) {
     }
 
     public record Usage(long quotaBytes, long reservedBytes, long storedBytes, int transfers) {
     }
 
     private record Row(String sourceId, String destinationId, Direction direction, State state,
-            byte[] metadata, long reserved, long stored, long completedAt) {
+            byte[] metadata, long reserved, long stored, long completedAt, long exportedAt) {
     }
 
     private record Secret(FileManifest manifest, byte[] key) implements AutoCloseable {
@@ -319,7 +319,7 @@ public final class FileSpool implements AutoCloseable {
             int received = receivedChunks(transferId).cardinality();
             long confirmed = row.stored() - row.metadata().length - (long) received * FileManifest.CHUNK_OVERHEAD;
             return Optional.of(new Snapshot(secret.manifest(), row.direction(), row.state(),
-                    row.reserved(), row.stored(), received, confirmed, row.completedAt()));
+                    row.reserved(), row.stored(), received, confirmed, row.completedAt(), row.exportedAt()));
         }
     }
 
@@ -381,6 +381,15 @@ public final class FileSpool implements AutoCloseable {
             try (output) {
                 streamVerified(transferId, secret, output);
             }
+            try (var connection = database.getConnection();
+                    var update = connection.prepareStatement("""
+                            UPDATE file_spools SET exported_at=?
+                            WHERE transfer_id=? AND state='COMPLETE'
+                            """)) {
+                update.setLong(1, System.currentTimeMillis());
+                update.setString(2, transferId);
+                if (update.executeUpdate() != 1) throw new SQLException("File export state unavailable");
+            }
         } catch (SQLException | IOException | GeneralSecurityException | RuntimeException exception) {
             if (created) {
                 try { Files.deleteIfExists(destination); }
@@ -430,14 +439,14 @@ public final class FileSpool implements AutoCloseable {
         try (var connection = database.getConnection();
                 var query = connection.prepareStatement("""
                         SELECT source_id,destination_id,direction,state,sealed_metadata,
-                            reserved_bytes,stored_bytes,completed_at FROM file_spools WHERE transfer_id=?
+                            reserved_bytes,stored_bytes,completed_at,exported_at FROM file_spools WHERE transfer_id=?
                         """)) {
             query.setString(1, id);
             try (var result = query.executeQuery()) {
                 if (!result.next()) return null;
                 return new Row(result.getString(1), result.getString(2), Direction.valueOf(result.getString(3)),
                         State.valueOf(result.getString(4)), result.getBytes(5), result.getLong(6),
-                        result.getLong(7), result.getLong(8));
+                        result.getLong(7), result.getLong(8), result.getLong(9));
             }
         }
     }
@@ -487,7 +496,7 @@ public final class FileSpool implements AutoCloseable {
         try (var connection = database.getConnection();
                 var delete = connection.prepareStatement("""
                         DELETE FROM file_spools WHERE direction='IN' AND destination_id=?
-                            AND state='COMPLETE' AND completed_at<=?
+                            AND state='COMPLETE' AND exported_at IS NULL AND completed_at<=?
                         """)) {
             delete.setString(1, localId);
             delete.setLong(2, now - retention);

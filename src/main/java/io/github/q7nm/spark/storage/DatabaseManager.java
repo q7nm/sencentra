@@ -161,6 +161,8 @@ public class DatabaseManager {
                             reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes>0),
                             stored_bytes INTEGER NOT NULL CHECK(stored_bytes>=0 AND stored_bytes<=reserved_bytes),
                             completed_at INTEGER,
+                            exported_at INTEGER,
+                            CHECK (exported_at IS NULL OR state='COMPLETE'),
                             CHECK ((state='COMPLETE')=(completed_at IS NOT NULL)),
                             CHECK (state='COMPLETE' OR (direction='IN' AND state='RECEIVING')
                                 OR (direction='OUT' AND state='PREPARING'))
@@ -175,7 +177,7 @@ public class DatabaseManager {
                         )
                         """);
                 statement.execute("""
-                        CREATE INDEX idx_file_spools_expiry ON file_spools(direction,state,completed_at)
+                        CREATE INDEX idx_file_spools_expiry ON file_spools(direction,state,exported_at,completed_at)
                         """);
 
                 statement.execute("""
