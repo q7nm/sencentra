@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.transfer.FileTransferService;
+import io.github.q7nm.spark.files.transfer.LiveFileTransferService;
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.messaging.typing.TypingService;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
@@ -105,6 +106,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final ChatService chatService;
     private final TypingService typingService;
     private final FileTransferService fileTransfers;
+    private final LiveFileTransferService liveFiles;
     private final ContactStorage contactStorage;
     private final ContactService contactService;
     private final TcpServer tcpServer;
@@ -220,6 +222,8 @@ public final class NodeRuntime implements AutoCloseable {
                 routeProbeService,
                 objectMapper, statistics, storageCapacity);
 
+        packetDispatcher.getDataRoutingService().setFileRelayPolicy(relayPolicy);
+
         this.handshakeService = new EndToEndHandshakeService(
                 identity,
                 helloService,
@@ -256,11 +260,16 @@ public final class NodeRuntime implements AutoCloseable {
                 new MessageSignatureService(),
                 objectMapper);
 
+        FileSpool fileSpool = FileSpool.open(databaseManager, identity.nodeId(), vaultManager);
         this.fileTransfers = new FileTransferService(identity.nodeId(),
-                FileSpool.open(databaseManager, identity.nodeId(), vaultManager),
+                fileSpool,
                 messageStorage, contactStorage, messagingService,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
         fileTransfers.recover();
+        this.liveFiles = new LiveFileTransferService(identity.nodeId(), fileSpool,
+                new io.github.q7nm.spark.files.storage.FileProgressStorage(databaseManager),
+                messagingService, fileRouteService, packetDispatcher.getDataRoutingService(), objectMapper,
+                () -> events.publish(new AppEvent.FileTransfersChanged()));
         messagingService.setFileOffersChanged(() -> events.publish(new AppEvent.FileTransfersChanged()));
 
         this.typingService = new TypingService(identity.nodeId(), sessionCoordinator::findSession,
@@ -302,6 +311,7 @@ public final class NodeRuntime implements AutoCloseable {
         packetDispatcher.setPeerDisconnectedHandler(typingService::clearPeer);
         sessionCoordinator.setDataHandler(packet -> {
             if (packet.type() == io.github.q7nm.spark.protocol.PacketType.TYPING) typingService.receive(packet);
+            else if (LiveFileTransferService.handles(packet.type())) liveFiles.receive(packet);
             else messagingService.handleDelivered(packet);
         });
         packetDispatcher.setLocalDeliveryHandler(sessionCoordinator::handleDelivered);
@@ -361,6 +371,7 @@ public final class NodeRuntime implements AutoCloseable {
         chatService.start();
         offlineInbox.start();
         fileTransfers.start();
+        liveFiles.start();
         events.publish(new AppEvent.NetworkChanged());
     }
 
@@ -589,6 +600,10 @@ public final class NodeRuntime implements AutoCloseable {
 
     public Runnable subscribe(Consumer<AppEvent> listener) {
         return events.subscribe(listener);
+    }
+
+    public LiveFileTransferService getLiveFiles() {
+        return liveFiles;
     }
 
     public FileTransferService getFileTransfers() {
@@ -848,6 +863,7 @@ public final class NodeRuntime implements AutoCloseable {
         chatService.close();
         typingService.close();
         offlineInbox.close();
+        liveFiles.close();
         fileTransfers.close();
         tcpServer.close();
         peerManager.closeAll();

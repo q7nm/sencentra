@@ -1,0 +1,259 @@
+package io.github.q7nm.spark.files.transfer;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.crypto.FileProof;
+import io.github.q7nm.spark.files.storage.FileProgressStorage;
+import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.protocol.Packet;
+import io.github.q7nm.spark.protocol.PacketType;
+import io.github.q7nm.spark.protocol.payload.files.FileChunkPayload;
+import io.github.q7nm.spark.protocol.payload.files.FileProofPayload;
+import io.github.q7nm.spark.routing.DataRoutingService;
+import io.github.q7nm.spark.routing.FileRouteService;
+import io.github.q7nm.spark.routing.Route;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class LiveFileTransferService implements AutoCloseable {
+
+    public record Snapshot(String transferId, long totalBytes, long confirmedBytes,
+            boolean outgoing, boolean delivered, boolean localCopyAvailable) {}
+
+    private record CachedRoute(String transferId, Route route, long expiresAt) {}
+
+    private final String localId;
+    private final FileSpool spool;
+    private final FileProgressStorage progress;
+    private final MessagingService messaging;
+    private final FileRouteService routes;
+    private final DataRoutingService routing;
+    private final ObjectMapper mapper;
+    private final Runnable changed;
+    private final AtomicBoolean started = new AtomicBoolean();
+    private volatile boolean closed;
+    private CachedRoute cached;
+    private final ScheduledExecutorService sender = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "spark-file-send");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final ThreadPoolExecutor receiver = new ThreadPoolExecutor(1, 1, 0,
+            TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16), task -> {
+                Thread thread = new Thread(task, "spark-file-receive");
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    public LiveFileTransferService(String localId, FileSpool spool, FileProgressStorage progress,
+            MessagingService messaging, FileRouteService routes, DataRoutingService routing,
+            ObjectMapper mapper, Runnable changed) {
+        this.localId = Objects.requireNonNull(localId);
+        this.spool = Objects.requireNonNull(spool);
+        this.progress = Objects.requireNonNull(progress);
+        this.messaging = Objects.requireNonNull(messaging);
+        this.routes = Objects.requireNonNull(routes);
+        this.routing = Objects.requireNonNull(routing);
+        this.mapper = Objects.requireNonNull(mapper);
+        this.changed = Objects.requireNonNull(changed);
+    }
+
+    public static boolean handles(PacketType type) {
+        return type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH || type == PacketType.FILE_ACK;
+    }
+
+    public void start() {
+        if (closed) throw new IllegalStateException("File transfer closed");
+        if (started.compareAndSet(false, true)) sender.scheduleWithFixedDelay(this::sendNext, 0, 250, TimeUnit.MILLISECONDS);
+    }
+
+    private void sendNext() {
+        if (closed) return;
+        try {
+            long now = System.currentTimeMillis();
+            var candidate = progress.nextOutgoing(localId, now);
+            if (candidate.isEmpty()) return;
+            var row = candidate.get();
+            if (!progress.reserveAttempt(row, now, now + 30_000)) return;
+            var snapshot = spool.snapshot(row.transferId()).orElseThrow();
+            FileManifest manifest = snapshot.manifest();
+            if (snapshot.direction() != FileSpool.Direction.OUT || snapshot.state() != FileSpool.State.COMPLETE
+                    || !manifest.sourceId().equals(localId) || !manifest.destinationId().equals(row.destinationId())) return;
+            Route route;
+            if (cached != null && cached.transferId().equals(row.transferId())
+                    && cached.expiresAt() > now && !cached.route().isExpired()) {
+                route = cached.route();
+            } else {
+                route = routes.findRoutes(row.destinationId(), Math.max(1, manifest.size()), List.of())
+                        .get(25, TimeUnit.SECONDS).getFirst();
+                cached = new CachedRoute(row.transferId(), route, System.currentTimeMillis() + 10_000);
+            }
+            if (closed) return;
+            if (row.nextChunk() < manifest.chunkCount()) {
+                var chunk = new FileChunkPayload(row.transferId(), manifest.size(), row.nextChunk(),
+                        spool.readCiphertext(row.transferId(), row.nextChunk()));
+                routing.sendAlongPath(packet(PacketType.FILE_CHUNK, row.destinationId(), chunk), route.path());
+            } else if (row.nextChunk() == manifest.chunkCount()) {
+                byte[] key = spool.copyFileKey(row.transferId());
+                try {
+                    var proof = new FileProofPayload(row.transferId(), manifest.size(), -1,
+                            FileProof.create(manifest, key, false, -1));
+                    routing.sendAlongPath(packet(PacketType.FILE_FINISH, row.destinationId(), proof), route.path());
+                } finally {
+                    Arrays.fill(key, (byte) 0);
+                }
+            }
+        } catch (Exception exception) {
+            cached = null;
+            if (exception instanceof InterruptedException) Thread.currentThread().interrupt();
+        }
+    }
+
+    public void receive(Packet packet) {
+        if (closed || !handles(packet.type()) || !localId.equals(packet.destinationId())) return;
+        try {
+            receiver.execute(() -> {
+                if (closed) return;
+                try {
+                    switch (packet.type()) {
+                        case FILE_CHUNK -> receiveChunk(packet);
+                        case FILE_FINISH -> receiveFinish(packet);
+                        case FILE_ACK -> receiveAck(packet);
+                        default -> {}
+                    }
+                } catch (Exception exception) {
+                    if (!closed) System.err.println("[spark] File packet rejected: " + exception.getClass().getSimpleName());
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+        }
+    }
+
+    private FileProgressStorage.Progress authorize(Packet packet, String id, boolean acknowledgement)
+            throws Exception {
+        var row = progress.find(id).orElseThrow(() -> new SecurityException("File not accepted"));
+        if (acknowledgement
+                ? !localId.equals(row.sourceId()) || !packet.sourceId().equals(row.destinationId())
+                : !localId.equals(row.destinationId()) || !packet.sourceId().equals(row.sourceId())) {
+            throw new SecurityException("Invalid file packet participants");
+        }
+        return row;
+    }
+
+    private void receiveChunk(Packet packet) throws Exception {
+        var chunk = mapper.treeToValue(packet.payload(), FileChunkPayload.class);
+        var row = authorize(packet, chunk.transferId(), false);
+        var snapshot = spool.snapshot(row.transferId()).orElseThrow();
+        FileManifest manifest = snapshot.manifest();
+        if (chunk.fileBytes() != manifest.size()) throw new SecurityException("File size mismatch");
+        if (spool.append(row.transferId(), chunk.index(), chunk.ciphertext())) changed.run();
+        byte[] key = spool.copyFileKey(row.transferId());
+        try {
+            acknowledge(packet, manifest, key, chunk.index());
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    private void receiveFinish(Packet packet) throws Exception {
+        var finish = mapper.treeToValue(packet.payload(), FileProofPayload.class);
+        var row = authorize(packet, finish.transferId(), false);
+        if (finish.index() != -1) throw new SecurityException("Invalid finish proof");
+        try (var offer = messaging.readFileOffer(row.transferId())) {
+            FileManifest manifest = offer.manifest();
+            byte[] key = offer.copyKey();
+            try {
+                if (finish.fileBytes() != manifest.size()
+                        || !FileProof.verify(manifest, key, false, -1, finish.proof())) {
+                    throw new SecurityException("Invalid finish proof");
+                }
+                if (!row.delivered()) {
+                    spool.complete(row.transferId());
+                    if (progress.completeIncoming(row.transferId(), localId, packet.sourceId(), manifest.chunkCount())) changed.run();
+                }
+                acknowledge(packet, manifest, key, -1);
+            } finally {
+                Arrays.fill(key, (byte) 0);
+            }
+        }
+    }
+
+    private void receiveAck(Packet packet) throws Exception {
+        var ack = mapper.treeToValue(packet.payload(), FileProofPayload.class);
+        var row = authorize(packet, ack.transferId(), true);
+        if (row.delivered()) return;
+        var snapshot = spool.snapshot(row.transferId()).orElseThrow();
+        FileManifest manifest = snapshot.manifest();
+        byte[] key = spool.copyFileKey(row.transferId());
+        try {
+            if (ack.fileBytes() != manifest.size()
+                    || !FileProof.verify(manifest, key, true, ack.index(), ack.proof())) {
+                throw new SecurityException("Invalid file acknowledgement");
+            }
+            if (progress.acknowledge(row.transferId(), localId, packet.sourceId(), ack.index(), manifest.chunkCount())) {
+                changed.run();
+            }
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    private void acknowledge(Packet original, FileManifest manifest, byte[] key, int index) throws Exception {
+        var proof = new FileProofPayload(manifest.transferId(), manifest.size(), index,
+                FileProof.create(manifest, key, true, index));
+        var reverse = new ArrayList<>(original.path());
+        Collections.reverse(reverse);
+        routing.sendAlongPath(packet(PacketType.FILE_ACK, original.sourceId(), proof), reverse);
+    }
+
+    private Packet packet(PacketType type, String destination, Object payload) {
+        return new Packet(type, localId, destination, UUID.randomUUID().toString(), 0, List.of(), 0,
+                mapper.valueToTree(payload));
+    }
+
+    public Snapshot snapshot(String transferId) throws Exception {
+        var row = progress.find(transferId).orElseThrow(() -> new IllegalArgumentException("File not accepted"));
+        if (!localId.equals(row.sourceId()) && !localId.equals(row.destinationId())) throw new SecurityException("Foreign file");
+        try (var offer = messaging.readFileOffer(transferId)) {
+            long total = offer.manifest().size();
+            var local = spool.snapshot(transferId);
+            boolean outgoing = localId.equals(row.sourceId());
+            long confirmed = outgoing ? Math.min(total, (long) row.nextChunk() * FileManifest.CHUNK_BYTES)
+                    : row.delivered() ? total : local.map(FileSpool.Snapshot::confirmedPlaintextBytes).orElse(0L);
+            return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent());
+        }
+    }
+
+    public void export(String transferId, Path path) throws Exception {
+        var row = progress.find(transferId).orElseThrow(() -> new IllegalArgumentException("File not accepted"));
+        if (!localId.equals(row.destinationId()) || !row.delivered()) throw new IllegalStateException("File not received");
+        spool.export(transferId, path);
+        changed.run();
+    }
+
+    @Override public void close() {
+        closed = true;
+        sender.shutdownNow();
+        receiver.shutdownNow();
+        try {
+            sender.awaitTermination(2, TimeUnit.SECONDS);
+            receiver.awaitTermination(2, TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

@@ -462,12 +462,98 @@ def run_file_offers(classpath):
             automatic = offer()
             wait("automatic contact acceptance", lambda: state(a, automatic) == "ACCEPTED")
             assert state(b, automatic) == "ACCEPTED"
-            assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?", automatic) == "RECEIVING"
+            assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?", automatic) in ("RECEIVING", "COMPLETE")
             for node in nodes:
                 assert node.scalar("SELECT COUNT(*) FROM messages WHERE control=0") == 0
-            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks") == 0
             assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE kind='FILE'") == 0
             print("SPARK live and offline file offer checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- " + node.name + " ---\n" + node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                try:
+                    node.stop()
+                except Exception as error:
+                    print("Cleanup:", error)
+
+
+def run_live_files(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-live-file-audit-") as path:
+        root = pathlib.Path(path)
+        a, r, b = [Node(root, name, port, classpath)
+                   for name, port in zip(("sender", "relay", "recipient"), ports(3))]
+        nodes = [a, r, b]
+        original = os.urandom(2 * 240 * 1024 + 19)
+        source = root / "live file.bin"
+        source.write_bytes(original)
+
+        def offer(path):
+            before = {row[0] for row in a.rows("SELECT transfer_id FROM file_offers")}
+            a.command("file-offer " + b.node_id + " " + str(path))
+            return wait("file offer queued", lambda: next(iter(
+                {row[0] for row in a.rows("SELECT transfer_id FROM file_offers")} - before), None))
+
+        def state(node, transfer):
+            return node.scalar("SELECT state FROM file_offers WHERE transfer_id=?", transfer)
+
+        def delivered(node, transfer):
+            return node.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 1
+
+        try:
+            for node in nodes:
+                node.start()
+            a.command("connect 127.0.0.1 " + str(r.port))
+            b.command("connect 127.0.0.1 " + str(r.port))
+            wait("sender learns recipient key", lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
+            wait("recipient learns sender key", lambda: b.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", a.node_id) == 1)
+            transfer = offer(source)
+            wait("manual offer pending", lambda: state(b, transfer) == "PENDING")
+            assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", transfer) == 0
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer) == 0
+            r.command("relay-limit 0")
+            wait("relay disabled", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == "0")
+            b.command("file-accept " + transfer)
+            wait("sender receives acceptance", lambda: state(a, transfer) == "ACCEPTED")
+            time.sleep(2)
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", transfer) == 0
+            assert not delivered(a, transfer)
+            r.command("relay-limit 100")
+            wait("relay enabled", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == str(100 * 1024 * 1024))
+            wait("receiver verified entire file", lambda: delivered(b, transfer))
+            wait("sender received final proof", lambda: delivered(a, transfer))
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer) == 3
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", transfer) == 3
+            assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?", transfer) == "COMPLETE"
+            for (ciphertext,) in b.rows("SELECT ciphertext FROM file_spool_chunks WHERE transfer_id=?", transfer):
+                assert ciphertext not in original
+            assert r.scalar("SELECT COUNT(*) FROM file_spool_chunks") == 0
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE kind='FILE'") == 0
+            export = root / "export.bin"
+            b.command("file-save " + transfer + " " + str(export))
+            wait("verified export", lambda: b.scalar(
+                "SELECT exported_at FROM file_spools WHERE transfer_id=?", transfer))
+            assert export.read_bytes() == original
+            b.stop()
+            b.start()
+            assert delivered(b, transfer)
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", transfer) == 3
+
+            empty = root / "empty.bin"
+            empty.write_bytes(b"")
+            empty_id = offer(empty)
+            wait("empty offer pending", lambda: state(b, empty_id) == "PENDING")
+            b.command("file-accept " + empty_id)
+            wait("empty file delivered", lambda: delivered(a, empty_id))
+            assert delivered(b, empty_id)
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", empty_id) == 0
+            print("SPARK live encrypted file transfer checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -514,30 +600,40 @@ def select_suites(base):
         "src/main/java/io/github/q7nm/spark/files/transfer/FileTransferService.java",
         "src/test/java/io/github/q7nm/spark/FileOfferCheck.java",
     }
+    file_live_only = {
+        "src/main/java/io/github/q7nm/spark/files/crypto/FileProof.java",
+        "src/main/java/io/github/q7nm/spark/files/storage/FileProgressStorage.java",
+        "src/main/java/io/github/q7nm/spark/files/transfer/LiveFileTransferService.java",
+        "src/main/java/io/github/q7nm/spark/protocol/payload/files/FileChunkPayload.java",
+        "src/main/java/io/github/q7nm/spark/protocol/payload/files/FileProofPayload.java",
+        "src/test/java/io/github/q7nm/spark/FileLiveCheck.java",
+    }
     selected = set()
-    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only:
+    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only:
         if relevant & typing_only:
             selected.add("typing")
         if relevant & file_crypto_only:
-            selected.update(("file-crypto", "file-spool", "file-offers"))
+            selected.update(("file-crypto", "file-spool", "file-offers", "file-live"))
         if relevant & file_spool_only:
-            selected.update(("file-spool", "file-offers"))
+            selected.update(("file-spool", "file-offers", "file-live"))
         if relevant & file_offer_only:
-            selected.add("file-offers")
+            selected.update(("file-offers", "file-live"))
+        if relevant & file_live_only:
+            selected.add("file-live")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--only", choices=("typing", "core", "file-crypto", "file-spool", "file-offers"), help="Run a focused suite")
+    selection.add_argument("--only", choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live"), help="Run a focused suite")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = {args.only} if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -565,6 +661,11 @@ def main():
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileOfferCheck"],
                        cwd=ROOT, check=True)
         run_file_offers(classpath)
+
+    if "file-live" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileLiveCheck"],
+                       cwd=ROOT, check=True)
+        run_live_files(classpath)
 
 
 if __name__ == "__main__":

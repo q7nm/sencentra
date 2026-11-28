@@ -344,7 +344,7 @@ public class PacketDispatcher {
             case STORAGE_QUERY, STORAGE_CAPACITY, STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
                     STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT -> storageCapacity.handle(packet, peerId,
                     session.connection, session.remoteHello.identityPublicKey());
-            case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING ->
+            case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING, FILE_CHUNK, FILE_FINISH, FILE_ACK ->
                 dataRoutingService.processRoutedPacket(packet, peerId);
             case PING -> {
                 validateHeartbeat(packet, peerId);

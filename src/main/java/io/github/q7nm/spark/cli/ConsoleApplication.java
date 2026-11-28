@@ -101,6 +101,8 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "file-offers" -> listFileOffers(parts);
                 case "file-accept" -> decideFile(parts, true);
                 case "file-reject" -> decideFile(parts, false);
+                case "file-progress" -> fileProgress(parts);
+                case "file-save" -> saveFile(parts);
                 case "typing" -> typing(parts);
                 case "typing-status" -> typingStatus(parts);
                 case "history" -> showHistory(parts);
@@ -343,6 +345,19 @@ public final class ConsoleApplication implements AutoCloseable {
                 .get(30, TimeUnit.SECONDS);
         if (!changed) throw new IllegalArgumentException("Message not found or deletion is not permitted");
         System.out.println(ConsoleColors.green(both ? "Deleted locally; remote deletion queued." : "Deleted locally."));
+    }
+
+    private void fileProgress(String[] parts) throws Exception {
+        if (parts.length != 2) throw new IllegalArgumentException("Usage: file-progress <transferId>");
+        var progress = runtime.getLiveFiles().snapshot(parts[1]);
+        System.out.println("File progress: " + progress.confirmedBytes() + "/" + progress.totalBytes()
+                + " bytes; " + (progress.delivered() ? "DELIVERED" : "TRANSFERRING"));
+    }
+
+    private void saveFile(String[] parts) throws Exception {
+        if (parts.length != 3) throw new IllegalArgumentException("Usage: file-save <transferId> <path>");
+        runtime.getLiveFiles().export(parts[1], java.nio.file.Path.of(parts[2]));
+        System.out.println("File saved.");
     }
 
     private void offerFile(String[] parts) throws Exception {
@@ -735,6 +750,8 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("file-offers [offset]", "List incoming and outgoing file offers");
         printCommand("file-accept <transferId>", "Reserve space and accept a file offer");
         printCommand("file-reject <transferId>", "Reject a file offer");
+        printCommand("file-progress <transferId>", "Show confirmed file progress");
+        printCommand("file-save <transferId> <path>", "Export a received verified file");
         printCommand("typing <nodeId> <on|off>", "Send an ephemeral typing signal");
         printCommand("typing-status <nodeId>", "Show current typing state");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");

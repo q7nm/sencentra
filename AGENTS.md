@@ -6,11 +6,11 @@
 
 Состояние на 28.11.2026, ветка `work/console-bootstrap`.
 
-- Последний подтверждённый полный прогон GitHub Actions: коммит `005447393e4619639dc67c426b67f63ba76331bf`, run `46123582185`, completed/success (проверено через GitHub API). Рефакторинг закрыт. Предыдущие четыре запуска также завершились success.
-- Владелец подтвердил 6.1 и 6.2: `SPARK file manifest and chunk crypto checks passed`, `SPARK encrypted file spool checks passed`. Полная регрессия после переноса пакетов также успешна.
-- Текущая версия схемы SQLite: **5**, добавлена таблица file_offers. Без миграций.
-- №6.3a: защищённые предложения, принятие и отказ реализованы, новый целевой тест file-offers подготовлен, результат нового CI/локальной проверки пока неизвестен. Исходный родитель: 0054473. Следующий шаг: проверить GitHub Actions на текущем HEAD, исправить возможные ошибки; локально `git pull`, `python3 scripts/check_pre_gui.py --only file-offers`. После успеха перейти к 6.3b (live chunk transport и authenticated ACK). Не считать предложение файла его доставкой.
-- Прогресс: 14 из 22 этапов закрыты; №6 в работе, 6.1/6.2 закрыты, 6.3a ждёт проверки. Не приступать к GTK.
+- Последний подтверждённый полный CI: `005447393e4619639dc67c426b67f63ba76331bf`, run 46123582185, success. CI коммита 8db4db5 (run 46124259823) на момент проверки ещё in_progress, завершённых ошибок не обнаружено.
+- Владелец подтвердил 6.3a после 8db4db5: `SPARK authenticated file offer component checks passed`, `SPARK live and offline file offer checks passed`. 6.1/6.2/6.3a закрыты по целевым тестам.
+- SQLite schema **6**, file_offers содержит next_chunk, delivered, next_attempt_at. Без миграций.
+- 6.3b реализован в коммите после 8db4db5: live encrypted chunks, HMAC proofs, durable acknowledged progress, final hash completion, export. Новый тест ещё не запускался агентом. Следующий шаг: проверить CI, локально `git pull`, `python3 scripts/check_pre_gui.py --only file-live`. При ошибках исправить; после успешной проверки перейти к 6.4 (actual transit byte accounting, отказ/смена маршрута, полноценные pause/cancel/resume). Не приступать к GTK.
+- Прогресс: 14 из 22 этапов закрыты; №6 в работе, 6.3b ожидает теста.
 
 ## 2. Правила работы с репозиторием
 
@@ -36,7 +36,7 @@
 
 Владелец 28.11.2026 прямо потребовал ускорить проверки: не повторять длительные тесты функций, код которых и зависимости не изменились. Не удалять регрессионные сценарии из репозитория, а выбирать нужный набор для текущего diff. Изолировать новые возможности в самостоятельные suites, учитывать транзитивные зависимости и общие модули. Для каждого этапа указать, какие проверки запускать, какие пропущены и почему. Полный набор запускать при существенных изменениях общей криптографии, хранения, маршрутизации, сборки, при неопределённом влиянии diff и перед итоговой ревизией/GTK. Нельзя выдавать ранее пройденный тест за проверку нового кода.
 
-Runner поддерживает `--only typing`, `--only core`, `--only file-crypto`, `--only file-spool`, `--only file-offers`, `--changed-from REF` (сравнить рабочее дерево с известной проверенной ревизией) и `--all`. Только документация — сборка и тесты не нужны. Изолированные typing-файлы — typing suite, изменения FileManifest/FileChunkCipher затрагивают file-crypto и file-spool; изменения FileSpool/FileStoragePolicy/FileSpoolCheck — file-spool. Совместный diff выбирает объединение зависимых наборов. Общие файлы, неизвестные изменения и изменения runner — консервативно все наборы. Старые core сценарии используют общую последовательность состояний, пока остаются одним набором; новые функции делать независимыми, чтобы не увеличивать время целевого прогона. Для текущего №2 выбран `--only typing`, включающий smoke обычной передачи, поскольку изменения существующих классов ограничены подключением отдельного типа пакета/API и обработчиком отключения. Старые успешные результаты сохранены; не заявлять повторный полный прогон. При обнаружении регрессии расширить проверку. CI явно запускает --all после каждого push, финальный этап также полный.
+Runner поддерживает `--only typing`, `--only core`, `--only file-crypto`, `--only file-spool`, `--only file-offers`, `--only file-live`, `--changed-from REF` (сравнить рабочее дерево с известной проверенной ревизией) и `--all`. Только документация — сборка и тесты не нужны. Изолированные typing-файлы — typing suite, изменения FileManifest/FileChunkCipher затрагивают file-crypto и file-spool; изменения FileSpool/FileStoragePolicy/FileSpoolCheck — file-spool. Совместный diff выбирает объединение зависимых наборов. Общие файлы, неизвестные изменения и изменения runner — консервативно все наборы. Старые core сценарии используют общую последовательность состояний, пока остаются одним набором; новые функции делать независимыми, чтобы не увеличивать время целевого прогона. Для текущего №2 выбран `--only typing`, включающий smoke обычной передачи, поскольку изменения существующих классов ограничены подключением отдельного типа пакета/API и обработчиком отключения. Старые успешные результаты сохранены; не заявлять повторный полный прогон. При обнаружении регрессии расширить проверку. CI явно запускает --all после каждого push, финальный этап также полный.
 
 ### Как поддерживать этот файл
 
@@ -135,14 +135,14 @@ SPARK (Secure Peer-to-peer Adaptive Routing Kernel) — учебный прое�
 
 AppPaths: Linux `$XDG_DATA_HOME/spark` или `~/.local/share/spark`, config `$XDG_CONFIG_HOME/spark` или `~/.config/spark`; Windows LOCALAPPDATA/SPARK и APPDATA/SPARK; macOS Library/Application Support/SPARK и Library/Preferences/SPARK. База `spark.db`, ключи в data/keys. Использовать AppPaths, не хардкодить Linux path в Java.
 
-DatabaseManager включает foreign_keys и busy_timeout=5000. Схема 5 создаётся транзакционно; PRAGMA user_version фиксирует версию. При изменении схемы не мигрировать. Основные таблицы:
+DatabaseManager включает foreign_keys и busy_timeout=5000. Схема 6 создаётся транзакционно; PRAGMA user_version фиксирует версию. При изменении схемы не мигрировать. Основные таблицы:
 
 | Таблица | Назначение |
 | --- | --- |
 | peers, contacts, peer_addresses, neighbors | каталог, контакты, подписанные адреса, reconnect targets |
 | offline_peer_keys | identity key, X25519 key, signature известного peer |
 | messages | исходные зашифрованные local/network payload, ID, участники, время, status, next_attempt_at, unread, control, read_receipt_pending, depends_on |
-| file_offers | transfer ID = ID скрытого offer message, стороны, PENDING/ACCEPTED/REJECTED, время; метаданные и file key зашифрованы в messages |
+| file_offers | transfer ID = ID скрытого offer message, стороны, PENDING/ACCEPTED/REJECTED, время, next_chunk/delivered/next_attempt_at; метаданные и file key зашифрованы в messages |
 | file_spools, file_spool_chunks | зашифрованные метаданные/ключ и части локальных вложений, состояние, reserved/stored bytes, отметки завершения и экспорта |
 | message_edits | последняя revision и отдельный зашифрованный local payload по original message ID |
 | pending_message_deletions | ранние команды удаления по тройке message ID/source/destination |
@@ -223,7 +223,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 12 | №4. Редактирование сообщений | Проверено владельцем, закрыто |
 | 13 | №5. Удаление сообщений | Проверено владельцем, закрыто |
 | 14 | №2. Индикатор набора текста | Проверено владельцем, закрыто |
-| 15 | №6. Передача файлов и изображений | В работе: 6.1 закрыт; 6.2 закрыт; 6.3a реализован, проверка ожидается |
+| 15 | №6. Передача файлов и изображений | В работе: 6.1 закрыт; 6.2 закрыт; 6.3a закрыт; 6.3b реализован, проверка ожидается |
 | 16 | №13. Смена мастер-пароля | Частичная основа VaultManager уже есть, полноценный этап предстоит |
 | 17 | №14. Резервная копия идентичности и автоматический backup важных данных | Предстоит; расширено владельцем |
 | 18 | №7. Поиск по истории | Предстоит |
@@ -262,8 +262,8 @@ GTK — после выполнения этой карты и проверки 
 | --- | --- | --- |
 | 6.1 | Формат метаданных и независимая аутентифицированная криптография частей | Проверено отдельно и подтверждено владельцем, закрыто |
 | 6.2 | Временное encrypted spool, локальные квоты, хранение file key и безопасный экспорт | Проверено владельцем, закрыто |
-| 6.3a | File offer/accept/reject, durable authorization через live/offline сообщения | Реализовано, проверка ожидается |
-| 6.3b | Живые transfer packets, authenticated ACK, snapshots прогресса | Предстоит |
+| 6.3a | File offer/accept/reject, durable authorization через live/offline сообщения | Проверено владельцем, закрыто |
+| 6.3b | Живые transfer packets, authenticated ACK, snapshots прогресса | Реализовано, проверка ожидается |
 | 6.4 | Actual relay byte accounting, смена маршрута, resume, пауза/отмена | Предстоит |
 | 6.5 | Distributed offline shards, импорт, durable per-shard receipts и освобождение квот | Предстоит |
 | 6.6 | Привязка к истории/ответам/удалению, изображения и выбор сжатия | Предстоит |
@@ -299,7 +299,16 @@ GTK — после выполнения этой карты и проверки 
 - CLI: `file-offer <nodeId> <path>` (path с пробелами), `file-offers [offset]`, `file-accept <transferId>`, `file-reject <transferId>`. Пока это предложения, не команда фактической пересылки содержимого. Не размещать FILE reservation до принятия; текущий код вообще не передаёт file chunks.
 - Проверки: `FileOfferCheck` проверяет round trip, неверный context, malformed controls, contact/size policy, atomic state transition, duplicate/foreign/conflicting decision и hidden history. `run_file_offers` — отдельный трёхузловой сценарий: offline offer при отключённом B, manual acceptance после отключения A, offline decision, затем live rejection и автоматическое принятие от сохранённого контакта, отсутствие file chunks у получателя и FILE reservations у relay. Целевая команда `python3 scripts/check_pre_gui.py --only file-offers`. Ожидаемые строки (не подтверждены на момент коммита): `SPARK authenticated file offer component checks passed` и `SPARK live and offline file offer checks passed`. CI явно запускает --all. При изменении file crypto/spool selection включает file-offers, общие изменения выбирают всё.
 
-**Следующий 6.3b:** live encrypted chunk transfer только для ACCEPTED и проверенного получателя, строгая привязка индекса/transfer/participants, bounded packet/worker budgets, durable unique ACK и progress; final completion после полного SHA-256. Нужен учёт политики маршрута actual bytes, поддержка retry/resume и отказа посредника на 6.4; нельзя считать размер RouteRequirements доверенным без проверки транзита. Офлайн FILE shards только после принятия на 6.5. До передачи actual chunks согласовать существенные новые решения при необходимости, не повторять уже утверждённые политики.
+**6.3b: фактическая live-передача (коммит после 8db4db5)**
+
+- Новый `LiveFileTransferService` работает только с durable ACCEPTED file_offers. Использует immutable OUT/COMPLETE spool, FileRouteService.findRoutes с размером всего файла (для пустого 1), явный sendAlongPath, короткий cache одного маршрута (10 с). Один sender worker, tick 250 мс, не более одного нового фрагмента за tick, попытка зарезервирована до отправки на 30 с. Один receiver worker с bounded queue 16; packet reader не выполняет SQLite/hash verification. При переполнении drop, отправитель повторит. При ошибке route cache сбрасывается, следующая попытка по таймеру. Базовый stop-and-wait (последовательные ACK), не pipeline, не оптимизирован для максимальной пропускной способности. Не обещать бесперебойный failover при враждебном relay; 6.4.
+- `PacketType.FILE_CHUNK`, FILE_FINISH, FILE_ACK проходят DataRoutingService и E2ESessionCoordinator local dispatch. ChunkPayload: transfer UUID, declared fileBytes, index, ciphertext точной длины с учётом 29 bytes overhead. AES-GCM FileChunkCipher связывает manifest/source/destination/index/length. ProofPayload: transfer UUID, fileBytes, index (-1 = finish), 32-byte HMAC-SHA256. FileProof domain SPARK-FILE-PROOF-V1 связывает SHA-256 canonical manifest, направление proof (finish или ACK), index. Используется file key, который уже передан через authenticated encrypted offer. Relay не знает ключа; подмена индекса/manifest/proof отвергается. ACK отправляется по обратному пути принятого пакета; без отдельного E2E handshake, но аутентифицируется file key. Получатель проверяет accepted row, участников и размер, затем durable append; duplicate не добавляет bytes и возвращает ACK. Sender принимает только ACK текущего next_chunk; replay/stale/out-of-order не двигает прогресс. Final FINISH proof отдельно, только после ACK всех частей; получатель проверяет полный SHA-256 и размер через FileSpool.complete, сохраняет delivered и возвращает final ACK -1. Пустой файл передаётся только finish/ack. Повторный FINISH после завершения может быть подтверждён по durable incoming delivered marker и зашифрованному offer, в том числе после удаления локального spool по retention. Никакой FILE relay storage на этом этапе.
+- `FileProgressStorage` хранит next_chunk, delivered, next_attempt_at в file_offers schema 6. Выбор только accepted/outgoing/not delivered/due. Резерв попытки и ACK имеют CAS-предикат по текущему индексу, сторонам, статусу. Sender progress = min(size,next_chunk*CHUNK_BYTES); receiver progress = unique plaintext bytes из spool (после delivered total). Локальная copy availability отдельно. 100% байтов ещё не означает delivered до финальной проверки. Snapshot + AppEvent.FileTransfersChanged для будущего GTK; CLI `file-progress <transferId>`, `file-save <transferId> <path>` (только полученный verified file; сохраняет временную копию). Пауза, отмена, скорость/ETA, очистка outgoing, детальные стадии пока предстоят.
+- Relay проверяет declared fileBytes на FILE_CHUNK/FILE_FINISH и текущий RelayPolicy, включая zero limit; на отказ просто не пересылает. ACK небольшие, обратный путь не ограничивается file limit. Прежние общие frame/byte budgets действуют. Это НЕ достаточная защита от занижения declared size или смены transfer IDs: обязательный следующий этап 6.4 — bounded authenticated/cumulative actual byte accounting, осмысленные отказ/исключение узла, route failover, повторная авторизация, pause/cancel и восстановление. Не утверждать, что полный enforcement готов.
+- Тест `FileLiveCheck`: proof domain/index/tampering, payload geometry, pending not eligible, reserve attempt, foreign/duplicate/out-of-order/premature ACK, durable progress и final delivery. Новый отдельный трёхузловой `run_live_files`: manual offer, relay limit 0 до acceptance, затем восстановление limit, три фрагмента, проверка final delivery на обеих сторонах, отсутствие FILE reservations/relay chunks, экспорт byte-for-byte, restart, пустой файл. Предыдущий file-offers scenario скорректирован: после acceptance фактическая передача допустима, до acceptance — нет. Целевой suite `--only file-live`. Ожидаемые строки `SPARK file proof and durable progress checks passed`, `SPARK live encrypted file transfer checks passed`. Не подтверждены на момент коммита. CI --all включает новый suite. Если изменяются crypto/spool/offer dependencies, changed-from выбирает и file-live.
+- Известные ограничения: последовательный sender снижает throughput на длинных маршрутах; route discovery может задерживать другие передачи; shared FileSpool синхронизирован, крупный hash/prepare/export сериализуют операции. Retry reservation переживает restart (до 30 с). Сохранение полученных частей/ACK поддержано, но полноценная отмена/пауза и устойчивое восстановление после потери recipient spool ещё не реализованы. ACK/finish HMAC опирается на доверие к участнику, не доказательство добросовестности модифицированного клиента. Не раскрывать file key relay. Большие файлы до 1 GiB не проверялись нагрузочно.
+
+**Следующий 6.4:** фактический транзитный учёт и защита квот, динамический отказ и переход на другой маршрут, управление передачей/паузой/отменой, проверка interruption/restart. Затем распределённые offline FILE shards (6.5).
 
 ### Требования к текущей и ещё не начатым задачам
 
@@ -423,3 +432,7 @@ SPARK live typing and expiry checks passed
 
 - 28.11.2026: GitHub API подтвердил completed/success для run 46123582185, SHA 0054473; рефакторинг закрыт. Владелец потребовал полную CI-проверку после каждого push, проверку статуса Actions при каждом новом сообщении по SPARK и целевые локальные проверки.
 - Следующий коммит после 0054473: FileControl, FileOffer, FileTransferService, durable file_offers, integration MessagingService/MessageStorage/NodeRuntime/CLI; schema 5, file-offers suite. Полная/целевая проверка нового кода ещё ожидается, фактические chunks не реализованы. Следующий шаг проверить текущий HEAD в CI и 6.3b.
+
+### Журнал: 6.3b
+
+- 28.11.2026: владелец подтвердил обе строки file-offers после 8db4db5; CI этого SHA ещё in_progress, предыдущий success. Реализованы FILE_CHUNK/FILE_FINISH/FILE_ACK, FileProof, FileProgressStorage, LiveFileTransferService, CLI progress/save, schema 6 и suite file-live. Новый прогон пока неизвестен; проверить текущий HEAD через Actions и локально только file-live.

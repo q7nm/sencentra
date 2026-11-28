@@ -18,6 +18,11 @@ public class DataRoutingService {
     private final RoutingTable routingTable;
     private final Consumer<Packet> deliveryHandler;
     private final NetworkStatistics statistics;
+    private volatile RelayPolicy fileRelayPolicy = new RelayPolicy(0);
+
+    public void setFileRelayPolicy(RelayPolicy policy) {
+        fileRelayPolicy = java.util.Objects.requireNonNull(policy);
+    }
 
     public DataRoutingService(
             String localNodeId,
@@ -165,6 +170,22 @@ public class DataRoutingService {
             return;
         }
 
+        if (packet.type() == PacketType.FILE_CHUNK || packet.type() == PacketType.FILE_FINISH) {
+            var payload = packet.payload();
+            if (payload == null || !payload.path("fileBytes").isIntegralNumber()
+                    || !payload.path("fileBytes").canConvertToLong()) {
+                throw new IllegalArgumentException("Invalid file relay size");
+            }
+            long bytes = payload.path("fileBytes").asLong();
+            if (bytes < 0 || bytes > io.github.q7nm.spark.files.crypto.FileManifest.MAX_FILE_BYTES
+                    || (packet.type() == PacketType.FILE_CHUNK && bytes == 0)
+                    || !fileRelayPolicy.allows(localNodeId, new io.github.q7nm.spark.protocol.RouteRequirements(
+                            Math.max(1, bytes), List.of()))) {
+                statistics.forwardingFailed();
+                return;
+            }
+        }
+
         String nextHopId = path.get(currentIndex + 1);
 
         Packet forwardedPacket = new Packet(
@@ -201,7 +222,9 @@ public class DataRoutingService {
         if ((isHandshakePacket(packet.type())
                 || packet.type() == PacketType.DATA
                 || packet.type() == PacketType.DELIVERY_ACK
-                || packet.type() == PacketType.TYPING)
+                || packet.type() == PacketType.TYPING
+                || packet.type() == PacketType.FILE_CHUNK || packet.type() == PacketType.FILE_FINISH
+                || packet.type() == PacketType.FILE_ACK)
                 && (packet.requestId() == null || packet.requestId().isBlank())) {
             throw new IllegalArgumentException("Packet request ID must not be empty");
         }
@@ -211,6 +234,8 @@ public class DataRoutingService {
         return type == PacketType.DATA
                 || type == PacketType.DELIVERY_ACK
                 || type == PacketType.TYPING
+                || type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH
+                || type == PacketType.FILE_ACK
                 || isHandshakePacket(type);
     }
 

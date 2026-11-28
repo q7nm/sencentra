@@ -1,0 +1,75 @@
+package io.github.q7nm.spark;
+
+import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.crypto.FileChunkCipher;
+import io.github.q7nm.spark.files.crypto.FileProof;
+import io.github.q7nm.spark.files.storage.FileProgressStorage;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.protocol.payload.files.FileChunkPayload;
+import io.github.q7nm.spark.protocol.payload.files.FileProofPayload;
+import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.UUID;
+
+public final class FileLiveCheck {
+
+    public static void main(String[] args) throws Exception {
+        String a = "a".repeat(64), b = "b".repeat(64), c = "c".repeat(64);
+        String id = UUID.randomUUID().toString();
+        long now = System.currentTimeMillis();
+        var manifest = new FileManifest(id,a,b,now,"test.bin","application/octet-stream",
+                FileManifest.CHUNK_BYTES + 1,"1".repeat(64));
+        byte[] key = FileChunkCipher.generateKey();
+        try (var cipher = new FileChunkCipher(manifest,key)) {
+            var chunk = new FileChunkPayload(id,manifest.size(),1,cipher.encrypt(1,new byte[]{7}));
+            check(chunk.ciphertext().length == 30,"tail size");
+            byte[] proof = FileProof.create(manifest,key,true,1);
+            var ack = new FileProofPayload(id,manifest.size(),1,proof);
+            check(FileProof.verify(manifest,key,true,1,ack.proof()),"valid proof");
+            check(!FileProof.verify(manifest,key,true,0,proof),"wrong index accepted");
+            check(!FileProof.verify(manifest,key,true,-1,FileProof.create(manifest,key,false,-1)),
+                    "finish reflected as acknowledgement");
+            proof[0] ^= 1;
+            check(!FileProof.verify(manifest,key,true,1,proof),"forged proof accepted");
+        } finally {
+            Arrays.fill(key,(byte)0);
+        }
+        var dir = Files.createTempDirectory("spark-file-live-check-");
+        try {
+            var db = new DatabaseManager(dir.resolve("test.db"));
+            db.initialize();
+            var messages = new MessageStorage(db);
+            var progress = new FileProgressStorage(db);
+            messages.recordFileOffer(new Message(id,a,b,new byte[0],new byte[]{1},now,"QUEUED",false,true));
+            check(progress.nextOutgoing(a,now).isEmpty(),"pending file eligible");
+            messages.recordFileDecision(new Message(UUID.randomUUID().toString(),b,a,new byte[]{1},
+                    new byte[]{2},now,"RECEIVED",false,true),id,true);
+            var row = progress.nextOutgoing(a,now).orElseThrow();
+            check(progress.reserveAttempt(row,now,now+1000),"attempt not reserved");
+            check(progress.nextOutgoing(a,now).isEmpty(),"duplicate concurrent attempt");
+            check(!progress.acknowledge(id,a,c,0,2),"foreign ack");
+            check(!progress.acknowledge(id,a,b,1,2),"out-of-order ack");
+            check(!progress.acknowledge(id,a,b,-1,2),"premature final ack");
+            check(progress.acknowledge(id,a,b,0,2),"first ack");
+            check(!progress.acknowledge(id,a,b,0,2),"duplicate counted");
+            check(new FileProgressStorage(db).find(id).orElseThrow().nextChunk()==1,"restart progress");
+            check(progress.acknowledge(id,a,b,1,2),"second ack");
+            check(!progress.find(id).orElseThrow().delivered(),"premature delivery");
+            check(progress.acknowledge(id,a,b,-1,2),"final ack");
+            check(progress.find(id).orElseThrow().delivered(),"delivery not persisted");
+            check(progress.nextOutgoing(a,now+2000).isEmpty(),"delivered file scheduled");
+        } finally {
+            try (var paths = Files.walk(dir)) {
+                for (var p : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+            }
+        }
+        System.out.println("SPARK file proof and durable progress checks passed");
+    }
+
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+}
