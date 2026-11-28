@@ -205,6 +205,28 @@ public final class BackupRestore {
                     LIMIT 1
                     """);
             empty(actual, """
+                    SELECT 1 FROM messages WHERE status NOT IN ('RECEIVED','DELIVERED','READ','EXPIRED','DELETED')
+                        OR (status<>'DELETED' AND control=0 AND
+                            (local_payload IS NULL OR length(local_payload)=0 OR file_offer_record<>0
+                                OR attachment_metadata IS NOT NULL))
+                        OR (status<>'DELETED' AND control=1 AND
+                            (file_offer_record<>1 OR attachment_metadata IS NULL))
+                        OR (status='DELETED' AND unread<>0)
+                        OR (unread<>0 AND status<>'RECEIVED')
+                    LIMIT 1
+                    """);
+            try (var q=actual.prepareStatement("""
+                    SELECT 1 FROM messages WHERE status<>'DELETED' AND
+                        ((status='RECEIVED' AND destination_id<>?)
+                            OR (status IN ('DELIVERED','READ','EXPIRED') AND source_id<>?))
+                    LIMIT 1
+                    """)) {
+                q.setString(1,nodeId);q.setString(2,nodeId);
+                try(var rows=q.executeQuery()) {
+                    if(rows.next()) throw new SQLException("Invalid restored message direction");
+                }
+            }
+            empty(actual, """
                     SELECT 1 FROM file_offers f JOIN messages m ON m.message_id=f.transfer_id
                     WHERE f.delivered<>1 OR f.next_attempt_at<>0 OR f.source_paused<>0 OR f.destination_paused<>0
                         OR m.status='DELETED' OR m.attachment_metadata IS NULL
@@ -249,13 +271,13 @@ public final class BackupRestore {
                 """);
         empty(c, "SELECT 1 FROM message_edits WHERE length(local_payload)>524317 LIMIT 1");
         try (var sql = c.createStatement(); var rows = sql.executeQuery("""
-                SELECT message_id,source_id,destination_id,local_payload,0
+                SELECT message_id,source_id,destination_id,local_payload,0,0
                 FROM messages WHERE local_payload IS NOT NULL
                 UNION ALL
-                SELECT message_id,source_id,destination_id,attachment_metadata,1
+                SELECT message_id,source_id,destination_id,attachment_metadata,1,0
                 FROM messages WHERE attachment_metadata IS NOT NULL
                 UNION ALL
-                SELECT m.message_id,m.source_id,m.destination_id,e.local_payload,0
+                SELECT m.message_id,m.source_id,m.destination_id,e.local_payload,2,e.revision
                 FROM message_edits e JOIN messages m ON m.message_id=e.message_id
                 """)) {
             while (rows.next()) {
@@ -268,7 +290,18 @@ public final class BackupRestore {
                         if (!id.equals(manifest.transferId()) || !from.equals(manifest.sourceId())
                                 || !to.equals(manifest.destinationId()))
                             throw new GeneralSecurityException("Backup attachment context mismatch");
+                    } else {
+                        var content=io.github.q7nm.spark.messaging.model.MessageContent.decode(plain);
+                        if(rows.getInt(5)==2) {
+                            if(!content.isEdit() || !id.equals(content.editMessageId())
+                                    || rows.getLong(6)!=content.revision())
+                                throw new GeneralSecurityException("Invalid backup message revision");
+                        } else if(content.validateFor(id).isControl()) {
+                            throw new GeneralSecurityException("Unexpected backup message control");
+                        }
                     }
+                } catch(IllegalArgumentException e) {
+                    throw new GeneralSecurityException("Invalid backup history content",e);
                 } finally {
                     Arrays.fill(plain,(byte)0);
                 }

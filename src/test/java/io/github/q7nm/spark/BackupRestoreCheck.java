@@ -35,16 +35,30 @@ public final class BackupRestoreCheck {
             var identity=new IdentityManager(new IdentityStorage(vault,identityPath)).createIdentity();
             String local=identity.nodeId(),peer="a".repeat(64),messageId=UUID.randomUUID().toString();
             byte[] offline=new OfflineEncryptionService(identity,vault).publicBundle().encryptionKey();
-            byte[] text="authenticated history".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] text=new io.github.q7nm.spark.messaging.model.MessageContent("authenticated history",null).encode();
+            String incoming=UUID.randomUUID().toString(),queued=UUID.randomUUID().toString();
+            String incomingText="incoming after restore",queuedText="never retransmit restored pending";
+            String profileDescription="encrypted restored profile";
             byte[] file=new byte[500000];
             new Random(7).nextBytes(file);
             Path sourceFile=Files.write(root.resolve("original.bin"),file);
             var source=new DatabaseManager(root.resolve("source/spark.db"));
             source.initialize();
+            var profileService=new io.github.q7nm.spark.app.profile.ProfileService(local,
+                    new io.github.q7nm.spark.storage.SettingsStorage(source),vault,()->{});
+            profileService.updateText(profileDescription,"available",
+                    io.github.q7nm.spark.app.profile.ProfileDetails.Visibility.CONTACTS);
             String transferId;
             try (var spool=FileSpool.open(source,local,vault);
                  var history=new HistoryEncryptionService(vault.deriveKey("history"));
                  var c=source.getConnection()) {
+                var storage=new io.github.q7nm.spark.storage.messaging.MessageStorage(source);
+                storage.importVisibleMessage(new io.github.q7nm.spark.messaging.model.Message(incoming,peer,local,
+                        new byte[]{1},history.encrypt(new io.github.q7nm.spark.messaging.model.MessageContent(incomingText,null).encode(),incoming,peer,local),
+                        3,"RECEIVED",true,false));
+                storage.saveMessage(new io.github.q7nm.spark.messaging.model.Message(queued,local,peer,new byte[0],
+                        history.encrypt(new io.github.q7nm.spark.messaging.model.MessageContent(queuedText,null).encode(),queued,local,peer),
+                        4,"QUEUED",false,false));
                 var manifest=spool.prepareOutgoing(sourceFile,peer,"application/octet-stream");
                 transferId=manifest.transferId();
                 try (var p=c.prepareStatement("""
@@ -92,12 +106,12 @@ public final class BackupRestoreCheck {
             var restored=BackupRestore.restore(archive,profile,password,true);
             check(restored.nodeId().equals(local),"Restored node ID mismatch");
             check(Files.readString(restored.previousProfile().resolve("existing")).equals("old profile"),"Previous profile missing");
-            verify(profile,password,local,peer,messageId,text,transferId,file,offline);
+            verify(profile,password,local,peer,messageId,text,transferId,file,offline,incoming,queued,incomingText,queuedText,profileDescription);
             rejected(()->BackupRestore.restore(archive,profile,password,true));
             Path recovered=root.resolve("recovered");
             var result=BackupRestore.restoreWithRecovery(archive,recovered,recovery,newPassword,false);
             check(result.previousProfile()==null && result.nodeId().equals(local),"Recovery result mismatch");
-            verify(recovered,newPassword,local,peer,messageId,text,transferId,file,offline);
+            verify(recovered,newPassword,local,peer,messageId,text,transferId,file,offline,incoming,queued,incomingText,queuedText,profileDescription);
             Path interrupted=root.resolve("interrupted");
             try(var guard=ProfileLock.acquire(interrupted)) {
                 Files.createDirectory(guard.previousProfile());
@@ -118,7 +132,8 @@ public final class BackupRestoreCheck {
     }
 
     private static void verify(Path profile,char[] password,String local,String peer,String messageId,byte[] text,
-                               String transferId,byte[] file,byte[] offline) throws Exception {
+                               String transferId,byte[] file,byte[] offline,String incoming,String queued,
+                               String incomingText,String queuedText,String profileDescription) throws Exception {
         try(var vault=new VaultManager(profile.resolve("keys/vault.bin"))) {
             vault.unlock(password);
             var identity=new IdentityStorage(vault,profile.resolve("keys/identity.bin")).load();
@@ -132,6 +147,41 @@ public final class BackupRestoreCheck {
                 try(var rows=p.executeQuery()) {
                     check(rows.next() && Arrays.equals(text,history.decrypt(rows.getBytes(1),messageId,local,peer)),"History changed");
                 }
+            }
+            var restoredProfile=new io.github.q7nm.spark.app.profile.ProfileService(local,
+                    new io.github.q7nm.spark.storage.SettingsStorage(database),vault,()->{});
+            check(profileDescription.equals(restoredProfile.get().description()),"Restored profile changed");
+            var storage=new io.github.q7nm.spark.storage.messaging.MessageStorage(database);
+            var received=storage.findMessageById(incoming).orElseThrow();
+            var expired=storage.findMessageById(queued).orElseThrow();
+            check(received.unread() && received.status().equals("RECEIVED") && received.encryptedPayload().length==0,
+                    "Restored incoming record invalid");
+            check(expired.status().equals("EXPIRED") && expired.encryptedPayload().length==0,
+                    "Restored pending record invalid");
+            check(storage.findNextPending(local,Long.MAX_VALUE).isEmpty(),"Restored outbox reactivated");
+            try {
+                storage.importVisibleMessage(received);
+                throw new AssertionError("Incoming import accepted absent wire ciphertext");
+            } catch(IllegalArgumentException expected) {}
+            var statistics=new io.github.q7nm.spark.network.metrics.NetworkStatistics();
+            var routing=new io.github.q7nm.spark.routing.DataRoutingService(local,
+                    new io.github.q7nm.spark.peer.PeerManager(new io.github.q7nm.spark.network.transport.ConnectionManager(),local),
+                    new io.github.q7nm.spark.routing.RoutingTable(local,statistics),p->{},statistics);
+            try(var history=new HistoryEncryptionService(vault.deriveKey("history"))) {
+                var messaging=new io.github.q7nm.spark.messaging.MessagingService(identity,p->Optional.empty(),routing,
+                        new io.github.q7nm.spark.storage.directory.PeerStorage(database),storage,
+                        new io.github.q7nm.spark.security.session.EncryptionService(),history,
+                        new io.github.q7nm.spark.security.MessageSignatureService(),new com.fasterxml.jackson.databind.ObjectMapper());
+                var conversation=messaging.getConversationHistory(peer,20);
+                check(conversation.stream().anyMatch(m->m.messageId().equals(incoming)&&m.text().equals(incomingText)&&m.unread()),
+                        "Incoming history unavailable");
+                check(conversation.stream().anyMatch(m->m.messageId().equals(queued)&&m.text().equals(queuedText)&&m.status().equals("EXPIRED")),
+                        "Expired history unavailable");
+                check(messaging.getConversations(20,0).size()==1,"Restored chat list unavailable");
+                check(messaging.searchHistory(peer,incomingText,10,null).hits().size()==1,"Restored search unavailable");
+                Path exported=profile.resolve("restored-chat.json");
+                messaging.exportHistory(peer,exported,io.github.q7nm.spark.messaging.HistoryExport.Format.JSON,true);
+                check(Files.readString(exported).contains(queuedText),"Restored export unavailable");
             }
             try(var spool=FileSpool.open(database,local,vault)) {
                 Path output=profile.resolve("exported.bin");

@@ -50,11 +50,13 @@ public record Message(
                         || "READ".equals(status) || "EXPIRED".equals(status)))
                 throw new IllegalArgumentException("Invalid retired attachment");
         } else if ("EXPIRED".equals(status)) {
-            if (!control || unread || encryptedPayload == null || localPayload == null || localPayload.length == 0) {
-                throw new IllegalArgumentException("Invalid expired file offer");
+            if (unread || encryptedPayload == null || localPayload == null || localPayload.length == 0
+                    || (!control && encryptedPayload.length != 0)) {
+                throw new IllegalArgumentException("Invalid expired message");
             }
         } else if (encryptedPayload == null || (encryptedPayload.length == 0
-                && (!("QUEUED".equals(status) || "DELIVERED".equals(status) || "READ".equals(status))
+                && (!("QUEUED".equals(status) || "DELIVERED".equals(status) || "READ".equals(status)
+                        || ("RECEIVED".equals(status) && !control))
                         || localPayload == null || localPayload.length == 0))) {
             throw new IllegalArgumentException("Payload must not be empty");
         }

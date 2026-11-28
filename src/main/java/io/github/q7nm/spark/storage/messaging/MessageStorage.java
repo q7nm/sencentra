@@ -1416,7 +1416,8 @@ public class MessageStorage {
     }
 
     public boolean importVisibleMessage(Message incoming) throws SQLException {
-        if (incoming.control() || !"RECEIVED".equals(incoming.status())) {
+        if (incoming.control() || !"RECEIVED".equals(incoming.status())
+                || incoming.encryptedPayload().length == 0) {
             throw new IllegalArgumentException("Invalid incoming visible message");
         }
         try (var connection = databaseManager.getConnection()) {
