@@ -3,6 +3,7 @@ package io.github.q7nm.spark.files.transfer;
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.files.model.FileOffer;
+import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.messaging.MessagingService;
@@ -80,21 +81,35 @@ public final class FileTransferService implements AutoCloseable {
     }
 
     public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId) throws Exception {
+        return offer(peerId,source,caption,replyToMessageId,FileWorkProgress.NONE);
+    }
+
+    public synchronized FileManifest offer(String peerId,Path source,String caption,String replyToMessageId,
+            FileWorkProgress progress) throws Exception {
         validateRecipient(peerId);
+        Objects.requireNonNull(progress);
         String mediaType = Files.probeContentType(source);
         if (mediaType == null || !mediaType.matches("[A-Za-z0-9!#$&^_.+\\-]{1,63}/[A-Za-z0-9!#$&^_.+\\-]{1,63}")) {
             mediaType = "application/octet-stream";
         }
-        return publish(spool.prepareOutgoing(source, peerId, mediaType),caption,replyToMessageId);
+        return publish(spool.prepareOutgoing(source,peerId,mediaType,progress),caption,replyToMessageId,progress);
     }
 
     public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode,
             String caption, String replyToMessageId) throws Exception {
+        return offerImage(peerId,source,mode,caption,replyToMessageId,FileWorkProgress.NONE);
+    }
+
+    public synchronized FileManifest offerImage(String peerId,Path source,ImageCompression.Mode mode,
+            String caption,String replyToMessageId,FileWorkProgress progress) throws Exception {
         validateRecipient(peerId);
         Objects.requireNonNull(mode);
-        if(mode==ImageCompression.Mode.ORIGINAL) return offer(peerId,source,caption,replyToMessageId);
+        Objects.requireNonNull(progress);
+        if(mode==ImageCompression.Mode.ORIGINAL) return offer(peerId,source,caption,replyToMessageId,progress);
+        FileWorkProgress.report(progress,FileWorkProgress.Phase.COMPRESSING,0,-1);
         try(var image=ImageCompression.compress(source)) {
-            return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType()),caption,replyToMessageId);
+            return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType(),progress),
+                    caption,replyToMessageId,progress);
         }
     }
 
@@ -104,9 +119,10 @@ public final class FileTransferService implements AutoCloseable {
             throw new IllegalArgumentException("Invalid file recipient");
     }
 
-    private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId) throws Exception {
+    private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress) throws Exception {
         byte[] key = null;
         try {
+            FileWorkProgress.report(progress,FileWorkProgress.Phase.PUBLISHING,0,-1);
             key = spool.copyFileKey(manifest.transferId());
             messaging.queueFileOffer(manifest, key, caption, replyToMessageId);
             return manifest;

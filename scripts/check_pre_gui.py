@@ -1573,6 +1573,8 @@ def main():
     if "file-spool" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileSpoolCheck"],
                        cwd=ROOT, check=True)
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.app.FileOperationQueueCheck"],
+                       cwd=ROOT, check=True)
 
     if "file-offers" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileOfferCheck"],

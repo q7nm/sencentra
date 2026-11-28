@@ -2,6 +2,8 @@ package io.github.q7nm.spark.files.storage;
 
 import io.github.q7nm.spark.files.crypto.FileChunkCipher;
 import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.model.FileWorkProgress;
+import io.github.q7nm.spark.files.model.FileWorkProgress.Phase;
 
 import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
 import io.github.q7nm.spark.security.vault.VaultManager;
@@ -108,26 +110,40 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized FileManifest prepareOutgoing(Path source, String destinationId, String mediaType)
             throws IOException, GeneralSecurityException, SQLException {
+        return prepareOutgoing(source,destinationId,mediaType,FileWorkProgress.NONE);
+    }
+
+    public synchronized FileManifest prepareOutgoing(Path source,String destinationId,String mediaType,FileWorkProgress progress)
+            throws IOException, GeneralSecurityException, SQLException {
         ensureOpen();
+        Objects.requireNonNull(progress);
         if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Source must be a regular file");
         }
         return prepareOutgoing(source.getFileName().toString(),Files.size(source),destinationId,mediaType,
-                () -> Files.newInputStream(source,LinkOption.NOFOLLOW_LINKS));
+                () -> Files.newInputStream(source,LinkOption.NOFOLLOW_LINKS),progress);
     }
 
     public synchronized FileManifest prepareOutgoing(byte[] source,String fileName,String destinationId,String mediaType)
             throws IOException,GeneralSecurityException,SQLException {
+        return prepareOutgoing(source,fileName,destinationId,mediaType,FileWorkProgress.NONE);
+    }
+
+    public synchronized FileManifest prepareOutgoing(byte[] source,String fileName,String destinationId,String mediaType,
+            FileWorkProgress progress) throws IOException,GeneralSecurityException,SQLException {
         ensureOpen();
         Objects.requireNonNull(source);
-        return prepareOutgoing(fileName,source.length,destinationId,mediaType,() -> new ByteArrayInputStream(source));
+        Objects.requireNonNull(progress);
+        return prepareOutgoing(fileName,source.length,destinationId,mediaType,() -> new ByteArrayInputStream(source),progress);
     }
 
     @FunctionalInterface private interface SourceInput { InputStream open() throws IOException; }
 
-    private FileManifest prepareOutgoing(String fileName,long size,String destinationId,String mediaType,SourceInput source)
+    private FileManifest prepareOutgoing(String fileName,long size,String destinationId,String mediaType,SourceInput source,
+            FileWorkProgress progress)
             throws IOException,GeneralSecurityException,SQLException {
         if (size < 0 || size > FileManifest.MAX_FILE_BYTES) throw new IOException("File exceeds maximum size");
+        FileWorkProgress.report(progress,Phase.HASHING,0,size);
         var hash = MessageDigest.getInstance("SHA-256");
         try (InputStream input = source.open()) {
             byte[] buffer = new byte[FileManifest.CHUNK_BYTES];
@@ -137,6 +153,7 @@ public final class FileSpool implements AutoCloseable {
                     count += n;
                     if (count > size) throw new IOException("Source changed during preparation");
                     hash.update(buffer, 0, n);
+                    FileWorkProgress.report(progress,Phase.HASHING,count,size);
                 }
                 if (count != size) throw new IOException("Source changed during preparation");
             } finally {
@@ -149,6 +166,7 @@ public final class FileSpool implements AutoCloseable {
         byte[] key = FileChunkCipher.generateKey();
         boolean reserved = false;
         try {
+            FileWorkProgress.report(progress,Phase.ENCRYPTING,0,size);
             reserve(manifest, key, Direction.OUT);
             reserved = true;
             try (var cipher = new FileChunkCipher(manifest, key);
@@ -158,13 +176,15 @@ public final class FileSpool implements AutoCloseable {
                     try {
                         if (plain.length != manifest.plaintextBytes(index)) throw new EOFException("Source truncated");
                         append(manifest.transferId(), index, cipher.encrypt(index, plain));
+                        FileWorkProgress.report(progress,Phase.ENCRYPTING,
+                                Math.min(size,(long)(index+1)*FileManifest.CHUNK_BYTES),size);
                     } finally {
                         Arrays.fill(plain, (byte) 0);
                     }
                 }
                 if (input.read() != -1) throw new IOException("Source grew during preparation");
             }
-            complete(manifest.transferId());
+            complete(manifest.transferId(),progress);
             return manifest;
         } catch (IOException | GeneralSecurityException | SQLException | RuntimeException exception) {
             if (reserved) {
@@ -410,6 +430,11 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized void complete(String transferId)
             throws SQLException, IOException, GeneralSecurityException {
+        complete(transferId,FileWorkProgress.NONE);
+    }
+
+    private void complete(String transferId,FileWorkProgress progress)
+            throws SQLException,IOException,GeneralSecurityException {
         ensureOpen();
         Row row = requireRow(transferId);
         if (row.state() == State.COMPLETE) return;
@@ -418,7 +443,7 @@ public final class FileSpool implements AutoCloseable {
                     || receivedChunks(transferId).cardinality() != secret.manifest().chunkCount()) {
                 throw new IOException("Incomplete file");
             }
-            streamVerified(transferId, secret, OutputStream.nullOutputStream());
+            streamVerified(transferId,secret,OutputStream.nullOutputStream(),progress,Phase.VERIFYING);
         }
         try (var connection = database.getConnection();
                 var update = connection.prepareStatement("""
@@ -433,7 +458,13 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized void export(String transferId, Path destination)
             throws SQLException, IOException, GeneralSecurityException {
+        export(transferId,destination,FileWorkProgress.NONE);
+    }
+
+    public synchronized void export(String transferId,Path destination,FileWorkProgress progress)
+            throws SQLException,IOException,GeneralSecurityException {
         ensureOpen();
+        Objects.requireNonNull(progress);
         Row row = requireRow(transferId);
         if (row.state() != State.COMPLETE) throw new IOException("File is incomplete");
         boolean created = false;
@@ -442,7 +473,7 @@ public final class FileSpool implements AutoCloseable {
                     StandardOpenOption.WRITE);
             created = true;
             try (output) {
-                streamVerified(transferId, secret, output);
+                streamVerified(transferId,secret,output,progress,Phase.EXPORTING);
             }
             try (var connection = database.getConnection();
                     var update = connection.prepareStatement("""
@@ -462,8 +493,10 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    private void streamVerified(String transferId, Secret secret, OutputStream output)
-            throws SQLException, IOException, GeneralSecurityException {
+    private void streamVerified(String transferId,Secret secret,OutputStream output,
+            FileWorkProgress progress,Phase phase) throws SQLException,IOException,GeneralSecurityException {
+        long size=secret.manifest().size(),done=0;
+        FileWorkProgress.report(progress,phase,0,size);
         var hash = MessageDigest.getInstance("SHA-256");
         try (var connection = database.getConnection(); var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
             for (int index = 0; index < secret.manifest().chunkCount(); index++) {
@@ -473,6 +506,8 @@ public final class FileSpool implements AutoCloseable {
                 try {
                     hash.update(plain);
                     output.write(plain);
+                    done+=plain.length;
+                    FileWorkProgress.report(progress,phase,done,size);
                 } finally {
                     Arrays.fill(plain, (byte) 0);
                 }
@@ -481,6 +516,7 @@ public final class FileSpool implements AutoCloseable {
         if (!MessageDigest.isEqual(hash.digest(), HexFormat.of().parseHex(secret.manifest().sha256()))) {
             throw new GeneralSecurityException("File hash mismatch");
         }
+        FileWorkProgress.report(progress,phase,done,size);
     }
 
     private byte[] readChunk(Connection connection, String id, int index) throws SQLException {

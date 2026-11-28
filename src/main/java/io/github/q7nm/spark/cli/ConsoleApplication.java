@@ -355,7 +355,7 @@ public final class ConsoleApplication implements AutoCloseable {
 
     private void fileProgress(String[] parts) throws Exception {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-progress <transferId>");
-        var progress = runtime.getFileTransfers().attachment(parts[1])
+        var progress = runtime.getFileOperations().attachmentAsync(parts[1]).toCompletableFuture().get()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown attachment"));
         System.out.println("File progress: " + progress.confirmedBytes() + "/" + progress.size()
                 + " bytes; " + progress.phase()
@@ -365,20 +365,21 @@ public final class ConsoleApplication implements AutoCloseable {
 
     private void saveFile(String[] parts) throws Exception {
         if (parts.length != 3) throw new IllegalArgumentException("Usage: file-save <transferId> <path>");
-        runtime.getLiveFiles().export(parts[1], java.nio.file.Path.of(parts[2]));
+        runtime.getFileOperations().export(parts[1],java.nio.file.Path.of(parts[2])).completion().toCompletableFuture().get();
         System.out.println("File saved.");
     }
 
     private void removeFile(String[] parts) throws Exception {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-remove <transferId>");
-        System.out.println(runtime.getFileTransfers().removeLocalCopy(parts[1])
+        System.out.println(runtime.getFileOperations().remove(parts[1]).completion().toCompletableFuture().get()
                 ? "Local file copy removed." : "No removable file copy.");
     }
 
     private void offerFile(String[] parts) throws Exception {
         if (parts.length != 3) throw new IllegalArgumentException("Usage: file-offer <nodeId> <path>");
-        var manifest = runtime.getFileTransfers().offer(parts[1], java.nio.file.Path.of(parts[2]));
-        System.out.println("File offer queued: " + manifest.transferId());
+        var id=runtime.getFileOperations().offer(parts[1],java.nio.file.Path.of(parts[2]),"",null)
+                .completion().toCompletableFuture().get();
+        System.out.println("File offer queued: "+id);
     }
 
     private void offerImage(String[] parts) throws Exception {
@@ -390,16 +391,18 @@ public final class ConsoleApplication implements AutoCloseable {
             case "compressed" -> io.github.q7nm.spark.files.image.ImageCompression.Mode.COMPRESSED;
             default -> throw new IllegalArgumentException("Unknown image mode");
         };
-        var manifest=runtime.getFileTransfers().offerImage(parts[1],java.nio.file.Path.of(target[1]),mode,"",null);
-        System.out.println("File offer queued: "+manifest.transferId());
+        var id=runtime.getFileOperations().offerImage(parts[1],java.nio.file.Path.of(target[1]),mode,"",null)
+                .completion().toCompletableFuture().get();
+        System.out.println("File offer queued: "+id);
     }
 
     private void offerFileReply(String[] parts) throws Exception {
         if (parts.length != 3) throw new IllegalArgumentException("Usage: file-reply <nodeId> <messageId> <path>");
         String[] target = parts[2].split("\\s+", 2);
         if (target.length != 2) throw new IllegalArgumentException("Usage: file-reply <nodeId> <messageId> <path>");
-        var manifest = runtime.getFileTransfers().offer(parts[1], java.nio.file.Path.of(target[1]), "", target[0]);
-        System.out.println("File offer queued: " + manifest.transferId());
+        var id=runtime.getFileOperations().offer(parts[1],java.nio.file.Path.of(target[1]),"",target[0])
+                .completion().toCompletableFuture().get();
+        System.out.println("File offer queued: "+id);
     }
 
     private void listFileOffers(String[] parts) throws Exception {
@@ -414,13 +417,19 @@ public final class ConsoleApplication implements AutoCloseable {
 
     private void decideFile(String[] parts, boolean accepted) throws Exception {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-accept|file-reject <transferId>");
-        boolean changed = runtime.getFileTransfers().decide(parts[1], accepted);
+        boolean changed=runtime.getFileOperations().decide(parts[1],accepted).completion().toCompletableFuture().get();
         System.out.println(changed ? "File decision queued." : "File offer already decided.");
     }
 
     private void fileLifecycle(String[] parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type type) throws Exception {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-pause|file-resume|file-cancel <transferId>");
-        System.out.println(runtime.getFileTransfers().lifecycle(parts[1], type)
+        var operation=switch(type) {
+            case PAUSE -> runtime.getFileOperations().pause(parts[1]);
+            case RESUME -> runtime.getFileOperations().resume(parts[1]);
+            case CANCEL -> runtime.getFileOperations().cancel(parts[1]);
+            default -> throw new IllegalArgumentException("Invalid lifecycle command");
+        };
+        System.out.println(operation.completion().toCompletableFuture().get()
                 ? "File lifecycle control queued." : "File lifecycle unchanged.");
     }
 

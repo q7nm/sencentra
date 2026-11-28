@@ -22,6 +22,9 @@ public sealed interface AppEvent {
     record FileTransfersChanged() implements AppEvent {
     }
 
+    record FileOperationsChanged() implements AppEvent {
+    }
+
     record TypingChanged() implements AppEvent {
     }
 

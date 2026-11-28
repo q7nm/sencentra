@@ -2,6 +2,7 @@ package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.crypto.FileChunkCipher;
+import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.security.vault.VaultManager;
@@ -42,7 +43,25 @@ public final class FileSpoolCheck {
                     check(defaults.autoAcceptBytes() == 25 * FileStoragePolicy.MIB, "auto acceptance threshold");
                     check(defaults.quotaBytes() == 2048 * FileStoragePolicy.MIB && defaults.retentionMillis() == 0,
                             "default quota/retention");
-                    manifest = sender.prepareOutgoing(source, b, "application/octet-stream");
+                    var phases=new java.util.LinkedHashMap<FileWorkProgress.Phase,Long>();
+                    manifest = sender.prepareOutgoing(source,b,"application/octet-stream",(phase,done,total)->{
+                        check(total==original.length && done>=0 && done<=total,"invalid preparation progress");
+                        Long previous=phases.put(phase,done);
+                        check(previous==null || done>=previous,"preparation progress regressed");
+                    });
+                    check(phases.keySet().stream().toList().equals(java.util.List.of(FileWorkProgress.Phase.HASHING,
+                            FileWorkProgress.Phase.ENCRYPTING,FileWorkProgress.Phase.VERIFYING)),"preparation phases");
+                    check(phases.values().stream().allMatch(done->done==original.length),"preparation byte counts");
+                    long before=sender.usage().reservedBytes();
+                    try {
+                        reject(java.io.InterruptedIOException.class,()->sender.prepareOutgoing(source,b,
+                                "application/octet-stream",(phase,done,total)->{
+                                    if(phase==FileWorkProgress.Phase.ENCRYPTING && done>0)
+                                        Thread.currentThread().interrupt();
+                                }));
+                    } finally { Thread.interrupted(); }
+                    check(sender.usage().reservedBytes()==before && sender.usage().transfers()==1,
+                            "interrupted preparation leaked reservation");
                     fileKey = sender.copyFileKey(manifest.transferId());
                     check(defaults.shouldAutoAccept(manifest, true) && !defaults.shouldAutoAccept(manifest, false),
                             "contact-only auto acceptance");
@@ -86,7 +105,22 @@ public final class FileSpoolCheck {
                     check(receiver.snapshot(manifest.transferId()).orElseThrow().confirmedPlaintextBytes()
                             == original.length, "incorrect final byte count");
                     Path export = directory.resolve("export.bin");
-                    receiver.export(manifest.transferId(), export);
+                    Path interruptedExport=directory.resolve("interrupted.bin");
+                    try {
+                        reject(java.io.InterruptedIOException.class,()->receiver.export(manifest.transferId(),interruptedExport,
+                                (phase,done,total)->{
+                                    if(done>0) Thread.currentThread().interrupt();
+                                }));
+                    } finally { Thread.interrupted(); }
+                    check(!Files.exists(interruptedExport),"interrupted export left partial output");
+                    check(receiver.snapshot(manifest.transferId()).orElseThrow().exportedAt()==0,"interrupted export marked saved");
+                    var exportedBytes=new java.util.concurrent.atomic.AtomicLong();
+                    receiver.export(manifest.transferId(),export,(phase,done,total)->{
+                        check(phase==FileWorkProgress.Phase.EXPORTING && total==original.length,"export progress phase");
+                        check(done>=exportedBytes.get() && done<=total,"export progress regressed");
+                        exportedBytes.set(done);
+                    });
+                    check(exportedBytes.get()==original.length,"export final byte count");
                     check(Arrays.equals(Files.readAllBytes(export), original), "export mismatch");
                     reject(java.nio.file.FileAlreadyExistsException.class,
                             () -> receiver.export(manifest.transferId(), export));
@@ -123,6 +157,7 @@ public final class FileSpoolCheck {
                 Arrays.fill(password, '\0');
             }
             System.out.println("SPARK encrypted file spool checks passed");
+            System.out.println("SPARK local file preparation, export progress and interruption cleanup checks passed");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);

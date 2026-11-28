@@ -108,6 +108,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final ChatService chatService;
     private final TypingService typingService;
     private final FileTransferService fileTransfers;
+    private final FileOperations fileOperations;
     private final LiveFileTransferService liveFiles;
     private final OfflineFileService offlineFiles;
     private final ContactStorage contactStorage;
@@ -274,6 +275,8 @@ public final class NodeRuntime implements AutoCloseable {
                 fileProgress,
                 messagingService, fileRouteService, packetDispatcher.getDataRoutingService(), objectMapper,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
+        this.fileOperations = new FileOperations(fileTransfers,liveFiles,
+                () -> events.publish(new AppEvent.FileOperationsChanged()));
         this.offlineFiles = new OfflineFileService(identity, peerManager, databaseManager, fileSpool,
                 fileProgress, messagingService, liveFiles, storageCapacity,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
@@ -610,6 +613,8 @@ public final class NodeRuntime implements AutoCloseable {
         return events.subscribe(listener);
     }
 
+    public FileOperations getFileOperations() { return fileOperations; }
+
     public LiveFileTransferService getLiveFiles() {
         return liveFiles;
     }
@@ -868,6 +873,7 @@ public final class NodeRuntime implements AutoCloseable {
         events.close();
         reconnectService.close();
         heartbeat.shutdownNow();
+        fileOperations.close();
         chatService.close();
         typingService.close();
         offlineInbox.close();

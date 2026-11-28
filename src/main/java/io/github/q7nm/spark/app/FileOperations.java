@@ -1,0 +1,110 @@
+package io.github.q7nm.spark.app;
+
+import io.github.q7nm.spark.files.image.ImageCompression;
+import io.github.q7nm.spark.files.model.FileWorkProgress;
+import io.github.q7nm.spark.files.storage.FileStoragePolicy;
+import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.transfer.FileTransferService;
+import io.github.q7nm.spark.files.transfer.LiveFileTransferService;
+import io.github.q7nm.spark.messaging.model.FileAttachment;
+import io.github.q7nm.spark.protocol.payload.files.FileControl;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.CompletionStage;
+
+public final class FileOperations implements AutoCloseable {
+    public enum Kind { OFFER, IMAGE, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE, POLICY, QUERY }
+
+    public record Snapshot(String operationId,Kind kind,String target,FileWorkProgress.Phase phase,
+            long processedBytes,long totalBytes) {
+        public Snapshot {
+            if(processedBytes<0 || totalBytes< -1 || totalBytes>=0 && processedBytes>totalBytes)
+                throw new IllegalArgumentException("Invalid local file progress");
+        }
+        public boolean determinate() { return totalBytes>=0; }
+    }
+
+    public record Operation<T>(String operationId,CompletionStage<T> completion) {}
+
+    private final FileTransferService transfers;
+    private final LiveFileTransferService live;
+    private final FileOperationQueue queue;
+    private final FileOperationQueue reader=new FileOperationQueue(()->{},"spark-local-file-query");
+
+    FileOperations(FileTransferService transfers,LiveFileTransferService live,Runnable changed) {
+        this.transfers=Objects.requireNonNull(transfers);
+        this.live=Objects.requireNonNull(live);
+        this.queue=new FileOperationQueue(changed);
+    }
+
+    public List<Snapshot> operations() { return queue.snapshots(); }
+
+    public Optional<FileAttachment> attachment(String transferId) throws Exception {
+        return transfers.attachment(transferId);
+    }
+
+    public CompletionStage<Optional<FileAttachment>> attachmentAsync(String transferId) {
+        return reader.submit(Kind.QUERY,transferId,work->transfers.attachment(transferId)).completion();
+    }
+
+    public CompletionStage<FileStoragePolicy> policyAsync() {
+        return reader.submit(Kind.QUERY,"local",work->transfers.policy()).completion();
+    }
+
+    public CompletionStage<FileSpool.Usage> usageAsync() {
+        return reader.submit(Kind.QUERY,"local",work->transfers.usage()).completion();
+    }
+
+    public Operation<String> offer(String peerId,Path source,String caption,String replyToMessageId) {
+        Objects.requireNonNull(source);
+        return queue.submit(Kind.OFFER,peerId,work ->
+                transfers.offer(peerId,source,caption,replyToMessageId,work).transferId());
+    }
+
+    public Operation<String> offerImage(String peerId,Path source,ImageCompression.Mode mode,String caption,String replyToMessageId) {
+        Objects.requireNonNull(source);
+        Objects.requireNonNull(mode);
+        return queue.submit(Kind.IMAGE,peerId,work ->
+                transfers.offerImage(peerId,source,mode,caption,replyToMessageId,work).transferId());
+    }
+
+    public Operation<Void> export(String transferId,Path destination) {
+        Objects.requireNonNull(destination);
+        return queue.submit(Kind.EXPORT,transferId,work -> {
+            live.export(transferId,destination,work);
+            return null;
+        });
+    }
+
+    public Operation<Boolean> decide(String transferId,boolean accepted) {
+        return queue.submit(accepted?Kind.ACCEPT:Kind.REJECT,transferId,work -> transfers.decide(transferId,accepted));
+    }
+
+    public Operation<Boolean> pause(String transferId) { return lifecycle(transferId,FileControl.Type.PAUSE,Kind.PAUSE); }
+    public Operation<Boolean> resume(String transferId) { return lifecycle(transferId,FileControl.Type.RESUME,Kind.RESUME); }
+    public Operation<Boolean> cancel(String transferId) { return lifecycle(transferId,FileControl.Type.CANCEL,Kind.CANCEL); }
+
+    private Operation<Boolean> lifecycle(String transferId,FileControl.Type type,Kind kind) {
+        return queue.submit(kind,transferId,work -> transfers.lifecycle(transferId,type));
+    }
+
+    public Operation<Boolean> remove(String transferId) {
+        return queue.submit(Kind.REMOVE,transferId,work -> transfers.removeLocalCopy(transferId));
+    }
+
+    public Operation<Void> setPolicy(FileStoragePolicy policy) {
+        Objects.requireNonNull(policy);
+        return queue.submit(Kind.POLICY,"local",work -> {
+            transfers.setPolicy(policy);
+            return null;
+        });
+    }
+
+    @Override public void close() {
+        queue.close();
+        reader.close();
+    }
+}

@@ -3,6 +3,7 @@ package io.github.q7nm.spark.files.transfer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.crypto.FileProof;
+import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.transit.FileRouteRefusal;
 import io.github.q7nm.spark.files.storage.FileProgressStorage;
 import io.github.q7nm.spark.files.storage.FileSpool;
@@ -343,9 +344,14 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     public void export(String transferId, Path path) throws Exception {
+        export(transferId,path,FileWorkProgress.NONE);
+    }
+
+    public void export(String transferId,Path path,FileWorkProgress work) throws Exception {
+        if(closed) throw new IllegalStateException("File transfer closed");
         var row = progress.find(transferId).orElseThrow(() -> new IllegalArgumentException("File not accepted"));
         if (!localId.equals(row.destinationId()) || !row.delivered()) throw new IllegalStateException("File not received");
-        spool.export(transferId, path);
+        spool.export(transferId,path,work);
         changed.run();
     }
 
