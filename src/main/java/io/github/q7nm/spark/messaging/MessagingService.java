@@ -132,7 +132,7 @@ public class MessagingService {
                     && destinationId.equals(original.destinationId()))
                     || (destinationId.equals(original.sourceId())
                     && identity.nodeId().equals(original.destinationId()));
-            if (!sameConversation || original.localPayload() == null) {
+            if (!sameConversation || original.control() || original.localPayload() == null) {
                 throw new IllegalArgumentException("Reply target is not in this conversation");
             }
         }
@@ -153,6 +153,23 @@ public class MessagingService {
         } finally {
             Arrays.fill(plaintext, (byte) 0);
             if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+        }
+    }
+
+    public void queuePendingReadReceipt() throws Exception {
+        var pending = messageStorage.findPendingRead(identity.nodeId());
+        if (pending.isEmpty()) return;
+        var target = pending.get();
+        String id = UUID.randomUUID().toString();
+        byte[] plaintext = MessageContent.readReceipt(target.messageId()).encode();
+        byte[] local = null;
+        try {
+            local = historyEncryptionService.encrypt(plaintext, id, identity.nodeId(), target.peerId());
+            messageStorage.queueReadReceipt(target.messageId(), new Message(id, identity.nodeId(),
+                    target.peerId(), new byte[0], local, System.currentTimeMillis(), "QUEUED", false, true));
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
+            if (local != null) Arrays.fill(local, (byte) 0);
         }
     }
 
@@ -282,21 +299,19 @@ public class MessagingService {
             boolean newMessage;
 
             try {
-                newMessage = messageStorage.saveMessageIfAbsent(new Message(
-                        payload.messageId(),
-                        packet.sourceId(),
-                        identity.nodeId(),
-                        payload.encryptedPayload(),
-                        localPayload,
-                        receivedAt,
-                        "RECEIVED"));
+                var received = new Message(payload.messageId(), packet.sourceId(),
+                        identity.nodeId(), payload.encryptedPayload(), localPayload,
+                        receivedAt, "RECEIVED", !content.isReadReceipt(), content.isReadReceipt());
+                newMessage = content.isReadReceipt()
+                        ? messageStorage.importReadReceipt(received, content.readMessageId())
+                        : messageStorage.saveMessageIfAbsent(received);
             } finally {
                 Arrays.fill(localPayload, (byte) 0);
             }
 
             if (newMessage) {
                 notifyConversationsChanged();
-                try {
+                if (!content.isReadReceipt()) try {
                     messageHandler.accept(new ReceivedMessage(
                             payload.messageId(), packet.sourceId(), content.text(), receivedAt,
                             content.replyToMessageId()));
@@ -355,9 +370,12 @@ public class MessagingService {
                 envelope.sourceId(), identity.nodeId());
         boolean inserted;
         try {
-            inserted = messageStorage.saveMessageIfAbsent(new Message(envelope.messageId(),
-                    envelope.sourceId(), identity.nodeId(), envelope.ciphertext(),
-                    localPayload, receivedAt, "RECEIVED"));
+            var received = new Message(envelope.messageId(), envelope.sourceId(), identity.nodeId(),
+                    envelope.ciphertext(), localPayload, receivedAt, "RECEIVED",
+                    !content.isReadReceipt(), content.isReadReceipt());
+            inserted = content.isReadReceipt()
+                    ? messageStorage.importReadReceipt(received, content.readMessageId())
+                    : messageStorage.saveMessageIfAbsent(received);
         } finally {
             Arrays.fill(localPayload, (byte) 0);
         }
@@ -369,6 +387,7 @@ public class MessagingService {
         }
 
         notifyConversationsChanged();
+        if (content.isReadReceipt()) return;
         try {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
                     content.text(), receivedAt, content.replyToMessageId()));
@@ -477,7 +496,7 @@ public class MessagingService {
         if (messageStorage.markOfflineDelivered(receipt.messageId(), identity.nodeId(),
                 receipt.recipientId(), receipt.relayId(), receipt.reservationId())) {
             notifyConversationsChanged();
-            try {
+            if (!stored.get().control()) try {
                 deliveryHandler.accept(receipt.messageId());
             } catch (RuntimeException exception) {
                 System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
@@ -522,7 +541,7 @@ public class MessagingService {
 
         if (messageStorage.markDelivered(payload.messageId())) {
             notifyConversationsChanged();
-            try {
+            if (!storedMessage.control()) try {
                 deliveryHandler.accept(payload.messageId());
             } catch (RuntimeException exception) {
                 System.err.println("[spark] Delivery listener failed: " + exception.getMessage());

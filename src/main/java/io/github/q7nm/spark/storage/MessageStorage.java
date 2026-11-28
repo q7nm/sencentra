@@ -21,7 +21,12 @@ public class MessageStorage {
     }
 
     public void saveMessage(Message message) throws SQLException {
+        try (Connection connection = databaseManager.getConnection()) {
+            saveMessage(connection, message);
+        }
+    }
 
+    private void saveMessage(Connection connection, Message message) throws SQLException {
         String sql = """
                 INSERT INTO messages (
                     message_id,
@@ -31,9 +36,10 @@ public class MessageStorage {
                     local_payload,
                     created_at,
                     status,
-                    unread
+                    unread,
+                    control
                 )
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
                 WHERE ? = 0 OR (
                     SELECT COUNT(*) < ?
                        AND COALESCE(SUM(length(local_payload)), 0) + ? <= ?
@@ -43,8 +49,7 @@ public class MessageStorage {
                 )
                 """;
 
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, message.messageId());
             statement.setString(2, message.sourceId());
@@ -54,13 +59,14 @@ public class MessageStorage {
             statement.setLong(6, message.createdAt());
             statement.setString(7, message.status());
             statement.setInt(8, message.unread() ? 1 : 0);
-            statement.setInt(9, "QUEUED".equals(message.status()) ? 1 : 0);
-            statement.setInt(10, NetworkLimits.MAX_QUEUED_MESSAGES);
+            statement.setInt(9, message.control() ? 1 : 0);
+            statement.setInt(10, "QUEUED".equals(message.status()) ? 1 : 0);
+            statement.setInt(11, NetworkLimits.MAX_QUEUED_MESSAGES);
             byte[] localPayload = message.localPayload();
             long localBytes = localPayload == null ? 0 : localPayload.length;
-            statement.setLong(11, localBytes);
-            statement.setLong(12, NetworkLimits.MAX_QUEUED_BYTES);
-            statement.setString(13, message.sourceId());
+            statement.setLong(12, localBytes);
+            statement.setLong(13, NetworkLimits.MAX_QUEUED_BYTES);
+            statement.setString(14, message.sourceId());
 
             if (statement.executeUpdate() == 0) {
                 throw new SQLException("Outgoing message queue is full");
@@ -73,7 +79,7 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread
+                       encrypted_payload, local_payload, created_at, status, unread, control
                 FROM messages
                 WHERE message_id = ?
                 """;
@@ -102,8 +108,8 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread
-                FROM messages
+                       encrypted_payload, local_payload, created_at, status, unread, control
+                FROM messages WHERE control=0
                 ORDER BY created_at DESC
                 LIMIT ?
                 """;
@@ -134,9 +140,9 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread
+                       encrypted_payload, local_payload, created_at, status, unread, control
                 FROM messages
-                WHERE local_payload IS NOT NULL AND (
+                WHERE control=0 AND local_payload IS NOT NULL AND (
                     (source_id = ? AND destination_id = ?)
                     OR (source_id = ? AND destination_id = ?))
                 ORDER BY created_at DESC, rowid DESC
@@ -178,11 +184,11 @@ public class MessageStorage {
                            ) AS unread_count,
                            m.rowid AS sequence
                     FROM messages m
-                    WHERE local_payload IS NOT NULL
+                    WHERE control=0 AND local_payload IS NOT NULL
                       AND (source_id = ? OR destination_id = ?)
                 )
                 SELECT m.message_id, m.source_id, m.destination_id,
-                       m.encrypted_payload, m.local_payload, m.created_at, m.status, m.unread,
+                       m.encrypted_payload, m.local_payload, m.created_at, m.status, m.unread, m.control,
                        r.peer_id, r.unread_count,
                        COALESCE(NULLIF(c.nickname, ''),
                        NULLIF(p.display_name, ''), r.peer_id) AS label
@@ -219,9 +225,9 @@ public class MessageStorage {
         if (messageIds.isEmpty()) return 0;
 
         String sql = """
-                UPDATE messages SET unread = 0
+                UPDATE messages SET unread = 0, read_receipt_pending = 1
                 WHERE source_id = ? AND destination_id = ?
-                  AND status = 'RECEIVED' AND unread = 1 AND message_id = ?
+                  AND status = 'RECEIVED' AND control=0 AND unread = 1 AND message_id = ?
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -246,9 +252,9 @@ public class MessageStorage {
 
     public int markConversationRead(String localId, String peerId) throws SQLException {
         String sql = """
-                UPDATE messages SET unread = 0
+                UPDATE messages SET unread = 0, read_receipt_pending = 1
                 WHERE source_id = ? AND destination_id = ?
-                  AND status = 'RECEIVED' AND unread = 1
+                  AND status = 'RECEIVED' AND control=0 AND unread = 1
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -256,6 +262,88 @@ public class MessageStorage {
             statement.setString(1, peerId);
             statement.setString(2, localId);
             return statement.executeUpdate();
+        }
+    }
+
+    public record PendingRead(String messageId, String peerId) {
+    }
+
+    public Optional<PendingRead> findPendingRead(String localId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT message_id, source_id FROM messages
+                        WHERE destination_id=? AND control=0 AND status='RECEIVED'
+                            AND read_receipt_pending=1
+                        ORDER BY created_at, message_id LIMIT 1
+                        """)) {
+            query.setString(1, localId);
+            try (var result = query.executeQuery()) {
+                return result.next() ? Optional.of(new PendingRead(result.getString(1), result.getString(2)))
+                        : Optional.empty();
+            }
+        }
+    }
+
+    public boolean queueReadReceipt(String originalId, Message receipt) throws SQLException {
+        if (!receipt.control() || !"QUEUED".equals(receipt.status())) {
+            throw new IllegalArgumentException("Invalid queued read receipt");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var update = connection.prepareStatement("""
+                        UPDATE messages SET read_receipt_pending=0
+                        WHERE message_id=? AND source_id=? AND destination_id=?
+                            AND control=0 AND status='RECEIVED' AND unread=0 AND read_receipt_pending=1
+                        """)) {
+                    update.setString(1, originalId);
+                    update.setString(2, receipt.destinationId());
+                    update.setString(3, receipt.sourceId());
+                    if (update.executeUpdate() != 1) {
+                        connection.rollback();
+                        return false;
+                    }
+                }
+                saveMessage(connection, receipt);
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public boolean importReadReceipt(Message receipt, String originalId) throws SQLException {
+        if (!receipt.control() || !"RECEIVED".equals(receipt.status())) {
+            throw new IllegalArgumentException("Invalid received read receipt");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if (!saveMessageIfAbsent(connection, receipt)) {
+                    connection.rollback();
+                    return false;
+                }
+                try (var update = connection.prepareStatement("""
+                        UPDATE messages SET status='READ', next_attempt_at=0
+                        WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                            AND status IN ('QUEUED','SENT','DELIVERED')
+                            AND (status='DELIVERED' OR length(encrypted_payload)>0
+                                OR EXISTS (SELECT 1 FROM offline_placement_history h
+                                    WHERE h.message_id=messages.message_id))
+                        """)) {
+                    update.setString(1, originalId);
+                    update.setString(2, receipt.destinationId());
+                    update.setString(3, receipt.sourceId());
+                    update.executeUpdate();
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
         }
     }
 
@@ -267,7 +355,7 @@ public class MessageStorage {
             throws SQLException {
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread
+                       encrypted_payload, local_payload, created_at, status, unread, control
                 FROM messages
                 WHERE source_id = ? AND local_payload IS NOT NULL
                   AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
@@ -431,11 +519,16 @@ public class MessageStorage {
                 resultSet.getBytes("local_payload"),
                 resultSet.getLong("created_at"),
                 resultSet.getString("status"),
-                resultSet.getInt("unread") != 0);
+                resultSet.getInt("unread") != 0, resultSet.getInt("control") != 0);
     }
 
     public boolean saveMessageIfAbsent(Message message) throws SQLException {
+        try (Connection connection = databaseManager.getConnection()) {
+            return saveMessageIfAbsent(connection, message);
+        }
+    }
 
+    private boolean saveMessageIfAbsent(Connection connection, Message message) throws SQLException {
         String sql = """
                 INSERT OR IGNORE INTO messages (
                     message_id,
@@ -445,12 +538,12 @@ public class MessageStorage {
                     local_payload,
                     created_at,
                     status,
-                    unread
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    unread,
+                    control
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
 
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, message.messageId());
             statement.setString(2, message.sourceId());
@@ -460,6 +553,7 @@ public class MessageStorage {
             statement.setLong(6, message.createdAt());
             statement.setString(7, message.status());
             statement.setInt(8, message.unread() ? 1 : 0);
+            statement.setInt(9, message.control() ? 1 : 0);
 
             return statement.executeUpdate() == 1;
         }

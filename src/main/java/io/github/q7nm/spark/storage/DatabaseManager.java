@@ -239,6 +239,19 @@ public class DatabaseManager {
                 statement.execute("ALTER TABLE messages ADD COLUMN unread INTEGER NOT NULL DEFAULT 0 CHECK (unread IN (0, 1))");
             }
 
+            if (!hasColumn(connection, "messages", "control")) {
+                statement.execute("ALTER TABLE messages ADD COLUMN control INTEGER NOT NULL DEFAULT 0 CHECK (control IN (0, 1))");
+            }
+
+            if (!hasColumn(connection, "messages", "read_receipt_pending")) {
+                statement.execute("ALTER TABLE messages ADD COLUMN read_receipt_pending INTEGER NOT NULL DEFAULT 0 CHECK (read_receipt_pending IN (0, 1))");
+            }
+
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_read_receipt_pending
+                    ON messages(destination_id, read_receipt_pending)
+                    """);
+
             statement.execute("""
                     CREATE INDEX IF NOT EXISTS idx_messages_incoming
                     ON messages(destination_id, source_id, unread)

@@ -155,6 +155,11 @@ public final class ChatService implements AutoCloseable {
 
         Message message = null;
         try {
+            try {
+                messagingService.queuePendingReadReceipt();
+            } catch (Exception exception) {
+                System.err.println("[spark] Read receipt queue deferred: " + exception.getClass().getSimpleName());
+            }
             long now = System.currentTimeMillis();
             message = messagingService.findNextPending(now).orElse(null);
             if (message == null || !messagingService.reserveAttempt(

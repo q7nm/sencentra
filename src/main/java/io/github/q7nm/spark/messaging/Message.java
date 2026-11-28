@@ -8,7 +8,14 @@ public record Message(
         byte[] localPayload,
         long createdAt,
         String status,
-        boolean unread) {
+        boolean unread,
+        boolean control) {
+
+    public Message(String messageId, String sourceId, String destinationId,
+            byte[] encryptedPayload, byte[] localPayload, long createdAt, String status, boolean unread) {
+        this(messageId, sourceId, destinationId, encryptedPayload, localPayload, createdAt, status,
+                unread, false);
+    }
 
     public Message(String messageId, String sourceId, String destinationId,
             byte[] encryptedPayload, byte[] localPayload, long createdAt, String status) {
@@ -27,7 +34,7 @@ public record Message(
             throw new IllegalArgumentException("Destination ID must not be empty");
         }
         if (encryptedPayload == null || (encryptedPayload.length == 0
-                && (!("QUEUED".equals(status) || "DELIVERED".equals(status))
+                && (!("QUEUED".equals(status) || "DELIVERED".equals(status) || "READ".equals(status))
                         || localPayload == null || localPayload.length == 0))) {
             throw new IllegalArgumentException("Payload must not be empty");
         }
@@ -35,6 +42,7 @@ public record Message(
             throw new IllegalArgumentException("Status must not be empty");
         }
 
+        if (control && unread) throw new IllegalArgumentException("Control message cannot be unread");
         encryptedPayload = encryptedPayload.clone();
         localPayload = localPayload == null ? null : localPayload.clone();
     }

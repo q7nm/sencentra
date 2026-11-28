@@ -6,14 +6,32 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;
 
-public record MessageContent(String text, String replyToMessageId) {
+public record MessageContent(String text, String replyToMessageId, String readMessageId) {
+
+    public MessageContent(String text, String replyToMessageId) {
+        this(text, replyToMessageId, null);
+    }
+
+    public static MessageContent readReceipt(String messageId) {
+        return new MessageContent(null, null, messageId);
+    }
+
+    public boolean isReadReceipt() {
+        return readMessageId != null;
+    }
 
     public static final int MAX_BYTES = 512 * 1024 - 29;
     private static final byte[] REPLY_HEADER = {(byte) 0xff, 'S', 'P', 1};
+    private static final byte[] READ_HEADER = {(byte) 0xff, 'S', 'P', 2};
     private static final int REPLY_OVERHEAD = REPLY_HEADER.length + 16;
 
     public MessageContent {
-        if (text == null || text.isBlank()) {
+        if (readMessageId != null) {
+            if (text != null || replyToMessageId != null
+                    || !UUID.fromString(readMessageId).toString().equals(readMessageId)) {
+                throw new IllegalArgumentException("Invalid read receipt content");
+            }
+        } else if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("Message must not be empty");
         }
         if (replyToMessageId != null
@@ -23,6 +41,11 @@ public record MessageContent(String text, String replyToMessageId) {
     }
 
     public byte[] encode() {
+        if (isReadReceipt()) {
+            UUID target = UUID.fromString(readMessageId);
+            return ByteBuffer.allocate(REPLY_OVERHEAD).put(READ_HEADER)
+                    .putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits()).array();
+        }
         byte[] body = text.getBytes(StandardCharsets.UTF_8);
         try {
             int overhead = replyToMessageId == null ? 0 : REPLY_OVERHEAD;
@@ -46,6 +69,11 @@ public record MessageContent(String text, String replyToMessageId) {
         ByteBuffer buffer = ByteBuffer.wrap(data);
         String replyTo = null;
         if (data[0] == REPLY_HEADER[0]) {
+            if (data.length == REPLY_OVERHEAD && Arrays.equals(data, 0, READ_HEADER.length,
+                    READ_HEADER, 0, READ_HEADER.length)) {
+                buffer.position(READ_HEADER.length);
+                return readReceipt(new UUID(buffer.getLong(), buffer.getLong()).toString());
+            }
             if (data.length <= REPLY_OVERHEAD
                     || !Arrays.equals(data, 0, REPLY_HEADER.length,
                             REPLY_HEADER, 0, REPLY_HEADER.length)) {
@@ -59,7 +87,7 @@ public record MessageContent(String text, String replyToMessageId) {
     }
 
     public MessageContent validateFor(String messageId) {
-        if (messageId.equals(replyToMessageId)) {
+        if (messageId.equals(replyToMessageId) || messageId.equals(readMessageId)) {
             throw new IllegalArgumentException("Message cannot reply to itself");
         }
         return this;
