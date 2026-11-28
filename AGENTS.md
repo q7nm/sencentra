@@ -4,12 +4,12 @@
 
 ## 1. Точка продолжения
 
-Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Родитель текущей итерации `003e3d12f1015980ef4e873b6b889bde8f2eaa0f`.
+Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний исходный коммит `eb01fc4525dea97ffec7e720406356c68609cb11`.
 
-- **Точка продолжения: 16, проверить `python3 scripts/check_pre_gui.py --only vault`, затем согласовать архитектуру 17 (backup/restore).** Владелец подтвердил 15.8c («Работает, дальше»); все 8 файловых подэтапов локально подтверждены. CI 003e3d1 ещё выполняется, следить за ним. Смена мастер-пароля реализована, проверка ожидается.
-- **CI:** 003e3d1 / 46136496936 in_progress; abd6bbb / 46135972107, 3224b8e / 46135246308, 9417043 / 46134768320, 68f0545 / 46134528155 completed/success. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
-- SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема подтверждена владельцем; полная CI-проверка 003e3d1 ещё выполняется. Новый password rewrap/API/CLI ожидает проверки.
-- **Общий прогресс: 15/23 этапов закрыты по подтверждённым целевым проверкам владельца; этап 16 в работе, этапы 17–23 предстоят.** Внутри этапа 15: 8/8 закрыты; актуальный CI проверяется отдельно. Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
+- **Точка продолжения: 17, согласовать архитектуру ручного и автоматического backup/restore.** Владелец подтвердил целевую проверку vault на eb01fc4 («ПРоверки прошли, дальше»); этап 16 закрыт по проверке владельца. Backup ещё не реализован; существенные решения согласовать.
+- **CI:** eb01fc4 / 46137212955 и 003e3d1 / 46136496936 in_progress при последней проверке; abd6bbb / 46135972107, 3224b8e / 46135246308, 9417043 / 46134768320 completed/success. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
+- SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
+- **Общий прогресс: 16/23 этапов закрыты по подтверждённым целевым проверкам владельца; этапы 17–23 предстоят.** Внутри этапа 15: 8/8 закрыты; актуальный CI проверяется отдельно. Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
 
 
@@ -227,7 +227,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 13 | Удаление сообщений | №5 | Закрыт |
 | 14 | Индикатор набора текста | №2 | Закрыт |
 | 15 | Передача файлов и изображений | №6 | Закрыт по целевым проверкам владельца; финальный CI 003e3d1 ещё выполняется |
-| 16 | Смена мастер-пароля | №13 | В работе: безопасный rewrap, API/CLI реализованы, проверка ожидается |
+| 16 | Смена мастер-пароля | №13 | Закрыт по целевой проверке владельца на eb01fc4; CI ещё выполняется |
 | 17 | Ручное и автоматическое резервное копирование, восстановление | №14 | Предстоит |
 | 18 | Поиск по истории | №7 | Предстоит |
 | 19 | Экспорт истории | №29 | Предстоит |
@@ -238,7 +238,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 
 **Правила подсчёта:**
 
-- Общий знаменатель — 23 этапа, включая GTK. Текущий результат: **15/23 закрыты (65,2%)**, 1 в работе, 7 предстоят. Не использовать прежние 14/22, 21 или 20a как показатели общего плана. Это доля закрытых задач, не оценка трудоёмкости или процента готовности к релизу.
+- Общий знаменатель — 23 этапа, включая GTK. Текущий результат: **16/23 закрыты (69,6%)**, 7 предстоят. Не использовать прежние 14/22, 21 или 20a как показатели общего плана. Это доля закрытых задач, не оценка трудоёмкости или процента готовности к релизу.
 - Подэтапы 15.1–15.8 учитываются отдельно; не прибавлять их или отдельные коммиты к 23 этапам. При дополнительной проверке различать реализовано, проверено основным тестом и закрыто. Основной этап 15 закрывается только после всех обязательных подэтапов и их проверок.
 - Закрытые 1–8 ранее ревизованы по коду/в рамках согласованного плана, 9–14 подтверждены целевыми проверками владельца; закрытие не заменяет будущий аудит 22. Статус CI вести отдельно, привязывать к SHA; не подменять им факт реализации.
 - Счётчик всегда выводить пересчётом строк со статусом «Закрыт» актуальной таблицы; при обновлении статусов синхронизировать краткую точку продолжения. Нумерацию и знаменатель не менять из-за дробления работ на коммиты, тестовые наборы или технические шаги. Новую самостоятельную задачу добавлять только после согласования владельцем.
@@ -279,7 +279,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 15.7 | Вложения в истории, ответы на них, удаление файлов и сообщений, оригинал/сжатие изображений | 6.6 | Закрыт; все четыре технических шага подтверждены владельцем |
 | 15.8 | API/CLI, события и прогресс для GTK, итоговые сетевые и ресурсные проверки файлов | 6.7 | Закрыт по подтверждённым целевым проверкам владельца |
 
-Итого внутри этапа 15: **8/8 закрыты** по целевым проверкам владельца, общий счётчик 15/23. Финальный CI 003e3d1 ещё выполняется; при failure сначала исправить регрессию. Полный независимый security/load audit не заявлен.
+Итого внутри этапа 15: **8/8 закрыты** по целевым проверкам владельца, общий счётчик 16/23. Финальный CI 003e3d1 ещё выполняется; при failure сначала исправить регрессию. Полный независимый security/load audit не заявлен.
 
 ### 15.7: согласованная архитектура вложений (28.11.2026)
 
@@ -725,3 +725,9 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 - writeVault uses same-dir restricted temp, closes output, FileChannel.force(true), ATOMIC_MOVE+REPLACE_EXISTING only; remove unsafe non-atomic fallback (including initial creation), no permission mutation after commit, temp cleanup. Unsupported atomic replacement => fail closed; no hard guarantee against power loss/directory metadata durability, concurrent instances sharing profile or external filesystem changes not supported. POSIX private permissions, non-POSIX native ACL inherited; Windows/macOS not verified. 
 - NodeRuntime.changeMasterPassword(current,new) public synchronous local API using existing vault, rejects closed runtime, caller owns char arrays; GTK must run Argon2id outside UI thread and collect confirmation. Console command `password` accepts no args, prompts current/new/repeat, generic refusal on invalid current, wipes char arrays including partial input failure; shared PasswordInput for startup and change uses Console.readPassword on real terminal, explicitly warned BufferedReader fallback on redirected input (String allocation/possible echo, no promise of secure erase); command reads same Console on TTY. No secrets in command arguments or normal logs. New password needed only at next startup, current session survives.
 - VaultPasswordCheck verifies failed old password/short new, on-disk foreign master key rejected without live mutation, identity file unchanged, HPKE/history key and old spool unchanged, old password rejected/new works with reopened vault and export, temp cleanup. New focused suite `vault` includes two-process CLI prompt confirmation mismatch/wrong current/success, old password startup failure, new password restart same identity/history and subsequent send. Included in default/--all/--only and conservative fallback --changed-from. Expected `SPARK master password rewrap and encrypted data continuity checks passed`, `SPARK interactive master password change and restart checks passed`. Full Java25/Maven unavailable in agent environment (Java21, mvn absent); no claim tests run. Target only vault, CI all. After confirmation and CI check close 16 (16/23), before 17 agree backup categories, encryption/recovery, schedule/rotation, restore safety. No backup code yet. 
+
+
+### Журнал: закрытие этапа 16 (28.11.2026)
+
+- Владелец подтвердил успешное прохождение целевой проверки после указания `python3 scripts/check_pre_gui.py --only vault` («ПРоверки прошли, дальше») на исходном HEAD eb01fc4. Полный stdout не предоставлен; источник результата — подтверждение владельца. Этап 16 закрыт, 16/23 основных; файловые 8/8. CI eb01fc4/46137212955 и 003e3d1/46136496936 ещё in_progress, предыдущие abd6bbb/3224b8e/9417043 success. Schema 14, vault 1, код не менялся в документационном коммите.
+- Следующий этап 17: согласовать архитектуру backup/restore до написания кода. Не считать предложенные значения по умолчанию утверждёнными. Особое внимание: идентичность, master key и восстановление offline key, доверенные контакты, согласованный snapshot выбранных данных SQLite, отсутствие relay objects и временных передач, защита автоматических копий без хранения пароля, безопасная публикация и восстановление без перезаписи живого профиля.
