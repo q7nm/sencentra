@@ -5,6 +5,7 @@ import io.github.q7nm.spark.storage.SettingsStorage;
 
 import io.github.q7nm.spark.security.offline.OfflineReceipt;
 import io.github.q7nm.spark.files.offline.FileShardHeader;
+import io.github.q7nm.spark.files.offline.FileShardReceipt;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -169,9 +170,11 @@ public final class RelayStorage {
                 try (var existing = connection.prepareStatement("""
                         SELECT 1 FROM relay_reservations WHERE reservation_id=?
                         UNION ALL SELECT 1 FROM relay_receipts WHERE reservation_id=?
+                        UNION ALL SELECT 1 FROM relay_file_receipts WHERE reservation_id=?
                         """)) {
                     existing.setString(1, reservationId);
                     existing.setString(2, reservationId);
+                    existing.setString(3, reservationId);
                     try (var result = existing.executeQuery()) {
                         if (result.next()) {
                             transaction.execute("COMMIT");
@@ -427,13 +430,16 @@ public final class RelayStorage {
 
     private int receiptSlots(Connection connection, String ownerId) throws SQLException {
         String sql = ownerId == null
-                ? "SELECT (SELECT COUNT(*) FROM relay_receipts)+(SELECT COUNT(*) FROM relay_reservations)"
+                ? "SELECT (SELECT COUNT(*) FROM relay_receipts)+(SELECT COUNT(*) FROM relay_file_receipts)"
+                    + "+(SELECT COUNT(*) FROM relay_reservations)"
                 : "SELECT (SELECT COUNT(*) FROM relay_receipts WHERE sender_id=?)+"
+                    + "(SELECT COUNT(*) FROM relay_file_receipts WHERE sender_id=?)+"
                     + "(SELECT COUNT(*) FROM relay_reservations WHERE owner_id=?)";
         try (var query = connection.prepareStatement(sql)) {
             if (ownerId != null) {
                 query.setString(1, ownerId);
                 query.setString(2, ownerId);
+                query.setString(3, ownerId);
             }
             try (var result = query.executeQuery()) {
                 result.next();
@@ -478,8 +484,9 @@ public final class RelayStorage {
                         SELECT reservation_id, ?, ?, owner_id, destination_id, ?, ?, ?
                         FROM relay_reservations WHERE reservation_id=? AND owner_id=?
                             AND destination_id=? AND kind='MESSAGE' AND committed=1 AND expires_at>?
-                            AND (SELECT COUNT(*) FROM relay_receipts)<?
-                            AND (SELECT COUNT(*) FROM relay_receipts WHERE sender_id=?)<?
+                            AND ((SELECT COUNT(*) FROM relay_receipts)+(SELECT COUNT(*) FROM relay_file_receipts))<?
+                            AND ((SELECT COUNT(*) FROM relay_receipts WHERE sender_id=?)
+                                +(SELECT COUNT(*) FROM relay_file_receipts WHERE sender_id=?))<?
                         """)) {
                     insert.setString(1, receipt.relayId());
                     insert.setString(2, receipt.messageId());
@@ -492,7 +499,8 @@ public final class RelayStorage {
                     insert.setLong(9, now);
                     insert.setInt(10, MAX_RECEIPTS);
                     insert.setString(11, receipt.senderId());
-                    insert.setInt(12, MAX_RECEIPTS_PER_OWNER);
+                    insert.setString(12, receipt.senderId());
+                    insert.setInt(13, MAX_RECEIPTS_PER_OWNER);
                     if (insert.executeUpdate() != 1) {
                         transaction.execute("COMMIT");
                         return false;
@@ -514,6 +522,97 @@ public final class RelayStorage {
                 catch (SQLException rollback) { exception.addSuppressed(rollback); }
                 throw exception;
             }
+        }
+    }
+
+    public synchronized boolean acceptFileReceipt(String localRelayId, String authenticatedRecipient,
+            FileShardReceipt receipt) throws SQLException, GeneralSecurityException, IOException {
+        var header = receipt.header();
+        if (!localRelayId.equals(header.relayId()) || !authenticatedRecipient.equals(header.destinationId()))
+            throw new GeneralSecurityException("File receipt identity mismatch");
+        receipt.verify();
+        long now = System.currentTimeMillis();
+        byte[] encoded = receipt.encode();
+        try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                cleanup(connection, now);
+                try (var query = connection.prepareStatement("""
+                        SELECT receipt FROM relay_file_receipts WHERE reservation_id=?
+                        """)) {
+                    query.setString(1, header.reservationId());
+                    try (var result = query.executeQuery()) {
+                        if (result.next()) {
+                            boolean same = MessageDigest.isEqual(encoded, result.getBytes(1));
+                            transaction.execute("COMMIT");
+                            return same;
+                        }
+                    }
+                }
+                try (var insert = connection.prepareStatement("""
+                        INSERT INTO relay_file_receipts(reservation_id,sender_id,recipient_id,receipt,expires_at)
+                        SELECT r.reservation_id,r.owner_id,r.destination_id,?,?
+                        FROM relay_reservations r JOIN relay_chunks c ON c.reservation_id=r.reservation_id
+                        WHERE r.reservation_id=? AND r.owner_id=? AND r.destination_id=?
+                            AND r.kind='FILE' AND r.committed=1 AND r.expires_at>?
+                            AND c.chunk_index=0 AND c.ciphertext=?
+                            AND ((SELECT COUNT(*) FROM relay_receipts)+(SELECT COUNT(*) FROM relay_file_receipts))<?
+                            AND ((SELECT COUNT(*) FROM relay_receipts WHERE sender_id=?)
+                                +(SELECT COUNT(*) FROM relay_file_receipts WHERE sender_id=?))<?
+                        """)) {
+                    insert.setBytes(1, encoded);
+                    insert.setLong(2, now + RECEIPT_RETENTION_MILLIS);
+                    insert.setString(3, header.reservationId());
+                    insert.setString(4, header.sourceId());
+                    insert.setString(5, header.destinationId());
+                    insert.setLong(6, now);
+                    insert.setBytes(7, header.encode());
+                    insert.setInt(8, MAX_RECEIPTS);
+                    insert.setString(9, header.sourceId());
+                    insert.setString(10, header.sourceId());
+                    insert.setInt(11, MAX_RECEIPTS_PER_OWNER);
+                    if (insert.executeUpdate() != 1) {
+                        transaction.execute("COMMIT");
+                        return false;
+                    }
+                }
+                try (var delete = connection.prepareStatement("""
+                        DELETE FROM relay_reservations WHERE reservation_id=? AND owner_id=?
+                            AND destination_id=? AND kind='FILE' AND committed=1
+                        """)) {
+                    delete.setString(1, header.reservationId());
+                    delete.setString(2, header.sourceId());
+                    delete.setString(3, header.destinationId());
+                    if (delete.executeUpdate() != 1) throw new SQLException("File receipt object disappeared");
+                }
+                transaction.execute("COMMIT");
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                throw exception;
+            }
+        }
+    }
+
+    public List<FileShardReceipt> listFileReceipts(String senderId, String afterId)
+            throws SQLException, IOException {
+        validateId(senderId);
+        if (afterId != null) validateReservationId(afterId);
+        try (var connection = database.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT receipt FROM relay_file_receipts WHERE sender_id=? AND reservation_id>?
+                            AND expires_at>? ORDER BY reservation_id LIMIT ?
+                        """)) {
+            query.setString(1, senderId);
+            query.setString(2, afterId == null ? "" : afterId);
+            query.setLong(3, System.currentTimeMillis());
+            query.setInt(4, DOWNLOAD_PAGE_SIZE);
+            var receipts = new ArrayList<FileShardReceipt>();
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) receipts.add(FileShardReceipt.decode(rows.getBytes(1)));
+            }
+            return List.copyOf(receipts);
         }
     }
 
@@ -548,6 +647,10 @@ public final class RelayStorage {
     }
 
     private void cleanup(Connection connection, long now) throws SQLException {
+        try (var delete = connection.prepareStatement("DELETE FROM relay_file_receipts WHERE expires_at<=?")) {
+            delete.setLong(1, now);
+            delete.executeUpdate();
+        }
         try (var delete = connection.prepareStatement("DELETE FROM relay_receipts WHERE expires_at<=?")) {
             delete.setLong(1, now);
             delete.executeUpdate();

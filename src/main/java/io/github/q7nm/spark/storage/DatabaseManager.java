@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 9;
+    private static final int SCHEMA_VERSION = 10;
 
     private final Path databasePath;
 
@@ -334,6 +334,22 @@ public class DatabaseManager {
                 statement.execute("""
                         CREATE INDEX idx_relay_receipts_sender
                         ON relay_receipts(sender_id, reservation_id)
+                        """);
+
+                statement.execute("""
+                        CREATE TABLE relay_file_receipts (
+                            reservation_id TEXT PRIMARY KEY,
+                            sender_id TEXT NOT NULL,
+                            recipient_id TEXT NOT NULL,
+                            receipt BLOB NOT NULL CHECK(length(receipt)=416),
+                            expires_at INTEGER NOT NULL
+                        )
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_relay_file_receipts_sender ON relay_file_receipts(sender_id,reservation_id)
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_relay_file_receipts_expiry ON relay_file_receipts(expires_at)
                         """);
 
                 statement.execute("""

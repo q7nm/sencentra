@@ -848,8 +848,11 @@ def select_suites(base):
         "src/main/java/io/github/q7nm/spark/files/offline/FileShardUploader.java",
         "src/test/java/io/github/q7nm/spark/FileShardUploadCheck.java",
     }
+    file_receipt_only = {
+        "src/test/java/io/github/q7nm/spark/FileShardReceiptCheck.java",
+    }
     selected = set()
-    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only | file_refusal_only | file_failover_only | file_shard_only | file_placement_only | file_upload_only:
+    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only | file_refusal_only | file_failover_only | file_shard_only | file_placement_only | file_upload_only | file_receipt_only:
         if relevant & typing_only:
             selected.add("typing")
         if relevant & file_crypto_only:
@@ -880,23 +883,25 @@ def select_suites(base):
             selected.add("file-placement")
         if relevant & (file_upload_only | file_placement_only | file_shard_only | file_crypto_only | file_spool_only | file_offer_only):
             selected.add("file-upload")
+        if relevant & (file_receipt_only | file_shard_only | file_crypto_only):
+            selected.add("file-receipt")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -954,6 +959,10 @@ def main():
 
     if "file-upload" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardUploadCheck"],
+                       cwd=ROOT, check=True)
+
+    if "file-receipt" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardReceiptCheck"],
                        cwd=ROOT, check=True)
 
     if "file-failover" in suites:
