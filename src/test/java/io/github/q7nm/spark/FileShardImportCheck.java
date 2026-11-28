@@ -126,6 +126,15 @@ public final class FileShardImportCheck {
                         var output=root.resolve("received.bin");
                         bSpool.export(manifest.transferId(),output);
                         require(Arrays.equals(original,Files.readAllBytes(output)),"export mismatch");
+                        var finalControl = new Message(id(),recipient.nodeId(),sender.nodeId(),new byte[0],
+                                new byte[]{2},System.currentTimeMillis(),"QUEUED",false,true);
+                        require(messages.recordFileCompletion(finalControl,manifest.transferId(),manifest.chunkCount()),
+                                "completed spool not queued");
+                        require(messages.findFileOffer(manifest.transferId()).orElseThrow().delivered(),"recipient delivery not committed");
+                        require(messages.findMessageById(finalControl.messageId()).orElseThrow().status().equals("QUEUED"),
+                                "final proof outbox missing");
+                        require(!messages.recordFileCompletion(finalControl,manifest.transferId(),manifest.chunkCount()),
+                                "duplicate final proof queued");
                         require(relayStore.capacity().allocated()==bad.range().objectBytes(),"unexpected release");
                         require(relayStore.listFileReceipts(sender.nodeId(),null).size()==2,"missing receipts");
                         require(errors.get()==null,"network failed: "+errors.get());

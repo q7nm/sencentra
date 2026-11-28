@@ -275,6 +275,87 @@ public class MessageStorage {
         }
     }
 
+    public boolean recordFileCompletion(Message completion, String id, int chunkCount) throws SQLException {
+        boolean outgoing = "QUEUED".equals(completion.status());
+        if (!completion.control() || !(outgoing || "RECEIVED".equals(completion.status()))
+                || chunkCount < -1 || chunkCount > 4370 || (outgoing && chunkCount < 0))
+            throw new IllegalArgumentException("Invalid file completion");
+        try (var connection = databaseManager.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                String state = null;
+                boolean delivered = false;
+                try (var query = connection.prepareStatement("""
+                        SELECT state,delivered FROM file_offers WHERE transfer_id=? AND source_id=? AND destination_id=?
+                        """)) {
+                    query.setString(1, id);
+                    query.setString(2, completion.destinationId());
+                    query.setString(3, completion.sourceId());
+                    try (var row = query.executeQuery()) {
+                        if (row.next()) { state = row.getString(1); delivered = row.getInt(2) != 0; }
+                    }
+                }
+                if (state == null) {
+                    if (outgoing || !archivedFileOffer(connection, id, completion, true))
+                        throw new SecurityException("Unknown file completion");
+                } else if ("PENDING".equals(state)) {
+                    throw new SecurityException("File not accepted");
+                } else if ("ACCEPTED".equals(state)) {
+                    if (chunkCount < 0) throw new SecurityException("Missing file completion proof");
+                    if (outgoing) {
+                        try (var query = connection.prepareStatement("""
+                                SELECT 1 FROM file_spools s JOIN file_offers f ON f.transfer_id=s.transfer_id
+                                WHERE s.transfer_id=? AND s.direction='IN' AND s.state='COMPLETE'
+                                  AND s.destination_id=? AND s.source_id=?
+                                  AND (f.delivered=1 OR (f.source_paused=0 AND f.destination_paused=0))
+                                  AND (SELECT COUNT(*) FROM file_spool_chunks c WHERE c.transfer_id=s.transfer_id)=?
+                                """)) {
+                            query.setString(1, id);
+                            query.setString(2, completion.sourceId());
+                            query.setString(3, completion.destinationId());
+                            query.setInt(4, chunkCount);
+                            try (var row = query.executeQuery()) {
+                                if (!row.next()) {
+                                    transaction.execute("ROLLBACK");
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                    if (!delivered) {
+                        try (var update = connection.prepareStatement("""
+                                UPDATE file_offers SET delivered=1,next_chunk=?,next_attempt_at=0,last_progress_at=?
+                                WHERE transfer_id=? AND state='ACCEPTED' AND delivered=0
+                                """)) {
+                            update.setInt(1, chunkCount);
+                            update.setLong(2, completion.createdAt());
+                            update.setString(3, id);
+                            if (update.executeUpdate()!=1) throw new SQLException("File completion state changed");
+                        }
+                        try (var delete = connection.prepareStatement("DELETE FROM file_chunk_confirmations WHERE transfer_id=?")) {
+                            delete.setString(1, id);
+                            delete.executeUpdate();
+                        }
+                    }
+                } else if (outgoing) {
+                    transaction.execute("ROLLBACK");
+                    return false;
+                }
+                boolean inserted = saveMessageIfAbsent(connection, completion);
+                if (!inserted) {
+                    transaction.execute("ROLLBACK");
+                    return false;
+                }
+                transaction.execute("COMMIT");
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                throw exception;
+            }
+        }
+    }
+
     private boolean archivedFileOffer(Connection connection, String id, Message control, boolean decision)
             throws SQLException {
         try (var query = connection.prepareStatement("""

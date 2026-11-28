@@ -2,6 +2,7 @@ package io.github.q7nm.spark.files.storage;
 
 import io.github.q7nm.spark.storage.DatabaseManager;
 import java.sql.SQLException;
+import java.sql.Connection;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -80,25 +81,91 @@ public final class FileProgressStorage {
 
     public boolean acknowledge(String transferId, String localId, String peerId, int index, int chunkCount)
             throws SQLException {
-        if (chunkCount < 0 || chunkCount > 4370 || index < -1 || index >= chunkCount) {
+        if (chunkCount < 0 || chunkCount > 4370 || index < -1 || index >= chunkCount)
             throw new IllegalArgumentException("Invalid acknowledgement index");
-        }
-        try (var connection = database.getConnection();
-                var update = connection.prepareStatement("""
-                        UPDATE file_offers SET next_chunk=?, delivered=?,next_attempt_at=?,last_progress_at=?
+        try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                int expected = index == -1 ? chunkCount : index;
+                int next = index == -1 ? chunkCount : contiguousEnd(connection, transferId, index + 1, chunkCount);
+                boolean changed;
+                try (var update = connection.prepareStatement("""
+                        UPDATE file_offers SET next_chunk=?,delivered=?,next_attempt_at=?,last_progress_at=?
                         WHERE transfer_id=? AND source_id=? AND destination_id=?
                             AND state='ACCEPTED' AND delivered=0 AND next_chunk=?
                         """)) {
-            update.setInt(1, index == -1 ? chunkCount : index + 1);
-            update.setInt(2, index == -1 ? 1 : 0);
-            long now = System.currentTimeMillis();
-            update.setLong(3, now);
-            update.setLong(4, now);
-            update.setString(5, transferId);
-            update.setString(6, localId);
-            update.setString(7, peerId);
-            update.setInt(8, index == -1 ? chunkCount : index);
-            return update.executeUpdate() == 1;
+                    long now = System.currentTimeMillis();
+                    update.setInt(1, next);
+                    update.setInt(2, index == -1 ? 1 : 0);
+                    update.setLong(3, now);
+                    update.setLong(4, now);
+                    update.setString(5, transferId);
+                    update.setString(6, localId);
+                    update.setString(7, peerId);
+                    update.setInt(8, expected);
+                    changed = update.executeUpdate() == 1;
+                }
+                if (changed) discardPrefix(connection, transferId, next);
+                transaction.execute("COMMIT");
+                return changed;
+            } catch (SQLException | RuntimeException exception) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                throw exception;
+            }
+        }
+    }
+
+    public static int contiguousEnd(Connection connection, String transferId, int first, int chunkCount)
+            throws SQLException {
+        int next = first;
+        try (var query = connection.prepareStatement("""
+                SELECT chunk_index FROM file_chunk_confirmations WHERE transfer_id=? AND chunk_index>=?
+                ORDER BY chunk_index
+                """)) {
+            query.setString(1, transferId);
+            query.setInt(2, first);
+            try (var rows = query.executeQuery()) {
+                while (rows.next() && next < chunkCount) {
+                    if (rows.getInt(1) != next) break;
+                    next++;
+                }
+            }
+        }
+        return next;
+    }
+
+    public static void discardPrefix(Connection connection, String transferId, int next) throws SQLException {
+        try (var delete = connection.prepareStatement("""
+                DELETE FROM file_chunk_confirmations WHERE transfer_id=? AND chunk_index<?
+                """)) {
+            delete.setString(1, transferId);
+            delete.setInt(2, next);
+            delete.executeUpdate();
+        }
+    }
+
+    public long confirmedBytes(io.github.q7nm.spark.files.crypto.FileManifest manifest) throws SQLException {
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
+                SELECT f.next_chunk,c.chunk_index FROM file_offers f
+                LEFT JOIN file_chunk_confirmations c ON c.transfer_id=f.transfer_id AND c.chunk_index>=f.next_chunk
+                WHERE f.transfer_id=? AND f.source_id=? AND f.destination_id=? AND f.state='ACCEPTED'
+                """)) {
+            query.setString(1, manifest.transferId());
+            query.setString(2, manifest.sourceId());
+            query.setString(3, manifest.destinationId());
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) throw new SQLException("Unknown accepted file");
+                int prefix = rows.getInt(1);
+                if (prefix > manifest.chunkCount()) throw new SQLException("Invalid file progress");
+                long bytes = Math.min(manifest.size(), (long) prefix
+                        * io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_BYTES);
+                do {
+                    int index = rows.getInt(2);
+                    if (!rows.wasNull()) bytes += manifest.plaintextBytes(index);
+                } while (rows.next());
+                return bytes;
+            }
         }
     }
 

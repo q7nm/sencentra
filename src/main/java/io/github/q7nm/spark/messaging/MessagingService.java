@@ -154,7 +154,27 @@ public class MessagingService {
         }
     }
 
-    private void queueFileControl(String peerId, String id, FileControl control) throws Exception {
+    public boolean queueFileCompletion(String transferId) throws Exception {
+        var row = messageStorage.findFileOffer(transferId).orElseThrow();
+        if (!identity.nodeId().equals(row.destinationId())) throw new SecurityException("Only recipient may complete file");
+        try (var offer = readFileOffer(transferId)) {
+            byte[] key = offer.copyKey();
+            byte[] proof = null;
+            try {
+                proof = io.github.q7nm.spark.files.crypto.FileProof.create(offer.manifest(), key, true, -1);
+                String id = UUID.nameUUIDFromBytes(("SPARK-FILE-COMPLETE-V1:" + transferId + ":" + identity.nodeId())
+                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII)).toString();
+                try (var control = FileControl.completion(transferId, proof)) {
+                    return queueFileControl(row.sourceId(), id, control);
+                }
+            } finally {
+                Arrays.fill(key, (byte) 0);
+                if (proof != null) Arrays.fill(proof, (byte) 0);
+            }
+        }
+    }
+
+    private boolean queueFileControl(String peerId, String id, FileControl control) throws Exception {
         control.validateFor(id, identity.nodeId(), peerId);
         byte[] plain = control.encode();
         byte[] sealed = null;
@@ -162,6 +182,11 @@ public class MessagingService {
             sealed = historyEncryptionService.encrypt(plain, id, identity.nodeId(), peerId);
             Message queued = new Message(id, identity.nodeId(), peerId, new byte[0], sealed,
                     System.currentTimeMillis(), "QUEUED", false, true);
+            if (control.type() == FileControl.Type.COMPLETE) {
+                boolean inserted = recordFileCompletion(queued, control);
+                if (inserted) notifyFileOffersChanged();
+                return inserted;
+            }
             if (control.type() == FileControl.Type.OFFER) {
                 messageStorage.recordFileOffer(queued, control.manifest().createdAt());
             } else if (FileControl.isLifecycle(control.type())) {
@@ -171,9 +196,30 @@ public class MessagingService {
                         control.type() == FileControl.Type.ACCEPT);
             }
             notifyFileOffersChanged();
+            return true;
         } finally {
             Arrays.fill(plain, (byte) 0);
             if (sealed != null) Arrays.fill(sealed, (byte) 0);
+        }
+    }
+
+    private boolean recordFileCompletion(Message message, FileControl completion) throws Exception {
+        var row = messageStorage.findFileOffer(completion.transferId());
+        if (row.isEmpty()) return messageStorage.recordFileCompletion(message, completion.transferId(), -1);
+        try (var offer = readFileOffer(completion.transferId())) {
+            var manifest = offer.manifest();
+            if (!manifest.destinationId().equals(message.sourceId()) || !manifest.sourceId().equals(message.destinationId()))
+                throw new SecurityException("Invalid file completion participants");
+            byte[] key = offer.copyKey();
+            byte[] proof = completion.copyProof();
+            try {
+                if (!io.github.q7nm.spark.files.crypto.FileProof.verify(manifest, key, true, -1, proof))
+                    throw new SecurityException("Invalid final file proof");
+                return messageStorage.recordFileCompletion(message, completion.transferId(), manifest.chunkCount());
+            } finally {
+                Arrays.fill(key, (byte) 0);
+                Arrays.fill(proof, (byte) 0);
+            }
         }
     }
 
@@ -306,6 +352,8 @@ public class MessagingService {
                 file.validateFor(received.messageId(), received.sourceId(), received.destinationId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
                         ? messageStorage.recordFileOffer(received, file.manifest().createdAt())
+                        : file.type() == FileControl.Type.COMPLETE
+                        ? recordFileCompletion(received, file)
                         : FileControl.isLifecycle(file.type())
                         ? messageStorage.recordFileLifecycle(received, file.transferId(), file.type(), file.revision())
                         : messageStorage.recordFileDecision(received, file.transferId(),

@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.files.offline;
 
 import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.storage.FileProgressStorage;
 import io.github.q7nm.spark.storage.DatabaseManager;
 
 import java.io.IOException;
@@ -243,6 +244,87 @@ public final class FileShardPlacementStorage {
                 """)) {
             delete.setString(1, reservationId);
             return delete.executeUpdate() == 1;
+        }
+    }
+
+    public boolean acceptReceipt(String localId, String relayId, FileManifest manifest, FileShardReceipt receipt,
+            long now) throws SQLException, IOException, GeneralSecurityException {
+        var header = receipt.header();
+        receipt.verify();
+        if (!localId.equals(header.sourceId()) || !relayId.equals(header.relayId())
+                || !manifest.transferId().equals(header.transferId()) || !manifest.sourceId().equals(localId)
+                || !manifest.destinationId().equals(header.destinationId()) || manifest.size()!=header.range().fileBytes())
+            throw new GeneralSecurityException("File receipt context mismatch");
+        try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                try (var query = connection.prepareStatement("""
+                        SELECT header FROM file_shard_placements WHERE reservation_id=?
+                            AND transfer_id=? AND relay_id=? AND state IN ('COMMITTING','STORED') AND retain_until>?
+                        """)) {
+                    query.setString(1, header.reservationId());
+                    query.setString(2, header.transferId());
+                    query.setString(3, relayId);
+                    query.setLong(4, now);
+                    try (var row = query.executeQuery()) {
+                        if (!row.next()) {
+                            transaction.execute("COMMIT");
+                            return false;
+                        }
+                        if (!java.security.MessageDigest.isEqual(row.getBytes(1),header.encode()))
+                            throw new GeneralSecurityException("Receipt does not match placement");
+                    }
+                }
+                int prefix;
+                try (var query = connection.prepareStatement("""
+                        SELECT next_chunk FROM file_offers WHERE transfer_id=? AND source_id=? AND destination_id=?
+                            AND state='ACCEPTED' AND delivered=0
+                        """)) {
+                    query.setString(1, header.transferId());
+                    query.setString(2, localId);
+                    query.setString(3, header.destinationId());
+                    try (var row = query.executeQuery()) {
+                        if (!row.next()) {
+                            transaction.execute("COMMIT");
+                            return false;
+                        }
+                        prefix = row.getInt(1);
+                    }
+                }
+                if (prefix > manifest.chunkCount()) throw new SQLException("Invalid file progress");
+                int inserted = 0;
+                try (var insert = connection.prepareStatement("""
+                        INSERT OR IGNORE INTO file_chunk_confirmations(transfer_id,chunk_index) VALUES(?,?)
+                        """)) {
+                    for (int i = Math.max(prefix,header.range().firstChunk()); i < header.range().endExclusive(); i++) {
+                        insert.setString(1, header.transferId());
+                        insert.setInt(2, i);
+                        inserted += insert.executeUpdate();
+                    }
+                }
+                if (inserted > 0) {
+                    int next = FileProgressStorage.contiguousEnd(connection, header.transferId(), prefix, manifest.chunkCount());
+                    try (var update = connection.prepareStatement("""
+                            UPDATE file_offers SET next_chunk=?,last_progress_at=?,
+                                next_attempt_at=CASE WHEN next_chunk<>? THEN ? ELSE next_attempt_at END
+                            WHERE transfer_id=? AND state='ACCEPTED' AND delivered=0
+                            """)) {
+                        update.setInt(1, next);
+                        update.setLong(2, now);
+                        update.setInt(3, next);
+                        update.setLong(4, now);
+                        update.setString(5, header.transferId());
+                        if (update.executeUpdate()!=1) throw new SQLException("File progress changed");
+                    }
+                    FileProgressStorage.discardPrefix(connection, header.transferId(), next);
+                }
+                transaction.execute("COMMIT");
+                return inserted > 0;
+            } catch (SQLException | GeneralSecurityException | RuntimeException exception) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                throw exception;
+            }
         }
     }
 

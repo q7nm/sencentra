@@ -10,13 +10,13 @@ import java.util.UUID;
 
 public final class FileControl implements AutoCloseable {
 
-    public enum Type { OFFER, ACCEPT, REJECT, PAUSE, RESUME, CANCEL }
+    public enum Type { OFFER, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, COMPLETE }
 
     private static final int KEY_BYTES = 32;
     private static final byte OFFER = 5;
     private static final byte ACCEPT = 6;
     private static final byte REJECT = 7;
-    private static final byte PAUSE = 8, RESUME = 9, CANCEL = 10;
+    private static final byte PAUSE = 8, RESUME = 9, CANCEL = 10, COMPLETE = 11;
 
     private final Type type;
     private final String transferId;
@@ -39,6 +39,10 @@ public final class FileControl implements AutoCloseable {
                 throw new IllegalArgumentException("Invalid file offer");
             }
             this.key = key.clone();
+        } else if (type == Type.COMPLETE) {
+            if (manifest != null || key == null || key.length != KEY_BYTES)
+                throw new IllegalArgumentException("Invalid file completion proof");
+            this.key = key.clone();
         } else if (manifest != null || key != null) {
             throw new IllegalArgumentException("Invalid file decision");
         }
@@ -50,6 +54,15 @@ public final class FileControl implements AutoCloseable {
 
     public static FileControl decision(String id, boolean accepted) {
         return new FileControl(accepted ? Type.ACCEPT : Type.REJECT, id, null, null, 0);
+    }
+
+    public static FileControl completion(String id, byte[] proof) {
+        return new FileControl(Type.COMPLETE, id, null, proof, 0);
+    }
+
+    public byte[] copyProof() {
+        if (type != Type.COMPLETE || key == null) throw new IllegalStateException("File proof unavailable");
+        return key.clone();
     }
 
     public static boolean isLifecycle(Type type) {
@@ -66,7 +79,7 @@ public final class FileControl implements AutoCloseable {
     public String transferId() { return transferId; }
     public FileManifest manifest() { return manifest; }
     public byte[] copyKey() {
-        if (key == null) throw new IllegalStateException("File key unavailable");
+        if (type != Type.OFFER || key == null) throw new IllegalStateException("File key unavailable");
         return key.clone();
     }
 
@@ -84,7 +97,7 @@ public final class FileControl implements AutoCloseable {
     public static boolean matches(byte[] data) {
         return data != null && data.length >= 4 && data[0] == (byte) 0xff
                 && data[1] == 'S' && data[2] == 'P'
-                && (data[3] >= OFFER && data[3] <= CANCEL);
+                && (data[3] >= OFFER && data[3] <= COMPLETE);
     }
 
     public byte[] encode() throws IOException {
@@ -95,6 +108,7 @@ public final class FileControl implements AutoCloseable {
             case PAUSE -> PAUSE;
             case RESUME -> RESUME;
             case CANCEL -> CANCEL;
+            case COMPLETE -> COMPLETE;
         };
         if (type == Type.OFFER) {
             if (key == null) throw new IllegalStateException("File offer is closed");
@@ -104,10 +118,12 @@ public final class FileControl implements AutoCloseable {
                     .put(key).put(metadata).array();
         }
         UUID id = UUID.fromString(transferId);
-        ByteBuffer result = ByteBuffer.allocate(isLifecycle(type) ? 28 : 20)
+        if (type == Type.COMPLETE && key == null) throw new IllegalStateException("File completion is closed");
+        ByteBuffer result = ByteBuffer.allocate(type == Type.COMPLETE ? 52 : isLifecycle(type) ? 28 : 20)
                 .put((byte) 0xff).put((byte) 'S').put((byte) 'P')
                 .put(tag).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
         if (isLifecycle(type)) result.putLong(revision);
+        if (type == Type.COMPLETE) result.put(key);
         return result.array();
     }
 
@@ -129,6 +145,14 @@ public final class FileControl implements AutoCloseable {
             } finally {
                 Arrays.fill(key, (byte) 0);
             }
+        }
+        if (data[3] == COMPLETE) {
+            if (buffer.remaining() != 48) throw new IOException("Invalid file completion length");
+            String id = new UUID(buffer.getLong(), buffer.getLong()).toString();
+            byte[] proof = new byte[KEY_BYTES];
+            buffer.get(proof);
+            try { return completion(id, proof); }
+            finally { Arrays.fill(proof, (byte) 0); }
         }
         if (data[3] >= PAUSE) {
             if (buffer.remaining() != 24) throw new IOException("Invalid file lifecycle length");

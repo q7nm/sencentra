@@ -312,7 +312,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             long total = offer.manifest().size();
             var local = spool.snapshot(transferId);
             boolean outgoing = localId.equals(row.sourceId());
-            long confirmed = outgoing ? Math.min(total, (long) row.nextChunk() * FileManifest.CHUNK_BYTES)
+            long confirmed = outgoing ? progress.confirmedBytes(offer.manifest())
                     : row.delivered() ? total : local.map(FileSpool.Snapshot::confirmedPlaintextBytes).orElse(0L);
             return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
         }
