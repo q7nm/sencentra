@@ -54,7 +54,7 @@ final class GtkMainWindow {
     private record Row(String peerId, String label, String detail) {}
     private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
-                            boolean older, int connected, List<FileOperations.Snapshot> operations, String profileName, String peerLabel) {}
+                            boolean older, int connected, List<FileOperations.Snapshot> operations, String profileName, String peerLabel, String peerStatus) {}
 
     private final ApplicationWindow window;
     private final GtkApplication.Session session;
@@ -102,7 +102,14 @@ final class GtkMainWindow {
     private final ProgressBar localProgress = new ProgressBar();
     private boolean choosingFile;
     private FileDialog activeFileDialog;
-    private final Button markRead = Button.withLabel("Mark page read");
+    private final Label peerProfileStatus = new Label("");
+    private Set<String> previouslyVisibleUnread = Set.of();
+    private boolean readPending;
+    private long nextReadAt;
+    private final AtomicBoolean conversationWork = new AtomicBoolean();
+    private final AtomicReference<String> conversationIntent = new AtomicReference<>();
+    private final LinkedHashMap<String, Long> conversationAttempts = new LinkedHashMap<>();
+    private CompletionStage<?> conversationPreparation;
     private final Label typing = new Label("");
     private final Label context = new Label("");
     private final Label actionStatus = new Label("");
@@ -216,6 +223,10 @@ final class GtkMainWindow {
         header.setWrap(true);
         header.setHalign(Align.START);
         chat.append(header);
+        peerProfileStatus.setHalign(Align.START);
+        peerProfileStatus.setWrap(true);
+        peerProfileStatus.setVisible(false);
+        chat.append(peerProfileStatus);
         typing.setHalign(Align.START);
         typing.addCssClass("accent");
         typing.setVisible(false);
@@ -223,7 +234,6 @@ final class GtkMainWindow {
         Box historyPages = new Box(Orientation.HORIZONTAL, 4);
         historyPages.append(older);
         historyPages.append(newer);
-        historyPages.append(markRead);
         historyPages.append(peerDetails);
         historyPages.append(searchChat);
         peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
@@ -263,7 +273,6 @@ final class GtkMainWindow {
         send.onClicked(this::submit);
         sendFile.onClicked(() -> chooseFile(false));
         sendImage.onClicked(() -> chooseFile(true));
-        markRead.onClicked(this::markDisplayedRead);
         confirm.onClicked(() -> {
             Runnable action = confirmation;
             if (action == null || actionPending) return;
@@ -300,6 +309,7 @@ final class GtkMainWindow {
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 500, () -> {
             if (closed.get()) return false;
             updateTyping();
+            updateConversationActivity();
             return true;
         });
         updateComposer();
@@ -319,6 +329,8 @@ final class GtkMainWindow {
         newer.onClicked(() -> { historyOffset = Math.max(0, historyOffset - PAGE_SIZE); refresh(); });
         window.onCloseRequest(() -> {
             stopTyping();
+            conversationIntent.set(null);
+            runtime.getNotificationService().setFocusedPeer(null);
             closed.set(true);
             unsubscribe.run();
             worker.execute(this::stopTypingOnWorker);
@@ -440,6 +452,10 @@ final class GtkMainWindow {
         }
         highlightedMessage = null;
         selected = row.peerId();
+        previouslyVisibleUnread = Set.of();
+        peerProfileStatus.setVisible(false);
+        conversationIntent.set(window.isActive() && !panels.isOpen() ? selected : null);
+        requestConversationWork();
         lastInput = 0;
         actionStatus.setText("");
         updateComposer();
@@ -548,7 +564,9 @@ final class GtkMainWindow {
         return new Snapshot(List.copyOf(entries.subList(0, Math.min(PAGE_SIZE, entries.size()))),
                 more, List.copyOf(history.subList(older ? 1 : 0, history.size())), older,
                 runtime.getConnectedPeerCount(), runtime.getFileOperations().operations(), runtime.getProfileName(),
-                request.peerId() == null ? null : runtime.getPeerLabel(request.peerId()));
+                request.peerId() == null ? null : runtime.getPeerLabel(request.peerId()),
+                request.peerId() == null ? null : runtime.getCachedPeerProfile(request.peerId())
+                        .map(io.github.q7nm.spark.app.profile.ProfileDetails::status).orElse(null));
     }
 
     private void render(Request request, Snapshot snapshot) {
@@ -559,6 +577,8 @@ final class GtkMainWindow {
             selectedLabel = snapshot.peerLabel();
             header.setText(selectedLabel);
         }
+        peerProfileStatus.setText(snapshot.peerStatus() == null ? "" : snapshot.peerStatus());
+        peerProfileStatus.setVisible(snapshot.peerStatus() != null && !snapshot.peerStatus().isBlank());
         connection.setText(snapshot.connected() + " directly connected peers · port " + session.port());
         page.setText(Integer.toString(request.offset() / PAGE_SIZE + 1));
         previous.setSensitive(request.offset() > 0);
@@ -977,10 +997,7 @@ final class GtkMainWindow {
         cancelContext.setVisible(confirmation != null || editId != null || replyId != null);
         cancelContext.setSensitive(enabled);
         if (confirmation == null) context.setText(description);
-        markRead.setSensitive(enabled && last != null && lastRequest != null
-                && Objects.equals(lastRequest.peerId(), selected)
-                && lastRequest.historyOffset() == historyOffset
-                && last.history().stream().anyMatch(ConversationMessage::unread));
+
     }
 
     private boolean current(ConversationMessage message) {
@@ -1078,20 +1095,91 @@ final class GtkMainWindow {
         });
     }
 
-    private void markDisplayedRead() {
-        if (actionPending || last == null || lastRequest == null || !Objects.equals(selected, lastRequest.peerId())
-                || historyOffset != lastRequest.historyOffset()) return;
-        String peer = selected;
-        List<String> ids = last.history().stream().filter(ConversationMessage::unread)
-                .map(ConversationMessage::messageId).toList();
-        if (ids.isEmpty()) return;
-        perform(() -> {
-            try {
-                return java.util.concurrent.CompletableFuture.completedFuture(runtime.getChatService().markRead(peer, ids));
-            } catch (Exception e) {
-                return java.util.concurrent.CompletableFuture.failedFuture(e);
+    private void updateConversationActivity() {
+        boolean active = !closed.get() && window.isActive() && !panels.isOpen()
+                && !choosingFile && selected != null;
+        conversationIntent.set(active ? selected : null);
+        if (active) requestConversationWork();
+
+        boolean currentPage = active && last != null && lastRequest != null
+                && Objects.equals(lastRequest.peerId(), selected)
+                && lastRequest.historyOffset() == historyOffset && pendingScroll == null;
+        var adjustment = historyScroll.getVadjustment();
+        boolean atBottom = currentPage && historyOffset == 0
+                && adjustment.getUpper() - adjustment.getPageSize() - adjustment.getValue() <= 24;
+        runtime.getNotificationService().setFocusedPeer(atBottom ? selected : null);
+
+        if (!currentPage || adjustment.getPageSize() <= 0) {
+            previouslyVisibleUnread = Set.of();
+            return;
+        }
+        var viewport = historyScroll.getChild();
+        if (viewport == null || viewport.getHeight() <= 0 || !viewport.getMapped()) {
+            previouslyVisibleUnread = Set.of();
+            return;
+        }
+        var visible = new java.util.HashSet<String>();
+        try (Arena arena = Arena.ofConfined()) {
+            var bounds = new org.gnome.graphene.Rect(arena);
+            double height = viewport.getHeight(), width = viewport.getWidth();
+            for (var message : last.history()) {
+                if (!message.unread() || message.outgoing()) continue;
+                var widget = messageWidgets.get(message.messageId());
+                if (widget == null || !widget.getMapped() || !widget.computeBounds(viewport, bounds)) continue;
+                double overlap = Math.min(height, bounds.getY() + bounds.getHeight()) - Math.max(0, bounds.getY());
+                double horizontal = Math.min(width, bounds.getX() + bounds.getWidth()) - Math.max(0, bounds.getX());
+                if (horizontal > 0 && bounds.getHeight() > 0
+                        && overlap >= Math.min(height, bounds.getHeight()) * 0.6)
+                    visible.add(message.messageId());
             }
-        }, "Page marked read.", () -> {});
+        }
+        List<String> read = visible.stream().filter(previouslyVisibleUnread::contains).toList();
+        previouslyVisibleUnread = Set.copyOf(visible);
+        if (readPending || read.isEmpty() || System.nanoTime() - nextReadAt < 0) return;
+        String peer = selected;
+        readPending = true;
+        try {
+            worker.execute(() -> {
+                boolean failed = false;
+                try {
+                    if (!closed.get() && peer.equals(conversationIntent.get()))
+                        runtime.getChatService().markRead(peer, read);
+                } catch (Exception exception) { failed = true; }
+                boolean retry = failed;
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+                    readPending = false;
+                    if (!closed.get() && retry) nextReadAt = System.nanoTime() + 2_000_000_000L;
+                    return false;
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException exception) { readPending = false; }
+    }
+
+    private void requestConversationWork() {
+        if (closed.get() || !conversationWork.compareAndSet(false,true)) return;
+        try {
+            worker.execute(() -> {
+                try {
+                    String peer = conversationIntent.get();
+                    if (closed.get() || peer == null || runtime.getBlockedPeers().contains(peer)) return;
+                    if (conversationPreparation != null && !conversationPreparation.toCompletableFuture().isDone()) return;
+                    long now = System.nanoTime();
+                    Long previous = conversationAttempts.get(peer);
+                    if (previous != null && now - previous < 60_000_000_000L) return;
+                    if (conversationAttempts.size() >= 128 && !conversationAttempts.containsKey(peer))
+                        conversationAttempts.remove(conversationAttempts.keySet().iterator().next());
+                    conversationAttempts.put(peer, now);
+                    if (runtime.getCachedPeerProfile(peer).isEmpty()) {
+                        conversationPreparation = runtime.requestPeerProfile(peer);
+                    } else {
+                        var chat = runtime.getChatService();
+                        if (!chat.hasSecureSession(peer) || chat.findRoute(peer).isEmpty())
+                            conversationPreparation = chat.prepareConversation(peer);
+                    }
+                } catch (RuntimeException ignored) {
+                } finally { conversationWork.set(false); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException exception) { conversationWork.set(false); }
     }
 
     private void updateTyping() {

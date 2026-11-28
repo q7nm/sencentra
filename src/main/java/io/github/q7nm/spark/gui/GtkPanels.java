@@ -40,6 +40,8 @@ final class GtkPanels {
         this.changed = changed;
     }
 
+    boolean isOpen() { return active != null; }
+
     private Panel open(String title) {
         if (active != null) { active.window.present(); return null; }
         active = new Panel(title);
@@ -50,7 +52,7 @@ final class GtkPanels {
         final Window window = new Window();
         final Box body = new Box(Orientation.VERTICAL, 8);
         final Label status = label("");
-        boolean closed, busy;
+        boolean closed, busy, profilePending;
         Panel(String title) {
             window.setTitle(title);
             window.setTransientFor(parent);
@@ -249,9 +251,8 @@ final class GtkPanels {
             Box remote = new Box(Orientation.VERTICAL,4);
             panel.body.append(remote);
             showRemote(remote,view.profile());
-            button(panel.body,"Request current profile",() -> panel.stage(() -> runtime.requestPeerProfile(peer), result -> {
-                showRemote(remote,result.orElse(null));
-            }));
+            button(panel.body,"Refresh profile",() -> refreshRemoteProfile(panel,remote,peer));
+            if (!view.blocked()) refreshRemoteProfile(panel,remote,peer);
             Entry nickname = entry(panel.body,"Local nickname",entry.nickname(),64);
             Entry host = entry(panel.body,"Manual address (empty clears)",entry.manualHost(),255);
             Entry port = entry(panel.body,"Peer TCP port",entry.manualPort() == null ? "" : entry.manualPort().toString(),5);
@@ -269,11 +270,12 @@ final class GtkPanels {
                     if (service.getEntry(peer).contact()) service.renameContact(peer,n);
                     else service.addContact(peer,n);
                     service.setManualAddress(peer,h.isEmpty() ? null : h,number);
+                    if (!runtime.getBlockedPeers().contains(peer)) {
+                        try { service.resolveContact(peer); } catch (RuntimeException ignored) {}
+                    }
                     return null;
                 }, ignored -> { changed.run(); panel.close(); });
             });
-            button(panel.body,"Connect / resolve",() -> panel.stage(() -> runtime.getContactService().resolveContact(peer),
-                    ignored -> { changed.run(); panel.status.setText("Route and session prepared."); }));
             if (entry.contact()) button(panel.body,"Remove contact…",() -> confirm(panel,"Remove contact? History is retained.",
                     () -> panel.run(() -> { runtime.getContactService().removeContact(peer); return null; },
                             ignored -> { changed.run(); panel.close(); })));
@@ -293,6 +295,25 @@ final class GtkPanels {
                     () -> panel.stage(() -> runtime.getChatService().clearHistory(peer,true),
                             ignored -> { changed.run(); panel.close(); })));
         });
+    }
+
+    private void refreshRemoteProfile(Panel panel, Box remote, String peer) {
+        if (panel.closed || panel.profilePending) return;
+        panel.profilePending = true;
+        try {
+            worker.execute(() -> {
+                try {
+                    runtime.requestPeerProfile(peer).whenComplete((result,error) -> GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+                        panel.profilePending = false;
+                        if (!panel.closed && error == null)
+                            showRemote(remote,result.orElse(null));
+                        return false;
+                    }));
+                } catch (RuntimeException exception) {
+                    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> { panel.profilePending = false; return false; });
+                }
+            });
+        } catch (RuntimeException exception) { panel.profilePending = false; }
     }
 
     private static void confirm(Panel panel, String prompt, Runnable action) {
