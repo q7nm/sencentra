@@ -2,6 +2,7 @@ package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.cli.ConsoleApplication;
+import io.github.q7nm.spark.gui.GtkApplication;
 import io.github.q7nm.spark.identity.IdentityManager;
 import io.github.q7nm.spark.identity.IdentityStorage;
 import io.github.q7nm.spark.identity.NodeIdentity;
@@ -65,6 +66,12 @@ public final class SparkApplication {
                             options.advertisedHost(),
                             vaultManager)) {
 
+                        if (options.gui()) {
+                            runtime.start();
+                            GtkApplication.run(identity.nodeId(), runtime.getProfileName(), runtime.getPort());
+                            return;
+                        }
+
                         try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
                             runtime.start();
 
@@ -88,7 +95,7 @@ public final class SparkApplication {
                 }
             }
 
-        } catch (Exception exception) {
+        } catch (Exception | LinkageError exception) {
             System.err.println(ConsoleColors.red(
                     "SPARK could not start: " + exception.getMessage()));
             exception.printStackTrace();
@@ -185,7 +192,7 @@ public final class SparkApplication {
         String bindHost = null;
         String advertisedHost = null;
         Path restore = null, recoveryKey = null;
-        boolean replace = false, networkOptions = false;
+        boolean replace = false, networkOptions = false, gui = false;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -228,8 +235,9 @@ public final class SparkApplication {
                     recoveryKey=Path.of(args[++i]);
                 }
                 case "--replace" -> replace=true;
+                case "--gui" -> gui=true;
                 case "--help", "-h" -> {
-                    return new Options(port, bindHost, advertisedHost, true, null, null, false);
+                    return new Options(port, bindHost, advertisedHost, true, null, null, false, false);
                 }
                 default -> throw new IllegalArgumentException(
                         "Unknown argument: " + args[i]);
@@ -237,8 +245,8 @@ public final class SparkApplication {
         }
 
         if (restore==null && (replace || recoveryKey!=null)) throw new IllegalArgumentException("Restore options require --restore");
-        if (restore!=null && networkOptions) throw new IllegalArgumentException("Restore does not start the network");
-        return new Options(port, bindHost, advertisedHost, false, restore, recoveryKey, replace);
+        if (restore!=null && (networkOptions || gui)) throw new IllegalArgumentException("Restore does not start the network or GUI");
+        return new Options(port, bindHost, advertisedHost, false, restore, recoveryKey, replace, gui);
     }
 
     private static void printUsage() {
@@ -253,6 +261,7 @@ public final class SparkApplication {
         System.out.println("  --restore <archive>     Restore offline and exit");
         System.out.println("  --replace               Explicitly allow replacement of an existing profile");
         System.out.println("  --recovery-key <file>   Restore using a private recovery key file and a new password");
+        System.out.println("  --gui           Open the experimental GTK interface after terminal unlock");
         System.out.println("  --help          Show this help");
     }
 
@@ -260,6 +269,6 @@ public final class SparkApplication {
             int port,
             String bindHost,
             String advertisedHost,
-            boolean help, Path restore, Path recoveryKey, boolean replace) {
+            boolean help, Path restore, Path recoveryKey, boolean replace, boolean gui) {
     }
 }

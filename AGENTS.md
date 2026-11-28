@@ -4,12 +4,12 @@
 
 ## 1. Точка продолжения
 
-Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний исходный коммит `eb01fc4525dea97ffec7e720406356c68609cb11`.
+Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; следующий коммит содержит 23.1.
 
-- **Точка продолжения: 22.6, полный финальный `python3 scripts/check_pre_gui.py --all` / CI на текущем HEAD; исправлять failures до закрытия 22 и начала GTK.** Владелец подтвердил storage-maintenance/file-spool/backup-schedule на 328ca7f и запросил жёсткую ревизию, рефакторинг, дополнительные тесты.
-- **CI:** 328ca7f / 46144571737, e2f235a / 46143966009 in_progress; 31d8e3f / 46143288500, 7d567a6 / 46142991710, 135f583 / 46142541090 completed/success. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
+- **Точка продолжения: 23.1 GTK bootstrap реализован, ожидает сборки и запуска владельцем; далее графическая разблокировка и каркас чатов.** 22.6 закрыт по успешному CI на 15ce0f5.
+- **CI:** 15ce0f5 / 46145232805 / job 140979721057 success, `--all` (36 suites, 66 checks-passed markers), checkout SHA verified. Новый GTK коммит требует своего CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
-- **Общий прогресс: 21/23 этапов закрыты по подтверждению/переходу владельца; этап 22 в работе, этап 23 предстоит.** Внутри этапа 15: 8/8 закрыты; актуальный CI проверяется отдельно. Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
+- **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
 
 
@@ -58,7 +58,7 @@ SPARK (Secure Peer-to-peer Adaptive Routing Kernel) — учебный прое�
 - Зависимости текущего pom.xml: jackson-databind 2.20.1, bcprov-jdk18on 1.87, sqlite-jdbc 3.50.3.0. Lombok использовался в более ранних экспериментах, сейчас его в pom.xml нет. Не добавлять его по старому контексту.
 - Entry point: `io.github.q7nm.spark.SparkApplication`; сборка `mvn clean package`; запуск `mvn exec:java`.
 - Первоначальные эксперименты с несколькими модулями и отдельным discovery server оставлены. Сейчас сеть строится из известных контактов, подписанного обмена сведениями и существующих прямых связей; LAN discovery является дополнительным локальным механизмом, не сервером.
-- GUI пока отсутствует: рабочая консоль используется как тестовый клиент и для отладки публичных API. Владелец хочет затем GTK, минимальный, без дублирования сетевой логики.
+- GUI: 23.1 экспериментальное окно GTK4 через Java-GI 1.0.0-RC3, `--gui` после консольного unlock. Консоль сохраняется; ядро и wire/schema не меняются.
 - Исходники: `src/main/java/io/github/q7nm/spark/`; проверки: `src/test/java/io/github/q7nm/spark/PreGuiCheck.java`, `scripts/check_pre_gui.py`, CI `.github/workflows/pre-gui.yml`.
 
 ## 4. Карта архитектуры
@@ -233,12 +233,12 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 19 | Экспорт истории | №29 | Закрыт по переходу владельца к следующему этапу; stdout не прислан |
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
-| 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | В работе: 22.1–22.5 приняты; 22.6 hardening реализован, full CI pending |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | Предстоит; только после этапа 22 |
+| 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1 GTK bootstrap реализован, ожидает проверки |
 
 **Правила подсчёта:**
 
-- Общий знаменатель — 23 этапа, включая GTK. Текущий результат: **21/23 закрыты (91,3%)**, 1 в работе, 1 предстоит. Не использовать прежние 14/22, 21 или 20a как показатели общего плана. Это доля закрытых задач, не оценка трудоёмкости или процента готовности к релизу.
+- Общий знаменатель — 23 этапа, включая GTK. Текущий результат: **22/23 закрыты (95,7%)**, 1 в работе. Не использовать прежние 14/22, 21 или 20a как показатели общего плана. Это доля закрытых задач, не оценка трудоёмкости или процента готовности к релизу.
 - Подэтапы 15.1–15.8 учитываются отдельно; не прибавлять их или отдельные коммиты к 23 этапам. При дополнительной проверке различать реализовано, проверено основным тестом и закрыто. Основной этап 15 закрывается только после всех обязательных подэтапов и их проверок.
 - Закрытые 1–8 ранее ревизованы по коду/в рамках согласованного плана, 9–14 подтверждены целевыми проверками владельца; закрытие не заменяет будущий аудит 22. Статус CI вести отдельно, привязывать к SHA; не подменять им факт реализации.
 - Счётчик всегда выводить пересчётом строк со статусом «Закрыт» актуальной таблицы; при обновлении статусов синхронизировать краткую точку продолжения. Нумерацию и знаменатель не менять из-за дробления работ на коммиты, тестовые наборы или технические шаги. Новую самостоятельную задачу добавлять только после согласования владельцем.
@@ -893,3 +893,11 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 - AppEventBus bounded 128 queued detail events + reserved refresh slots, max32 listeners, drop newest detail on overflow and request coalesced ConversationsChanged; NodeRuntime.droppedApplicationEvents() exposes cumulative losses. Detailed notifications not guaranteed under overload; persisted messages authoritative. BoundedTasks dedicated workers (chat mutation1+32 queued, direct connect4+32 queued); explicit rejection, cancel pending on shutdown, no common pool for those paths. Conversation preparations cap128, 45s deadline, return copies to callers, shared pending map cleanup, guard against starting E2E after close. Runtime close closes TCP listener and sockets first, stops task queues/outbox then other services, bounded wait for chat/connect workers before history key close (warn on timeout). Pending callbacks/SQLite/DNS not guaranteed interruptible; no full global quiescence. Event callback initiating close can time out awaiting itself; GUI marshal lifecycle to separate thread.
 - Extra outbox state/read-policy checks before transport encryption and recordTransmission; OfflineDeliveryService admission checked before placement, each chunk and commit, cancel when no longer allowed/relay excluded; already in-flight send/commit or prior placement cannot be revoked. Existing duplicate IDs/tombstones preserved, not claim atomic distributed deletion. JDBC connection closed on initial PRAGMA failure. MessageContent rejects malformed UTF-16 and clearly oversized text before encoding; Ed25519 verify rejects non64 byte signature; wipe temporary derived directional key arrays after SessionKeys defensive copy. No new dependency or protocol version.
 - New suite core-hardening: TransportHardeningCheck malformed/null/trailing/duplicate/truncated/oversize frame, admission before body, loopback slow trickle deadline, idle time not counted, deterministic stalled write; CoreConcurrencyCheck saturation/rejection, cancellation/termination, 10000 detail events with stalled listener and preserved refresh; CryptoAdversarialCheck identity substitution, transcript replay, directional keys and defensive copies, confirmation phases, per-byte GCM mutations, context/signature/ack/history/HPKE substitution and malformed content. All integrated in default/--all/fallback selection. README corrected obsolete outbox/offline/read receipt/conversation/event descriptions. Local environment Java21 only, Maven absent, no full Java25 test execution by agent. `python3 scripts/check_pre_gui.py --all` full CI triggered by push; also `--only core-hardening` for triage. Do not mark 22 closed until latest full run success; user may run --all locally. Remaining structural risks in section13: static offline key lacks forward secrecy, metadata visible, NAT/IPv6 real environments, global quotas/DoS/fairness, replay/tombstone retention, platform-specific tests, no external audit. No expansion of roadmap; GTK only after test gate.
+
+
+### Журнал: 23.1 GTK bootstrap (28.11.2026)
+
+- Владелец подтвердил успешный CI 46145232805/job 140979721057, checkout 15ce0f518c37be9887954274693ee823756e8d50, 36 suites/66 markers. Закрыт 22; 22/23. Родитель нового коммита — 15ce0f5.
+- Добавлены org.java-gi:gtk:1.0.0-RC3, gui/GtkApplication, параметр --gui. Запуск существующего runtime под существующим ProfileLock/vault, GUI loop на вызывающем main thread, снимок ID/name/port до GTK callbacks; закрытие окна возвращает управление try-with-resources. Консольный режим default, --restore с --gui запрещён. Никаких изменений schema14, vault1, wire.
+- Первый этап намеренно использует консольный unlock. Графический unlock, contact/chat UI, фоновые worker/UI dispatch, профиль, вложения, настройки, уведомления и native packaging/проверки Windows/macOS ещё не реализованы. Java-GI RC3 соответствует Java25 и GTK4; native GTK требуется отдельно.
+- Проверка владельцем: команды README (mvn package dependency:build-classpath, standalone java --gui); создать или разблокировать vault, проверить окно, ID/port, закрыть окно, повторить запуск и убедиться, что lock и port освобождены. Агент не запускал Java25/GTK; CI автоматически запустит полный core --all (не проверяет показ окна). Следующий этап 23.2 graphical unlock and main chat layout; не дублировать vault/runtime lifecycle.

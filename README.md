@@ -2,7 +2,7 @@
 
 SPARK is a peer-to-peer messaging project with authenticated nodes, route discovery and end-to-end encryption.
 
-The current development version is controlled through an interactive console. Console colors are enabled automatically in terminals that advertise color support. Set `NO_COLOR=1` to disable them or `FORCE_COLOR=1` to force them.
+The current development version is controlled through an interactive console; an experimental GTK 4 window is also available. Console colors are enabled automatically in terminals that advertise color support. Set `NO_COLOR=1` to disable them or `FORCE_COLOR=1` to force them.
 
 ## Requirements
 
@@ -20,6 +20,18 @@ mvn clean package
 ```bash
 mvn exec:java
 ```
+
+### Experimental GTK interface
+
+Install GTK 4 and its native dependencies. On Fedora: `sudo dnf install gtk4`.
+The first GTK development step opens a status window after the existing terminal master-password prompt. Chat controls and graphical unlock are not implemented yet.
+
+```bash
+mvn package dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+java --enable-native-access=ALL-UNNAMED -cp "target/classes:$(cat target/classpath.txt)" io.github.q7nm.spark.SparkApplication --gui
+```
+
+Close the window to stop the node and release the profile lock. The default CLI entry point is unchanged. On macOS, a standalone JVM with `-XstartOnFirstThread` and native GTK is required; Windows also requires native GTK libraries. Native GUI support on these platforms is not yet verified.
 
 By default, SPARK listens on TCP port 57725. The same number is used for UDP IPv4/IPv6 multicast LAN discovery. This is a private/dynamic port, not an exclusive IANA assignment. Use --port to override it.
 
