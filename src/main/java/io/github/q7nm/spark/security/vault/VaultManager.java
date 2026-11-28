@@ -14,7 +14,9 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.channels.FileChannel;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -128,7 +130,10 @@ public final class VaultManager implements AutoCloseable {
 
         validatePassword(password);
         lock();
+        masterKey = readMasterKey(password);
+    }
 
+    private byte[] readMasterKey(char[] password) throws IOException, GeneralSecurityException {
         int memory;
         int iterations;
         int parallelism;
@@ -186,7 +191,7 @@ public final class VaultManager implements AutoCloseable {
                 throw new GeneralSecurityException("Invalid vault master key");
             }
 
-            masterKey = unlockedKey.clone();
+            return unlockedKey.clone();
 
         } catch (GeneralSecurityException exception) {
             throw new GeneralSecurityException(
@@ -227,12 +232,18 @@ public final class VaultManager implements AutoCloseable {
             char[] currentPassword,
             char[] newPassword) throws IOException, GeneralSecurityException {
 
-        if (currentPassword == null || newPassword == null) {
-            throw new IllegalArgumentException("Passwords must not be null");
-        }
+        validatePassword(currentPassword);
+        validatePassword(newPassword);
+        if (masterKey == null) throw new IllegalStateException("Vault is locked");
 
-        unlock(currentPassword);
-        createReplacementVault(newPassword);
+        byte[] verified = readMasterKey(currentPassword);
+        try {
+            if (!MessageDigest.isEqual(masterKey, verified))
+                throw new GeneralSecurityException("Vault does not match the unlocked master key");
+            createReplacementVault(newPassword);
+        } finally {
+            Arrays.fill(verified, (byte) 0);
+        }
     }
 
     private void createReplacementVault(char[] password)
@@ -402,8 +413,11 @@ public final class VaultManager implements AutoCloseable {
                 writeBytes(output, encryptedMasterKey);
             }
 
-            replaceFile(temporaryFile, vaultFile);
-            restrictFilePermissions(vaultFile);
+            try (FileChannel channel = FileChannel.open(temporaryFile, StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
+            Files.move(temporaryFile, vaultFile, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
 
         } finally {
             Files.deleteIfExists(temporaryFile);
@@ -482,37 +496,9 @@ public final class VaultManager implements AutoCloseable {
         }
     }
 
-    private void restrictFilePermissions(Path file)
-            throws IOException {
-
-        if (supportsPosix(file)) {
-            Files.setPosixFilePermissions(
-                    file,
-                    EnumSet.of(
-                            PosixFilePermission.OWNER_READ,
-                            PosixFilePermission.OWNER_WRITE));
-        }
-    }
-
     private boolean supportsPosix(Path path) throws IOException {
         return Files.getFileStore(path)
                 .supportsFileAttributeView("posix");
     }
 
-    private void replaceFile(Path source, Path target)
-            throws IOException {
-
-        try {
-            Files.move(
-                    source,
-                    target,
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException exception) {
-            Files.move(
-                    source,
-                    target,
-                    StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
 }

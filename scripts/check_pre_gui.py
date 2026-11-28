@@ -54,6 +54,7 @@ class Node:
         self.log = self.directory / "console.log"
         self.process = None
         self.node_id = None
+        self.password = PASSWORD
 
     def rows(self, sql, *args):
         if not self.db.exists():
@@ -75,9 +76,9 @@ class Node:
                  "--host", self.advertised_host, "--port", str(self.port)],
                 cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=log,
                 stderr=subprocess.STDOUT, text=True, encoding="utf-8")
-        self.command(PASSWORD)
+        self.command(self.password)
         if not existing:
-            self.command(PASSWORD)
+            self.command(self.password)
 
         def ready():
             self.assert_running()
@@ -122,6 +123,78 @@ class Node:
 
 def message_status(node, message_id):
     return node.scalar("SELECT status FROM messages WHERE message_id=?", message_id)
+
+
+def run_vault_password(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-vault-password-audit-") as path:
+        root=pathlib.Path(path)
+        a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
+        nodes=[a,b]
+        new_password="spark-audit-new-password"
+
+        def output(node):
+            return node.log.read_text(encoding="utf-8")
+
+        def change(node,current,new,confirmation):
+            node.command("password")
+            node.command(current)
+            node.command(new)
+            node.command(confirmation)
+
+        try:
+            a.start()
+            b.start()
+            a.command("connect 127.0.0.1 "+str(b.port))
+            wait("password test peer key",lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",b.node_id)==1)
+            text="password-history-"+os.urandom(5).hex()
+            a.command("send "+b.node_id+" "+text)
+            message=wait("password test history queued",lambda: a.scalar(
+                "SELECT message_id FROM messages WHERE control=0"))
+            wait("password test history received",lambda: message_status(b,message)=="RECEIVED")
+            vault=a.directory/"data"/"spark"/"keys"/"vault.bin"
+            identity=vault.with_name("identity.bin")
+            before=vault.read_bytes()
+            identity_before=identity.read_bytes()
+            change(a,PASSWORD,new_password,"different-test-password")
+            wait("password confirmation mismatch",lambda: "Passwords do not match" in output(a))
+            assert vault.read_bytes()==before
+            change(a,"wrong-test-password",new_password,new_password)
+            wait("wrong current password rejected",lambda: "Master password change refused" in output(a))
+            assert vault.read_bytes()==before
+            a.command("history "+b.node_id)
+            wait("history readable after refused change",lambda: text in output(a))
+            change(a,PASSWORD,new_password,new_password)
+            wait("password change succeeded",lambda: "Master password changed." in output(a))
+            assert vault.read_bytes()!=before and identity.read_bytes()==identity_before
+            a.password=new_password
+            a.stop()
+            env=dict(os.environ,XDG_DATA_HOME=str(a.directory/"data"),XDG_CONFIG_HOME=str(a.directory/"config"))
+            rejected=subprocess.run(["java","-cp",classpath,MAIN,"--bind","127.0.0.1",
+                                     "--host",a.advertised_host,"--port",str(a.port)],
+                                    cwd=ROOT,env=env,input=PASSWORD+"\n",text=True,
+                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
+            assert rejected.returncode!=0 and "Incorrect password or damaged vault" in rejected.stdout
+            a.start()
+            a.command("history "+b.node_id)
+            wait("history readable after new password restart",lambda: text in output(a))
+            assert identity.read_bytes()==identity_before
+            fresh="password-followup-"+os.urandom(5).hex()
+            a.command("send "+b.node_id+" "+fresh)
+            follow=wait("new message queued after password change",lambda: a.scalar(
+                "SELECT message_id FROM messages WHERE control=0 AND message_id<>?",message))
+            wait("new message received",lambda: message_status(b,follow)=="RECEIVED")
+            for node in nodes:
+                assert PASSWORD not in output(node) and new_password not in output(node)
+            print("SPARK interactive master password change and restart checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- "+node.name+" ---\n"+output(node))
+            raise
+        finally:
+            for node in nodes:
+                node.stop()
 
 
 def run_network(classpath):
@@ -1531,22 +1604,22 @@ def select_suites(base):
         if relevant & (file_crypto_only | file_spool_only | file_offer_only | file_live_only):
             selected.add("file-images")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -1554,6 +1627,9 @@ def main():
                     "-Dmdep.outputFile=target/audit-classpath.txt"], cwd=ROOT, check=True)
     deps = (ROOT / "target/audit-classpath.txt").read_text(encoding="utf-8").strip()
     classpath = os.pathsep.join([str(ROOT / "target/classes"), str(ROOT / "target/test-classes"), deps])
+    if "vault" in suites:
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.VaultPasswordCheck"],cwd=ROOT,check=True)
+        run_vault_password(classpath)
     if "core" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.PreGuiCheck"],
                        cwd=ROOT, check=True)

@@ -81,6 +81,7 @@ import java.util.function.Consumer;
 public final class NodeRuntime implements AutoCloseable {
 
     private final NodeIdentity identity;
+    private final VaultManager vaultManager;
     private final NetworkStatistics statistics = new NetworkStatistics();
     private final AppEventBus events = new AppEventBus();
     private final String advertisedHost;
@@ -152,6 +153,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         this.identity = identity;
+        this.vaultManager = vaultManager;
         this.advertisedHost = advertisedHost;
         this.bindAddress = NetworkAddresses.resolveBind(bindHost);
 
@@ -625,6 +627,14 @@ public final class NodeRuntime implements AutoCloseable {
 
     public ChatService getChatService() {
         return chatService;
+    }
+
+    public void changeMasterPassword(char[] currentPassword,char[] newPassword)
+            throws IOException,java.security.GeneralSecurityException {
+        synchronized(vaultManager) {
+            if(closed) throw new IllegalStateException("Node runtime is closed");
+            vaultManager.changePassword(currentPassword,newPassword);
+        }
     }
 
     public String getNodeId() {

@@ -13,6 +13,7 @@ import io.github.q7nm.spark.routing.Route;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.List;
+import java.util.Arrays;
 import java.util.Locale;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
@@ -50,7 +51,8 @@ public final class ConsoleApplication implements AutoCloseable {
         while (true) {
             printPrompt();
 
-            String line = input.readLine();
+            java.io.Console console=PasswordInput.terminal();
+            String line = console==null ? input.readLine() : console.readLine();
 
             if (line == null || !execute(line)) {
                 break;
@@ -72,6 +74,7 @@ public final class ConsoleApplication implements AutoCloseable {
             switch (command) {
                 case "help" -> printHelp();
                 case "status" -> printStatus();
+                case "password" -> changePassword(parts);
                 case "stats" -> printStatistics();
                 case "peers" -> printPeers();
                 case "neighbors" -> printNeighbors();
@@ -131,6 +134,28 @@ public final class ConsoleApplication implements AutoCloseable {
         }
 
         return true;
+    }
+
+    private void changePassword(String[] parts) throws Exception {
+        if(parts.length!=1) throw new IllegalArgumentException("Usage: password (interactive prompts only)");
+        char[] current=null,next=null,confirmation=null;
+        try {
+            current=PasswordInput.read(input,"Current master password: ");
+            next=PasswordInput.read(input,"New master password: ");
+            confirmation=PasswordInput.read(input,"Repeat new master password: ");
+            if(!Arrays.equals(next,confirmation)) throw new IllegalArgumentException("Passwords do not match");
+            try {
+                runtime.changeMasterPassword(current,next);
+            } catch(java.security.GeneralSecurityException exception) {
+                System.out.println(ConsoleColors.red("Master password change refused: incorrect current password or damaged vault."));
+                return;
+            }
+            System.out.println("Master password changed.");
+        } finally {
+            if(current!=null) Arrays.fill(current,'\0');
+            if(next!=null) Arrays.fill(next,'\0');
+            if(confirmation!=null) Arrays.fill(confirmation,'\0');
+        }
     }
 
     private void manageLan(String[] parts) throws Exception {
@@ -780,6 +805,7 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println(ConsoleColors.bold("Available commands:"));
         printCommand("help", "Show this help");
         printCommand("status", "Show node status");
+        printCommand("password", "Change master password using interactive prompts");
         printCommand("stats", "Show network traffic and route probe statistics");
         printCommand("peers", "Show known peers");
         printCommand("neighbors", "Show saved automatic reconnect neighbors");

@@ -9,6 +9,7 @@ import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.cli.ConsoleColors;
+import io.github.q7nm.spark.cli.PasswordInput;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -18,7 +19,6 @@ import java.util.Arrays;
 public final class SparkApplication {
 
     private static final int DEFAULT_PORT = NetworkLimits.DEFAULT_PORT;
-    private static boolean passwordWarningShown;
 
     private SparkApplication() {
     }
@@ -96,7 +96,7 @@ public final class SparkApplication {
                         "Vault exists, but the identity file is missing");
             }
 
-            char[] password = readPassword(input, "Master password: ");
+            char[] password = PasswordInput.read(input, "Master password: ");
 
             try {
                 vaultManager.unlock(password);
@@ -117,10 +117,12 @@ public final class SparkApplication {
         System.out.println(ConsoleColors.yellow(
                 "No identity found. Creating a new SPARK vault."));
 
-        char[] password = readPassword(input, "Create master password: ");
-        char[] confirmation = readPassword(input, "Repeat master password: ");
+        char[] password = null;
+        char[] confirmation = null;
 
         try {
+            password = PasswordInput.read(input, "Create master password: ");
+            confirmation = PasswordInput.read(input, "Repeat master password: ");
             if (!Arrays.equals(password, confirmation)) {
                 throw new IllegalArgumentException("Passwords do not match");
             }
@@ -135,41 +137,9 @@ public final class SparkApplication {
             }
 
         } finally {
-            Arrays.fill(password, '\0');
-            Arrays.fill(confirmation, '\0');
+            if (password != null) Arrays.fill(password, '\0');
+            if (confirmation != null) Arrays.fill(confirmation, '\0');
         }
-    }
-
-    private static char[] readPassword(
-            BufferedReader input,
-            String prompt) throws IOException {
-
-        java.io.Console console = System.console();
-
-        if (console != null) {
-            char[] password = console.readPassword("%s", prompt);
-
-            if (password == null) {
-                throw new IOException("Input was closed");
-            }
-
-            return password;
-        }
-
-        if (!passwordWarningShown) {
-            System.out.println(ConsoleColors.yellow(
-                    "Warning: password input cannot be hidden in this terminal."));
-            passwordWarningShown = true;
-        }
-
-        System.out.print(prompt);
-        String password = input.readLine();
-
-        if (password == null) {
-            throw new IOException("Input was closed");
-        }
-
-        return password.toCharArray();
     }
 
     private static Options parseOptions(String[] args) throws Exception {
