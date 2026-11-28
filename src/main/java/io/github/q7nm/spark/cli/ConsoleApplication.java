@@ -368,7 +368,7 @@ public final class ConsoleApplication implements AutoCloseable {
     private void removeFile(String[] parts) throws Exception {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-remove <transferId>");
         System.out.println(runtime.getFileTransfers().removeLocalCopy(parts[1])
-                ? "Local file copy removed." : "No removable delivered file copy.");
+                ? "Local file copy removed." : "No removable file copy.");
     }
 
     private void offerFile(String[] parts) throws Exception {
@@ -790,7 +790,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("file-cancel <transferId>", "Cancel unfinished file transfer");
         printCommand("file-progress <transferId>", "Show confirmed file progress");
         printCommand("file-save <transferId> <path>", "Export a received verified file");
-        printCommand("file-remove <transferId>", "Remove a delivered local file copy, retaining history");
+        printCommand("file-remove <transferId>", "Remove local file copy or cancel active transfer, retaining history");
         printCommand("typing <nodeId> <on|off>", "Send an ephemeral typing signal");
         printCommand("typing-status <nodeId>", "Show current typing state");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");

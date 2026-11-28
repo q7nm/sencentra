@@ -125,6 +125,42 @@ public final class FileOfferCheck {
             check(messages.importDeletion(control(UUID.randomUUID().toString(),a,b,now,false),id),"known file deletion");
             check(messages.findMessageById(id).orElseThrow().deleted() && messages.findAttachment(id).isEmpty()
                     && messages.findFileOffer(id).isEmpty(),"file deletion did not erase state");
+
+            String earlyCancel=UUID.randomUUID().toString();
+            var cancellation=control(UUID.randomUUID().toString(),a,b,now,false);
+            check(messages.recordFileLifecycle(cancellation,earlyCancel,FileControl.Type.CANCEL,1),"early cancel not saved");
+            check(!messages.recordFileLifecycle(cancellation,earlyCancel,FileControl.Type.CANCEL,1),"duplicate early cancel");
+            check(messages.recordFileOffer(control(earlyCancel,a,b,now,false),now,new byte[]{3}),"cancelled offer history lost");
+            check(messages.findFileOffer(earlyCancel).orElseThrow().state()==FileOffer.State.CANCELLED,"early cancel ignored");
+            check(messages.findMessageById(earlyCancel).orElseThrow().localPayload()==null,"early cancel retained key");
+            check(messages.findAttachment(earlyCancel).isPresent(),"early cancel erased history");
+            check(messages.recordFileLifecycle(control(UUID.randomUUID().toString(),a,b,now,false),
+                    earlyCancel,FileControl.Type.RESUME,2),"late resume not acknowledged");
+            check(messages.findFileOffer(earlyCancel).orElseThrow().state()==FileOffer.State.CANCELLED,"late resume revived");
+            String foreignCancel=UUID.randomUUID().toString();
+            messages.recordFileLifecycle(control(UUID.randomUUID().toString(),c,b,now,false),
+                    foreignCancel,FileControl.Type.CANCEL,1);
+            check(messages.recordFileOffer(control(foreignCancel,a,b,now,false),now,new byte[]{3}),"foreign cancel blocked offer");
+            check(messages.findFileOffer(foreignCancel).orElseThrow().state()==FileOffer.State.PENDING,"foreign cancel consumed");
+            var localCancel=control(UUID.randomUUID().toString(),b,a,now,true);
+            check(messages.recordFileLifecycle(localCancel,foreignCancel,FileControl.Type.CANCEL,1,true),"atomic local deletion");
+            check(messages.findMessageById(foreignCancel).orElseThrow().deleted()
+                    && messages.findAttachment(foreignCancel).isEmpty() && messages.findFileOffer(foreignCancel).isEmpty(),"local delete retained state");
+            check(messages.findMessageById(localCancel.messageId()).orElseThrow().status().equals("QUEUED"),"cancel not durable");
+            String outgoingCancel=UUID.randomUUID().toString();
+            check(messages.recordFileOffer(control(outgoingCancel,b,a,now,true),now,new byte[]{3}),"outgoing cancel fixture");
+            check(messages.recordFileLifecycle(control(UUID.randomUUID().toString(),b,a,now,true),
+                    outgoingCancel,FileControl.Type.CANCEL,1),"outgoing cancel");
+            check(messages.findMessageById(outgoingCancel).orElseThrow().localPayload()!=null,"pending offer key retired early");
+            messages.updateStatus(outgoingCancel,"DELIVERED");
+            check(messages.retireTerminalAttachmentKeys(b,now)>0,"terminal key retirement missing");
+            check(messages.findMessageById(outgoingCancel).orElseThrow().localPayload()==null
+                    && messages.findAttachment(outgoingCancel).isPresent(),"retirement removed history or retained key");
+            String expiredId=UUID.randomUUID().toString();
+            check(messages.recordFileOffer(control(expiredId,a,b,now,false),now-MessageStorage.FILE_OFFER_TTL-1,new byte[]{3}),"expired offer history");
+            check(messages.findMessageById(expiredId).orElseThrow().localPayload()==null
+                    && messages.findAttachment(expiredId).orElseThrow().state().equals("EXPIRED"),"expired key retained");
+            System.out.println("SPARK early file cancellation and terminal key retirement checks passed");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);

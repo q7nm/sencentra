@@ -60,6 +60,7 @@ public final class FileTransferService implements AutoCloseable {
     private void maintain(long now) throws SQLException {
         int changedCount = messages.expireFileOffers(localId, now);
         changedCount += spool.discardTerminalTransfers();
+        changedCount += messages.retireTerminalAttachmentKeys(localId,now);
         changedCount += messages.pruneTerminalFileOffers(localId, now);
         changedCount += spool.cleanupExpired(now);
         if (changedCount > 0) changed.run();
@@ -160,6 +161,9 @@ public final class FileTransferService implements AutoCloseable {
 
     public synchronized boolean removeLocalCopy(String transferId) throws Exception {
         ensureOpen();
+        var row=messages.findFileOffer(transferId).orElse(null);
+        if(row!=null && !row.delivered() && (row.state()==FileOffer.State.PENDING || row.state()==FileOffer.State.ACCEPTED))
+            return lifecycle(transferId,FileControl.Type.CANCEL);
         boolean removed = messages.removeDeliveredFileCopy(localId, transferId);
         if (removed) {
             messaging.notifyConversationsChanged();
@@ -189,7 +193,7 @@ public final class FileTransferService implements AutoCloseable {
         try {
             long now = System.currentTimeMillis();
             if (now >= nextCleanup) maintain(now);
-            else if (spool.discardTerminalTransfers() > 0) changed.run();
+            else if (spool.discardTerminalTransfers() + messages.retireTerminalAttachmentKeys(localId,now) > 0) changed.run();
             var pending = messages.findFileOffers(localId, true, 64, scanOffset);
             scanOffset = pending.size() < 64 ? 0 : scanOffset + pending.size();
             for (var row : pending) {

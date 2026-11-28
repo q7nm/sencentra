@@ -102,6 +102,49 @@ public class MessageStorage {
         return recordFileOffer(message, manifestCreatedAt, null);
     }
 
+    private boolean consumeEarlyCancel(Connection connection, Message offer, long now) throws SQLException {
+        try (var delete = connection.prepareStatement("""
+                DELETE FROM pending_file_cancels WHERE transfer_id=? AND source_id=? AND destination_id=?
+                    AND expires_at>?
+                """)) {
+            delete.setString(1, offer.messageId());
+            delete.setString(2, offer.sourceId());
+            delete.setString(3, offer.destinationId());
+            delete.setLong(4, now);
+            return delete.executeUpdate()==1;
+        }
+    }
+
+    private void rememberEarlyCancel(Connection connection, Message message, String id) throws SQLException {
+        long now = System.currentTimeMillis();
+        try (var cleanup = connection.prepareStatement("DELETE FROM pending_file_cancels WHERE expires_at<=?")) {
+            cleanup.setLong(1, now);
+            cleanup.executeUpdate();
+        }
+        try (var query = connection.prepareStatement("""
+                SELECT 1 FROM pending_file_cancels WHERE transfer_id=? AND source_id=? AND destination_id=?
+                """)) {
+            query.setString(1,id);
+            query.setString(2,message.sourceId());
+            query.setString(3,message.destinationId());
+            try (var row=query.executeQuery()) { if(row.next()) return; }
+        }
+        try (var insert=connection.prepareStatement("""
+                INSERT INTO pending_file_cancels(transfer_id,source_id,destination_id,expires_at)
+                SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM pending_file_cancels)<?
+                    AND (SELECT COUNT(*) FROM pending_file_cancels WHERE source_id=?)<?
+                """)) {
+            insert.setString(1,id);
+            insert.setString(2,message.sourceId());
+            insert.setString(3,message.destinationId());
+            insert.setLong(4,now+FILE_OFFER_TTL+java.util.concurrent.TimeUnit.DAYS.toMillis(1));
+            insert.setInt(5,MAX_PENDING_DELETIONS);
+            insert.setString(6,message.sourceId());
+            insert.setInt(7,MAX_PENDING_DELETIONS_PER_PEER);
+            if(insert.executeUpdate()!=1) throw new SQLException("Pending file cancellation limit reached");
+        }
+    }
+
     public boolean recordFileOffer(Message message, long manifestCreatedAt, byte[] attachmentMetadata) throws SQLException {
         if (attachmentMetadata != null && (attachmentMetadata.length == 0 || attachmentMetadata.length > 8192))
             throw new IllegalArgumentException("Invalid encrypted attachment metadata");
@@ -146,17 +189,42 @@ public class MessageStorage {
                     connection.rollback();
                     return false;
                 }
+                boolean cancelled = "RECEIVED".equals(message.status()) && consumeEarlyCancel(connection,message,now);
                 try (var mark = connection.prepareStatement("""
                         UPDATE messages SET file_offer_record=1,attachment_metadata=?,attachment_terminal=?,
                             unread=? WHERE message_id=?
                         """)) {
                     mark.setBytes(1, attachmentMetadata);
-                    mark.setString(2, expired && attachmentMetadata != null ? "EXPIRED" : null);
+                    mark.setString(2, attachmentMetadata == null ? null : cancelled ? "CANCELLED" : expired ? "EXPIRED" : null);
                     mark.setInt(3, attachmentMetadata != null && "RECEIVED".equals(message.status()) ? 1 : 0);
                     mark.setString(4, message.messageId());
                     mark.executeUpdate();
                 }
-                if (expired) {
+                if ((expired || cancelled) && attachmentMetadata != null) {
+                    try (var retire=connection.prepareStatement("""
+                            UPDATE messages SET local_payload=NULL,encrypted_payload=X'',next_attempt_at=0 WHERE message_id=?
+                            """)) {
+                        retire.setString(1,message.messageId());
+                        retire.executeUpdate();
+                    }
+                }
+                if (expired && !cancelled) {
+                    connection.commit();
+                    return true;
+                }
+                if (cancelled) {
+                    try (var insert=connection.prepareStatement("""
+                            INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,last_progress_at,terminal_at)
+                            VALUES(?,?,?,'CANCELLED',?,?,?)
+                            """)) {
+                        insert.setString(1,message.messageId());
+                        insert.setString(2,message.sourceId());
+                        insert.setString(3,message.destinationId());
+                        insert.setLong(4,Math.min(now,manifestCreatedAt));
+                        insert.setLong(5,now);
+                        insert.setLong(6,now);
+                        insert.executeUpdate();
+                    }
                     connection.commit();
                     return true;
                 }
@@ -243,6 +311,15 @@ public class MessageStorage {
 
     public boolean recordFileLifecycle(Message message, String id,
             io.github.q7nm.spark.protocol.payload.files.FileControl.Type type, long revision) throws SQLException {
+        return recordFileLifecycle(message,id,type,revision,false);
+    }
+
+    public boolean recordFileLifecycle(Message message, String id,
+            io.github.q7nm.spark.protocol.payload.files.FileControl.Type type, long revision,
+            boolean eraseLocalMessage) throws SQLException {
+        if (eraseLocalMessage && (!"QUEUED".equals(message.status())
+                || type!=io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL))
+            throw new IllegalArgumentException("Invalid local cancellation");
         if (!message.control() || !io.github.q7nm.spark.protocol.payload.files.FileControl.isLifecycle(type)
                 || revision <= 0 || !("QUEUED".equals(message.status()) || "RECEIVED".equals(message.status()))) {
             throw new IllegalArgumentException("Invalid file lifecycle message");
@@ -268,6 +345,17 @@ public class MessageStorage {
                 }
                 if (row == null) {
                     if (!outgoing && archivedFileOffer(connection, id, message, false)) {
+                        connection.commit();
+                        return true;
+                    }
+                    if (!outgoing && type==io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL) {
+                        try (var query=connection.prepareStatement("SELECT 1 FROM messages WHERE message_id=?")) {
+                            query.setString(1,id);
+                            try (var known=query.executeQuery()) {
+                                if(known.next()) throw new SecurityException("Cancellation target mismatch");
+                            }
+                        }
+                        rememberEarlyCancel(connection,message,id);
                         connection.commit();
                         return true;
                     }
@@ -300,6 +388,18 @@ public class MessageStorage {
                         update.setString(6, id);
                         if (update.executeUpdate() != 1) throw new SQLException("File lifecycle changed concurrently");
                     }
+                }
+                if (eraseLocalMessage) {
+                    try(var erase=connection.prepareStatement("""
+                            UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL,
+                                next_attempt_at=0,unread=0,read_receipt_pending=0
+                            WHERE message_id=? AND file_offer_record=1 AND status<>'DELETED'
+                            """)) {
+                        erase.setString(1,id);
+                        if(erase.executeUpdate()!=1) throw new SQLException("File message changed");
+                    }
+                    eraseAttachment(connection,id);
+                    eraseRelatedEdits(connection,id);
                 }
                 connection.commit();
                 return true;
@@ -440,6 +540,27 @@ public class MessageStorage {
             } catch (SQLException | RuntimeException exception) {
                 connection.rollback();
                 throw exception;
+            }
+        }
+    }
+
+    public int retireTerminalAttachmentKeys(String localId, long now) throws SQLException {
+        try (var connection=databaseManager.getConnection()) {
+            try(var cleanup=connection.prepareStatement("DELETE FROM pending_file_cancels WHERE expires_at<=?")) {
+                cleanup.setLong(1,now);
+                cleanup.executeUpdate();
+            }
+            try(var update=connection.prepareStatement("""
+                    UPDATE messages SET local_payload=NULL,encrypted_payload=X'',next_attempt_at=0
+                    WHERE (source_id=? OR destination_id=?) AND attachment_metadata IS NOT NULL
+                        AND local_payload IS NOT NULL AND status IN ('RECEIVED','DELIVERED','READ','EXPIRED')
+                        AND (attachment_terminal IN ('REJECTED','CANCELLED','EXPIRED') OR EXISTS (
+                            SELECT 1 FROM file_offers f WHERE f.transfer_id=messages.message_id
+                                AND f.delivered=0 AND f.state IN ('REJECTED','CANCELLED','EXPIRED')))
+                    """)) {
+                update.setString(1,localId);
+                update.setString(2,localId);
+                return update.executeUpdate();
             }
         }
     }

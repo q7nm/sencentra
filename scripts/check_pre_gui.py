@@ -612,6 +612,40 @@ def run_attachment_history(classpath):
             assert all(node.scalar("SELECT COUNT(*) FROM file_offers WHERE transfer_id=?",pending)==0 for node in nodes)
             assert a.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",pending)==0
             print("SPARK attachment copy removal and authenticated deletion checks passed")
+
+            a.command("file-offer "+b.node_id+" "+str(source))
+            active=wait("active attachment for local removal",lambda: a.scalar(
+                "SELECT transfer_id FROM file_offers WHERE transfer_id<>?",transfer))
+            wait("active offer received",lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",active)=="PENDING")
+            b.command("file-remove "+active)
+            wait("active removal cancels on both nodes",lambda: all(node.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",active)=="CANCELLED" for node in nodes))
+            for node in nodes:
+                wait("cancelled key removed",lambda: node.rows(
+                    "SELECT local_payload,length(encrypted_payload) FROM messages WHERE message_id=?",active)==[(None,0)])
+                assert node.scalar("SELECT length(attachment_metadata) FROM messages WHERE message_id=?",active)>29
+                assert node.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",active)==0
+
+            a.command("file-offer "+b.node_id+" "+str(source))
+            hidden=wait("active attachment to hide",lambda: a.scalar(
+                "SELECT transfer_id FROM file_offers WHERE transfer_id NOT IN (?,?)",transfer,active))
+            wait("offer to hide received",lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",hidden)=="PENDING")
+            b.command("delete "+a.node_id+" "+hidden+" local")
+            wait("local deletion and cancellation committed",lambda: message_status(b,hidden)=="DELETED"
+                 and a.scalar("SELECT state FROM file_offers WHERE transfer_id=?",hidden)=="CANCELLED")
+            assert b.scalar("SELECT COUNT(*) FROM file_offers WHERE transfer_id=?",hidden)==0
+            assert b.rows("SELECT local_payload,attachment_metadata,length(encrypted_payload) FROM messages WHERE message_id=?",hidden)==[(None,None,0)]
+            assert a.scalar("SELECT length(attachment_metadata) FROM messages WHERE message_id=?",hidden)>29
+            wait("remote cancelled key removed",lambda: a.rows(
+                "SELECT local_payload,length(encrypted_payload) FROM messages WHERE message_id=?",hidden)==[(None,0)])
+            assert a.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",hidden)==0
+            b.stop()
+            b.start()
+            assert message_status(b,hidden)=="DELETED"
+            assert source.read_bytes()==original and exported.read_bytes()==original
+            print("SPARK active attachment removal and atomic local cancellation checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():

@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 13;
+    private static final int SCHEMA_VERSION = 14;
 
     private final Path databasePath;
 
@@ -151,6 +151,20 @@ public class DatabaseManager {
                 statement.execute("""
                         CREATE INDEX idx_pending_deletions_source
                         ON pending_message_deletions(source_id)
+                        """);
+
+                statement.execute("""
+                        CREATE TABLE pending_file_cancels (
+                            transfer_id TEXT NOT NULL, source_id TEXT NOT NULL, destination_id TEXT NOT NULL,
+                            expires_at INTEGER NOT NULL,
+                            PRIMARY KEY(transfer_id,source_id,destination_id)
+                        )
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_pending_file_cancels_expiry ON pending_file_cancels(expires_at)
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_pending_file_cancels_source ON pending_file_cancels(source_id)
                         """);
 
                 statement.execute("""
@@ -390,6 +404,21 @@ public class DatabaseManager {
                 statement.execute("""
                         CREATE INDEX idx_peer_addresses_node_id
                         ON peer_addresses(node_id)
+                        """);
+
+                statement.execute("""
+                        CREATE TRIGGER retire_terminal_attachment
+                        AFTER UPDATE OF state ON file_offers
+                        WHEN NEW.delivered=0 AND NEW.state IN ('REJECTED','CANCELLED','EXPIRED')
+                            AND OLD.state<>NEW.state
+                            AND EXISTS (SELECT 1 FROM messages m WHERE m.message_id=NEW.transfer_id
+                                AND m.attachment_metadata IS NOT NULL)
+                        BEGIN
+                            DELETE FROM file_spools WHERE transfer_id=NEW.transfer_id
+                                AND source_id=NEW.source_id AND destination_id=NEW.destination_id;
+                            UPDATE messages SET local_payload=NULL,encrypted_payload=X'',next_attempt_at=0
+                            WHERE message_id=NEW.transfer_id AND status IN ('RECEIVED','DELIVERED','READ','EXPIRED');
+                        END
                         """);
 
                 statement.execute("""

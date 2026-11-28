@@ -377,10 +377,35 @@ public class MessagingService {
 
     public synchronized boolean deleteMessage(String peerId, String messageId, boolean forEveryone)
             throws Exception {
-        if (!forEveryone && messageStorage.findFileOffer(messageId)
-                .filter(row -> !row.delivered() && (row.state()==io.github.q7nm.spark.files.model.FileOffer.State.PENDING
-                    || row.state()==io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED)).isPresent())
-            throw new IllegalStateException("Cancel active transfer before deleting locally");
+        if (!forEveryone) {
+            var active=messageStorage.findFileOffer(messageId).filter(row -> !row.delivered()
+                    && (row.state()==io.github.q7nm.spark.files.model.FileOffer.State.PENDING
+                        || row.state()==io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED));
+            if(active.isPresent()) {
+                var row=active.get();
+                boolean source=identity.nodeId().equals(row.sourceId()) && peerId.equals(row.destinationId());
+                boolean destination=identity.nodeId().equals(row.destinationId()) && peerId.equals(row.sourceId());
+                if(!source && !destination) throw new SecurityException("Foreign attachment");
+                long revision=Math.incrementExact(source ? row.sourceRevision() : row.destinationRevision());
+                String controlId=UUID.randomUUID().toString();
+                try(var control=FileControl.lifecycle(FileControl.Type.CANCEL,messageId,revision)) {
+                    byte[] plain=control.encode();
+                    byte[] sealed=null;
+                    try {
+                        control.validateFor(controlId,identity.nodeId(),peerId);
+                        sealed=historyEncryptionService.encrypt(plain,controlId,identity.nodeId(),peerId);
+                        var queued=new Message(controlId,identity.nodeId(),peerId,new byte[0],sealed,
+                                System.currentTimeMillis(),"QUEUED",false,true);
+                        boolean changed=messageStorage.recordFileLifecycle(queued,messageId,FileControl.Type.CANCEL,revision,true);
+                        if(changed) { notifyConversationsChanged(); notifyFileOffersChanged(); }
+                        return changed;
+                    } finally {
+                        Arrays.fill(plain,(byte)0);
+                        if(sealed!=null) Arrays.fill(sealed,(byte)0);
+                    }
+                }
+            }
+        }
         Message deletion = null;
         byte[] plaintext = null;
         byte[] local = null;
