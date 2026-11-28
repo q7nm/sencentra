@@ -123,6 +123,11 @@ final class GtkPanels {
         label.setHalign(Align.START);
         label.setWrap(true);
         label.setMaxWidthChars(58);
+        return label;
+    }
+
+    static Label copyableLabel(String text) {
+        Label label = label(text);
         label.setSelectable(true);
         return label;
     }
@@ -244,7 +249,7 @@ final class GtkPanels {
                 image(avatar,saved.avatar()); changed.run(); panel.status.setText("Avatar removed.");
             }));
             panel.body.append(label("Node ID"));
-            panel.body.append(label(runtime.getNodeId()));
+            panel.body.append(copyableLabel(runtime.getNodeId()));
         });
     }
 
@@ -256,7 +261,7 @@ final class GtkPanels {
                 runtime.getChatService().conversationState(peer)), view -> {
             DirectoryEntry entry = view.entry();
             panel.body.append(label(entry.label()));
-            panel.body.append(label(peer));
+            panel.body.append(copyableLabel(peer));
             panel.body.append(label(entry.directlyConnected() ? "Directly connected" : "Not directly connected"));
             Box remote = new Box(Orientation.VERTICAL,4);
             panel.body.append(remote);

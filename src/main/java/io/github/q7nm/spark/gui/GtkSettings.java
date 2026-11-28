@@ -100,8 +100,10 @@ final class GtkSettings {
         panel.run(() -> new NetworkView(runtime.getNetworkPreferences(),runtime.isLanDiscoveryEnabled(),
                 runtime.isLanDiscoveryRunning(),runtime.getPort(),runtime.getBindHost(),runtime.getAdvertisedHost(),
                 runtime.getConnectedPeerCount(),runtime.getKnownPeerCount(),runtime.getRouteCount()), view -> {
-            info("Current listener: "+view.bind()+" · TCP "+view.port());
-            info("Advertised: "+view.host());
+            info("Current listener");
+            body.append(copyableLabel(view.bind()+" · TCP "+view.port()));
+            info("Advertised addresses");
+            body.append(copyableLabel(view.host()));
             info(view.connected()+" directly connected · "+view.known()+" known · "+view.routes()+" routes");
             var lan = check(body,"Discover nodes on the local network",view.lan());
             info(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
@@ -210,7 +212,7 @@ final class GtkSettings {
             clear(list);
             int end = Math.min(ids.size(),offset[0]+30);
             for (String peer : ids.subList(offset[0],end)) {
-                list.append(label(peer));
+                list.append(copyableLabel(peer));
                 button(list,remove,() -> panel.run(() -> { change.set(peer,false); return null; },
                         ignored -> { changed.run(); manageIds(title,source,change,back,add,remove); }));
             }

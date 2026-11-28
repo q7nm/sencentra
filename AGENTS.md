@@ -6,7 +6,7 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.7 GTK settings реализованы, ждут CI/ручной проверки.** Node ID удалён с главного экрана, доступен в My profile. Далее 23.8 backup/restore, 23.9 notifications, 23.10 Fractal/Telegram design.
+- **Точка продолжения: 23.7 accepted by owner, ordinary GTK labels no longer selectable.** Далее 23.8 backup/restore, 23.9 notifications, 23.10 Fractal/Telegram design.
 - **CI:** ff194da / 46153104886 success (fixed preview test), d12a2bd / 46152130760 success; 5d781ce / 46153879692 и cd4a336 / 46154352304 in_progress на момент проверки. Новый коммит требует своего CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
@@ -986,3 +986,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.7 GTK settings (28.11.2026)
 
 - Parent cd4a33669dcaddff6f823ed3b0789bfadcd02007. Owner requested remove Node ID from main screen and implement settings. Full selectable ID remains My profile. New GtkSettings modal pages (native controls, uses GtkPanels worker): network (live listener info, LAN toggle, startup port/bind/advertised host), privacy (contacts-only/read receipts/typing, paginated block list), relay (text enable/contacts/rate, file max, excluded intermediaries, offline storage quotas), local storage (autoaccept/quota/retention with acknowledgement, usage, confirmed cleanup and optimize), notifications preferences/muted list and per-chat mute, security change password with confirmation and wipe arrays. Startup NetworkPreferences saved as single key network_startup_v1 in existing settings DB; explicit CLI arguments individually override, --network-defaults ignores saved values for recovery, settings apply after restart. No schema or wire change; core validation retained. TransportHardeningCheck tests persistence/defaults/overrides/malformed values. Native notification integration deferred 23.9, backup 23.8, visual redesign 23.10. No local build/run by agent. Full CI on push; test persistence after restart, recovery flag and two isolated test instances, privacy/relay/storage/notifications/password. Previous preview test fix passed full CI.
+
+
+### Журнал: 23.7 label selection correction (28.11.2026)
+
+- Владелец принял настройки, попросил убрать возможность выделения обычных надписей. GtkPanels.label no longer selectable; separate copyableLabel only for full Node IDs and actual network endpoints. Message body selection and entry editing unchanged. Keep this rule for all new panels. Parent 143ccb4; no local GTK execution. Next 23.8 backup/restore.
