@@ -53,8 +53,8 @@ public final class PreGuiCheck {
             var keys = new OfflineKeyStorage(database);
             String messageId = UUID.randomUUID().toString();
             var plain = new io.github.q7nm.spark.messaging.MessageContent("plain text", null);
-            check(Arrays.equals(plain.encode(), "plain text".getBytes(StandardCharsets.UTF_8)),
-                    "legacy text format changed");
+            reject(IllegalArgumentException.class,
+                    () -> io.github.q7nm.spark.messaging.MessageContent.decode("plain text".getBytes(StandardCharsets.UTF_8)));
             check(plain.equals(io.github.q7nm.spark.messaging.MessageContent.decode(plain.encode())),
                     "plain content round trip");
             var reply = new io.github.q7nm.spark.messaging.MessageContent("Ответ 📨", messageId);

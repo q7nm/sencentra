@@ -160,13 +160,7 @@ public class MessagingService {
         var pending = messageStorage.findPendingRead(identity.nodeId());
         if (pending.isEmpty()) return;
         var target = pending.get();
-        byte[] plaintext;
-        try {
-            plaintext = MessageContent.readReceipt(target.messageId()).encode();
-        } catch (IllegalArgumentException legacyId) {
-            messageStorage.discardLegacyPendingRead(identity.nodeId(), target.messageId());
-            return;
-        }
+        byte[] plaintext = MessageContent.readReceipt(target.messageId()).encode();
         String id = UUID.randomUUID().toString();
         byte[] local = null;
         try {

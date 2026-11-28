@@ -284,18 +284,6 @@ public class MessageStorage {
         }
     }
 
-    public void discardLegacyPendingRead(String localId, String originalId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var statement = connection.prepareStatement("""
-                        UPDATE messages SET read_receipt_pending=0
-                        WHERE destination_id=? AND message_id=? AND control=0 AND status='RECEIVED'
-                        """)) {
-            statement.setString(1, localId);
-            statement.setString(2, originalId);
-            statement.executeUpdate();
-        }
-    }
-
     public boolean queueReadReceipt(String originalId, Message receipt) throws SQLException {
         if (!receipt.control() || !"QUEUED".equals(receipt.status())) {
             throw new IllegalArgumentException("Invalid queued read receipt");

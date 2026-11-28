@@ -14,7 +14,7 @@ public record PeerListPayload(List<PeerAnnouncePayload> peers, List<PublicBundle
 
     public PeerListPayload {
         if (peers == null) throw new IllegalArgumentException("Missing peer list");
-        if (offlineKeys == null) offlineKeys = List.of();
+        if (offlineKeys == null) throw new IllegalArgumentException("Missing offline key list");
         if (peers.size() > MAX_PEERS || offlineKeys.size() > MAX_PEERS
                 || (peers.isEmpty() && offlineKeys.isEmpty())) {
             throw new IllegalArgumentException("Invalid peer list size");

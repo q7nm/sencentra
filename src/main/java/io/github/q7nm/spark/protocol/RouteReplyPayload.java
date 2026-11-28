@@ -15,7 +15,7 @@ public record RouteReplyPayload(
     private static final int MAX_TTL = 32;
 
     public RouteReplyPayload {
-        requirements = requirements == null ? RouteRequirements.TEXT : requirements;
+        java.util.Objects.requireNonNull(requirements, "Missing route requirements");
         if (requestId == null || requestId.isBlank()) {
             throw new IllegalArgumentException("Request ID must not be empty");
         }

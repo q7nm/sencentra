@@ -21,6 +21,7 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     }
 
     public static final int MAX_BYTES = 512 * 1024 - 29;
+    private static final byte[] TEXT_HEADER = {(byte) 0xff, 'S', 'P', 0};
     private static final byte[] REPLY_HEADER = {(byte) 0xff, 'S', 'P', 1};
     private static final byte[] READ_HEADER = {(byte) 0xff, 'S', 'P', 2};
     private static final int REPLY_OVERHEAD = REPLY_HEADER.length + 16;
@@ -48,11 +49,13 @@ public record MessageContent(String text, String replyToMessageId, String readMe
         }
         byte[] body = text.getBytes(StandardCharsets.UTF_8);
         try {
-            int overhead = replyToMessageId == null ? 0 : REPLY_OVERHEAD;
+            int overhead = replyToMessageId == null ? TEXT_HEADER.length : REPLY_OVERHEAD;
             if (body.length > MAX_BYTES - overhead) {
                 throw new IllegalArgumentException("Message is too large");
             }
-            if (replyToMessageId == null) return body.clone();
+            if (replyToMessageId == null) {
+                return ByteBuffer.allocate(overhead + body.length).put(TEXT_HEADER).put(body).array();
+            }
             UUID target = UUID.fromString(replyToMessageId);
             return ByteBuffer.allocate(overhead + body.length).put(REPLY_HEADER)
                     .putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits())
@@ -68,7 +71,12 @@ public record MessageContent(String text, String replyToMessageId, String readMe
         }
         ByteBuffer buffer = ByteBuffer.wrap(data);
         String replyTo = null;
-        if (data[0] == REPLY_HEADER[0]) {
+        if (data.length <= TEXT_HEADER.length || data[0] != TEXT_HEADER[0]) {
+            throw new IllegalArgumentException("Invalid message header");
+        }
+        if (Arrays.equals(data, 0, TEXT_HEADER.length, TEXT_HEADER, 0, TEXT_HEADER.length)) {
+            buffer.position(TEXT_HEADER.length);
+        } else {
             if (data.length == REPLY_OVERHEAD && Arrays.equals(data, 0, READ_HEADER.length,
                     READ_HEADER, 0, READ_HEADER.length)) {
                 buffer.position(READ_HEADER.length);
