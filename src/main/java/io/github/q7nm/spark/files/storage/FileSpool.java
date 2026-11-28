@@ -200,6 +200,19 @@ public final class FileSpool implements AutoCloseable {
         try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
+                if (direction == Direction.IN) {
+                    try (var query = connection.prepareStatement("""
+                            SELECT 1 FROM messages m WHERE m.message_id=? AND
+                                (m.status='DELETED' OR (m.file_offer_record=1 AND NOT EXISTS (
+                                    SELECT 1 FROM file_offers f WHERE f.transfer_id=m.message_id
+                                        AND f.state='PENDING' AND f.delivered=0)))
+                            """)) {
+                        query.setString(1, manifest.transferId());
+                        try (var row = query.executeQuery()) {
+                            if (row.next()) throw new IOException("File offer is no longer available");
+                        }
+                    }
+                }
                 Usage usage = usage(connection, quota);
                 long outstanding = usage.reservedBytes() - usage.storedBytes();
                 if (usage.transfers() >= MAX_TRANSFERS || bytes > quota - usage.reservedBytes()

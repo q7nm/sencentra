@@ -44,6 +44,11 @@ public record Message(
             if (encryptedPayload == null || encryptedPayload.length != 0 || localPayload != null || unread) {
                 throw new IllegalArgumentException("Invalid deleted message marker");
             }
+        } else if (fileOffer && localPayload == null) {
+            if (!control || encryptedPayload == null || encryptedPayload.length != 0
+                    || !("RECEIVED".equals(status) || "DELIVERED".equals(status)
+                        || "READ".equals(status) || "EXPIRED".equals(status)))
+                throw new IllegalArgumentException("Invalid retired attachment");
         } else if ("EXPIRED".equals(status)) {
             if (!control || unread || encryptedPayload == null || localPayload == null || localPayload.length == 0) {
                 throw new IllegalArgumentException("Invalid expired file offer");

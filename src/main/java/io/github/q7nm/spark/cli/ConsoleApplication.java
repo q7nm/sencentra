@@ -107,6 +107,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "file-cancel" -> fileLifecycle(parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL);
                 case "file-progress" -> fileProgress(parts);
                 case "file-save" -> saveFile(parts);
+                case "file-remove" -> removeFile(parts);
                 case "typing" -> typing(parts);
                 case "typing-status" -> typingStatus(parts);
                 case "history" -> showHistory(parts);
@@ -364,6 +365,12 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println("File saved.");
     }
 
+    private void removeFile(String[] parts) throws Exception {
+        if (parts.length != 2) throw new IllegalArgumentException("Usage: file-remove <transferId>");
+        System.out.println(runtime.getFileTransfers().removeLocalCopy(parts[1])
+                ? "Local file copy removed." : "No removable delivered file copy.");
+    }
+
     private void offerFile(String[] parts) throws Exception {
         if (parts.length != 3) throw new IllegalArgumentException("Usage: file-offer <nodeId> <path>");
         var manifest = runtime.getFileTransfers().offer(parts[1], java.nio.file.Path.of(parts[2]));
@@ -458,7 +465,8 @@ public final class ConsoleApplication implements AutoCloseable {
         var file = message.attachment();
         if (file == null) return message.text();
         return "[FILE " + file.fileName() + " | " + file.size() + " bytes | "
-                + (file.delivered() ? "DELIVERED" : file.state()) + (file.paused() ? "/PAUSED" : "") + "]"
+                + (file.delivered() ? "DELIVERED" : file.state()) + (file.paused() ? "/PAUSED" : "")
+                + (file.delivered() && !file.localCopyAvailable() ? " | local copy removed" : "") + "]"
                 + (message.text().isEmpty() ? "" : " " + message.text());
     }
 
@@ -782,6 +790,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("file-cancel <transferId>", "Cancel unfinished file transfer");
         printCommand("file-progress <transferId>", "Show confirmed file progress");
         printCommand("file-save <transferId> <path>", "Export a received verified file");
+        printCommand("file-remove <transferId>", "Remove a delivered local file copy, retaining history");
         printCommand("typing <nodeId> <on|off>", "Send an ephemeral typing signal");
         printCommand("typing-status <nodeId>", "Show current typing state");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");

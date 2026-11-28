@@ -333,14 +333,13 @@ public final class LiveFileTransferService implements AutoCloseable {
     public Snapshot snapshot(String transferId) throws Exception {
         var row = progress.find(transferId).orElseThrow(() -> new IllegalArgumentException("File not accepted"));
         if (!localId.equals(row.sourceId()) && !localId.equals(row.destinationId())) throw new SecurityException("Foreign file");
-        try (var offer = messaging.readFileOffer(transferId)) {
-            long total = offer.manifest().size();
-            var local = spool.snapshot(transferId);
-            boolean outgoing = localId.equals(row.sourceId());
-            long confirmed = outgoing ? progress.confirmedBytes(offer.manifest())
-                    : row.delivered() ? total : local.map(FileSpool.Snapshot::confirmedPlaintextBytes).orElse(0L);
-            return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
-        }
+        var manifest = messaging.readFileManifest(transferId);
+        long total = manifest.size();
+        var local = spool.snapshot(transferId);
+        boolean outgoing = localId.equals(row.sourceId());
+        long confirmed = outgoing ? progress.confirmedBytes(manifest)
+                : row.delivered() ? total : local.map(FileSpool.Snapshot::confirmedPlaintextBytes).orElse(0L);
+        return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
     }
 
     public void export(String transferId, Path path) throws Exception {

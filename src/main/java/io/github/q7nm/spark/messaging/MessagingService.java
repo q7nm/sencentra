@@ -225,7 +225,9 @@ public class MessagingService {
 
     private boolean recordFileCompletion(Message message, FileControl completion) throws Exception {
         var row = messageStorage.findFileOffer(completion.transferId());
-        if (row.isEmpty()) return messageStorage.recordFileCompletion(message, completion.transferId(), -1);
+        if (row.isEmpty() || ("RECEIVED".equals(message.status())
+                && (row.get().delivered() || row.get().state() != io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED)))
+            return messageStorage.recordFileCompletion(message, completion.transferId(), -1);
         try (var offer = readFileOffer(completion.transferId())) {
             var manifest = offer.manifest();
             if (!manifest.destinationId().equals(message.sourceId()) || !manifest.sourceId().equals(message.destinationId()))
@@ -243,6 +245,29 @@ public class MessagingService {
         }
     }
 
+    public FileManifest readFileManifest(String transferId) throws Exception {
+        var message = messageStorage.findMessageById(transferId).orElseThrow();
+        if (!message.fileOffer()) {
+            try (var offer = readFileOffer(transferId)) { return offer.manifest(); }
+        }
+        if (!(identity.nodeId().equals(message.sourceId()) || identity.nodeId().equals(message.destinationId())))
+            throw new SecurityException("Foreign attachment");
+        var row = messageStorage.findAttachment(transferId).orElseThrow();
+        byte[] sealed = row.metadata();
+        byte[] plain = null;
+        try {
+            plain = historyEncryptionService.decrypt(sealed, transferId, message.sourceId(), message.destinationId());
+            var manifest = FileAttachmentMetadata.decode(plain).manifest();
+            if (!transferId.equals(manifest.transferId()) || !message.sourceId().equals(manifest.sourceId())
+                    || !message.destinationId().equals(manifest.destinationId()))
+                throw new GeneralSecurityException("Invalid attachment manifest context");
+            return manifest;
+        } finally {
+            Arrays.fill(sealed, (byte) 0);
+            if (plain != null) Arrays.fill(plain, (byte) 0);
+        }
+    }
+
     public FileControl readFileOffer(String transferId) throws Exception {
         var row = messageStorage.findFileOffer(transferId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
@@ -253,6 +278,7 @@ public class MessagingService {
             throw new SecurityException("Invalid file offer ownership");
         }
         byte[] local = message.localPayload();
+        if (local == null) throw new IllegalStateException("File key no longer retained");
         byte[] plain = null;
         FileControl control = null;
         try {
@@ -310,7 +336,7 @@ public class MessagingService {
                     && destinationId.equals(original.destinationId()))
                     || (destinationId.equals(original.sourceId())
                     && identity.nodeId().equals(original.destinationId()));
-            if (!sameConversation || !original.visible() || original.deleted() || original.localPayload() == null) {
+            if (!sameConversation || !original.visible() || original.deleted() || (!original.fileOffer() && original.localPayload() == null)) {
                 throw new IllegalArgumentException("Reply target is not in this conversation");
             }
         }
@@ -321,7 +347,8 @@ public class MessagingService {
         var original = messageStorage.findMessageById(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Edit target not found"));
         if (!original.visible() || !identity.nodeId().equals(original.sourceId())
-                || !original.destinationId().equals(destinationId) || original.localPayload() == null) {
+                || !original.destinationId().equals(destinationId) || original.deleted()
+                || (!original.fileOffer() && original.localPayload() == null)) {
             throw new IllegalArgumentException("Only your own messages in this conversation can be edited");
         }
 
@@ -350,8 +377,10 @@ public class MessagingService {
 
     public synchronized boolean deleteMessage(String peerId, String messageId, boolean forEveryone)
             throws Exception {
-        if (messageStorage.findMessageById(messageId).filter(Message::fileOffer).isPresent())
-            throw new IllegalStateException("File attachment deletion is not available yet");
+        if (!forEveryone && messageStorage.findFileOffer(messageId)
+                .filter(row -> !row.delivered() && (row.state()==io.github.q7nm.spark.files.model.FileOffer.State.PENDING
+                    || row.state()==io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED)).isPresent())
+            throw new IllegalStateException("Cancel active transfer before deleting locally");
         Message deletion = null;
         byte[] plaintext = null;
         byte[] local = null;
@@ -364,7 +393,10 @@ public class MessagingService {
                         local, System.currentTimeMillis(), "QUEUED", false, true);
             }
             boolean changed = messageStorage.deleteLocal(identity.nodeId(), peerId, messageId, deletion);
-            if (changed) notifyConversationsChanged();
+            if (changed) {
+                notifyConversationsChanged();
+                notifyFileOffersChanged();
+            }
             return changed;
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
@@ -393,7 +425,9 @@ public class MessagingService {
             return messageStorage.importReadReceipt(received, content.readMessageId());
         }
         if (content.isDelete()) {
-            return messageStorage.importDeletion(received, content.deleteMessageId());
+            boolean changed = messageStorage.importDeletion(received, content.deleteMessageId());
+            if (changed) notifyFileOffersChanged();
+            return changed;
         }
         if (!content.isEdit()) return messageStorage.importVisibleMessage(received);
 
@@ -654,7 +688,7 @@ public class MessagingService {
                 || !identity.nodeId().equals(stored.destinationId())) {
             throw new GeneralSecurityException("Offline message ID collision");
         }
-        if (stored.deleted()) return;
+        if (stored.deleted() || (stored.fileOffer() && stored.localPayload()==null)) return;
         byte[] localPayload = stored.localPayload();
         byte[] original = null;
         try {

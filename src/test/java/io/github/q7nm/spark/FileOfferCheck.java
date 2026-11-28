@@ -113,6 +113,18 @@ public final class FileOfferCheck {
             }
             check(messages.findAttachment(outgoingId).orElseThrow().state().equals("REJECTED"),"archived state lost");
             check(messages.findMessagesWithPeer(b,a,50,0).size()==2,"attachment lost after pruning");
+
+            String earlyId=UUID.randomUUID().toString();
+            check(messages.importDeletion(control(UUID.randomUUID().toString(),a,b,now,false),earlyId),"early deletion");
+            check(!messages.recordFileOffer(control(earlyId,a,b,now,false),now,new byte[]{3}),"deleted offer revived");
+            check(messages.findMessageById(earlyId).orElseThrow().deleted(),"missing attachment tombstone");
+            check(messages.findAttachment(earlyId).isEmpty() && messages.findFileOffer(earlyId).isEmpty(),"early deletion retained file");
+            check(!messages.recordFileOffer(control(earlyId,a,b,now,false),now,new byte[]{3}),"replayed offer revived");
+            check(messages.recordFileDecision(control(UUID.randomUUID().toString(),b,a,now,false),earlyId,true),"late decision not deduplicated");
+            check(messages.findFileOffer(earlyId).isEmpty(),"late decision revived offer");
+            check(messages.importDeletion(control(UUID.randomUUID().toString(),a,b,now,false),id),"known file deletion");
+            check(messages.findMessageById(id).orElseThrow().deleted() && messages.findAttachment(id).isEmpty()
+                    && messages.findFileOffer(id).isEmpty(),"file deletion did not erase state");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);

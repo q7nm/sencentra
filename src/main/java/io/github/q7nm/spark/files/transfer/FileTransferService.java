@@ -105,9 +105,8 @@ public final class FileTransferService implements AutoCloseable {
         ensureOpen();
         var result = new ArrayList<FileOffer>();
         for (var row : messages.findFileOffers(localId, false, limit, offset)) {
-            try (var offer = messaging.readFileOffer(row.transferId())) {
-                result.add(new FileOffer(offer.manifest(), row.state(), localId.equals(row.sourceId()), row.paused()));
-            }
+            result.add(new FileOffer(messaging.readFileManifest(row.transferId()), row.state(),
+                    localId.equals(row.sourceId()), row.paused()));
         }
         return List.copyOf(result);
     }
@@ -157,6 +156,16 @@ public final class FileTransferService implements AutoCloseable {
         if (type == FileControl.Type.CANCEL) spool.discardTerminalTransfers();
         changed.run();
         return true;
+    }
+
+    public synchronized boolean removeLocalCopy(String transferId) throws Exception {
+        ensureOpen();
+        boolean removed = messages.removeDeliveredFileCopy(localId, transferId);
+        if (removed) {
+            messaging.notifyConversationsChanged();
+            changed.run();
+        }
+        return removed;
     }
 
     public synchronized FileStoragePolicy policy() throws SQLException {

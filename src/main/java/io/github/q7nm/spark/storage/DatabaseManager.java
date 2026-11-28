@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 12;
+    private static final int SCHEMA_VERSION = 13;
 
     private final Path databasePath;
 
@@ -390,6 +390,19 @@ public class DatabaseManager {
                 statement.execute("""
                         CREATE INDEX idx_peer_addresses_node_id
                         ON peer_addresses(node_id)
+                        """);
+
+                statement.execute("""
+                        CREATE TRIGGER retire_delivered_attachment_key
+                        AFTER DELETE ON file_spools
+                        WHEN EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=OLD.transfer_id AND f.delivered=1)
+                        BEGIN
+                            UPDATE messages SET local_payload=NULL,encrypted_payload=X'',
+                                status=CASE WHEN status IN ('QUEUED','SENT') THEN 'DELIVERED' ELSE status END,
+                                next_attempt_at=0
+                            WHERE message_id=OLD.transfer_id AND attachment_metadata IS NOT NULL
+                                AND status<>'DELETED';
+                        END
                         """);
 
                 statement.execute("""

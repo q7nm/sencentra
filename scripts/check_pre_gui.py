@@ -557,6 +557,61 @@ def run_attachment_history(classpath):
             assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",transfer)==0
             assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=? AND attachment_metadata IS NOT NULL",transfer)==1
             print("SPARK attachment history, caption and reply checks passed")
+
+            a.command("file-offer "+b.node_id+" "+str(source))
+            completed=wait("new attachment offer",lambda: a.scalar(
+                "SELECT transfer_id FROM file_offers WHERE transfer_id<>?",transfer))
+            wait("new offer pending",lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",completed)=="PENDING")
+            b.command("file-accept "+completed)
+            wait("file delivered before deletion",lambda: all(node.scalar(
+                "SELECT delivered FROM file_offers WHERE transfer_id=?",completed)==1 for node in nodes))
+            exported=root/"exported.bin"
+            b.command("file-save "+completed+" "+str(exported))
+            wait("copy exported",lambda: b.scalar(
+                "SELECT exported_at FROM file_spools WHERE transfer_id=?",completed))
+            original=source.read_bytes()
+            assert exported.read_bytes()==original
+            b.command("file-remove "+completed)
+            wait("recipient copy and key removed",lambda: b.scalar(
+                "SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",completed)==0
+                and b.rows("SELECT local_payload,length(encrypted_payload) FROM messages WHERE message_id=?",completed)==[(None,0)])
+            assert b.scalar("SELECT length(attachment_metadata) FROM messages WHERE message_id=?",completed)>29
+            assert b.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?",completed)==1
+            b.stop()
+            b.start()
+            b.command("history "+a.node_id)
+            wait("removed attachment remains visible",lambda: "ID: "+completed in output(b)
+                 and "[FILE history sample.bin | 2048 bytes | DELIVERED | local copy removed]" in output(b))
+            b.command("reply "+a.node_id+" "+completed+" removed-file-reply")
+            wait("reply to removed copy received",lambda: a.scalar(
+                "SELECT COUNT(*) FROM messages WHERE source_id=? AND control=0",b.node_id)==2)
+            a.command("file-remove "+completed)
+            wait("source copy and key removed",lambda: a.scalar(
+                "SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",completed)==0
+                and a.rows("SELECT local_payload,length(encrypted_payload) FROM messages WHERE message_id=?",completed)==[(None,0)])
+            a.command("delete "+b.node_id+" "+completed+" both")
+            wait("attachment deletion propagated",lambda: all(message_status(node,completed)=="DELETED" for node in nodes))
+            for node in nodes:
+                assert node.rows("SELECT local_payload,attachment_metadata,length(encrypted_payload),file_offer_record "
+                                 "FROM messages WHERE message_id=?",completed)==[(None,None,0,1)]
+                assert node.scalar("SELECT COUNT(*) FROM file_offers WHERE transfer_id=?",completed)==0
+                assert node.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",completed)==0
+            assert exported.read_bytes()==original and source.read_bytes()==original
+
+            a.command("file-offer "+b.node_id+" "+str(source))
+            pending=wait("pending attachment for deletion",lambda: a.scalar(
+                "SELECT transfer_id FROM file_offers WHERE transfer_id<>?",transfer))
+            wait("pending attachment received",lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",pending)=="PENDING")
+            b.command("delete "+a.node_id+" "+pending+" both")
+            time.sleep(1)
+            assert message_status(b,pending)=="RECEIVED"
+            a.command("delete "+b.node_id+" "+pending+" both")
+            wait("active offer deleted by author",lambda: all(message_status(node,pending)=="DELETED" for node in nodes))
+            assert all(node.scalar("SELECT COUNT(*) FROM file_offers WHERE transfer_id=?",pending)==0 for node in nodes)
+            assert a.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",pending)==0
+            print("SPARK attachment copy removal and authenticated deletion checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():

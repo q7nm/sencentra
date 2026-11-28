@@ -117,6 +117,29 @@ public class MessageStorage {
         try (var connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                if ("RECEIVED".equals(message.status()) && hasPendingDeletion(connection, message.messageId(),
+                        message.sourceId(), message.destinationId())) {
+                    var marker = new Message(message.messageId(), message.sourceId(), message.destinationId(),
+                            new byte[0], null, now, "DELETED", false, true);
+                    if (!saveMessageIfAbsent(connection, marker)) {
+                        connection.rollback();
+                        return false;
+                    }
+                    try (var mark = connection.prepareStatement("UPDATE messages SET file_offer_record=1 WHERE message_id=?");
+                            var remove = connection.prepareStatement("""
+                                    DELETE FROM pending_message_deletions
+                                    WHERE message_id=? AND source_id=? AND destination_id=?
+                                    """)) {
+                        mark.setString(1, message.messageId());
+                        mark.executeUpdate();
+                        remove.setString(1, message.messageId());
+                        remove.setString(2, message.sourceId());
+                        remove.setString(3, message.destinationId());
+                        remove.executeUpdate();
+                    }
+                    connection.commit();
+                    return false;
+                }
                 if ("QUEUED".equals(message.status())) {
                     saveMessage(connection, message);
                 } else if (!saveMessageIfAbsent(connection, message)) {
@@ -313,7 +336,7 @@ public class MessageStorage {
                 } else if ("PENDING".equals(state)) {
                     throw new SecurityException("File not accepted");
                 } else if ("ACCEPTED".equals(state)) {
-                    if (chunkCount < 0) throw new SecurityException("Missing file completion proof");
+                    if (chunkCount < 0 && !delivered) throw new SecurityException("Missing file completion proof");
                     if (outgoing) {
                         try (var query = connection.prepareStatement("""
                                 SELECT 1 FROM file_spools s JOIN file_offers f ON f.transfer_id=s.transfer_id
@@ -569,7 +592,7 @@ public class MessageStorage {
                 SELECT message_id, source_id, destination_id,
                        encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
                 FROM messages
-                WHERE (control=0 OR attachment_metadata IS NOT NULL) AND local_payload IS NOT NULL AND (
+                WHERE (control=0 OR attachment_metadata IS NOT NULL) AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED' AND (
                     (source_id = ? AND destination_id = ?)
                     OR (source_id = ? AND destination_id = ?))
                 ORDER BY created_at DESC, rowid DESC
@@ -611,7 +634,7 @@ public class MessageStorage {
                            ) AS unread_count,
                            m.rowid AS sequence
                     FROM messages m
-                    WHERE (control=0 OR attachment_metadata IS NOT NULL) AND local_payload IS NOT NULL
+                    WHERE (control=0 OR attachment_metadata IS NOT NULL) AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
                       AND (source_id = ? OR destination_id = ?)
                 )
                 SELECT m.message_id, m.source_id, m.destination_id,
@@ -857,7 +880,7 @@ public class MessageStorage {
                 String originalStatus = null;
                 try (var original = connection.prepareStatement("""
                         SELECT status FROM messages WHERE message_id=? AND source_id=? AND destination_id=?
-                            AND (control=0 OR attachment_metadata IS NOT NULL) AND status IN ('RECEIVED','DELETED')
+                            AND (control=0 OR file_offer_record=1) AND status IN ('RECEIVED','DELETED')
                         """)) {
                     original.setString(1, originalId);
                     original.setString(2, control.sourceId());
@@ -1055,6 +1078,35 @@ public class MessageStorage {
         }
     }
 
+    public boolean removeDeliveredFileCopy(String localId, String transferId) throws SQLException {
+        try (var connection = databaseManager.getConnection(); var delete = connection.prepareStatement("""
+                DELETE FROM file_spools WHERE transfer_id=? AND (source_id=? OR destination_id=?)
+                    AND EXISTS (SELECT 1 FROM file_offers f JOIN messages m ON m.message_id=f.transfer_id
+                        WHERE f.transfer_id=file_spools.transfer_id AND f.delivered=1
+                            AND m.attachment_metadata IS NOT NULL AND m.status<>'DELETED')
+                """)) {
+            delete.setString(1, transferId);
+            delete.setString(2, localId);
+            delete.setString(3, localId);
+            return delete.executeUpdate()==1;
+        }
+    }
+
+    private void eraseAttachment(Connection connection, String id) throws SQLException {
+        try (var spool = connection.prepareStatement("DELETE FROM file_spools WHERE transfer_id=?");
+                var offer = connection.prepareStatement("DELETE FROM file_offers WHERE transfer_id=?");
+                var metadata = connection.prepareStatement("""
+                        UPDATE messages SET attachment_metadata=NULL,attachment_terminal=NULL WHERE message_id=?
+                        """)) {
+            spool.setString(1,id);
+            spool.executeUpdate();
+            offer.setString(1,id);
+            offer.executeUpdate();
+            metadata.setString(1,id);
+            metadata.executeUpdate();
+        }
+    }
+
     public boolean deleteLocal(String localId, String peerId, String messageId, Message deletion)
             throws SQLException {
         if (deletion != null && (!deletion.control() || !"QUEUED".equals(deletion.status())
@@ -1069,22 +1121,26 @@ public class MessageStorage {
                 try (var update = connection.prepareStatement("""
                         UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
                             next_attempt_at=0, unread=0, read_receipt_pending=0
-                        WHERE message_id=? AND control=0 AND status<>'DELETED'
+                        WHERE message_id=? AND (control=0 OR file_offer_record=1) AND status<>'DELETED'
+                            AND (?=1 OR NOT EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=messages.message_id
+                                AND f.delivered=0 AND f.state IN ('PENDING','ACCEPTED')))
                             AND ((source_id=? AND destination_id=?)
                                 OR (?=0 AND source_id=? AND destination_id=?))
                         """)) {
                     update.setString(1, messageId);
-                    update.setString(2, localId);
-                    update.setString(3, peerId);
-                    update.setInt(4, deletion == null ? 0 : 1);
-                    update.setString(5, peerId);
-                    update.setString(6, localId);
+                    update.setInt(2, deletion == null ? 0 : 1);
+                    update.setString(3, localId);
+                    update.setString(4, peerId);
+                    update.setInt(5, deletion == null ? 0 : 1);
+                    update.setString(6, peerId);
+                    update.setString(7, localId);
                     changed = update.executeUpdate();
                 }
                 if (changed != 1) {
                     connection.rollback();
                     return false;
                 }
+                eraseAttachment(connection, messageId);
                 eraseRelatedEdits(connection, messageId);
                 if (deletion != null) saveMessage(connection, deletion);
                 connection.commit();
@@ -1172,14 +1228,14 @@ public class MessageStorage {
                 }
                 boolean known;
                 try (var query = connection.prepareStatement("""
-                        SELECT source_id,destination_id,control,status FROM messages WHERE message_id=?
+                        SELECT source_id,destination_id,control,status,file_offer_record FROM messages WHERE message_id=?
                         """)) {
                     query.setString(1, originalId);
                     try (var result = query.executeQuery()) {
                         known = result.next();
                         if (known && (!deletion.sourceId().equals(result.getString(1))
                                 || !deletion.destinationId().equals(result.getString(2))
-                                || result.getInt(3)!=0
+                                || (result.getInt(3)!=0 && result.getInt(5)==0)
                                 || !("RECEIVED".equals(result.getString(4))
                                         || "DELETED".equals(result.getString(4))))) {
                             throw new SecurityException("Deletion target does not belong to sender");
@@ -1190,13 +1246,14 @@ public class MessageStorage {
                     try (var erase = connection.prepareStatement("""
                             UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
                                 next_attempt_at=0, unread=0, read_receipt_pending=0
-                            WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                            WHERE message_id=? AND source_id=? AND destination_id=? AND (control=0 OR file_offer_record=1)
                             """)) {
                         erase.setString(1, originalId);
                         erase.setString(2, deletion.sourceId());
                         erase.setString(3, deletion.destinationId());
                         erase.executeUpdate();
                     }
+                    eraseAttachment(connection, originalId);
                     eraseRelatedEdits(connection, originalId);
                 } else if (!hasPendingDeletion(connection, originalId, deletion.sourceId(),
                         deletion.destinationId())) {
