@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.routing;
 
 import io.github.q7nm.spark.network.PeerConnection;
+import io.github.q7nm.spark.network.NetworkStatistics;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
@@ -16,12 +17,13 @@ public class DataRoutingService {
     private final PeerManager peerManager;
     private final RoutingTable routingTable;
     private final Consumer<Packet> deliveryHandler;
+    private final NetworkStatistics statistics;
 
     public DataRoutingService(
             String localNodeId,
             PeerManager peerManager,
             RoutingTable routingTable,
-            Consumer<Packet> deliveryHandler) {
+            Consumer<Packet> deliveryHandler, NetworkStatistics statistics) {
 
         if (localNodeId == null || localNodeId.isBlank()) {
             throw new IllegalArgumentException("Local node ID must not be empty");
@@ -43,6 +45,7 @@ public class DataRoutingService {
         this.peerManager = peerManager;
         this.routingTable = routingTable;
         this.deliveryHandler = deliveryHandler;
+        this.statistics = java.util.Objects.requireNonNull(statistics);
     }
 
     public void sendData(Packet packet) throws IOException {
@@ -103,6 +106,7 @@ public class DataRoutingService {
                 packet.payload());
 
         sendToPeer(path.get(1), routedPacket);
+        statistics.originatePacket();
     }
 
     public void processRoutedPacket(
@@ -145,6 +149,7 @@ public class DataRoutingService {
 
         if (currentIndex == path.size() - 1) {
             deliveryHandler.accept(packet);
+            statistics.deliverPacket();
             return;
         }
 
@@ -160,7 +165,13 @@ public class DataRoutingService {
                 currentIndex + 1,
                 packet.payload());
 
-        sendToPeer(nextHopId, forwardedPacket);
+        try {
+            sendToPeer(nextHopId, forwardedPacket);
+            statistics.relayPacket();
+        } catch (IOException | RuntimeException exception) {
+            statistics.forwardingFailed();
+            throw exception;
+        }
     }
 
     private void validateRoutablePacket(Packet packet) {

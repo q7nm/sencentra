@@ -2,6 +2,7 @@ package io.github.q7nm.spark.cli;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.AppEvent;
+import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.messaging.ReceivedMessage;
@@ -70,6 +71,7 @@ public final class ConsoleApplication implements AutoCloseable {
             switch (command) {
                 case "help" -> printHelp();
                 case "status" -> printStatus();
+                case "stats" -> printStatistics();
                 case "peers" -> printPeers();
                 case "neighbors" -> printNeighbors();
                 case "contacts" -> printDirectory(parts, true);
@@ -126,11 +128,11 @@ public final class ConsoleApplication implements AutoCloseable {
     }
 
     private void connect(String[] parts) throws IOException {
-        if (parts.length != 3) {
-            throw new IllegalArgumentException("Usage: connect <host> <port>");
+        if (parts.length < 2) {
+            throw new IllegalArgumentException("Usage: connect <host> [port]");
         }
 
-        int port = Integer.parseInt(parts[2]);
+        int port = parts.length == 3 ? Integer.parseInt(parts[2]) : NetworkLimits.DEFAULT_PORT;
         runtime.connect(parts[1], port);
 
         System.out.println(ConsoleColors.green("Connection started.")
@@ -432,6 +434,24 @@ public final class ConsoleApplication implements AutoCloseable {
                 + " It will be shared with connected peers.");
     }
 
+    private void printStatistics() {
+        var stats = runtime.getNetworkStatistics();
+        System.out.println(ConsoleColors.bold("Network statistics (since startup)"));
+        System.out.println("Uptime: " + stats.uptimeSeconds() + " s");
+        System.out.println("Connected peers: " + runtime.getConnectedPeerCount());
+        System.out.println("Sent: " + stats.sentFrames() + " frames, " + stats.sentBytes() + " bytes");
+        System.out.println("Received: " + stats.receivedFrames() + " frames, " + stats.receivedBytes() + " bytes");
+        System.out.println("Rejected frames: " + stats.rejectedFrames());
+        System.out.println("Rate-limited control packets: " + stats.rejectedControlPackets());
+        System.out.println("Invalid decoded packets: " + stats.invalidPackets());
+        System.out.println("Originated routed packets: " + stats.originatedPackets());
+        System.out.println("Relayed routed packets: " + stats.relayedPackets());
+        System.out.println("Locally processed routed packets: " + stats.deliveredPackets());
+        System.out.println("Failed forwarding attempts: " + stats.failedForwardings());
+        System.out.println("Route probes: " + stats.successfulProbes() + " successful, "
+                + stats.failedProbes() + " failed");
+    }
+
     private void printRoutes() {
         List<Route> routes = runtime.getRoutes();
 
@@ -443,9 +463,16 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println(ConsoleColors.bold("Known routes"));
 
         for (Route route : routes) {
+            String quality = runtime.getRouteMetrics(route.path())
+                    .map(metrics -> String.format(Locale.ROOT,
+                            "  rtt=%s  probes=%d/%d",
+                            Double.isNaN(metrics.smoothedRttMillis()) ? "n/a"
+                                    : String.format(Locale.ROOT, "%.1f ms", metrics.smoothedRttMillis()),
+                            metrics.successes(), metrics.successes() + metrics.failures()))
+                    .orElse("  rtt=n/a");
             System.out.println(
                     ConsoleColors.cyan(route.destinationId())
-                            + "  hops=" + route.hopCount()
+                            + "  hops=" + route.hopCount() + quality
                             + "  " + ConsoleColors.green(String.join(" -> ", route.path())));
         }
     }
@@ -487,6 +514,7 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println(ConsoleColors.bold("Available commands:"));
         printCommand("help", "Show this help");
         printCommand("status", "Show node status");
+        printCommand("stats", "Show network traffic and route probe statistics");
         printCommand("peers", "Show known peers");
         printCommand("neighbors", "Show saved automatic reconnect neighbors");
         printCommand("contacts [query]", "Show saved contacts");
@@ -498,7 +526,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
         printCommand("profile [name| -]", "Set, show or clear your public profile name");
         printCommand("relay-limit [MiB]", "Configure the future relay file limit (0 disables files)");
-        printCommand("connect <host> <port>", "Connect and remember the authenticated neighbor");
+        printCommand("connect <host> [port]", "Connect and remember the authenticated neighbor");
         printCommand("disconnect <nodeId>", "Disconnect and forget automatic reconnect");
         printCommand("routes", "Show known routes");
         printCommand("discover <nodeId>", "Discover a route");

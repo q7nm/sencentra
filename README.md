@@ -21,7 +21,7 @@ mvn clean package
 mvn exec:java
 ```
 
-By default, SPARK listens on TCP port 5000.
+By default, SPARK listens on TCP port 57725. The same number is planned for UDP LAN discovery, which is not yet implemented. This is a private/dynamic port, not an exclusive IANA assignment. Use --port to override it.
 
 To choose another port and the address announced to other peers:
 
@@ -91,7 +91,7 @@ The outbox uses a single worker. Failed attempts are deferred by 15 seconds; mis
 
 ## Automatic reconnect
 
-After a successful authenticated outgoing `connect <host> <port>`, the initiator remembers the neighbor's Node ID and connection endpoint in SQLite. On startup and after a connection closes, SPARK attempts to restore these selected links. A manually configured contact address, the newest learned address, the remembered endpoint and remaining learned addresses are considered in that order. Every restoration checks the expected Node ID during authentication. A successful restoration updates the remembered endpoint.
+After a successful authenticated outgoing `connect <host> [port]`, the initiator remembers the neighbor's Node ID and connection endpoint in SQLite. On startup and after a connection closes, SPARK attempts to restore these selected links. A manually configured contact address, the newest learned address, the remembered endpoint and remaining learned addresses are considered in that order. Every restoration checks the expected Node ID during authentication. A successful restoration updates the remembered endpoint.
 
 `neighbors` lists the saved automatic reconnect targets. `disconnect <nodeId>` closes the direct connection and removes the local reconnect target, even if it is already disconnected. It does not remove a contact, discard messages or block a new explicit/incoming connection. If the other node independently remembers the link, it can still initiate a connection. Sending a message can also initiate a direct connection independently of this list.
 
@@ -164,6 +164,7 @@ Listeners run sequentially on a separate daemon event-dispatch thread, not on so
 | Command | Description |
 | --- | --- |
 | `help` | Show available commands |
+| `stats` | Show runtime network counters |
 | `status` | Show node status |
 | `peers` | Show known peers |
 | `neighbors` | Show automatic reconnect neighbors |
@@ -175,7 +176,7 @@ Listeners run sequentially on a separate daemon event-dispatch thread, not on so
 | `address <nodeId> -` | Clear the manual address |
 | `rename <nodeId> <name|->` | Set or clear a local contact name |
 | `profile [name| -]` | Show, set or clear your public profile name |
-| `connect <host> <port>` | Connect and remember the authenticated neighbor |
+| `connect <host> [port]` | Connect and remember the authenticated neighbor |
 | `disconnect <nodeId>` | Disconnect and forget the local reconnect target |
 | `routes` | Show known routes |
 | `discover <nodeId>` | Start route discovery |
@@ -209,3 +210,12 @@ Inbound TCP admission uses token buckets: 16 attempts burst and 2 per second per
 Authenticated connections have independent control-packet budgets (burst / sustained per second): routing and probes 64 / 16, E2E handshake packets 32 / 8, peer announcements and peer lists 96 / 24. Global budgets are 512 / 256, 128 / 64 and 512 / 256 respectively. Over-budget control packets are dropped; 32 local control-limit violations within a ten-second accounting window close the connection. Buckets are scoped to a connection, not a persistent authenticated identity; reconnecting resets them. There is no permanent IP ban. Gossip updates are batched on a five-second schedule with a periodic full refresh every five minutes. Newly authenticated peers receive an initial snapshot. Synchronization is best-effort.
 
 `relay-limit [MiB]` displays or stores the maximum total size of a file the user wishes to relay for others (default 100 MiB, zero disables file relaying). This is a persisted policy setting only: file transfer and enforcement are not implemented yet. Future route selection must consider the declared total transfer size and each intermediate node's policy. A relay must enforce actual cumulative transfer bytes, bounded transfer state and expiry, not trust a claimed size or check only individual chunks. A route refusal must be scoped to the transfer and rejected node, not invalidate unrelated text routes; a replacement route must be checked before resuming acknowledged chunks. File size and transfer metadata needed by relays are not end-to-end secret; file contents remain encrypted. File-type restrictions alone are not a substitute for aggregate traffic quotas.
+
+
+## Network statistics
+
+The `stats` command displays in-memory counters since process startup: successfully written frames, fully received frames (including malformed JSON), their serialized bytes including the four-byte header, rejected frame headers, invalid decoded packets, dropped control packets, locally originated/forwarded/processed routed application packets (DATA, DELIVERY_ACK, E2E handshake packets), failed transit forwarding attempts, and successful/failed route probes. Counts exclude TCP/IP overhead and partial socket writes/reads. They are approximate concurrent snapshots, not billing or bandwidth guarantees.
+
+`routes` shows RTT and successful/total probes for the exact path when measurements exist. RTT is measured with the local monotonic clock, smoothed with an EWMA (20% new observation). Failures count unsuccessful locally initiated probes, including timeouts and local send errors. The last 2048 measured paths are retained with LRU eviction. Probe ACKs are not end-to-end signed; results are indicative, not proof of delivery or honest relay behavior. Route selection is unchanged. Statistics are reset at restart and are not written to SQLite.
+
+`NodeRuntime.getNetworkStatistics()` and `getRouteMetrics()` expose immutable snapshots for the future GUI. `connect <host>` uses TCP port 57725 when no port is specified.

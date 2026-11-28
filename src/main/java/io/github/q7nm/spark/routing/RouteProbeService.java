@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.network.PeerConnection;
+import io.github.q7nm.spark.network.NetworkStatistics;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.protocol.ProbePayload;
@@ -24,6 +25,7 @@ public class RouteProbeService {
     private final PeerManager peerManager;
     private final RoutingTable routingTable;
     private final ObjectMapper objectMapper;
+    private final NetworkStatistics statistics;
 
     private final ConcurrentMap<String, PendingProbe> pendingProbes = new ConcurrentHashMap<>();
 
@@ -31,7 +33,7 @@ public class RouteProbeService {
             String localNodeId,
             PeerManager peerManager,
             RoutingTable routingTable,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, NetworkStatistics statistics) {
         if (localNodeId == null || localNodeId.isBlank()) {
             throw new IllegalArgumentException("Local node ID must not be empty");
         }
@@ -52,6 +54,7 @@ public class RouteProbeService {
         this.peerManager = peerManager;
         this.routingTable = routingTable;
         this.objectMapper = objectMapper;
+        this.statistics = java.util.Objects.requireNonNull(statistics);
     }
 
     public CompletableFuture<Boolean> probeRoute(String destinationId)
@@ -87,8 +90,14 @@ public class RouteProbeService {
             pendingProbes.put(probeId, pendingProbe);
         }
 
+        long startedAt = System.nanoTime();
+        result.whenComplete((success, error) -> {
+            pendingProbes.remove(probeId, pendingProbe);
+            statistics.recordProbe(pendingProbe.path(),
+                    error == null && Boolean.TRUE.equals(success),
+                    System.nanoTime() - startedAt);
+        });
         result.orTimeout(5, TimeUnit.SECONDS);
-        result.whenComplete((success, error) -> pendingProbes.remove(probeId, pendingProbe));
 
         Packet packet = new Packet(
                 PacketType.PROBE,

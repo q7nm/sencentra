@@ -3,6 +3,7 @@ package io.github.q7nm.spark.protocol;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.network.NetworkStatistics;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -19,7 +20,10 @@ public class FrameCodec {
 
     private final ObjectMapper objectMapper;
 
-    public FrameCodec() {
+    private final NetworkStatistics statistics;
+
+    public FrameCodec(NetworkStatistics statistics) {
+        this.statistics = java.util.Objects.requireNonNull(statistics);
         this.objectMapper = new ObjectMapper();
         this.objectMapper.getFactory().setStreamReadConstraints(
                 StreamReadConstraints.builder()
@@ -48,6 +52,7 @@ public class FrameCodec {
             out.writeInt(data.length);
             out.write(data);
             out.flush();
+            statistics.frameSent(data.length + HEADER_SIZE);
         }
     }
 
@@ -74,10 +79,12 @@ public class FrameCodec {
         int frameLength = ByteBuffer.wrap(header).getInt();
 
         if (frameLength <= 0 || frameLength > MAX_FRAME_SIZE) {
+            statistics.rejectFrame();
             throw new IOException("Invalid frame size: " + frameLength);
         }
 
         if (!admitFrame.test(frameLength + HEADER_SIZE)) {
+            statistics.rejectFrame();
             throw new IOException("Inbound frame rate limit exceeded");
         }
 
@@ -85,8 +92,12 @@ public class FrameCodec {
 
         in.readFully(data);
 
-        Packet packet = objectMapper.readValue(data, Packet.class);
-
-        return packet;
+        statistics.frameReceived(frameLength + HEADER_SIZE);
+        try {
+            return objectMapper.readValue(data, Packet.class);
+        } catch (IOException | RuntimeException exception) {
+            statistics.invalidPacket();
+            throw exception;
+        }
     }
 }

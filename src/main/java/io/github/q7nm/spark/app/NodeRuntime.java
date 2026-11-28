@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.network.ConnectionManager;
+import io.github.q7nm.spark.network.NetworkStatistics;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.network.TcpClient;
 import io.github.q7nm.spark.network.ReconnectService;
@@ -58,6 +59,7 @@ import java.util.function.Consumer;
 public final class NodeRuntime implements AutoCloseable {
 
     private final NodeIdentity identity;
+    private final NetworkStatistics statistics = new NetworkStatistics();
     private final AppEventBus events = new AppEventBus();
     private final String advertisedHost;
     private final PeerStorage peerStorage;
@@ -129,7 +131,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.routingTable = new RoutingTable(identity.nodeId());
 
         ObjectMapper objectMapper = new ObjectMapper();
-        FrameCodec frameCodec = new FrameCodec();
+        FrameCodec frameCodec = new FrameCodec(statistics);
 
         HelloService helloService = new HelloService();
         AuthService authService = new AuthService();
@@ -157,7 +159,7 @@ public final class NodeRuntime implements AutoCloseable {
                 identity.nodeId(),
                 peerManager,
                 routingTable,
-                objectMapper);
+                objectMapper, statistics);
 
         this.packetDispatcher = new PacketDispatcher(
                 identity,
@@ -169,7 +171,7 @@ public final class NodeRuntime implements AutoCloseable {
                 peerExchangeService,
                 routeDiscoveryService,
                 routeProbeService,
-                objectMapper);
+                objectMapper, statistics);
 
         this.handshakeService = new EndToEndHandshakeService(
                 identity,
@@ -369,6 +371,18 @@ public final class NodeRuntime implements AutoCloseable {
 
     public ContactService getContactService() {
         return contactService;
+    }
+
+    public NetworkStatistics.Snapshot getNetworkStatistics() {
+        return statistics.snapshot();
+    }
+
+    public List<NetworkStatistics.RouteMetrics> getRouteMetrics() {
+        return statistics.getRouteMetrics();
+    }
+
+    public Optional<NetworkStatistics.RouteMetrics> getRouteMetrics(List<String> path) {
+        return statistics.findRouteMetrics(path);
     }
 
     public List<Route> getRoutes() {

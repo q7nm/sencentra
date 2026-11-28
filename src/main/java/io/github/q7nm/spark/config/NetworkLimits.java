@@ -2,6 +2,7 @@ package io.github.q7nm.spark.config;
 
 public final class NetworkLimits {
 
+    public static final int DEFAULT_PORT = 57725;
     public static final int MAX_CONNECTIONS = 64;
     public static final int MAX_CONNECTIONS_PER_IP = 16;
     public static final int MAX_FRAME_BYTES = 1024 * 1024;

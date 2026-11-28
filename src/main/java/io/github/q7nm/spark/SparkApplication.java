@@ -7,6 +7,7 @@ import io.github.q7nm.spark.identity.IdentityStorage;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.security.VaultManager;
 import io.github.q7nm.spark.config.AppPaths;
+import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.cli.ConsoleColors;
 
 import java.io.BufferedReader;
@@ -17,7 +18,7 @@ import java.util.Arrays;
 
 public final class SparkApplication {
 
-    private static final int DEFAULT_PORT = 5000;
+    private static final int DEFAULT_PORT = NetworkLimits.DEFAULT_PORT;
     private static boolean passwordWarningShown;
 
     private SparkApplication() {
@@ -215,7 +216,7 @@ public final class SparkApplication {
         System.out.println("Usage: mvn exec:java -Dexec.args=\"[options]\"");
         System.out.println();
         System.out.println("Options:");
-        System.out.println("  --port <port>   TCP port to listen on (default: 5000)");
+        System.out.println("  --port <port>   TCP port to listen on (default: " + DEFAULT_PORT + ")");
         System.out.println("  --host <host>   Address announced to other peers");
         System.out.println("  --help          Show this help");
     }

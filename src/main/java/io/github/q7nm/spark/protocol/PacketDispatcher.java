@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.network.TokenBucket;
+import io.github.q7nm.spark.network.NetworkStatistics;
 import io.github.q7nm.spark.config.NetworkLimits;
 import java.util.concurrent.atomic.AtomicBoolean;
 import io.github.q7nm.spark.peer.PeerExchangeService;
@@ -38,6 +39,7 @@ public class PacketDispatcher {
     private final RouteProbeService routeProbeService;
     private final ObjectMapper objectMapper;
     private final DataRoutingService dataRoutingService;
+    private final NetworkStatistics statistics;
     private final TokenBucket globalRoutes = new TokenBucket(512, 256);
     private final TokenBucket globalHandshakes = new TokenBucket(128, 64);
     private final TokenBucket globalAnnouncements = new TokenBucket(512, 256);
@@ -58,7 +60,7 @@ public class PacketDispatcher {
             PeerExchangeService peerExchangeService,
             RouteDiscoveryService routeDiscoveryService,
             RouteProbeService routeProbeService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, NetworkStatistics statistics) {
         if (identity == null || helloService == null || authService == null
                 || peerManager == null || routingTable == null
                 || peerStorage == null || peerExchangeService == null
@@ -77,12 +79,13 @@ public class PacketDispatcher {
         this.routeDiscoveryService = routeDiscoveryService;
         this.routeProbeService = routeProbeService;
         this.objectMapper = objectMapper;
+        this.statistics = java.util.Objects.requireNonNull(statistics);
 
         this.dataRoutingService = new DataRoutingService(
                 identity.nodeId(),
                 peerManager,
                 routingTable,
-                this::deliverLocal);
+                this::deliverLocal, statistics);
     }
 
     public DataRoutingService getDataRoutingService() {
@@ -180,6 +183,7 @@ public class PacketDispatcher {
         }
 
         if (!local.tryConsume(1)) {
+            statistics.rejectControlPacket();
             long now = System.nanoTime();
             if (now - session.violationWindow >= java.util.concurrent.TimeUnit.SECONDS.toNanos(10)) {
                 session.violationWindow = now;
@@ -190,7 +194,11 @@ public class PacketDispatcher {
             }
             return false;
         }
-        return global.tryConsume(1);
+        if (!global.tryConsume(1)) {
+            statistics.rejectControlPacket();
+            return false;
+        }
+        return true;
     }
 
     private void handleUnauthenticated(Session session, Packet packet)
