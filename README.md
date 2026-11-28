@@ -500,3 +500,6 @@ Copy B's Node ID from its sidebar. In A, choose Add contact, enter B's ID, host 
 ### GTK attachments
 
 Select a contact and click **Send file** to choose an original file, or **Compress image** to choose a PNG/JPEG for the existing bounded compression pipeline. The composer text becomes the optional caption and the selected reply is preserved. File selection is local only. Accept/reject, pause/resume, cancel, save verified incoming files, remove local copies and retry expired outgoing files are available when the core attachment state allows them. Local preparation progress is separate from network delivery; the latter reaches 100% only on verified delivery. Native file dialogs require GTK 4.10 or later. Image thumbnails and inline previews are not yet implemented. Existing destination files remain subject to the core's export restrictions.
+
+
+File transfer pause is independent on each participant: resuming releases only your own pause; GTK shows which side is paused. A verified delivery receipt for the sender's current RESUME clears an outstanding chunk retry delay, without overriding the recipient's pause or a newer revision. Local file preparation includes hashing, encrypted SQLite storage, and a complete verification pass; the encryption phase is not a pure cipher benchmark.

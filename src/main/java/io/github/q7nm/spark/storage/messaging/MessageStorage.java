@@ -1397,6 +1397,24 @@ public class MessageStorage {
         }
     }
 
+    public boolean wakeResumedOutgoing(String transferId, String localId, String peerId, long revision)
+            throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var update = connection.prepareStatement("""
+                        UPDATE file_offers SET next_attempt_at=0
+                        WHERE transfer_id=? AND source_id=? AND destination_id=?
+                            AND state='ACCEPTED' AND delivered=0
+                            AND source_revision=? AND source_paused=0 AND destination_paused=0
+                            AND next_attempt_at>0
+                        """)) {
+            update.setString(1, transferId);
+            update.setString(2, localId);
+            update.setString(3, peerId);
+            update.setLong(4, revision);
+            return update.executeUpdate() == 1;
+        }
+    }
+
     public boolean markDelivered(String messageId) throws SQLException {
         String sql = """
                 UPDATE messages SET status = 'DELIVERED', next_attempt_at = 0

@@ -600,6 +600,12 @@ final class GtkMainWindow {
         Label state = new Label(file.phase() + " · " + bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
         state.setWrap(true);
         bubble.append(state);
+        if (!file.delivered() && file.phase() == FileAttachment.Phase.PAUSED) {
+            Label pauseOwner = new Label(file.localPaused() && file.remotePaused() ? "Paused by both sides"
+                    : file.localPaused() ? "Paused by you" : "Paused by the other peer");
+            pauseOwner.setWrap(true);
+            bubble.append(pauseOwner);
+        }
         if (file.phase() == FileAttachment.Phase.TRANSFERRING
                 || file.phase() == FileAttachment.Phase.PAUSED
                 || file.phase() == FileAttachment.Phase.VERIFYING

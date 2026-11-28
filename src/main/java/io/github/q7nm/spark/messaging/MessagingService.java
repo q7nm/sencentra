@@ -1066,6 +1066,28 @@ public class MessagingService {
         }
     }
 
+    private void wakeAfterResumeReceipt(Message stored) throws Exception {
+        if (!stored.control()) return;
+        byte[] sealed = stored.localPayload();
+        if (sealed == null) return;
+        byte[] plain = null;
+        try {
+            plain = historyEncryptionService.decrypt(sealed, stored.messageId(),
+                    stored.sourceId(), stored.destinationId());
+            if (!FileControl.matches(plain)) return;
+            try (var control = FileControl.decode(plain)) {
+                if (control.type() == FileControl.Type.RESUME
+                        && messageStorage.wakeResumedOutgoing(control.transferId(), stored.sourceId(),
+                                stored.destinationId(), control.revision())) {
+                    notifyFileOffersChanged();
+                }
+            }
+        } finally {
+            Arrays.fill(sealed, (byte) 0);
+            if (plain != null) Arrays.fill(plain, (byte) 0);
+        }
+    }
+
     public void acceptOfflineReceipt(OfflineReceipt receipt, String authenticatedRelayId)
             throws Exception {
         if (!identity.nodeId().equals(receipt.senderId())
@@ -1081,6 +1103,7 @@ public class MessagingService {
         }
         if (messageStorage.markOfflineDelivered(receipt.messageId(), identity.nodeId(),
                 receipt.recipientId(), receipt.relayId(), receipt.reservationId())) {
+            wakeAfterResumeReceipt(stored.get());
             notifyConversationsChanged();
             if (!stored.get().control()) try {
                 deliveryHandler.accept(receipt.messageId());
@@ -1126,6 +1149,7 @@ public class MessagingService {
         }
 
         if (messageStorage.markDelivered(payload.messageId())) {
+            wakeAfterResumeReceipt(storedMessage);
             notifyConversationsChanged();
             if (!storedMessage.control()) try {
                 deliveryHandler.accept(payload.messageId());

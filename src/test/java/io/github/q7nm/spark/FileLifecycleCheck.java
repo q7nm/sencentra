@@ -45,13 +45,27 @@ public final class FileLifecycleCheck {
                     messages.recordFileOffer(message(transfer, A, B, true));
                     messages.recordFileDecision(message(null, B, A, false), transfer, true);
                     require(progress.nextOutgoing(A, Long.MAX_VALUE).isPresent(), "accepted transfer ready");
+
+                    // A sender may resume before the receiver sees its control packet.
                     messages.recordFileLifecycle(message(null, A, B, true), transfer, Type.PAUSE, 1);
+                    messages.recordFileLifecycle(message(null, A, B, true), transfer, Type.RESUME, 2);
+                    long retryNow = System.currentTimeMillis();
+                    var resumed = progress.nextOutgoing(A, retryNow).orElseThrow();
+                    require(progress.reserveAttempt(resumed, retryNow, retryNow + 30_000), "early resume attempt");
+                    require(progress.nextOutgoing(A, retryNow).isEmpty(), "early chunk has retry delay");
+                    require(!messages.wakeResumedOutgoing(transfer, A, C, 2), "foreign resume acknowledgement");
+                    require(!messages.wakeResumedOutgoing(transfer, A, B, 1), "stale resume acknowledgement");
+                    require(messages.wakeResumedOutgoing(transfer, A, B, 2), "resume receipt wakes sender");
+                    require(progress.nextOutgoing(A, retryNow).isPresent(), "resume receipt did not release retry delay");
+
+                    messages.recordFileLifecycle(message(null, A, B, true), transfer, Type.PAUSE, 3);
                     messages.recordFileLifecycle(message(null, B, A, false), transfer, Type.PAUSE, 2);
                     require(progress.nextOutgoing(A, Long.MAX_VALUE).isEmpty(), "paused transfer scheduled");
                     require(new MessageStorage(db).findFileOffer(transfer).orElseThrow().paused(), "pause not durable");
                     messages.recordFileLifecycle(message(null, B, A, false), transfer, Type.RESUME, 1);
                     require(messages.findFileOffer(transfer).orElseThrow().destinationPaused(), "stale resume applied");
-                    messages.recordFileLifecycle(message(null, A, B, true), transfer, Type.RESUME, 2);
+                    messages.recordFileLifecycle(message(null, A, B, true), transfer, Type.RESUME, 4);
+                    require(!messages.wakeResumedOutgoing(transfer, A, B, 4), "receipt overrode remote pause");
                     require(progress.nextOutgoing(A, Long.MAX_VALUE).isEmpty(), "other side's pause removed");
                     reject(SecurityException.class, () -> messages.recordFileLifecycle(message(null, C, A, false), transfer, Type.CANCEL, 1));
                     messages.recordFileLifecycle(message(null, B, A, false), transfer, Type.RESUME, 3);
