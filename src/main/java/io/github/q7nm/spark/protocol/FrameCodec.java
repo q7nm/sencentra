@@ -36,6 +36,12 @@ public class FrameCodec {
     public int write(OutputStream output, Packet packet)
             throws IOException {
 
+        return write(output, packet, length -> true);
+    }
+
+    public int write(OutputStream output, Packet packet, java.util.function.IntPredicate admitFrame)
+            throws IOException {
+
         if (packet == null) {
             throw new IllegalArgumentException("Packet must not be null");
         }
@@ -45,6 +51,8 @@ public class FrameCodec {
         if (data.length == 0 || data.length > MAX_FRAME_SIZE) {
             throw new IOException("Invalid frame size");
         }
+
+        if (!admitFrame.test(data.length + HEADER_SIZE)) return 0;
 
         synchronized (output) {
             DataOutputStream out = new DataOutputStream(output);

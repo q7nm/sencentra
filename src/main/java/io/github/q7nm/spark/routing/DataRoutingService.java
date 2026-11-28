@@ -1,6 +1,8 @@
 package io.github.q7nm.spark.routing;
 
 import io.github.q7nm.spark.network.transport.PeerConnection;
+import io.github.q7nm.spark.files.transit.FileTransitGuard;
+import java.util.function.IntPredicate;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.Packet;
@@ -18,6 +20,7 @@ public class DataRoutingService {
     private final RoutingTable routingTable;
     private final Consumer<Packet> deliveryHandler;
     private final NetworkStatistics statistics;
+    private final FileTransitGuard fileTransit = new FileTransitGuard();
     private volatile RelayPolicy fileRelayPolicy = new RelayPolicy(0);
 
     public void setFileRelayPolicy(RelayPolicy policy) {
@@ -170,22 +173,6 @@ public class DataRoutingService {
             return;
         }
 
-        if (packet.type() == PacketType.FILE_CHUNK || packet.type() == PacketType.FILE_FINISH) {
-            var payload = packet.payload();
-            if (payload == null || !payload.path("fileBytes").isIntegralNumber()
-                    || !payload.path("fileBytes").canConvertToLong()) {
-                throw new IllegalArgumentException("Invalid file relay size");
-            }
-            long bytes = payload.path("fileBytes").asLong();
-            if (bytes < 0 || bytes > io.github.q7nm.spark.files.crypto.FileManifest.MAX_FILE_BYTES
-                    || (packet.type() == PacketType.FILE_CHUNK && bytes == 0)
-                    || !fileRelayPolicy.allows(localNodeId, new io.github.q7nm.spark.protocol.RouteRequirements(
-                            Math.max(1, bytes), List.of()))) {
-                statistics.forwardingFailed();
-                return;
-            }
-        }
-
         String nextHopId = path.get(currentIndex + 1);
 
         Packet forwardedPacket = new Packet(
@@ -199,7 +186,12 @@ public class DataRoutingService {
                 packet.payload());
 
         try {
-            statistics.relayPacket(sendToPeer(nextHopId, forwardedPacket));
+            int bytes = FileTransitGuard.handles(packet.type())
+                    ? sendToPeer(nextHopId, forwardedPacket, size -> fileTransit.admit(
+                            packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(), size))
+                    : sendToPeer(nextHopId, forwardedPacket);
+            if (bytes == 0) statistics.forwardingFailed();
+            else statistics.relayPacket(bytes);
         } catch (IOException | RuntimeException exception) {
             statistics.forwardingFailed();
             throw exception;
@@ -271,12 +263,16 @@ public class DataRoutingService {
             String peerId,
             Packet packet) throws IOException {
 
+        return sendToPeer(peerId, packet, size -> true);
+    }
+
+    private int sendToPeer(String peerId, Packet packet, IntPredicate admit) throws IOException {
         Optional<PeerConnection> connection = peerManager.getConnection(peerId);
 
         if (connection.isEmpty() || connection.get().isClosed()) {
             throw new IOException("Peer is not connected: " + peerId);
         }
 
-        return connection.get().send(packet);
+        return connection.get().send(packet, admit);
     }
 }

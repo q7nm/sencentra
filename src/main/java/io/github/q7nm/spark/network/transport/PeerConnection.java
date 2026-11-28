@@ -92,11 +92,15 @@ public class PeerConnection implements AutoCloseable {
     }
 
     public synchronized int send(Packet packet) throws IOException {
+        return send(packet, size -> true);
+    }
+
+    public synchronized int send(Packet packet, java.util.function.IntPredicate admitFrame) throws IOException {
         if (this.isClosed()) {
             throw new IOException("Connection is closed");
         }
 
-        return codec.write(socket.getOutputStream(), packet);
+        return codec.write(socket.getOutputStream(), packet, admitFrame);
     }
 
     private void readLoop() {

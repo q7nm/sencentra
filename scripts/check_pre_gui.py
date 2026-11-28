@@ -647,8 +647,12 @@ def select_suites(base):
         "src/main/java/io/github/q7nm/spark/protocol/payload/files/FileProofPayload.java",
         "src/test/java/io/github/q7nm/spark/FileLiveCheck.java",
     }
+    file_transit_only = {
+        "src/main/java/io/github/q7nm/spark/files/transit/FileTransitGuard.java",
+        "src/test/java/io/github/q7nm/spark/files/transit/FileTransitCheck.java",
+    }
     selected = set()
-    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only:
+    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only:
         if relevant & typing_only:
             selected.add("typing")
         if relevant & file_crypto_only:
@@ -659,20 +663,24 @@ def select_suites(base):
             selected.update(("file-offers", "file-live"))
         if relevant & file_live_only:
             selected.add("file-live")
+        if relevant & (file_crypto_only | file_live_only | file_transit_only):
+            selected.add("file-transit")
+        if relevant & file_transit_only:
+            selected.add("file-live")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--only", choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live"), help="Run a focused suite")
+    selection.add_argument("--only", choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"), help="Run a focused suite")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = {args.only} if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -700,6 +708,10 @@ def main():
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileOfferCheck"],
                        cwd=ROOT, check=True)
         run_file_offers(classpath)
+
+    if "file-transit" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transit.FileTransitCheck"],
+                       cwd=ROOT, check=True)
 
     if "file-live" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileLiveCheck"],
