@@ -48,7 +48,7 @@ final class GtkPanels {
         return active;
     }
 
-    private final class Panel {
+    final class Panel {
         final Window window = new Window();
         final Box body = new Box(Orientation.VERTICAL, 8);
         final Label status = label("");
@@ -85,7 +85,10 @@ final class GtkPanels {
             }, done);
         }
         <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done) {
-            if (busy || closed) return;
+            stage(action,done,() -> {});
+        }
+        <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done, Runnable cleanup) {
+            if (busy || closed) { cleanup.run(); return; }
             busy = true;
             body.setSensitive(false);
             status.setText("Working…");
@@ -94,8 +97,9 @@ final class GtkPanels {
                     try {
                         action.get().whenComplete((value,error) -> finish(value,error,done));
                     } catch (Exception error) { finish(null,error,done); }
+                    finally { cleanup.run(); }
                 });
-            } catch (RuntimeException error) { finish(null,error,done); }
+            } catch (RuntimeException error) { cleanup.run(); finish(null,error,done); }
         }
         private <T> void finish(T value, Throwable error, Consumer<T> done) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
@@ -114,7 +118,7 @@ final class GtkPanels {
         void close() { window.close(); }
     }
 
-    private static Label label(String text) {
+    static Label label(String text) {
         Label label = new Label(text == null ? "" : text);
         label.setHalign(Align.START);
         label.setWrap(true);
@@ -132,18 +136,18 @@ final class GtkPanels {
         return scroll;
     }
 
-    private static void clear(Box box) {
+    static void clear(Box box) {
         while (box.getFirstChild() != null) box.remove(box.getFirstChild());
     }
 
-    private static Button button(Box box, String text, Runnable action) {
+    static Button button(Box box, String text, Runnable action) {
         var button = Button.withLabel(text);
         button.onClicked(action::run);
         box.append(button);
         return button;
     }
 
-    private static Entry entry(Box box, String title, String value, int max) {
+    static Entry entry(Box box, String title, String value, int max) {
         box.append(label(title));
         Entry entry = new Entry();
         entry.setMaxLength(max);
@@ -166,6 +170,11 @@ final class GtkPanels {
         try { picture.setPaintable(bytes == null ? null : Texture.fromBytes(bytes)); }
         catch (Exception e) { picture.setPaintable(null); }
         finally { if (bytes != null) Arrays.fill(bytes,(byte)0); }
+    }
+
+    void settings() {
+        Panel panel = open("Settings");
+        if (panel != null) new GtkSettings(panel,runtime,changed).show();
     }
 
     void profile() {
@@ -234,6 +243,7 @@ final class GtkPanels {
             button(panel.body,"Remove avatar",() -> panel.run(() -> runtime.getProfileService().clearAvatar(), saved -> {
                 image(avatar,saved.avatar()); changed.run(); panel.status.setText("Avatar removed.");
             }));
+            panel.body.append(label("Node ID"));
             panel.body.append(label(runtime.getNodeId()));
         });
     }
@@ -293,6 +303,10 @@ final class GtkPanels {
                     view.blocked() ? "Unblock this peer?" : "Block messages from this peer?",
                     () -> panel.run(() -> { runtime.setBlocked(peer,!view.blocked()); return null; },
                             ignored -> { changed.run(); panel.close(); })));
+            boolean muted = runtime.getNotificationService().mutedPeers().contains(peer);
+            button(panel.body,muted ? "Unmute notifications" : "Mute notifications",() ->
+                    panel.run(() -> { runtime.getNotificationService().setMuted(peer,!muted); return null; },
+                            ignored -> { changed.run(); panel.close(); }));
             button(panel.body,view.state()==ConversationState.PINNED ? "Unpin" : "Pin",() ->
                     panel.stage(() -> runtime.getChatService().setConversationState(peer,
                             view.state()==ConversationState.PINNED ? ConversationState.NORMAL : ConversationState.PINNED),

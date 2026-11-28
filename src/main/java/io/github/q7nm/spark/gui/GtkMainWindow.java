@@ -219,11 +219,9 @@ final class GtkMainWindow {
         Button searchAll = Button.withLabel("Search history");
         searchAll.onClicked(() -> { if (!actionPending && !choosingFile) panels.search(null, this::jumpTo); });
         sidebar.append(searchAll);
-        Label identity = new Label(session.nodeId().substring(0, 12) + "…");
-        identity.setTooltipText(session.nodeId());
-        compactLabel(identity);
-        identity.setHalign(Align.START);
-        sidebar.append(identity);
+        Button settings = Button.withLabel("Settings");
+        settings.onClicked(() -> { if (!actionPending && !choosingFile) panels.settings(); });
+        sidebar.append(settings);
         Button quit = Button.withLabel("Quit SPARK");
         quit.onClicked(window::close);
         sidebar.append(quit);

@@ -805,6 +805,18 @@ public final class NodeRuntime implements AutoCloseable {
         return NetworkAddresses.advertised(bindAddress, advertisedHost);
     }
 
+    public io.github.q7nm.spark.config.NetworkPreferences getNetworkPreferences() throws SQLException {
+        return io.github.q7nm.spark.config.NetworkPreferences.load(settingsStorage);
+    }
+
+    public void setNetworkPreferences(io.github.q7nm.spark.config.NetworkPreferences next) throws Exception {
+        java.util.Objects.requireNonNull(next);
+        var bind = NetworkAddresses.resolveBind(next.bindHost());
+        if (bind != null && !bind.isLoopbackAddress() && java.net.NetworkInterface.getByInetAddress(bind) == null)
+            throw new IllegalArgumentException("Bind address is not present on this device");
+        next.save(settingsStorage);
+    }
+
     public String getBindHost() {
         return bindAddress == null ? "all interfaces" : bindAddress.getHostAddress();
     }

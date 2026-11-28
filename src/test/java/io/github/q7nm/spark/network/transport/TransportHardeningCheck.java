@@ -101,6 +101,42 @@ public final class TransportHardeningCheck {
             connection.markAuthenticated();
             check(!connection.admitInboundFrame(1024*1024),"repeat authentication reset byte budget");
         }
+        var settingsRoot = java.nio.file.Files.createTempDirectory("spark-network-settings-");
+        try {
+            var database = new io.github.q7nm.spark.storage.DatabaseManager(settingsRoot.resolve("spark.db"));
+            database.initialize();
+            var settings = new io.github.q7nm.spark.storage.SettingsStorage(database);
+            var defaults = io.github.q7nm.spark.config.NetworkPreferences.defaults();
+            check(io.github.q7nm.spark.config.NetworkPreferences.load(settings).equals(defaults),"network defaults");
+            var saved = new io.github.q7nm.spark.config.NetworkPreferences(57726,"::1","localhost");
+            saved.save(settings);
+            var loaded = io.github.q7nm.spark.config.NetworkPreferences.load(
+                    new io.github.q7nm.spark.storage.SettingsStorage(database));
+            check(loaded.equals(saved),"network settings persisted");
+            check(loaded.override(57727,null,null).port()==57727
+                    && loaded.override(57727,null,null).bindHost().equals("::1"),"explicit port override");
+            check(defaults.override(57728,"127.0.0.1",null).advertisedHost()==null,"default recovery override");
+            try {
+                new io.github.q7nm.spark.config.NetworkPreferences(0,null,null);
+                throw new AssertionError("Invalid port accepted");
+            } catch (IllegalArgumentException expected) {}
+            try {
+                new io.github.q7nm.spark.config.NetworkPreferences(57725,"bad host",null);
+                throw new AssertionError("Invalid address accepted");
+            } catch (IllegalArgumentException expected) {}
+            settings.saveSetting("network_startup_v1","broken");
+            try {
+                io.github.q7nm.spark.config.NetworkPreferences.load(settings);
+                throw new AssertionError("Malformed preferences accepted");
+            } catch (java.sql.SQLException expected) {}
+            defaults.save(settings);
+            check(io.github.q7nm.spark.config.NetworkPreferences.load(settings).equals(defaults),"network defaults restored");
+        } finally {
+            try (var files = java.nio.file.Files.walk(settingsRoot)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList())
+                    java.nio.file.Files.deleteIfExists(file);
+            }
+        }
         var stalled=new StalledSocket();
         var connection=new PeerConnection(stalled,codec,p->{},e->{},false,1000,200);
         var worker=Executors.newSingleThreadExecutor();

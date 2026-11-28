@@ -10,6 +10,9 @@ import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.config.ProfileLock;
 import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.config.NetworkPreferences;
+import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.cli.ConsoleColors;
 import io.github.q7nm.spark.cli.PasswordInput;
 
@@ -60,8 +63,9 @@ public final class SparkApplication {
                             try {
                                 NodeIdentity identity = authenticateIdentity(identityManager, identityStorage,
                                         vaultManager, password, confirmation);
-                                runtime = new NodeRuntime(identity, options.port(), options.bindHost(),
-                                        options.advertisedHost(), vaultManager);
+                                var network = networkPreferences(options);
+                                runtime = new NodeRuntime(identity, network.port(), network.bindHost(),
+                                        network.advertisedHost(), vaultManager);
                                 runtime.start();
                                 return new GtkApplication.Session(runtime, identity.nodeId(),
                                         runtime.getProfileName(), runtime.getPort());
@@ -83,11 +87,12 @@ public final class SparkApplication {
                             vaultManager,
                             input);
 
+                    var network = networkPreferences(options);
                     try (NodeRuntime runtime = new NodeRuntime(
                             identity,
-                            options.port(),
-                            options.bindHost(),
-                            options.advertisedHost(),
+                            network.port(),
+                            network.bindHost(),
+                            network.advertisedHost(),
                             vaultManager)) {
 
                         try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
@@ -193,12 +198,23 @@ public final class SparkApplication {
         }
     }
 
+    private static NetworkPreferences networkPreferences(Options options) throws Exception {
+        NetworkPreferences saved;
+        if (options.networkDefaults()) saved = NetworkPreferences.defaults();
+        else {
+            var database = new DatabaseManager();
+            database.initialize();
+            saved = NetworkPreferences.load(new SettingsStorage(database));
+        }
+        return saved.override(options.port(), options.bindHost(), options.advertisedHost());
+    }
+
     private static Options parseOptions(String[] args) throws Exception {
-        int port = DEFAULT_PORT;
+        Integer port = null;
         String bindHost = null;
         String advertisedHost = null;
         Path restore = null, recoveryKey = null;
-        boolean replace = false, networkOptions = false, gui = false;
+        boolean replace = false, networkOptions = false, gui = false, networkDefaults = false;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -232,6 +248,10 @@ public final class SparkApplication {
                         throw new IllegalArgumentException("Host must not be empty");
                     }
                 }
+                case "--network-defaults" -> {
+                    networkOptions = true;
+                    networkDefaults = true;
+                }
                 case "--restore" -> {
                     if (restore!=null || i+1>=args.length) throw new IllegalArgumentException("Usage: --restore <archive>");
                     restore=Path.of(args[++i]);
@@ -243,7 +263,7 @@ public final class SparkApplication {
                 case "--replace" -> replace=true;
                 case "--gui" -> gui=true;
                 case "--help", "-h" -> {
-                    return new Options(port, bindHost, advertisedHost, true, null, null, false, false);
+                    return new Options(port, bindHost, advertisedHost, true, null, null, false, false, networkDefaults);
                 }
                 default -> throw new IllegalArgumentException(
                         "Unknown argument: " + args[i]);
@@ -252,7 +272,7 @@ public final class SparkApplication {
 
         if (restore==null && (replace || recoveryKey!=null)) throw new IllegalArgumentException("Restore options require --restore");
         if (restore!=null && (networkOptions || gui)) throw new IllegalArgumentException("Restore does not start the network or GUI");
-        return new Options(port, bindHost, advertisedHost, false, restore, recoveryKey, replace, gui);
+        return new Options(port, bindHost, advertisedHost, false, restore, recoveryKey, replace, gui, networkDefaults);
     }
 
     private static void printUsage() {
@@ -264,6 +284,7 @@ public final class SparkApplication {
         System.out.println("  --port <port>   TCP port to listen on (default: " + DEFAULT_PORT + ")");
         System.out.println("  --bind <IP>     Listen only on this local address (default: all interfaces)");
         System.out.println("  --host <host>   Override advertised address (default: automatic)");
+        System.out.println("  --network-defaults     Ignore saved network preferences for this launch");
         System.out.println("  --restore <archive>     Restore offline and exit");
         System.out.println("  --replace               Explicitly allow replacement of an existing profile");
         System.out.println("  --recovery-key <file>   Restore using a private recovery key file and a new password");
@@ -272,9 +293,9 @@ public final class SparkApplication {
     }
 
     private record Options(
-            int port,
+            Integer port,
             String bindHost,
             String advertisedHost,
-            boolean help, Path restore, Path recoveryKey, boolean replace, boolean gui) {
+            boolean help, Path restore, Path recoveryKey, boolean replace, boolean gui, boolean networkDefaults) {
     }
 }
