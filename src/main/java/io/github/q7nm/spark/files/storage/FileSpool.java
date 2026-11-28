@@ -236,8 +236,19 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized boolean append(String transferId, int index, byte[] ciphertext)
             throws SQLException, IOException, GeneralSecurityException {
+        return append(transferId, index, ciphertext, false);
+    }
+
+    public synchronized boolean appendIncoming(String transferId, int index, byte[] ciphertext)
+            throws SQLException, IOException, GeneralSecurityException {
+        return append(transferId, index, ciphertext, true);
+    }
+
+    private boolean append(String transferId, int index, byte[] ciphertext, boolean requireAccepted)
+            throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = requireRow(transferId);
+        if (requireAccepted && row.direction() != Direction.IN) throw new SecurityException("Not an incoming file");
         if (ciphertext == null || ciphertext.length > FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD) {
             throw new IllegalArgumentException("Invalid file chunk length");
         }
@@ -268,6 +279,18 @@ public final class FileSpool implements AutoCloseable {
         try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
+                if (requireAccepted) {
+                    try (var query = connection.prepareStatement("""
+                            SELECT 1 FROM file_offers WHERE transfer_id=? AND destination_id=?
+                                AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0
+                            """)) {
+                        query.setString(1, transferId);
+                        query.setString(2, localId);
+                        try (var allowed = query.executeQuery()) {
+                            if (!allowed.next()) throw new IOException("Incoming file is no longer active");
+                        }
+                    }
+                }
                 byte[] existing = readChunk(connection, transferId, index);
                 if (existing != null) throw new SQLException("Concurrent file spool writer");
                 if (!hasDiskSpace(ciphertext.length)) throw new IOException("Insufficient free disk space");
@@ -525,6 +548,8 @@ public final class FileSpool implements AutoCloseable {
                 var delete = connection.prepareStatement("""
                         DELETE FROM file_spools WHERE direction='IN' AND destination_id=?
                             AND state='COMPLETE' AND exported_at IS NULL AND completed_at<=?
+                            AND NOT EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
+                                AND f.state='ACCEPTED' AND f.delivered=0)
                         """)) {
             delete.setString(1, localId);
             delete.setLong(2, now - retention);

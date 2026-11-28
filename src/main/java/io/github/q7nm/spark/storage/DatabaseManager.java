@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 10;
+    private static final int SCHEMA_VERSION = 11;
 
     private final Path databasePath;
 
@@ -234,6 +234,19 @@ public class DatabaseManager {
                         """);
                 statement.execute("""
                         CREATE INDEX idx_file_spools_expiry ON file_spools(direction,state,exported_at,completed_at)
+                        """);
+
+                statement.execute("""
+                        CREATE TABLE file_shard_imports (
+                            reservation_id TEXT PRIMARY KEY,
+                            transfer_id TEXT NOT NULL REFERENCES file_spools(transfer_id) ON DELETE CASCADE,
+                            relay_id TEXT NOT NULL,
+                            receipt BLOB NOT NULL CHECK(length(receipt)=416),
+                            retain_until INTEGER NOT NULL CHECK(retain_until>0)
+                        )
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_file_shard_import_expiry ON file_shard_imports(retain_until)
                         """);
 
                 statement.execute("""
