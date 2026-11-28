@@ -177,6 +177,23 @@ public class DatabaseManager {
                     ON relay_reservations(destination_id, committed, reservation_id)
                     """);
 
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS relay_receipts (
+                        reservation_id TEXT PRIMARY KEY,
+                        relay_id TEXT NOT NULL,
+                        message_id TEXT NOT NULL,
+                        sender_id TEXT NOT NULL,
+                        recipient_id TEXT NOT NULL,
+                        recipient_key BLOB NOT NULL CHECK (length(recipient_key) BETWEEN 1 AND 256),
+                        signature BLOB NOT NULL CHECK (length(signature)=64),
+                        expires_at INTEGER NOT NULL
+                    )
+                    """);
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_relay_receipts_sender
+                    ON relay_receipts(sender_id, reservation_id)
+                    """);
+
             if (!hasColumn(connection, "peers", "nickname")) {
                 statement.execute("ALTER TABLE peers ADD COLUMN nickname TEXT");
             }

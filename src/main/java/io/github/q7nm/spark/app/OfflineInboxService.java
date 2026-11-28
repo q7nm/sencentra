@@ -3,6 +3,7 @@ package io.github.q7nm.spark.app;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.network.RelayDownloadService;
+import io.github.q7nm.spark.network.RelayReceiptService;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.security.OfflineEncryptionService;
 import io.github.q7nm.spark.storage.OfflineImportStorage;
@@ -27,6 +28,7 @@ public final class OfflineInboxService implements AutoCloseable {
 
     private final PeerManager peers;
     private final RelayDownloadService downloads;
+    private final RelayReceiptService receipts;
     private final OfflineEncryptionService encryption;
     private final MessagingService messaging;
     private final OfflineImportStorage imports;
@@ -38,15 +40,17 @@ public final class OfflineInboxService implements AutoCloseable {
         return thread;
     });
     private final Map<String, String> cursors = new HashMap<>();
+    private final Map<String, String> receiptCursors = new HashMap<>();
     private final AtomicBoolean started = new AtomicBoolean();
     private volatile boolean closed;
     private String lastPeerId = "";
 
     public OfflineInboxService(PeerManager peers, RelayDownloadService downloads,
-            OfflineEncryptionService encryption, MessagingService messaging,
+            RelayReceiptService receipts, OfflineEncryptionService encryption, MessagingService messaging,
             OfflineImportStorage imports, ObjectMapper mapper) {
         this.peers = Objects.requireNonNull(peers);
         this.downloads = Objects.requireNonNull(downloads);
+        this.receipts = Objects.requireNonNull(receipts);
         this.encryption = Objects.requireNonNull(encryption);
         this.messaging = Objects.requireNonNull(messaging);
         this.imports = Objects.requireNonNull(imports);
@@ -66,6 +70,7 @@ public final class OfflineInboxService implements AutoCloseable {
             imports.cleanupExpired(System.currentTimeMillis());
             List<String> connected = peers.getConnectedPeerIds().stream().sorted().toList();
             cursors.keySet().retainAll(connected);
+            receiptCursors.keySet().retainAll(connected);
             if (connected.isEmpty()) return;
             int start = 0;
             while (start < connected.size() && connected.get(start).compareTo(lastPeerId) <= 0) {
@@ -76,6 +81,7 @@ public final class OfflineInboxService implements AutoCloseable {
                 String relayId = connected.get((start + i) % connected.size());
                 lastPeerId = relayId;
                 try {
+                    pollReceipts(relayId);
                     pollPeer(relayId);
                 } catch (InterruptedException exception) {
                     throw exception;
@@ -98,11 +104,18 @@ public final class OfflineInboxService implements AutoCloseable {
             if (closed || Thread.currentThread().isInterrupted()) return;
             if (processed >= MAX_OBJECTS_PER_PEER) return;
             cursors.put(relayId, object.id());
-            if (object.kind() != RelayStorage.Kind.MESSAGE
-                    || imports.contains(relayId, object.id(), System.currentTimeMillis())) continue;
+            if (object.kind() != RelayStorage.Kind.MESSAGE) continue;
             processed++;
             try {
-                importObject(relayId, object);
+                var imported = imports.find(relayId, object.id(), System.currentTimeMillis());
+                if (imported.isPresent()) {
+                    if (!object.ownerId().equals(imported.get().sourceId())) {
+                        throw new SecurityException("Imported reservation owner changed");
+                    }
+                    submitReceipt(relayId, object.id(), imported.get().messageId(), object.ownerId());
+                } else {
+                    importObject(relayId, object);
+                }
             } catch (InterruptedException exception) {
                 throw exception;
             } catch (Exception exception) {
@@ -146,6 +159,28 @@ public final class OfflineInboxService implements AutoCloseable {
         messaging.importOfflineMessage(envelope, encryption);
         imports.remember(relayId, object.id(), envelope.messageId(), envelope.sourceId(),
                 object.expiresAt() + CLOCK_TOLERANCE);
+        submitReceipt(relayId, object.id(), envelope.messageId(), envelope.sourceId());
+    }
+
+    private void submitReceipt(String relayId, String reservationId, String messageId, String sourceId)
+            throws Exception {
+        if (!receipts.submit(relayId, reservationId, messageId, sourceId).get(12, TimeUnit.SECONDS)) {
+            throw new IOException("Relay did not accept delivery receipt");
+        }
+    }
+
+    private void pollReceipts(String relayId) throws Exception {
+        var page = receipts.list(relayId, receiptCursors.get(relayId)).get(12, TimeUnit.SECONDS);
+        for (var receipt : page) {
+            if (closed || Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            receiptCursors.put(relayId, receipt.reservationId());
+            try {
+                messaging.acceptOfflineReceipt(receipt, relayId);
+            } catch (Exception exception) {
+                System.err.println("[spark] Offline receipt rejected: " + exception.getClass().getSimpleName());
+            }
+        }
+        if (page.size() < RelayStorage.DOWNLOAD_PAGE_SIZE) receiptCursors.remove(relayId);
     }
 
     @Override

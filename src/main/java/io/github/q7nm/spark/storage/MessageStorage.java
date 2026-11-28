@@ -357,6 +357,21 @@ public class MessageStorage {
         }
     }
 
+    public boolean markOfflineDelivered(String messageId, String senderId, String recipientId)
+            throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var statement = connection.prepareStatement("""
+                        UPDATE messages SET status='DELIVERED', next_attempt_at=0
+                        WHERE message_id=? AND source_id=? AND destination_id=?
+                            AND local_payload IS NOT NULL AND status IN ('QUEUED','SENT')
+                        """)) {
+            statement.setString(1, messageId);
+            statement.setString(2, senderId);
+            statement.setString(3, recipientId);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
     public void updateStatus(String messageId, String status)
             throws SQLException {
 

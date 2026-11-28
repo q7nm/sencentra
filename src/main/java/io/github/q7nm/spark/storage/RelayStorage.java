@@ -1,6 +1,10 @@
 package io.github.q7nm.spark.storage;
 
+import io.github.q7nm.spark.security.OfflineReceipt;
+
 import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -18,6 +22,9 @@ public final class RelayStorage {
     public static final long MAX_QUOTA = 1024 * 1024 * MIB;
     public static final long DISK_RESERVE = 256 * MIB;
     public static final int MAX_RESERVATIONS = 1024;
+    public static final int MAX_RECEIPTS = 8192;
+    public static final int MAX_RECEIPTS_PER_OWNER = 256;
+    public static final long RECEIPT_RETENTION_MILLIS = 7L * 24 * 60 * 60 * 1000;
     public static final int MAX_PER_OWNER = 64;
     public static final int MAX_CHUNK_BYTES = 256 * 1024;
     public static final int MAX_CHUNKS = 65536;
@@ -94,6 +101,7 @@ public final class RelayStorage {
                     result.next();
                     int slots = Math.min(capacity.availableSlots(),
                             Math.max(0, MAX_PER_OWNER - result.getInt(1)));
+                    slots = Math.min(slots, receiptSlots(connection, ownerId));
                     long available = slots == 0 ? 0 : Math.min(capacity.available(),
                             Math.max(0, limits[0] / 4 - result.getLong(2)));
                     return new Capacity(capacity.quota(), capacity.fileQuota(),
@@ -121,10 +129,12 @@ public final class RelayStorage {
             long disk = Math.max(0, Files.getFileStore(database.getDatabasePath())
                     .getUsableSpace() - DISK_RESERVE);
             long available = Math.max(0, Math.min(limits[0] - allocated, disk - outstanding));
-            if (count >= MAX_RESERVATIONS) available = 0;
+            int slots = Math.min(Math.max(0, MAX_RESERVATIONS - count),
+                    receiptSlots(connection, null));
+            if (slots == 0) available = 0;
             return new Capacity(limits[0], limits[1], allocated, fileAllocated, disk,
                     available, Math.max(0, Math.min(available, limits[1] - fileAllocated)),
-                    count, Math.max(0, MAX_RESERVATIONS - count));
+                    count, slots);
         }
     }
 
@@ -154,8 +164,10 @@ public final class RelayStorage {
                 cleanup(connection, now);
                 try (var existing = connection.prepareStatement("""
                         SELECT 1 FROM relay_reservations WHERE reservation_id=?
+                        UNION ALL SELECT 1 FROM relay_receipts WHERE reservation_id=?
                         """)) {
                     existing.setString(1, reservationId);
+                    existing.setString(2, reservationId);
                     try (var result = existing.executeQuery()) {
                         if (result.next()) {
                             transaction.execute("COMMIT");
@@ -179,6 +191,7 @@ public final class RelayStorage {
                     }
                 }
                 if (bytes > available || ownerCount >= MAX_PER_OWNER
+                        || receiptSlots(connection, ownerId) == 0
                         || bytes > Math.max(0, limits[0] / 4 - ownerBytes)) {
                     transaction.execute("COMMIT");
                     return Optional.empty();
@@ -354,6 +367,122 @@ public final class RelayStorage {
         }
     }
 
+    private int receiptSlots(Connection connection, String ownerId) throws SQLException {
+        String sql = ownerId == null
+                ? "SELECT (SELECT COUNT(*) FROM relay_receipts)+(SELECT COUNT(*) FROM relay_reservations)"
+                : "SELECT (SELECT COUNT(*) FROM relay_receipts WHERE sender_id=?)+"
+                    + "(SELECT COUNT(*) FROM relay_reservations WHERE owner_id=?)";
+        try (var query = connection.prepareStatement(sql)) {
+            if (ownerId != null) {
+                query.setString(1, ownerId);
+                query.setString(2, ownerId);
+            }
+            try (var result = query.executeQuery()) {
+                result.next();
+                int limit = ownerId == null ? MAX_RECEIPTS : MAX_RECEIPTS_PER_OWNER;
+                return Math.max(0, limit - result.getInt(1));
+            }
+        }
+    }
+
+    public synchronized boolean acceptReceipt(String localRelayId, String authenticatedRecipient,
+            OfflineReceipt receipt) throws SQLException, GeneralSecurityException, IOException {
+        if (!localRelayId.equals(receipt.relayId())
+                || !authenticatedRecipient.equals(receipt.recipientId())) {
+            throw new GeneralSecurityException("Receipt identity mismatch");
+        }
+        receipt.verify();
+        long now = System.currentTimeMillis();
+        try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                cleanup(connection, now);
+                try (var query = connection.prepareStatement("""
+                        SELECT message_id, sender_id, recipient_id, signature, relay_id
+                        FROM relay_receipts WHERE reservation_id=?
+                        """)) {
+                    query.setString(1, receipt.reservationId());
+                    try (var result = query.executeQuery()) {
+                        if (result.next()) {
+                            boolean same = receipt.messageId().equals(result.getString(1))
+                                    && receipt.senderId().equals(result.getString(2))
+                                    && receipt.recipientId().equals(result.getString(3))
+                                    && MessageDigest.isEqual(receipt.signature(), result.getBytes(4))
+                                    && receipt.relayId().equals(result.getString(5));
+                            transaction.execute("COMMIT");
+                            return same;
+                        }
+                    }
+                }
+                try (var insert = connection.prepareStatement("""
+                        INSERT INTO relay_receipts(reservation_id, relay_id, message_id, sender_id,
+                            recipient_id, recipient_key, signature, expires_at)
+                        SELECT reservation_id, ?, ?, owner_id, destination_id, ?, ?, ?
+                        FROM relay_reservations WHERE reservation_id=? AND owner_id=?
+                            AND destination_id=? AND kind='MESSAGE' AND committed=1 AND expires_at>?
+                            AND (SELECT COUNT(*) FROM relay_receipts)<?
+                            AND (SELECT COUNT(*) FROM relay_receipts WHERE sender_id=?)<?
+                        """)) {
+                    insert.setString(1, receipt.relayId());
+                    insert.setString(2, receipt.messageId());
+                    insert.setBytes(3, receipt.recipientKey());
+                    insert.setBytes(4, receipt.signature());
+                    insert.setLong(5, now + RECEIPT_RETENTION_MILLIS);
+                    insert.setString(6, receipt.reservationId());
+                    insert.setString(7, receipt.senderId());
+                    insert.setString(8, receipt.recipientId());
+                    insert.setLong(9, now);
+                    insert.setInt(10, MAX_RECEIPTS);
+                    insert.setString(11, receipt.senderId());
+                    insert.setInt(12, MAX_RECEIPTS_PER_OWNER);
+                    if (insert.executeUpdate() != 1) {
+                        transaction.execute("COMMIT");
+                        return false;
+                    }
+                }
+                try (var delete = connection.prepareStatement("""
+                        DELETE FROM relay_reservations WHERE reservation_id=? AND owner_id=?
+                            AND destination_id=? AND kind='MESSAGE' AND committed=1
+                        """)) {
+                    delete.setString(1, receipt.reservationId());
+                    delete.setString(2, receipt.senderId());
+                    delete.setString(3, receipt.recipientId());
+                    if (delete.executeUpdate() != 1) throw new SQLException("Receipt object disappeared");
+                }
+                transaction.execute("COMMIT");
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                throw exception;
+            }
+        }
+    }
+
+    public List<OfflineReceipt> listReceipts(String senderId, String afterId) throws SQLException {
+        validateId(senderId);
+        if (afterId != null) validateReservationId(afterId);
+        try (var connection = database.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT relay_id, reservation_id, message_id, sender_id, recipient_id,
+                            recipient_key, signature FROM relay_receipts
+                        WHERE sender_id=? AND reservation_id>? AND expires_at>?
+                        ORDER BY reservation_id LIMIT ?
+                        """)) {
+            query.setString(1, senderId);
+            query.setString(2, afterId == null ? "" : afterId);
+            query.setLong(3, System.currentTimeMillis());
+            query.setInt(4, DOWNLOAD_PAGE_SIZE);
+            var receipts = new ArrayList<OfflineReceipt>();
+            try (var result = query.executeQuery()) {
+                while (result.next()) receipts.add(new OfflineReceipt(result.getString(1),
+                        result.getString(2), result.getString(3), result.getString(4),
+                        result.getString(5), result.getBytes(6), result.getBytes(7)));
+            }
+            return List.copyOf(receipts);
+        }
+    }
+
     public synchronized void cleanupExpired() throws SQLException {
         try (Connection connection = database.getConnection()) {
             cleanup(connection, System.currentTimeMillis());
@@ -361,6 +490,10 @@ public final class RelayStorage {
     }
 
     private void cleanup(Connection connection, long now) throws SQLException {
+        try (var delete = connection.prepareStatement("DELETE FROM relay_receipts WHERE expires_at<=?")) {
+            delete.setLong(1, now);
+            delete.executeUpdate();
+        }
         try (var delete = connection.prepareStatement("""
                 DELETE FROM relay_reservations WHERE expires_at<=?
                     OR (committed=0 AND upload_deadline<=?)

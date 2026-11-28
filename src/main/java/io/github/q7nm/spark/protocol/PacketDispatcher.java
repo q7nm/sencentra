@@ -171,7 +171,7 @@ public class PacketDispatcher {
         TokenBucket global;
         switch (type) {
             case ROUTE_REQUEST, ROUTE_REPLY, PROBE, PROBE_ACK, STORAGE_QUERY, STORAGE_CAPACITY, STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
-                    STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT -> {
+                    STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT -> {
                 local = session.routes;
                 global = globalRoutes;
             }
@@ -333,7 +333,7 @@ public class PacketDispatcher {
             case PROBE -> routeProbeService.processProbe(packet, peerId);
             case PROBE_ACK -> routeProbeService.processProbeAck(packet, peerId);
             case STORAGE_QUERY, STORAGE_CAPACITY, STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
-                    STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT -> storageCapacity.handle(packet, peerId,
+                    STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT -> storageCapacity.handle(packet, peerId,
                     session.connection, session.remoteHello.identityPublicKey());
             case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY ->
                 dataRoutingService.processRoutedPacket(packet, peerId);

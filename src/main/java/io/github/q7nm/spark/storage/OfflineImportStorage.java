@@ -2,6 +2,7 @@ package io.github.q7nm.spark.storage;
 
 import java.sql.SQLException;
 import java.util.Objects;
+import java.util.Optional;
 
 public final class OfflineImportStorage {
 
@@ -12,17 +13,22 @@ public final class OfflineImportStorage {
         this.database = Objects.requireNonNull(database);
     }
 
-    public boolean contains(String relayId, String reservationId, long now) throws SQLException {
+    public record Imported(String messageId, String sourceId) {
+    }
+
+    public Optional<Imported> find(String relayId, String reservationId, long now) throws SQLException {
         try (var connection = database.getConnection();
                 var query = connection.prepareStatement("""
-                        SELECT 1 FROM offline_imports
+                        SELECT message_id, source_id FROM offline_imports
                         WHERE relay_id=? AND reservation_id=? AND expires_at>?
                         """)) {
             query.setString(1, relayId);
             query.setString(2, reservationId);
             query.setLong(3, now);
             try (var result = query.executeQuery()) {
-                return result.next();
+                return result.next()
+                        ? Optional.of(new Imported(result.getString(1), result.getString(2)))
+                        : Optional.empty();
             }
         }
     }

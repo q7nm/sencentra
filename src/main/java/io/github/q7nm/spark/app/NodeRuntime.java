@@ -257,7 +257,7 @@ public final class NodeRuntime implements AutoCloseable {
                 offlineDelivery,
                 this::connectKnownPeer);
         this.offlineInbox = new OfflineInboxService(peerManager, storageCapacity.downloads(),
-                offlineEncryption, messagingService, new OfflineImportStorage(databaseManager),
+                storageCapacity.receipts(), offlineEncryption, messagingService, new OfflineImportStorage(databaseManager),
                 objectMapper);
 
         this.contactService = new ContactService(identity.nodeId(), contactStorage,

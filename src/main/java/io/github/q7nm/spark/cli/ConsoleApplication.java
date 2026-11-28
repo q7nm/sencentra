@@ -156,7 +156,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 capacity.quota() / 1048576, capacity.fileQuota() / 1048576, capacity.allocated());
         System.out.printf(Locale.ROOT, "Available=%d bytes, files=%d bytes, slots=%d%n",
                 capacity.available(), capacity.fileAvailable(), capacity.availableSlots());
-        System.out.println("Offline text placement and retrieval are enabled; relay delivery receipts are not implemented yet.");
+        System.out.println("Offline text placement, retrieval and signed delivery receipts are enabled.");
     }
 
     private void queryStoragePeer(String[] parts) throws Exception {

@@ -12,6 +12,7 @@ import io.github.q7nm.spark.security.EncryptionService;
 import io.github.q7nm.spark.security.HistoryEncryptionService;
 import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.security.OfflineEncryptionService;
+import io.github.q7nm.spark.security.OfflineReceipt;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.security.SessionKeys;
 import io.github.q7nm.spark.storage.MessageStorage;
@@ -446,6 +447,30 @@ public class MessagingService {
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
             if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+        }
+    }
+
+    public void acceptOfflineReceipt(OfflineReceipt receipt, String authenticatedRelayId)
+            throws Exception {
+        if (!identity.nodeId().equals(receipt.senderId())
+                || !authenticatedRelayId.equals(receipt.relayId())) {
+            throw new GeneralSecurityException("Offline receipt identity mismatch");
+        }
+        receipt.verify();
+        var stored = messageStorage.findMessageById(receipt.messageId());
+        if (stored.isEmpty()) return;
+        if (!identity.nodeId().equals(stored.get().sourceId())
+                || !receipt.recipientId().equals(stored.get().destinationId())) {
+            throw new GeneralSecurityException("Receipt does not match original message");
+        }
+        if (messageStorage.markOfflineDelivered(receipt.messageId(), identity.nodeId(),
+                receipt.recipientId())) {
+            notifyConversationsChanged();
+            try {
+                deliveryHandler.accept(receipt.messageId());
+            } catch (RuntimeException exception) {
+                System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
+            }
         }
     }
 
