@@ -6,8 +6,8 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.4 GTK typing correction, ожидает ручного повторного теста.** Владелец подтвердил остальную переписку на e933ebb; далее 23.5 attachments, оформление в 23.10.
-- **CI:** 65af412 / 46146665915 и 5341fcb / 46147505110 success; 9723cf3 / 46147814461, dae5d26 / 46148152808, e933ebb / 46148605591 in_progress на момент проверки. Новый коммит требует своего CI.
+- **Точка продолжения: 23.5 GTK file operations реализованы, ждут сборки/ручной проверки.** Владелец подтвердил typing correction 0c8af4e; 23.4 закрыт по проверке владельца с оговоркой forwarding later. Далее 23.6 profile/contact management, forwarding, previews.
+- **CI:** 9723cf3 / 46147814461 и 5341fcb / 46147505110 success; dae5d26 / 46148152808, e933ebb / 46148605591, 0c8af4e / 46148963744 in_progress на момент проверки. Новый коммит требует своего CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
@@ -234,7 +234,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
 | 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.3 приняты по переходу владельца; 23.4 text chat actions реализованы, ожидают проверки |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.4 приняты; 23.5 file operations реализованы, ожидают проверки |
 
 **Правила подсчёта:**
 
@@ -931,3 +931,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.4 typing correction (28.11.2026)
 
 - Владелец: переписка в целом работает, typing не виден, интерфейс визуально не устраивает. Parent e933ebb249d8dbd96f6f61e654242fe09c038f55. Подтверждённый кодовый пробел: TypingService.setTyping returns false without E2E session; GUI select did not prepare a session/route, contact creation preparation is not permanent. Exact observed failure not reproduced locally. GTK now publishes recent real input intent immediately and on 500ms tick, off-thread coalesced worker checks privacy, route/session and prepares if missing, one pending preparation, per-current-peer 5s retry throttle. Does not send after stale intent check, stop on input expiry, change, send, close; already queued packets may still arrive until core TTL. Incoming snapshot refreshed on TypingChanged and tick, visible under chat header. No DB reads or session preparation on GTK thread. Core protocol/privacy unchanged. Existing typing TTL6s/refresh2s. Verify with two contacts, type continuously for several seconds before first send and after restart, stop/switch, confirm privacy-off suppression. Target python3 scripts/check_pre_gui.py --only typing privacy; native GTK build/run not performed by agent. Full CI on push. Styling later, no change to total stage count.
+
+
+### Журнал: 23.5 GTK attachments (28.11.2026)
+
+- Владелец подтвердил работу typing на 0c8af4e. Parent 0c8af4e6c5b800a3f473ec34713d4162edd5a1c4; CI 9723cf3, 5341fcb success, later pending. Native GTK FileDialog (4.10+) open/save via GIO async callback, local file URI only; original files and explicit compressed PNG/JPEG, composer caption/reply, preserve text on error, FileOperations existing queue. FileAttachment capabilities gate accept/reject, pause/resume, cancellation confirmation, verified export, remove local copy, expired retry; own caption edit via existing ChatService. Local operation snapshot progress vs confirmed file delivery, max 99% before verification, zero-byte safe. FileOperationsChanged invalidates snapshots. Modal chooser and action guards prevent peer switch during selection. No changes to core, wire, schema. Inline image thumbnails, forwarding, full styling later. Verify two nodes: original and compressed, manual accept (large file), pause/resume/cancel, verified save, remove/retry, caption/reply. Native GUI compile/run not performed by agent; full CI on push.

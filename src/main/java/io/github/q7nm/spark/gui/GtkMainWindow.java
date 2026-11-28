@@ -1,6 +1,13 @@
 package io.github.q7nm.spark.gui;
 
 import io.github.q7nm.spark.app.AppEvent;
+import io.github.q7nm.spark.app.FileOperations;
+import io.github.q7nm.spark.files.image.ImageCompression;
+import io.github.q7nm.spark.messaging.model.FileAttachment;
+import org.gnome.gtk.FileDialog;
+import org.gnome.gtk.ProgressBar;
+import java.nio.file.Path;
+import java.net.URI;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
@@ -47,7 +54,7 @@ final class GtkMainWindow {
     private record Row(String peerId, String label, String detail) {}
     private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
-                            boolean older, int connected) {}
+                            boolean older, int connected, List<FileOperations.Snapshot> operations) {}
 
     private final ApplicationWindow window;
     private final GtkApplication.Session session;
@@ -78,6 +85,11 @@ final class GtkMainWindow {
     private final Button saveContact = Button.withLabel("Save contact");
     private final TextView composer = new TextView();
     private final Button send = Button.withLabel("Send");
+    private final Button sendFile = Button.withLabel("Send file");
+    private final Button sendImage = Button.withLabel("Compress image");
+    private final ProgressBar localProgress = new ProgressBar();
+    private boolean choosingFile;
+    private FileDialog activeFileDialog;
     private final Button markRead = Button.withLabel("Mark page read");
     private final Label typing = new Label("");
     private final Label context = new Label("");
@@ -214,10 +226,17 @@ final class GtkMainWindow {
         input.setHexpand(true);
         composeRow.append(input);
         composeRow.append(send);
+        composeRow.append(sendFile);
+        composeRow.append(sendImage);
         chat.append(composeRow);
+        localProgress.setShowText(true);
+        localProgress.setVisible(false);
+        chat.append(localProgress);
         actionStatus.setWrap(true);
         chat.append(actionStatus);
         send.onClicked(this::submit);
+        sendFile.onClicked(() -> chooseFile(false));
+        sendImage.onClicked(() -> chooseFile(true));
         markRead.onClicked(this::markDisplayedRead);
         confirm.onClicked(() -> {
             Runnable action = confirmation;
@@ -279,7 +298,8 @@ final class GtkMainWindow {
                 requestTypingWork();
             }
             if (event instanceof AppEvent.ConversationsChanged || event instanceof AppEvent.DirectoryChanged
-                    || event instanceof AppEvent.NetworkChanged || event instanceof AppEvent.FileTransfersChanged) {
+                    || event instanceof AppEvent.NetworkChanged || event instanceof AppEvent.FileTransfersChanged
+                    || event instanceof AppEvent.FileOperationsChanged) {
                 invalidate();
             }
         });
@@ -371,7 +391,7 @@ final class GtkMainWindow {
     }
 
     private void select(Row row) {
-        if (actionPending) return;
+        if (actionPending || choosingFile) return;
         if (Objects.equals(selected, row.peerId()) && historyOffset == 0) return;
         if (!Objects.equals(selected, row.peerId())) {
             if (!saveDraft()) return;
@@ -477,11 +497,12 @@ final class GtkMainWindow {
         boolean older = history.size() > PAGE_SIZE;
         return new Snapshot(List.copyOf(entries.subList(0, Math.min(PAGE_SIZE, entries.size()))),
                 more, List.copyOf(history.subList(older ? 1 : 0, history.size())), older,
-                runtime.getConnectedPeerCount());
+                runtime.getConnectedPeerCount(), runtime.getFileOperations().operations());
     }
 
     private void render(Request request, Snapshot snapshot) {
         status.setText("");
+        renderLocalProgress(snapshot.operations());
         connection.setText(snapshot.connected() + " directly connected peers · port " + session.port());
         page.setText(Integer.toString(request.offset() / PAGE_SIZE + 1));
         previous.setSensitive(request.offset() > 0);
@@ -532,10 +553,7 @@ final class GtkMainWindow {
         text.setSelectable(true);
         text.setHalign(Align.START);
         if (message.attachment() != null) {
-            Label file = new Label("File: " + message.attachment().fileName());
-            file.setWrap(true);
-            file.setMaxWidthChars(56);
-            bubble.append(file);
+            addAttachment(bubble, message.attachment());
         }
         bubble.append(text);
         Label meta = new Label(TIME.format(Instant.ofEpochMilli(message.createdAt()))
@@ -563,17 +581,175 @@ final class GtkMainWindow {
             if (message.outgoing()) addAction(actions, "Delete for all", () -> chooseDelete(message, true));
             bubble.append(actions);
         } else {
-            Box actions = new Box(Orientation.HORIZONTAL, 3);
-            addAction(actions, "Reply", () -> chooseReply(message));
-            bubble.append(actions);
+            addFileActions(bubble, message);
         }
         messages.append(bubble);
+    }
+
+    private static String bytes(long value) {
+        if (value < 1024) return value + " B";
+        if (value < 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f KiB", value / 1024.0);
+        return String.format(java.util.Locale.ROOT, "%.1f MiB", value / (1024.0 * 1024));
+    }
+
+    private void addAttachment(Box bubble, FileAttachment file) {
+        Label name = new Label("File: " + file.fileName());
+        name.setWrap(true);
+        name.setMaxWidthChars(56);
+        bubble.append(name);
+        Label state = new Label(file.phase() + " · " + bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
+        state.setWrap(true);
+        bubble.append(state);
+        if (file.phase() == FileAttachment.Phase.TRANSFERRING
+                || file.phase() == FileAttachment.Phase.PAUSED
+                || file.phase() == FileAttachment.Phase.VERIFYING
+                || file.delivered()) {
+            ProgressBar progress = new ProgressBar();
+            double fraction = file.size() == 0 ? 0 : (double) file.confirmedBytes() / file.size();
+            progress.setFraction(file.delivered() ? 1 : Math.min(0.99, fraction));
+            progress.setShowText(true);
+            progress.setText(file.delivered() ? "Verified delivery"
+                    : file.phase() == FileAttachment.Phase.VERIFYING ? "Awaiting verification"
+                    : bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
+            bubble.append(progress);
+        }
+        if (file.delivered() && !file.localCopyAvailable()) bubble.append(new Label("Local copy unavailable"));
+        if (file.exported()) bubble.append(new Label("Saved previously"));
+    }
+
+    private void addFileActions(Box bubble, ConversationMessage message) {
+        FileAttachment file = message.attachment();
+        String id = file.transferId();
+        var files = runtime.getFileOperations();
+        Box actions = new Box(Orientation.HORIZONTAL, 3);
+        addAction(actions, "Reply", () -> chooseReply(message));
+        if (message.outgoing()) addAction(actions, "Edit caption", () -> chooseEdit(message));
+        if (file.canDecide()) {
+            addAction(actions, "Accept", () -> fileAction(() -> files.decide(id, true), "File accepted."));
+            addAction(actions, "Reject", () -> confirmFile("Reject this file?", () -> files.decide(id, false), "File rejected."));
+        }
+        if (file.canPause()) addAction(actions, "Pause", () -> fileAction(() -> files.pause(id), "Transfer paused locally."));
+        if (file.canResume()) addAction(actions, "Resume", () -> fileAction(() -> files.resume(id), "Local pause released."));
+        if (file.canCancel()) addAction(actions, "Cancel transfer",
+                () -> confirmFile("Cancel this transfer?", () -> files.cancel(id), "Transfer cancelled."));
+        if (file.canExport()) addAction(actions, "Save as…", () -> chooseExport(message));
+        if (file.delivered() && file.localCopyAvailable()) addAction(actions, "Remove copy",
+                () -> confirmFile("Remove the local stored copy? Exported files and history are retained.",
+                        () -> files.remove(id), "Local copy removed."));
+        if (message.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable()) {
+            addAction(actions, "Retry", () -> fileAction(() -> files.retry(message.peerId(), id), "New file offer queued."));
+        }
+        bubble.append(actions);
+    }
+
+    private void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String message) {
+        perform(() -> operation.get().completion(), message, () -> {});
+    }
+
+    private void confirmFile(String prompt, Supplier<? extends FileOperations.Operation<?>> operation, String message) {
+        if (actionPending || choosingFile) return;
+        cancelAction();
+        context.setText(prompt);
+        confirmation = () -> fileAction(operation, message);
+        updateComposer();
+    }
+
+    private static Path localPath(org.gnome.gio.File file) {
+        if (file == null) throw new IllegalArgumentException("No file selected");
+        URI uri = URI.create(file.getUri());
+        if (!"file".equalsIgnoreCase(uri.getScheme())) throw new IllegalArgumentException("Choose a local file");
+        return Path.of(uri);
+    }
+
+    private void chooseFile(boolean compressed) {
+        if (selected == null || actionPending || choosingFile || editId != null || confirmation != null) return;
+        String peer = selected, reply = replyId, caption = composeText();
+        FileDialog dialog = new FileDialog();
+        dialog.setTitle(compressed ? "Choose PNG or JPEG to compress and send" : "Choose file to send as original");
+        dialog.setModal(true);
+        activeFileDialog = dialog;
+        choosingFile = true;
+        updateComposer();
+        dialog.open(window, null, result -> {
+            Path source = null;
+            try {
+                source = localPath(dialog.openFinish(result));
+            } catch (org.javagi.base.GErrorException dismissed) {
+            } catch (IllegalArgumentException invalid) {
+                if (!closed.get()) actionStatus.setText("Choose a local file.");
+            } finally {
+                activeFileDialog = null;
+                choosingFile = false;
+            }
+            if (closed.get()) return;
+            updateComposer();
+            if (source == null || !Objects.equals(selected, peer)) return;
+            Path chosen = source;
+            stopTyping();
+            perform(() -> {
+                var files = runtime.getFileOperations();
+                return (compressed ? files.offerImage(peer, chosen, ImageCompression.Mode.COMPRESSED, caption, reply)
+                        : files.offer(peer, chosen, caption, reply)).completion();
+            }, "File offer queued.", () -> {
+                setComposer("");
+                replyId = editId = originalDraft = null;
+                description = "";
+                historyOffset = 0;
+            });
+        });
+    }
+
+    private void chooseExport(ConversationMessage message) {
+        if (!current(message) || choosingFile || !message.attachment().canExport()) return;
+        FileAttachment file = message.attachment();
+        FileDialog dialog = new FileDialog();
+        dialog.setTitle("Save verified file");
+        dialog.setModal(true);
+        String name = file.fileName();
+        if (name != null && !name.isBlank() && !name.equals(".") && !name.equals("..")
+                && name.chars().noneMatch(c -> c == '/' || c == '\\' || Character.isISOControl(c))) {
+            dialog.setInitialName(name);
+        }
+        activeFileDialog = dialog;
+        choosingFile = true;
+        updateComposer();
+        dialog.save(window, null, result -> {
+            Path destination = null;
+            try {
+                destination = localPath(dialog.saveFinish(result));
+            } catch (org.javagi.base.GErrorException dismissed) {
+            } catch (IllegalArgumentException invalid) {
+                if (!closed.get()) actionStatus.setText("Choose a local destination.");
+            } finally {
+                activeFileDialog = null;
+                choosingFile = false;
+            }
+            if (closed.get()) return;
+            updateComposer();
+            if (destination == null || !current(message)) return;
+            Path chosen = destination;
+            fileAction(() -> runtime.getFileOperations().export(file.transferId(), chosen), "Verified file saved.");
+        });
+    }
+
+    private void renderLocalProgress(List<FileOperations.Snapshot> operations) {
+        localProgress.setVisible(!operations.isEmpty());
+        if (operations.isEmpty()) return;
+        FileOperations.Snapshot operation = operations.getFirst();
+        if (operation.determinate() && operation.totalBytes() > 0) {
+            localProgress.setFraction((double) operation.processedBytes() / operation.totalBytes());
+        } else {
+            localProgress.pulse();
+        }
+        localProgress.setText(operation.kind() + " · " + operation.phase()
+                + (operation.determinate() ? " · " + bytes(operation.processedBytes())
+                        + " / " + bytes(operation.totalBytes()) : ""));
     }
 
     private void addAction(Box box, String label, Runnable action) {
         Button button = Button.withLabel(label);
         button.onClicked(() -> {
-            if (!actionPending) action.run();
+            if (!actionPending && !choosingFile) action.run();
         });
         box.append(button);
     }
@@ -614,7 +790,9 @@ final class GtkMainWindow {
     }
 
     private void updateComposer() {
-        boolean enabled = selected != null && !actionPending;
+        boolean enabled = selected != null && !actionPending && !choosingFile;
+        sendFile.setSensitive(enabled && editId == null && confirmation == null);
+        sendImage.setSensitive(enabled && editId == null && confirmation == null);
         composer.setSensitive(enabled);
         addContact.setSensitive(mode != Mode.DISCOVERED && !actionPending);
         saveContact.setSensitive(!actionPending);
@@ -678,7 +856,7 @@ final class GtkMainWindow {
     }
 
     private void submit() {
-        if (selected == null || actionPending || confirmation != null) return;
+        if (selected == null || actionPending || choosingFile || confirmation != null) return;
         String text = composeText();
         if (text.isBlank()) return;
         if (text.length() > 262144) {
@@ -699,7 +877,7 @@ final class GtkMainWindow {
     }
 
     private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after) {
-        if (actionPending || closed.get()) return;
+        if (actionPending || choosingFile || closed.get()) return;
         actionPending = true;
         updateComposer();
         actionStatus.setText("Working…");
@@ -745,7 +923,7 @@ final class GtkMainWindow {
     private void updateTyping() {
         String peer = selected;
         boolean active = peer != null && window.isActive() && !actionPending
-                && editId == null && lastInput != 0
+                && !choosingFile && editId == null && lastInput != 0
                 && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
         typingIntent.set(active ? peer : null);
         requestTypingWork();

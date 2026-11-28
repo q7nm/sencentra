@@ -495,3 +495,8 @@ XDG_DATA_HOME="$HOME/.local/share/spark-test-b" XDG_CONFIG_HOME="$HOME/.config/s
 ```
 
 Copy B's Node ID from its sidebar. In A, choose Add contact, enter B's ID, host 127.0.0.1, peer port 57726 and save. In B, add A using A's ID and peer port 57725. Select the contact and send a message. The manually specified address is the recipient's endpoint, not the local listening port. LAN multicast discovery is not required for this test. If the primary profile already occupies either port, stop it or choose distinct free ports.
+
+
+### GTK attachments
+
+Select a contact and click **Send file** to choose an original file, or **Compress image** to choose a PNG/JPEG for the existing bounded compression pipeline. The composer text becomes the optional caption and the selected reply is preserved. File selection is local only. Accept/reject, pause/resume, cancel, save verified incoming files, remove local copies and retry expired outgoing files are available when the core attachment state allows them. Local preparation progress is separate from network delivery; the latter reaches 100% only on verified delivery. Native file dialogs require GTK 4.10 or later. Image thumbnails and inline previews are not yet implemented. Existing destination files remain subject to the core's export restrictions.
