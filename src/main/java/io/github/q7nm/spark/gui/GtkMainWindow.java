@@ -40,7 +40,7 @@ final class GtkMainWindow {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd MMM HH:mm")
             .withZone(ZoneId.systemDefault());
 
-    private enum Mode { CHATS, CONTACTS, ARCHIVE }
+    private enum Mode { CHATS, CONTACTS, ARCHIVE, DISCOVERED }
 
     private record Row(String peerId, String label, String detail) {}
     private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
@@ -67,6 +67,13 @@ final class GtkMainWindow {
     private final Button chats = Button.withLabel("Chats");
     private final Button contacts = Button.withLabel("Contacts");
     private final Button archive = Button.withLabel("Archive");
+    private final Button addContact = Button.withLabel("Add contact");
+    private final Box manualContact = new Box(Orientation.VERTICAL, 4);
+    private final Entry contactId = new Entry();
+    private final Entry contactName = new Entry();
+    private final Entry contactHost = new Entry();
+    private final Entry contactPort = new Entry();
+    private final Button saveContact = Button.withLabel("Save contact");
     private final TextView composer = new TextView();
     private final Button send = Button.withLabel("Send");
     private final Button markRead = Button.withLabel("Mark page read");
@@ -120,11 +127,30 @@ final class GtkMainWindow {
         modes.append(contacts);
         modes.append(archive);
         sidebar.append(modes);
+        sidebar.append(addContact);
         search.setPlaceholderText("Search contacts");
         search.setMaxLength(256);
         search.setVisible(false);
         sidebar.append(search);
         sidebar.append(scroll(rows));
+        Label manualTitle = new Label("Or add a node manually");
+        manualTitle.setHalign(Align.START);
+        manualContact.append(manualTitle);
+        contactId.setPlaceholderText("Node ID (64 hex characters)");
+        contactId.setMaxLength(64);
+        manualContact.append(contactId);
+        contactName.setPlaceholderText("Local nickname (optional)");
+        contactName.setMaxLength(64);
+        manualContact.append(contactName);
+        contactHost.setPlaceholderText("IP or hostname (optional)");
+        contactHost.setMaxLength(255);
+        manualContact.append(contactHost);
+        contactPort.setPlaceholderText("Peer TCP port (default 57725)");
+        contactPort.setMaxLength(5);
+        manualContact.append(contactPort);
+        manualContact.append(saveContact);
+        manualContact.setVisible(false);
+        sidebar.append(manualContact);
         Box pagination = new Box(Orientation.HORIZONTAL, 4);
         pagination.append(previous);
         pagination.append(page);
@@ -220,6 +246,9 @@ final class GtkMainWindow {
         chats.onClicked(() -> switchMode(Mode.CHATS));
         contacts.onClicked(() -> switchMode(Mode.CONTACTS));
         archive.onClicked(() -> switchMode(Mode.ARCHIVE));
+        addContact.onClicked(() -> switchMode(Mode.DISCOVERED));
+        saveContact.onClicked(this::saveManualContact);
+        contactPort.onActivate(this::saveManualContact);
         search.onChanged(() -> { offset = 0; refresh(); });
         previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(); });
         next.onClicked(() -> { offset += PAGE_SIZE; refresh(); });
@@ -252,11 +281,76 @@ final class GtkMainWindow {
     private void switchMode(Mode nextMode) {
         mode = nextMode;
         offset = 0;
-        search.setVisible(mode == Mode.CONTACTS);
+        search.setVisible(mode == Mode.CONTACTS || mode == Mode.DISCOVERED);
+        search.setPlaceholderText(mode == Mode.DISCOVERED ? "Search discovered nodes" : "Search contacts");
+        manualContact.setVisible(mode == Mode.DISCOVERED);
+        addContact.setSensitive(mode != Mode.DISCOVERED && !actionPending);
         chats.setSensitive(mode != Mode.CHATS);
         contacts.setSensitive(mode != Mode.CONTACTS);
         archive.setSensitive(mode != Mode.ARCHIVE);
         refresh();
+    }
+
+    private void saveManualContact() {
+        if (actionPending) return;
+        String id = contactId.getText().strip().toLowerCase(java.util.Locale.ROOT);
+        String name = contactName.getText().strip();
+        String host = contactHost.getText().strip();
+        String portText = contactPort.getText().strip();
+        Integer port = null;
+        if (!id.matches("[0-9a-f]{64}") || id.equals(session.nodeId())) {
+            actionStatus.setText("Enter the other node's 64-character Node ID.");
+            return;
+        }
+        if (name.length() > 64 || name.chars().anyMatch(Character::isISOControl)) {
+            actionStatus.setText("Invalid nickname.");
+            return;
+        }
+        if (host.isEmpty() && !portText.isEmpty()) {
+            actionStatus.setText("Enter the peer address when specifying a port.");
+            return;
+        }
+        if (!host.isEmpty()) {
+            try {
+                port = portText.isEmpty() ? io.github.q7nm.spark.config.NetworkLimits.DEFAULT_PORT
+                        : Integer.parseInt(portText);
+                if (port < 1 || port > 65535 || host.length() > 255
+                        || host.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))) {
+                    throw new IllegalArgumentException();
+                }
+            } catch (IllegalArgumentException e) {
+                actionStatus.setText("Invalid peer address or TCP port.");
+                return;
+            }
+        }
+        saveNewContact(id, name.isEmpty() ? null : name, host.isEmpty() ? null : host,
+                port, name.isEmpty() ? id : name);
+    }
+
+    private void saveNewContact(String id, String name, String host, Integer port, String label) {
+        if (actionPending || closed.get()) return;
+        perform(() -> {
+            try {
+                var service = runtime.getContactService();
+                service.addContact(id, name);
+                if (host != null) service.setManualAddress(id, host, port);
+                try {
+                    service.resolveContact(id);
+                } catch (RuntimeException ignored) {
+                }
+                return java.util.concurrent.CompletableFuture.completedFuture(null);
+            } catch (Exception exception) {
+                return java.util.concurrent.CompletableFuture.failedFuture(exception);
+            }
+        }, "Contact saved. Messages can be queued even when the peer is offline.", () -> {
+            contactId.setText("");
+            contactName.setText("");
+            contactHost.setText("");
+            contactPort.setText("");
+            search.setText("");
+            switchMode(Mode.CONTACTS);
+            select(new Row(id, label, "Contact"));
+        });
     }
 
     private void select(Row row) {
@@ -294,7 +388,7 @@ final class GtkMainWindow {
     }
 
     private Request request() {
-        return new Request(mode, mode == Mode.CONTACTS ? search.getText() : "", offset, selected, historyOffset);
+        return new Request(mode, mode == Mode.CONTACTS || mode == Mode.DISCOVERED ? search.getText() : "", offset, selected, historyOffset);
     }
 
     private void refresh() {
@@ -343,11 +437,12 @@ final class GtkMainWindow {
 
     private Snapshot load(Request request) throws Exception {
         List<Row> entries;
-        if (request.mode() == Mode.CONTACTS) {
-            List<DirectoryEntry> found = runtime.getContactService().getContacts(
-                    request.query(), PAGE_SIZE + 1, request.offset());
+        if (request.mode() == Mode.CONTACTS || request.mode() == Mode.DISCOVERED) {
+            List<DirectoryEntry> found = request.mode() == Mode.CONTACTS
+                    ? runtime.getContactService().getContacts(request.query(), PAGE_SIZE + 1, request.offset())
+                    : runtime.getContactService().searchDiscovered(request.query(), PAGE_SIZE + 1, request.offset());
             entries = found.stream().map(entry -> new Row(entry.nodeId(), entry.label(),
-                    entry.directlyConnected() ? "Directly connected" : "Contact")).toList();
+                    entry.directlyConnected() ? "Directly connected" : request.mode() == Mode.DISCOVERED ? "Known node" : "Contact")).toList();
         } else {
             List<ConversationSummary> found = runtime.getChatService().getConversations(
                     PAGE_SIZE + 1, request.offset(), request.mode() == Mode.ARCHIVE);
@@ -379,14 +474,17 @@ final class GtkMainWindow {
                 || !last.rows().equals(snapshot.rows()) || !Objects.equals(lastRequest.peerId(), request.peerId())) {
             clear(rows);
             for (Row row : snapshot.rows()) {
-                Button button = Button.withLabel(shortText(row.label(), 48) + "\n" + row.detail());
+                Button button = Button.withLabel((request.mode() == Mode.DISCOVERED ? "+ " : "") + shortText(row.label(), 48) + "\n" + row.detail());
                 button.setTooltipText(row.peerId());
                 button.setHexpand(true);
                 if (row.peerId().equals(selected)) button.addCssClass("suggested-action");
-                button.onClicked(() -> select(row));
+                button.onClicked(() -> {
+                    if (request.mode() == Mode.DISCOVERED) saveNewContact(row.peerId(), null, null, null, row.label());
+                    else select(row);
+                });
                 rows.append(button);
             }
-            if (snapshot.rows().isEmpty()) rows.append(new Label("No entries"));
+            if (snapshot.rows().isEmpty()) rows.append(new Label(request.mode() == Mode.DISCOVERED ? "No discovered nodes. Add manually below." : "No entries"));
         }
 
         if (last == null || !Objects.equals(lastRequest.peerId(), request.peerId())
@@ -499,6 +597,8 @@ final class GtkMainWindow {
     private void updateComposer() {
         boolean enabled = selected != null && !actionPending;
         composer.setSensitive(enabled);
+        addContact.setSensitive(mode != Mode.DISCOVERED && !actionPending);
+        saveContact.setSensitive(!actionPending);
         send.setSensitive(enabled && !composeText().isBlank() && confirmation == null);
         send.setLabel(editId == null ? "Send" : "Save edit");
         confirm.setVisible(confirmation != null);

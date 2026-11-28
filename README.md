@@ -37,7 +37,7 @@ mvn compile exec:exec@gtk
 
 The GUI is launched in a separate JVM. Maven automatically applies the macOS and Windows profiles; Linux uses the default native-access flag. On macOS, the JVM starts GTK on the first thread and searches Homebrew library directories. On Windows, the default library path is C:/msys64/mingw64/bin. Override either with `-Dspark.gtk.libraryPath=...` if needed. Override the GTK application's network options with `-Dspark.gtk.args="--port 5001 --bind 127.0.0.1"`.
 
-Create a profile or unlock an existing vault in the GTK window. Authentication and startup run on a background worker; the window cannot close during an active startup attempt. Close the main window to stop the node and release its profile lock. The default CLI entry point remains `mvn exec:java`. Enter unlocks an existing profile; on first launch it moves from the first password field to confirmation and submits from confirmation. The main window shows paged chats, archived chats, saved contacts and paged local message history. Contact search is local. Text messages can be sent with Enter (Shift+Enter inserts a newline), replied to, edited, retried when expired or deleted with explicit confirmation. Mark page read marks only the loaded unread message IDs via the core privacy policy. Typing indicators use the existing ephemeral protocol. Up to 64 inactive drafts are retained in memory until shutdown; failed sends keep their text. Adding contacts, forwarding and native notifications are not yet connected. Native GUI support on Windows and macOS has not yet been verified.
+Create a profile or unlock an existing vault in the GTK window. Authentication and startup run on a background worker; the window cannot close during an active startup attempt. Close the main window to stop the node and release its profile lock. The default CLI entry point remains `mvn exec:java`. Enter unlocks an existing profile; on first launch it moves from the first password field to confirmation and submits from confirmation. The main window shows paged chats, archived chats, saved contacts and paged local message history. Contact search is local. Text messages can be sent with Enter (Shift+Enter inserts a newline), replied to, edited, retried when expired or deleted with explicit confirmation. Mark page read marks only the loaded unread message IDs via the core privacy policy. Typing indicators use the existing ephemeral protocol. Up to 64 inactive drafts are retained in memory until shutdown; failed sends keep their text. Add contact opens a paginated list of locally discovered nodes; click a node to save it, or enter its Node ID and optionally a nickname, IP/hostname and peer TCP port in the manual form. The contact is saved even if route preparation fails. Forwarding and native notifications are not yet connected. Native GUI support on Windows and macOS has not yet been verified.
 
 By default, SPARK listens on TCP port 57725. The same number is used for UDP IPv4/IPv6 multicast LAN discovery. This is a private/dynamic port, not an exclusive IANA assignment. Use --port to override it.
 
@@ -480,3 +480,18 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 Use `python3 scripts/check_pre_gui.py --only core-hardening` for hostile frame, bounded-queue and cryptographic negative checks, or `python3 scripts/check_pre_gui.py --all` for the entire regression suite (Java 25 and Maven required). CI runs the full suite on every push to the development branch. Frame parsing rejects duplicate JSON fields, trailing tokens and null frames. Chat mutations and direct connection tasks use bounded workers, and event consumers must reconcile with persisted state after refresh. Shutdown cancels pending work and closes network connections before waiting for workers. In-flight distributed operations may still finish; blocking callbacks and OS/DNS/SQLite operations are not universally interruptible.
 
 This is a development build, not an independently audited security product. Static offline HPKE recipient keys do not provide forward secrecy for stored ciphertexts; route/participant metadata can remain visible, NAT traversal is not implemented, and platform-specific/native UI testing remains necessary. Logical deletion is not guaranteed secure physical erasure.
+
+
+### Two local GTK nodes (Linux)
+
+Compile once and start the following in two terminals from the project directory. Keep both windows open. These paths are separate from the primary profile and persist across launches.
+
+```bash
+XDG_DATA_HOME="$HOME/.local/share/spark-test-a" XDG_CONFIG_HOME="$HOME/.config/spark-test-a" mvn compile exec:exec@gtk -Dspark.gtk.args="--port 57725 --bind 127.0.0.1 --host 127.0.0.1"
+```
+
+```bash
+XDG_DATA_HOME="$HOME/.local/share/spark-test-b" XDG_CONFIG_HOME="$HOME/.config/spark-test-b" mvn exec:exec@gtk -Dspark.gtk.args="--port 57726 --bind 127.0.0.1 --host 127.0.0.1"
+```
+
+Copy B's Node ID from its sidebar. In A, choose Add contact, enter B's ID, host 127.0.0.1, peer port 57726 and save. In B, add A using A's ID and peer port 57725. Select the contact and send a message. The manually specified address is the recipient's endpoint, not the local listening port. LAN multicast discovery is not required for this test. If the primary profile already occupies either port, stop it or choose distinct free ports.
