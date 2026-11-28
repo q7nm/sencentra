@@ -84,6 +84,8 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "rename" -> renamePeer(parts);
                 case "profile" -> manageProfile(parts);
                 case "relay-limit" -> manageRelayLimit(parts);
+                case "storage-limit" -> manageStorageLimit(parts);
+                case "storage-peer" -> queryStoragePeer(parts);
                 case "routes" -> printRoutes();
                 case "connect" -> connect(parts);
                 case "disconnect" -> disconnect(parts);
@@ -134,6 +136,36 @@ public final class ConsoleApplication implements AutoCloseable {
                     + NetworkAddresses.endpoint(peer.host(), peer.port()));
         }
         if (peers.isEmpty()) System.out.println(ConsoleColors.gray("No current LAN announcements."));
+    }
+
+    private void manageStorageLimit(String[] parts) throws Exception {
+        if (parts.length != 1 && parts.length != 3) {
+            throw new IllegalArgumentException("Usage: storage-limit [totalMiB fileMiB]");
+        }
+        if (parts.length == 3) {
+            long total = Long.parseLong(parts[1]);
+            long files = Long.parseLong(parts[2]);
+            if (total < 0 || total > 1_048_576 || files < 0 || files > total) {
+                throw new IllegalArgumentException("Invalid storage limits");
+            }
+            runtime.setRelayStorageLimits(total * 1024 * 1024, files * 1024 * 1024);
+        }
+        var capacity = runtime.getRelayStorageCapacity();
+        System.out.printf(Locale.ROOT,
+                "Relay storage: quota=%d MiB, file quota=%d MiB, allocated=%d bytes%n",
+                capacity.quota() / 1048576, capacity.fileQuota() / 1048576, capacity.allocated());
+        System.out.printf(Locale.ROOT, "Available=%d bytes, files=%d bytes, slots=%d%n",
+                capacity.available(), capacity.fileAvailable(), capacity.availableSlots());
+        System.out.println("Storage foundation only; automatic offline delivery is not implemented yet.");
+    }
+
+    private void queryStoragePeer(String[] parts) throws Exception {
+        if (parts.length != 2) throw new IllegalArgumentException("Usage: storage-peer <nodeId>");
+        var capacity = runtime.queryRelayStorage(parts[1]).get(6, TimeUnit.SECONDS);
+        System.out.printf(Locale.ROOT, "Peer capacity: %d bytes, files=%d bytes, slots=%d, retention=%d h%n",
+                capacity.availableBytes(), capacity.availableFileBytes(), capacity.availableSlots(),
+                capacity.maxRetentionMillis() / 3600000);
+        System.out.println("Signed snapshot, not a reservation.");
     }
 
     private void manageRelayLimit(String[] parts) throws Exception {
@@ -589,6 +621,8 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("address <nodeId> -", "Clear the manual address");
         printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
         printCommand("profile [name| -]", "Set, show or clear your public profile name");
+        printCommand("storage-limit [totalMiB fileMiB]", "Show or set relay storage quotas");
+        printCommand("storage-peer <nodeId>", "Query connected peer storage capacity");
         printCommand("relay-limit [MiB]", "Configure transit file route limit (0 disables files)");
         printCommand("file-route <nodeId> <MiB> [excludedNodeId ...]", "Find permitted file routes");
         printCommand("connect <host> [port]", "Connect and remember the authenticated neighbor");

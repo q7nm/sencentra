@@ -17,5 +17,7 @@ public enum PacketType {
     E2E_HELLO,
     E2E_HELLO_REPLY,
     E2E_AUTH,
-    E2E_READY
+    E2E_READY,
+    STORAGE_QUERY,
+    STORAGE_CAPACITY
 }

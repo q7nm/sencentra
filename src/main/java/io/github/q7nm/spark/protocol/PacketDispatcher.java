@@ -6,6 +6,7 @@ import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.network.TokenBucket;
 import io.github.q7nm.spark.network.NetworkStatistics;
+import io.github.q7nm.spark.network.StorageCapacityService;
 import io.github.q7nm.spark.config.NetworkLimits;
 import java.util.concurrent.atomic.AtomicBoolean;
 import io.github.q7nm.spark.peer.PeerExchangeService;
@@ -40,6 +41,7 @@ public class PacketDispatcher {
     private final ObjectMapper objectMapper;
     private final DataRoutingService dataRoutingService;
     private final NetworkStatistics statistics;
+    private final StorageCapacityService storageCapacity;
     private final TokenBucket globalRoutes = new TokenBucket(512, 256);
     private final TokenBucket globalHandshakes = new TokenBucket(128, 64);
     private final TokenBucket globalAnnouncements = new TokenBucket(512, 256);
@@ -60,7 +62,7 @@ public class PacketDispatcher {
             PeerExchangeService peerExchangeService,
             RouteDiscoveryService routeDiscoveryService,
             RouteProbeService routeProbeService,
-            ObjectMapper objectMapper, NetworkStatistics statistics) {
+            ObjectMapper objectMapper, NetworkStatistics statistics, StorageCapacityService storageCapacity) {
         if (identity == null || helloService == null || authService == null
                 || peerManager == null || routingTable == null
                 || peerStorage == null || peerExchangeService == null
@@ -80,6 +82,7 @@ public class PacketDispatcher {
         this.routeProbeService = routeProbeService;
         this.objectMapper = objectMapper;
         this.statistics = java.util.Objects.requireNonNull(statistics);
+        this.storageCapacity = java.util.Objects.requireNonNull(storageCapacity);
 
         this.dataRoutingService = new DataRoutingService(
                 identity.nodeId(),
@@ -167,7 +170,7 @@ public class PacketDispatcher {
         TokenBucket local;
         TokenBucket global;
         switch (type) {
-            case ROUTE_REQUEST, ROUTE_REPLY, PROBE, PROBE_ACK -> {
+            case ROUTE_REQUEST, ROUTE_REPLY, PROBE, PROBE_ACK, STORAGE_QUERY, STORAGE_CAPACITY -> {
                 local = session.routes;
                 global = globalRoutes;
             }
@@ -328,6 +331,8 @@ public class PacketDispatcher {
             case ROUTE_REPLY -> routeDiscoveryService.processRouteReply(packet, peerId);
             case PROBE -> routeProbeService.processProbe(packet, peerId);
             case PROBE_ACK -> routeProbeService.processProbeAck(packet, peerId);
+            case STORAGE_QUERY, STORAGE_CAPACITY -> storageCapacity.handle(packet, peerId,
+                    session.connection, session.remoteHello.identityPublicKey());
             case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY ->
                 dataRoutingService.processRoutedPacket(packet, peerId);
             case PING -> {

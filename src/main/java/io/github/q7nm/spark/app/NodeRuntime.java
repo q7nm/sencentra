@@ -43,6 +43,9 @@ import io.github.q7nm.spark.storage.ContactStorage;
 import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
 import io.github.q7nm.spark.storage.SettingsStorage;
+import io.github.q7nm.spark.storage.RelayStorage;
+import io.github.q7nm.spark.network.StorageCapacityService;
+import io.github.q7nm.spark.protocol.StorageCapacityPayload;
 import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.config.NetworkLimits;
 
@@ -71,6 +74,8 @@ public final class NodeRuntime implements AutoCloseable {
     private final InetAddress bindAddress;
     private final PeerStorage peerStorage;
     private final SettingsStorage settingsStorage;
+    private final RelayStorage relayStorage;
+    private final StorageCapacityService storageCapacity;
     private final PeerAnnouncementService announcementService;
     private final ConnectionManager connectionManager;
     private final PeerManager peerManager;
@@ -138,6 +143,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.peerStorage.deleteExpiredAddresses(
                 System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         this.settingsStorage = new SettingsStorage(databaseManager);
+        this.relayStorage = new RelayStorage(databaseManager, settingsStorage);
         this.lanEnabled = Boolean.parseBoolean(settingsStorage
                 .findSetting("lan_discovery_enabled").orElse("true"));
         this.relayPolicy = new RelayPolicy(Long.parseLong(settingsStorage
@@ -150,6 +156,7 @@ public final class NodeRuntime implements AutoCloseable {
 
         ObjectMapper objectMapper = new ObjectMapper();
         FrameCodec frameCodec = new FrameCodec(statistics);
+        this.storageCapacity = new StorageCapacityService(identity, peerManager, objectMapper, relayStorage);
 
         HelloService helloService = new HelloService();
         AuthService authService = new AuthService();
@@ -191,7 +198,7 @@ public final class NodeRuntime implements AutoCloseable {
                 peerExchangeService,
                 routeDiscoveryService,
                 routeProbeService,
-                objectMapper, statistics);
+                objectMapper, statistics, storageCapacity);
 
         this.handshakeService = new EndToEndHandshakeService(
                 identity,
@@ -296,6 +303,11 @@ public final class NodeRuntime implements AutoCloseable {
             routeDiscoveryService.removeExpiredRequests();
             handshakeService.removeExpiredHandshakes();
             connectionManager.removeExpiredAdmissions();
+            try {
+                relayStorage.cleanupExpired();
+            } catch (SQLException exception) {
+                System.err.println("[spark] Relay storage cleanup failed");
+            }
             packetDispatcher.pingPeers();
         }, 15, 15, TimeUnit.SECONDS);
         heartbeat.scheduleWithFixedDelay(packetDispatcher::flushPeerUpdates,
@@ -408,6 +420,19 @@ public final class NodeRuntime implements AutoCloseable {
         announcementService.setDisplayName(normalizedName);
         events.publish(new AppEvent.ProfileChanged());
         packetDispatcher.announceToPeers();
+    }
+
+    public RelayStorage.Capacity getRelayStorageCapacity() throws SQLException, IOException {
+        return relayStorage.capacity();
+    }
+
+    public void setRelayStorageLimits(long totalBytes, long fileBytes) throws SQLException {
+        relayStorage.setLimits(totalBytes, fileBytes);
+        events.publish(new AppEvent.NetworkChanged());
+    }
+
+    public CompletableFuture<StorageCapacityPayload> queryRelayStorage(String peerId) {
+        return storageCapacity.query(peerId);
     }
 
     public long getMaxRelayFileBytes() throws SQLException {

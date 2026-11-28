@@ -112,6 +112,33 @@ public class DatabaseManager {
                     )
                     """);
 
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS relay_reservations (
+                        reservation_id TEXT PRIMARY KEY,
+                        owner_id TEXT NOT NULL,
+                        destination_id TEXT NOT NULL,
+                        kind TEXT NOT NULL CHECK (kind IN ('MESSAGE', 'FILE')),
+                        reserved_bytes INTEGER NOT NULL CHECK (reserved_bytes > 0),
+                        stored_bytes INTEGER NOT NULL DEFAULT 0
+                            CHECK (stored_bytes >= 0 AND stored_bytes <= reserved_bytes),
+                        upload_deadline INTEGER NOT NULL,
+                        expires_at INTEGER NOT NULL,
+                        committed INTEGER NOT NULL DEFAULT 0 CHECK (committed IN (0, 1))
+                    )
+                    """);
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS relay_chunks (
+                        reservation_id TEXT NOT NULL REFERENCES relay_reservations(reservation_id)
+                            ON DELETE CASCADE,
+                        chunk_index INTEGER NOT NULL CHECK (chunk_index >= 0),
+                        ciphertext BLOB NOT NULL CHECK (length(ciphertext) > 0),
+                        PRIMARY KEY (reservation_id, chunk_index)
+                    )
+                    """);
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_relay_owner ON relay_reservations(owner_id)
+                    """);
+
             if (!hasColumn(connection, "peers", "nickname")) {
                 statement.execute("ALTER TABLE peers ADD COLUMN nickname TEXT");
             }
