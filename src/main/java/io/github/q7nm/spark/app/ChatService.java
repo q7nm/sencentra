@@ -341,6 +341,26 @@ public final class ChatService implements AutoCloseable {
         return messagingService.getConversationHistory(peerId, limit, offset);
     }
 
+    public java.util.concurrent.CompletionStage<Integer> clearHistory(String peerId,boolean confirmed) {
+        validateNodeId(peerId);
+        return submitHistory(()->messagingService.clearHistory(peerId,confirmed));
+    }
+
+    public java.util.concurrent.CompletionStage<Void> setConversationState(String peerId,
+            io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState state) {
+        validateNodeId(peerId);
+        return submitHistory(()->{ messagingService.setConversationState(peerId,state);return null; });
+    }
+
+    public io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
+        validateNodeId(peerId);
+        return messagingService.conversationState(peerId);
+    }
+
+    public List<ConversationSummary> getConversations(int limit,int offset,boolean archived) throws Exception {
+        return messagingService.getConversations(limit,offset,archived);
+    }
+
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
         return messagingService.getConversations(limit, offset);
     }

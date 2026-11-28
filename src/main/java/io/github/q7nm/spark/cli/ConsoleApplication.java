@@ -147,7 +147,10 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "mute" -> muteNotifications(parts,true);
                 case "unmute" -> muteNotifications(parts,false);
                 case "history-search-next" -> nextHistorySearch(parts);
-                case "chats" -> showChats(parts);
+                case "chats" -> showChats(parts,false);
+                case "archived" -> showChats(parts,true);
+                case "pin","unpin","archive","unarchive" -> changeConversationState(parts);
+                case "history-clear" -> clearHistory(parts);
                 case "read" -> markRead(parts);
                 case "quit", "exit" -> {
                     return false;
@@ -833,12 +836,44 @@ public final class ConsoleApplication implements AutoCloseable {
                 + (message.text().isEmpty() ? "" : " " + message.text());
     }
 
-    private void showChats(String[] parts) throws Exception {
+    private void changeConversationState(String[] parts) throws Exception {
+        if(parts.length!=2) throw new IllegalArgumentException("Usage: "+parts[0]+" <nodeId>");
+        var service=runtime.getChatService();
+        var current=service.conversationState(parts[1]);
+        var next=switch(parts[0]) {
+            case "pin" -> io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.PINNED;
+            case "archive" -> io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.ARCHIVED;
+            case "unpin" -> current==io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.PINNED
+                    ?io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.NORMAL:current;
+            case "unarchive" -> current==io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.ARCHIVED
+                    ?io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.NORMAL:current;
+            default -> throw new IllegalArgumentException("Invalid conversation action");
+        };
+        if(current!=next) service.setConversationState(parts[1],next).toCompletableFuture().get();
+        System.out.println("Conversation state: "+next);
+    }
+
+    private void clearHistory(String[] parts) throws Exception {
+        if(parts.length!=2) throw new IllegalArgumentException("Usage: history-clear <nodeId>");
+        System.out.println("Warning: local messages and internal file copies will be removed; active transfers cancelled. Export any files you want to keep first.");
+        System.out.print("Type CLEAR to confirm: ");
+        System.out.flush();
+        var terminal=PasswordInput.terminal();
+        String confirmation=terminal==null?input.readLine():terminal.readLine();
+        if(!"CLEAR".equals(confirmation)) {
+            System.out.println("History clearance cancelled.");
+            return;
+        }
+        int count=runtime.getChatService().clearHistory(parts[1],true).toCompletableFuture().get();
+        System.out.println("History cleared: "+count+" messages.");
+    }
+
+    private void showChats(String[] parts,boolean archived) throws Exception {
         int limit = parts.length > 1 ? Integer.parseInt(parts[1]) : 50;
         int offset = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
-        var chats = runtime.getChatService().getConversations(limit, offset);
+        var chats = runtime.getChatService().getConversations(limit, offset,archived);
 
-        System.out.println(ConsoleColors.bold("Conversations"));
+        System.out.println(ConsoleColors.bold(archived?"Archived conversations":"Conversations"));
         for (var chat : chats) {
             var last = chat.lastMessage();
             String preview = historyText(last).replaceAll("\\p{Cntrl}", " ").strip();
@@ -848,7 +883,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 preview = preview.substring(0, end) + "...";
             }
 
-            System.out.println(ConsoleColors.bold(chat.label())
+            System.out.println((chat.pinned()?"[PIN] ":"")+ConsoleColors.bold(chat.label())
                     + (chat.unreadCount() > 0
                             ? "  " + ConsoleColors.cyan("[" + chat.unreadCount() + " unread]") : ""));
             if (!chat.label().equals(chat.peerId())) {
@@ -1176,6 +1211,12 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("typing <nodeId> <on|off>", "Send an ephemeral typing signal");
         printCommand("typing-status <nodeId>", "Show current typing state");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");
+        printCommand("archived [limit] [offset]", "List archived conversations");
+        printCommand("pin <nodeId>", "Pin a conversation");
+        printCommand("unpin <nodeId>", "Unpin a conversation");
+        printCommand("archive <nodeId>", "Archive and unpin a conversation");
+        printCommand("unarchive <nodeId>", "Restore an archived conversation");
+        printCommand("history-clear <nodeId>", "Clear local history and file copies after confirmation");
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
         printCommand("history-search <nodeId|*> <query>", "Search local history without marking as read");
         printCommand("history-search-next", "Continue the previous history search");

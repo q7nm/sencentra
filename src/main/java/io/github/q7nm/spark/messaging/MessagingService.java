@@ -199,7 +199,7 @@ public class MessagingService {
         queueFileOffer(manifest, key, "", null);
     }
 
-    public void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId) throws Exception {
+    public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId) throws Exception {
         if (!identity.nodeId().equals(manifest.sourceId())) throw new SecurityException("Wrong file author");
         validateReplyTarget(manifest.destinationId(), replyToMessageId);
         try (var control = FileControl.offer(new FileAttachmentMetadata(manifest, caption, replyToMessageId), key)) {
@@ -358,7 +358,7 @@ public class MessagingService {
         return enqueueMessage(destinationId, text, null);
     }
 
-    public String enqueueMessage(String destinationId, String text, String replyToMessageId)
+    public synchronized String enqueueMessage(String destinationId, String text, String replyToMessageId)
             throws Exception {
         if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
                 || identity.nodeId().equals(destinationId)) {
@@ -845,12 +845,65 @@ public class MessagingService {
     }
 
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
+        return getConversations(limit,offset,false);
+    }
+
+    public List<ConversationSummary> getConversations(int limit,int offset,boolean archived) throws Exception {
         List<ConversationSummary> conversations = new ArrayList<>();
-        for (var row : messageStorage.findConversations(identity.nodeId(), limit, offset)) {
+        for (var row : messageStorage.findConversations(identity.nodeId(), limit, offset,archived)) {
             conversations.add(new ConversationSummary(row.peerId(), row.label(),
-                    toConversationMessage(row.lastMessage(), row.peerId()), row.unreadCount()));
+                    toConversationMessage(row.lastMessage(), row.peerId()), row.unreadCount(),row.pinned(),row.archived()));
         }
         return List.copyOf(conversations);
+    }
+
+    public synchronized void setConversationState(String peerId,MessageStorage.ConversationState state) throws SQLException {
+        validateConversationPeer(peerId);
+        messageStorage.setConversationState(identity.nodeId(),peerId,state);
+        notifyConversationsChanged();
+    }
+
+    public MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
+        validateConversationPeer(peerId);
+        return messageStorage.conversationState(peerId);
+    }
+
+    private void validateConversationPeer(String peerId) {
+        if(peerId==null || !peerId.matches("[0-9a-f]{64}") || identity.nodeId().equals(peerId))
+            throw new IllegalArgumentException("Invalid conversation peer");
+    }
+
+    public synchronized int clearHistory(String peerId,boolean confirmed) throws Exception {
+        validateConversationPeer(peerId);
+        if(!confirmed) throw new IllegalArgumentException("History clearance requires confirmation");
+        int cancelled=0;
+        for(String id:messageStorage.activeConversationFiles(identity.nodeId(),peerId)) {
+            if(Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            if(deleteMessage(peerId,id,false)) cancelled++;
+        }
+        var discard=new ArrayList<String>();
+        for(var message:messageStorage.pendingControls(identity.nodeId(),peerId)) {
+            if(Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            if(!isCleanupControl(message)) discard.add(message.messageId());
+        }
+        int cleared=messageStorage.clearConversation(identity.nodeId(),peerId,discard);
+        notifyConversationsChanged();
+        notifyFileOffersChanged();
+        return Math.addExact(cleared,cancelled);
+    }
+
+    private boolean isCleanupControl(Message message) throws Exception {
+        byte[] sealed=message.localPayload(),plain=null;
+        try {
+            plain=historyEncryptionService.decrypt(sealed,message.messageId(),message.sourceId(),message.destinationId());
+            if(FileControl.matches(plain)) {
+                try(var control=FileControl.decode(plain)) { return control.type()==FileControl.Type.CANCEL; }
+            }
+            return MessageContent.decode(plain).isDelete();
+        } finally {
+            if(sealed!=null) Arrays.fill(sealed,(byte)0);
+            if(plain!=null) Arrays.fill(plain,(byte)0);
+        }
     }
 
     public synchronized int markRead(String peerId, List<String> messageIds) throws SQLException {

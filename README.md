@@ -435,3 +435,8 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Messaging privacy
 
 `privacy` displays policy; `privacy incoming all|contacts`, `privacy read on|off`, `privacy typing on|off` change it. `block <nodeId>`, `unblock <nodeId>`, `blocked` control new incoming messages, edits, file offers and typing; blocked peers cannot obtain expanded profiles. Existing transfer obligations and old history remain; this is not a network/relay ban. Private reading still clears local unread counts; queued read receipts are retired when disabled, but already transmitted or placed receipts cannot be recalled. A rejected offline message may be offered again later if policy changes.
+
+
+## Conversation management
+
+`pin <nodeId>` / `unpin <nodeId>` prioritize a conversation; `archive <nodeId>` / `unarchive <nodeId>` hide or restore it in the main list. `archived [limit] [offset]` lists archived conversations. New visible messages unarchive the conversation. Archive is local and does not suppress notifications or search. `history-clear <nodeId>` requires typing `CLEAR`, cancels active transfers and removes local history and internal file copies. Export copies you want to keep before clearing. It preserves deduplication markers and necessary cancellation/deletion controls, not message content. It does not erase the other participant's history, previously exported files or backups. An unseen delayed message may still arrive. File cancellation can partially succeed before a failure; retry if necessary.
