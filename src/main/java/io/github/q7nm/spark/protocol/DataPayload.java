@@ -3,8 +3,8 @@ package io.github.q7nm.spark.protocol;
 public record DataPayload(String messageId, byte[] encryptedPayload, byte[] signature) {
 
     public DataPayload {
-        if (messageId == null || messageId.isBlank()) {
-            throw new IllegalArgumentException("Message ID must not be empty");
+        if (messageId == null || !java.util.UUID.fromString(messageId).toString().equals(messageId)) {
+            throw new IllegalArgumentException("Invalid message UUID");
         }
 
         if (encryptedPayload == null || encryptedPayload.length == 0
