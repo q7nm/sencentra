@@ -545,6 +545,9 @@ def run_live_files(classpath):
         try:
             for node in nodes:
                 node.start()
+            r.command("storage-limit 256 0")
+            wait("offline file storage disabled for live test", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "268435456:0")
             for node in (a, b):
                 try:
                     with socket.create_connection((node.advertised_host, node.port), timeout=1):
@@ -687,6 +690,10 @@ def run_file_failover(classpath):
         try:
             for node in nodes:
                 node.start()
+            for relay in (r,s):
+                relay.command("storage-limit 256 0")
+                wait("offline file storage disabled for failover test", lambda: relay.scalar(
+                    "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "268435456:0")
             for node in (a, b):
                 try:
                     with socket.create_connection((node.advertised_host, node.port), timeout=1):
@@ -777,6 +784,113 @@ def run_file_failover(classpath):
                     node.stop()
                 except Exception as error:
                     print("Cleanup:", error)
+
+
+def run_offline_files(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-offline-file-audit-") as path:
+        root = pathlib.Path(path)
+        a_port, r_port, s_port, b_port = ports(4)
+        a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
+        r = Node(root, "first-relay", r_port, classpath)
+        s = Node(root, "second-relay", s_port, classpath)
+        b = Node(root, "recipient", b_port, classpath, advertised_host="127.0.0.2")
+        nodes = [a,r,s,b]
+        original = os.urandom(2 * 240 * 1024 + 19)
+        source = root / "offline.bin"
+        source.write_bytes(original)
+
+        def quota(relay, files):
+            relay.command("storage-limit 256 " + str(files))
+            wait("relay storage policy applied", lambda: relay.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'")
+                == "268435456:" + str(files * 1024 * 1024))
+
+        def file_objects(relay):
+            return relay.rows("SELECT reservation_id FROM relay_reservations WHERE kind='FILE' "
+                              "AND committed=1 AND owner_id=? AND destination_id=?", a.node_id,b.node_id)
+
+        def delivered(node, transfer):
+            return node.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 1
+
+        try:
+            for node in nodes:
+                node.start()
+            for relay in (r,s):
+                quota(relay,0)
+                relay.command("relay-limit 0")
+                wait("live file transit disabled", lambda: relay.scalar(
+                    "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == "0")
+            for endpoint in (a,b):
+                for relay in (r,s):
+                    endpoint.command("connect 127.0.0.1 " + str(relay.port))
+            wait("sender learns recipient offline key", lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
+            wait("recipient learns sender offline key", lambda: b.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", a.node_id) == 1)
+            a.command("file-offer " + b.node_id + " " + str(source))
+            transfer = wait("offer persisted", lambda: a.scalar("SELECT transfer_id FROM file_offers"))
+            wait("offer received", lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?", transfer) == "PENDING")
+            b.command("file-accept " + transfer)
+            wait("sender receives acceptance", lambda: a.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?", transfer) == "ACCEPTED")
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", transfer) == 0
+            before = {row[0] for row in b.rows("SELECT message_id FROM messages WHERE source_id=?",b.node_id)}
+            b.stop()
+            for relay in (r,s):
+                quota(relay,128)
+            wait("two distinct committed file replicas", lambda: len(file_objects(r)) == 1
+                 and len(file_objects(s)) == 1 and a.scalar(
+                     "SELECT COUNT(DISTINCT relay_id) FROM file_shard_placements WHERE transfer_id=? AND state='STORED'",
+                     transfer) == 2)
+            assert not delivered(a,transfer)
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?",transfer) == 0
+            assert a.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?",transfer) == 3
+            a.stop()
+            r.stop()
+            s.stop()
+            s.start()
+            assert len(file_objects(s)) == 1
+            b.start()
+            wait("recipient restores file with sender and first relay offline", lambda: delivered(b,transfer))
+            assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?",transfer) == "COMPLETE"
+            output = root / "received.bin"
+            b.command("file-save " + transfer + " " + str(output))
+            wait("verified offline export", lambda: b.scalar(
+                "SELECT exported_at FROM file_spools WHERE transfer_id=?",transfer))
+            assert output.read_bytes() == original
+            wait("file receipt persisted on remaining relay", lambda: s.scalar(
+                "SELECT COUNT(*) FROM relay_file_receipts WHERE sender_id=? AND recipient_id=?",a.node_id,b.node_id) == 1)
+            assert not file_objects(s)
+            final_id = wait("durable final completion queued", lambda: next(iter(
+                {row[0] for row in b.rows("SELECT message_id FROM messages WHERE source_id=? AND destination_id=? AND control=1",
+                                         b.node_id,a.node_id)} - before),None))
+            wait("final completion placed offline", lambda: b.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?",final_id) == "STORED")
+            b.stop()
+            a.start()
+            wait("sender receives final proof with recipient offline", lambda: delivered(a,transfer))
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?",transfer) == 3
+            assert a.scalar("SELECT COUNT(*) FROM messages WHERE message_id=?",final_id) == 1
+            r.start()
+            b.start()
+            wait("redundant replica released after relay reconnects", lambda: r.scalar(
+                "SELECT COUNT(*) FROM relay_file_receipts WHERE sender_id=? AND recipient_id=?",a.node_id,b.node_id) == 1)
+            assert not file_objects(r)
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?",transfer) == 3
+            assert output.read_bytes() == original and source.read_bytes() == original
+            print("SPARK automatic replicated offline file delivery checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- " + node.name + " ---\n" + node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                try:
+                    node.stop()
+                except Exception as error:
+                    print("Cleanup:",error)
 
 
 def select_suites(base):
@@ -898,23 +1012,25 @@ def select_suites(base):
             selected.add("file-import")
         if relevant & (file_progress_only | file_import_only | file_placement_only | file_shard_only | file_crypto_only | file_offer_only | file_live_only):
             selected.add("file-progress")
+        if relevant & (file_shard_only | file_placement_only | file_upload_only | file_receipt_only | file_import_only | file_progress_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_failover_only | file_refusal_only | file_transit_only):
+            selected.add("file-offline")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -985,6 +1101,9 @@ def main():
     if "file-progress" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardProgressCheck"],
                        cwd=ROOT, check=True)
+
+    if "file-offline" in suites:
+        run_offline_files(classpath)
 
     if "file-failover" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transfer.FileFailoverCheck"],

@@ -6,6 +6,8 @@ import io.github.q7nm.spark.app.offline.OfflineInboxService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.storage.FileProgressStorage;
+import io.github.q7nm.spark.files.offline.OfflineFileService;
 import io.github.q7nm.spark.files.transfer.FileTransferService;
 import io.github.q7nm.spark.files.transfer.LiveFileTransferService;
 import io.github.q7nm.spark.messaging.MessagingService;
@@ -107,6 +109,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final TypingService typingService;
     private final FileTransferService fileTransfers;
     private final LiveFileTransferService liveFiles;
+    private final OfflineFileService offlineFiles;
     private final ContactStorage contactStorage;
     private final ContactService contactService;
     private final TcpServer tcpServer;
@@ -266,9 +269,13 @@ public final class NodeRuntime implements AutoCloseable {
                 messageStorage, contactStorage, messagingService,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
         fileTransfers.recover();
+        var fileProgress = new FileProgressStorage(databaseManager);
         this.liveFiles = new LiveFileTransferService(identity.nodeId(), fileSpool,
-                new io.github.q7nm.spark.files.storage.FileProgressStorage(databaseManager),
+                fileProgress,
                 messagingService, fileRouteService, packetDispatcher.getDataRoutingService(), objectMapper,
+                () -> events.publish(new AppEvent.FileTransfersChanged()));
+        this.offlineFiles = new OfflineFileService(identity, peerManager, databaseManager, fileSpool,
+                fileProgress, messagingService, liveFiles, storageCapacity,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
         messagingService.setFileOffersChanged(() -> events.publish(new AppEvent.FileTransfersChanged()));
 
@@ -372,6 +379,7 @@ public final class NodeRuntime implements AutoCloseable {
         offlineInbox.start();
         fileTransfers.start();
         liveFiles.start();
+        offlineFiles.start();
         events.publish(new AppEvent.NetworkChanged());
     }
 
@@ -863,6 +871,7 @@ public final class NodeRuntime implements AutoCloseable {
         chatService.close();
         typingService.close();
         offlineInbox.close();
+        offlineFiles.close();
         liveFiles.close();
         fileTransfers.close();
         tcpServer.close();

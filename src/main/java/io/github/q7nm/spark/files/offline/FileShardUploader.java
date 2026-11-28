@@ -8,18 +8,16 @@ import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.storage.relay.RelayStorage;
 
-import java.io.IOException;
-import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 
 public final class FileShardUploader {
     private static final long REQUEST_MARGIN = 35_000;
@@ -45,6 +43,12 @@ public final class FileShardUploader {
     }
 
     public synchronized Outcome placeNext(String transferId) throws Exception {
+        return placeNext(transferId, () -> true);
+    }
+
+    public synchronized Outcome placeNext(String transferId, BooleanSupplier allowed) throws Exception {
+        Objects.requireNonNull(allowed);
+        if (!allowed.getAsBoolean()) return Outcome.DEFERRED;
         placements.cleanup(System.currentTimeMillis());
         var snapshot = spool.snapshot(transferId);
         if (snapshot.isEmpty()) return Outcome.NO_PLAN;
@@ -64,6 +68,7 @@ public final class FileShardUploader {
         var digest = new FileShardHeader.Digest(selected.range());
         for (int i = selected.range().firstChunk(); i < selected.range().endExclusive(); i++) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            if (!allowed.getAsBoolean()) return Outcome.DEFERRED;
             digest.add(i, spool.readCiphertext(transferId, i));
         }
         now = System.currentTimeMillis();
@@ -72,15 +77,15 @@ public final class FileShardUploader {
         if (headerLifetime < FileShardPlanner.MIN_RETENTION) return Outcome.NO_PLAN;
         var header = FileShardHeader.create(identity, manifest, UUID.randomUUID().toString(),
                 selected.relayId(), selected.range(), now, now + headerLifetime, digest.finish());
-        if (!placements.begin(manifest, header, now)) return Outcome.DEFERRED;
-        return upload(header, retention);
+        if (!allowed.getAsBoolean() || !placements.begin(manifest, header, now)) return Outcome.DEFERRED;
+        return upload(header, retention, allowed);
     }
 
-    private Outcome upload(FileShardHeader header, long retention) throws Exception {
+    private Outcome upload(FileShardHeader header, long retention, BooleanSupplier allowed) throws Exception {
         String relay = header.relayId(), reservation = header.reservationId();
         boolean reserved = false, commitIntent = false, reserveAttempted = false;
         try {
-            if (!placements.eligible(header)) {
+            if (!allowed.getAsBoolean() || !placements.eligible(header)) {
                 placements.forgetUncommitted(reservation);
                 return Outcome.DEFERRED;
             }
@@ -104,18 +109,18 @@ public final class FileShardUploader {
                     || deadline <= now || deadline > now + RelayStorage.UPLOAD_WINDOW_MILLIS + CLOCK_TOLERANCE) {
                 return abandon(header);
             }
-            if (!mayUpload(header, deadline)) return abandon(header);
+            if (!mayUpload(header, deadline, allowed)) return abandon(header);
             if (!await(uploads.append(relay, reservation, 0, header.encode())).accepted()) return abandon(header);
             var digest = new FileShardHeader.Digest(header.range());
             for (int index = header.range().firstChunk(); index < header.range().endExclusive(); index++) {
-                if (!mayUpload(header, deadline)) return abandon(header);
+                if (!mayUpload(header, deadline, allowed)) return abandon(header);
                 byte[] ciphertext = spool.readCiphertext(header.transferId(), index);
                 digest.add(index, ciphertext);
                 int storageIndex = index - header.range().firstChunk() + 1;
                 if (!await(uploads.append(relay, reservation, storageIndex, ciphertext)).accepted()) return abandon(header);
             }
             if (!digest.verifies(header)) return abandon(header);
-            if (!mayUpload(header, deadline) || !placements.markCommitting(reservation, System.currentTimeMillis()))
+            if (!mayUpload(header, deadline, allowed) || !placements.markCommitting(reservation, System.currentTimeMillis()))
                 return abandon(header);
             commitIntent = true;
             if (!await(uploads.commit(relay, reservation)).accepted()) return Outcome.UNCERTAIN;
@@ -136,9 +141,9 @@ public final class FileShardUploader {
         }
     }
 
-    private boolean mayUpload(FileShardHeader header, long deadline) throws Exception {
+    private boolean mayUpload(FileShardHeader header, long deadline, BooleanSupplier allowed) throws Exception {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-        return System.currentTimeMillis() < deadline && placements.eligible(header);
+        return allowed.getAsBoolean() && System.currentTimeMillis() < deadline && placements.eligible(header);
     }
 
     private Outcome abandon(FileShardHeader header) throws Exception {

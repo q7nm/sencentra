@@ -4,6 +4,8 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 import java.sql.SQLException;
 import java.sql.Connection;
 import java.util.Objects;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 public final class FileProgressStorage {
@@ -15,6 +17,28 @@ public final class FileProgressStorage {
 
     public FileProgressStorage(DatabaseManager database) {
         this.database = Objects.requireNonNull(database);
+    }
+
+    public List<String> offlineCandidates(String localId, String afterId, boolean incoming) throws SQLException {
+        String direction = incoming ? "IN" : "OUT";
+        String role = incoming ? "f.destination_id" : "f.source_id";
+        String condition = incoming ? "s.stored_bytes=s.reserved_bytes" : "s.state='COMPLETE'";
+        String sql = """
+                SELECT f.transfer_id FROM file_offers f JOIN file_spools s ON s.transfer_id=f.transfer_id
+                WHERE f.state='ACCEPTED' AND f.delivered=0 AND f.source_paused=0 AND f.destination_paused=0
+                    AND s.direction=? AND f.source_id=s.source_id AND f.destination_id=s.destination_id
+                    AND f.transfer_id>? AND
+                """ + role + "=? AND " + condition + " ORDER BY f.transfer_id LIMIT 64";
+        try (var connection = database.getConnection(); var query = connection.prepareStatement(sql)) {
+            query.setString(1, direction);
+            query.setString(2, afterId == null ? "" : afterId);
+            query.setString(3, localId);
+            var ids = new ArrayList<String>();
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) ids.add(rows.getString(1));
+            }
+            return List.copyOf(ids);
+        }
     }
 
     public Optional<Progress> nextOutgoing(String localId, long now) throws SQLException {

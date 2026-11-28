@@ -28,11 +28,15 @@ public final class FileShardReceiptCollector {
         int changed = 0;
         for (var receipt : page) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-            var snapshot = spool.snapshot(receipt.header().transferId());
-            if (snapshot.isEmpty() || snapshot.get().direction()!=FileSpool.Direction.OUT
-                    || snapshot.get().state()!=FileSpool.State.COMPLETE) continue;
-            if (placements.acceptReceipt(localId, relayId, snapshot.get().manifest(), receipt,
-                    System.currentTimeMillis())) changed++;
+            try {
+                var snapshot = spool.snapshot(receipt.header().transferId());
+                if (snapshot.isEmpty() || snapshot.get().direction()!=FileSpool.Direction.OUT
+                        || snapshot.get().state()!=FileSpool.State.COMPLETE) continue;
+                if (placements.acceptReceipt(localId, relayId, snapshot.get().manifest(), receipt,
+                        System.currentTimeMillis())) changed++;
+            } catch (java.security.GeneralSecurityException | java.io.IOException | IllegalArgumentException exception) {
+                System.err.println("[spark] File receipt rejected: " + exception.getClass().getSimpleName());
+            }
         }
         return new Page(page.size()==RelayStorage.DOWNLOAD_PAGE_SIZE
                 ? page.getLast().header().reservationId() : null, changed);
