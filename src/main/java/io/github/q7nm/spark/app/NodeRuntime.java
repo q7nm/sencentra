@@ -34,6 +34,7 @@ import io.github.q7nm.spark.security.EncryptionService;
 import io.github.q7nm.spark.security.EndToEndHandshakeService;
 import io.github.q7nm.spark.security.HelloService;
 import io.github.q7nm.spark.security.HistoryEncryptionService;
+import io.github.q7nm.spark.security.OfflineEncryptionService;
 import io.github.q7nm.spark.security.VaultManager;
 import io.github.q7nm.spark.security.KeyAgreementService;
 import io.github.q7nm.spark.security.KeyConfirmationService;
@@ -88,6 +89,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final E2ESessionCoordinator sessionCoordinator;
     private final EndToEndHandshakeService handshakeService;
     private final HistoryEncryptionService historyEncryptionService;
+    private final OfflineEncryptionService offlineEncryption;
     private final ChatService chatService;
     private final ContactStorage contactStorage;
     private final ContactService contactService;
@@ -214,6 +216,7 @@ public final class NodeRuntime implements AutoCloseable {
                 packetDispatcher.getDataRoutingService(),
                 objectMapper);
 
+        this.offlineEncryption = new OfflineEncryptionService(identity, vaultManager);
         byte[] historyKey = vaultManager.deriveKey("history");
         try {
             this.historyEncryptionService = new HistoryEncryptionService(historyKey);
@@ -429,6 +432,10 @@ public final class NodeRuntime implements AutoCloseable {
     public void setRelayStorageLimits(long totalBytes, long fileBytes) throws SQLException {
         relayStorage.setLimits(totalBytes, fileBytes);
         events.publish(new AppEvent.NetworkChanged());
+    }
+
+    public OfflineEncryptionService offlineEncryption() {
+        return offlineEncryption;
     }
 
     public io.github.q7nm.spark.network.RelayUploadService relayUploads() {
