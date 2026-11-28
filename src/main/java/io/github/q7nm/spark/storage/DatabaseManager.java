@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 3;
+    private static final int SCHEMA_VERSION = 4;
 
     private final Path databasePath;
 
@@ -148,6 +148,34 @@ public class DatabaseManager {
                 statement.execute("""
                         CREATE INDEX idx_pending_deletions_source
                         ON pending_message_deletions(source_id)
+                        """);
+
+                statement.execute("""
+                        CREATE TABLE file_spools (
+                            transfer_id TEXT PRIMARY KEY,
+                            source_id TEXT NOT NULL,
+                            destination_id TEXT NOT NULL,
+                            direction TEXT NOT NULL CHECK(direction IN ('IN','OUT')),
+                            state TEXT NOT NULL CHECK(state IN ('PREPARING','RECEIVING','COMPLETE')),
+                            sealed_metadata BLOB NOT NULL CHECK(length(sealed_metadata) BETWEEN 1 AND 1200),
+                            reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes>0),
+                            stored_bytes INTEGER NOT NULL CHECK(stored_bytes>=0 AND stored_bytes<=reserved_bytes),
+                            completed_at INTEGER,
+                            CHECK ((state='COMPLETE')=(completed_at IS NOT NULL)),
+                            CHECK (state='COMPLETE' OR (direction='IN' AND state='RECEIVING')
+                                OR (direction='OUT' AND state='PREPARING'))
+                        )
+                        """);
+                statement.execute("""
+                        CREATE TABLE file_spool_chunks (
+                            transfer_id TEXT NOT NULL REFERENCES file_spools(transfer_id) ON DELETE CASCADE,
+                            chunk_index INTEGER NOT NULL CHECK(chunk_index>=0 AND chunk_index<4370),
+                            ciphertext BLOB NOT NULL CHECK(length(ciphertext) BETWEEN 30 AND 245789),
+                            PRIMARY KEY(transfer_id,chunk_index)
+                        )
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_file_spools_expiry ON file_spools(direction,state,completed_at)
                         """);
 
                 statement.execute("""
