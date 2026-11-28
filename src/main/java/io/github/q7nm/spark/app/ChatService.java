@@ -165,6 +165,16 @@ public final class ChatService implements AutoCloseable {
         });
     }
 
+    public java.util.concurrent.CompletionStage<String> retryText(String peer,String id) {
+        validateNodeId(peer);
+        return submitHistory(()->messagingService.retryText(peer,id));
+    }
+
+    public java.util.concurrent.CompletionStage<String> forwardText(String peer,String id,String destination) {
+        validateNodeId(peer);validateNodeId(destination);
+        return submitHistory(()->messagingService.forwardText(peer,id,destination));
+    }
+
     public void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception {
         messagingService.configurePrivacy(next);
     }

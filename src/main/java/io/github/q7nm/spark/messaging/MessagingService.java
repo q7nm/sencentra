@@ -200,9 +200,13 @@ public class MessagingService {
     }
 
     public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId) throws Exception {
+        queueFileOffer(manifest,key,caption,replyToMessageId,false);
+    }
+
+    public synchronized void queueFileOffer(FileManifest manifest,byte[] key,String caption,String replyToMessageId,boolean forwarded) throws Exception {
         if (!identity.nodeId().equals(manifest.sourceId())) throw new SecurityException("Wrong file author");
         validateReplyTarget(manifest.destinationId(), replyToMessageId);
-        try (var control = FileControl.offer(new FileAttachmentMetadata(manifest, caption, replyToMessageId), key)) {
+        try (var control = FileControl.offer(new FileAttachmentMetadata(manifest, caption, replyToMessageId,forwarded), key)) {
             queueFileControl(manifest.destinationId(), manifest.transferId(), control);
         }
     }
@@ -364,8 +368,12 @@ public class MessagingService {
                 || identity.nodeId().equals(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }
-        var content = new MessageContent(text, replyToMessageId);
-        validateReplyTarget(destinationId, replyToMessageId);
+        return enqueueContent(destinationId,new MessageContent(text,replyToMessageId));
+    }
+
+    private String enqueueContent(String destinationId,MessageContent content) throws Exception {
+        validateConversationPeer(destinationId);
+        validateReplyTarget(destinationId,content.replyToMessageId());
 
         String messageId = UUID.randomUUID().toString();
         long createdAt = System.currentTimeMillis();
@@ -384,6 +392,35 @@ public class MessagingService {
             Arrays.fill(plaintext, (byte) 0);
             if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
         }
+    }
+
+    public synchronized ConversationMessage messageForCopy(String peer,String id) throws Exception {
+        validateConversationPeer(peer);
+        var original=messageStorage.findMessageById(id).orElseThrow(()->new IllegalArgumentException("Message not found"));
+        boolean belongs=identity.nodeId().equals(original.sourceId()) && peer.equals(original.destinationId())
+                || identity.nodeId().equals(original.destinationId()) && peer.equals(original.sourceId());
+        if(!belongs || !original.visible() || original.deleted()) throw new IllegalArgumentException("Message not in conversation");
+        return toConversationMessage(original,peer);
+    }
+
+    public synchronized String forwardText(String peer,String id,String destination) throws Exception {
+        var original=messageForCopy(peer,id);
+        if(original.attachment()!=null) throw new IllegalArgumentException("Use file-forward for attachments");
+        return enqueueContent(destination,MessageContent.forwarded(original.text()));
+    }
+
+    public synchronized String retryText(String peer,String id) throws Exception {
+        var original=messageForCopy(peer,id);
+        if(!original.outgoing() || !"EXPIRED".equals(original.status()) || original.attachment()!=null)
+            throw new IllegalArgumentException("Only expired outgoing text can be retried");
+        if(original.edited()) {
+            return enqueueContent(peer,original.forwarded()?MessageContent.forwarded(original.text())
+                    :new MessageContent(original.text(),null));
+        }
+        if(!messageStorage.retryExpiredText(identity.nodeId(),peer,id))
+            throw new IllegalStateException("Message changed or outbox quota exceeded");
+        notifyConversationsChanged();
+        return id;
     }
 
     private void validateReplyTarget(String destinationId, String replyToMessageId) throws SQLException {
@@ -951,7 +988,7 @@ public class MessagingService {
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(),
                     text, message.createdAt(), message.status(),
                     identity.nodeId().equals(message.sourceId()), message.unread(),
-                    content.replyToMessageId(), revision);
+                    content.replyToMessageId(), revision,null,content.forwarded());
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
             if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
@@ -1021,7 +1058,7 @@ public class MessagingService {
             var attachment = attachmentView(row,manifest);
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(), caption,
                     message.createdAt(), message.status(), identity.nodeId().equals(message.sourceId()), message.unread(),
-                    metadata.replyToMessageId(), revision, attachment);
+                    metadata.replyToMessageId(), revision, attachment,metadata.forwarded());
         } finally {
             if (plain != null) Arrays.fill(plain, (byte) 0);
             Arrays.fill(local, (byte) 0);

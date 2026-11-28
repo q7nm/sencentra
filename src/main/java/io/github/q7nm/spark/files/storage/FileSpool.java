@@ -197,6 +197,46 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
+    public synchronized FileManifest copyOutgoing(String originalId,String destinationId,FileWorkProgress progress)
+            throws SQLException,IOException,GeneralSecurityException {
+        ensureOpen();
+        Objects.requireNonNull(progress);
+        var row=requireRow(originalId);
+        if(row.state()!=State.COMPLETE) throw new IOException("Original file is incomplete");
+        try(var original=openSecret(originalId,row)) {
+            var source=original.manifest();
+            var manifest=new FileManifest(UUID.randomUUID().toString(),localId,destinationId,System.currentTimeMillis(),
+                    source.fileName(),source.mediaType(),source.size(),source.sha256());
+            byte[] key=FileChunkCipher.generateKey();
+            boolean reserved=false;
+            try {
+                FileWorkProgress.report(progress,Phase.ENCRYPTING,0,source.size());
+                reserve(manifest,key,Direction.OUT);
+                reserved=true;
+                try(var connection=database.getConnection();
+                    var oldCipher=new FileChunkCipher(source,original.key());
+                    var newCipher=new FileChunkCipher(manifest,key)) {
+                    for(int i=0;i<source.chunkCount();i++) {
+                        byte[] ciphertext=readChunk(connection,originalId,i);
+                        if(ciphertext==null) throw new EOFException("Original file chunk missing");
+                        byte[] plain=oldCipher.decrypt(i,ciphertext);
+                        try {
+                            append(manifest.transferId(),i,newCipher.encrypt(i,plain));
+                            FileWorkProgress.report(progress,Phase.ENCRYPTING,
+                                    Math.min(source.size(),(long)(i+1)*FileManifest.CHUNK_BYTES),source.size());
+                        } finally { Arrays.fill(plain,(byte)0); }
+                    }
+                }
+                complete(manifest.transferId(),progress);
+                return manifest;
+            } catch(SQLException | IOException | GeneralSecurityException | RuntimeException e) {
+                if(reserved) try { discard(manifest.transferId()); }
+                catch(SQLException cleanup) { e.addSuppressed(cleanup); }
+                throw e;
+            } finally { Arrays.fill(key,(byte)0); }
+        }
+    }
+
     public synchronized void acceptIncoming(FileManifest manifest, byte[] key)
             throws IOException, GeneralSecurityException, SQLException {
         ensureOpen();

@@ -119,12 +119,34 @@ public final class FileTransferService implements AutoCloseable {
             throw new IllegalArgumentException("Invalid file recipient");
     }
 
+    public synchronized FileManifest copyAttachment(String peer,String id,String destination,boolean retry,FileWorkProgress progress) throws Exception {
+        validateRecipient(destination);
+        var original=messaging.messageForCopy(peer,id);
+        if(original.attachment()==null) throw new IllegalArgumentException("Not a file attachment");
+        if(retry && (!peer.equals(destination) || !original.outgoing()
+                || !"EXPIRED".equals(original.attachment().state())))
+            throw new IllegalArgumentException("Only expired outgoing attachments can be retried");
+        var manifest=spool.copyOutgoing(id,destination,progress);
+        try {
+            messaging.messageForCopy(peer,id);
+            return publish(manifest,original.text(),null,progress,!retry || original.forwarded());
+        } catch(Exception e) {
+            try { spool.discard(manifest.transferId()); }
+            catch(SQLException cleanup) { e.addSuppressed(cleanup); }
+            throw e;
+        }
+    }
+
     private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress) throws Exception {
+        return publish(manifest,caption,replyToMessageId,progress,false);
+    }
+
+    private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress,boolean forwarded) throws Exception {
         byte[] key = null;
         try {
             FileWorkProgress.report(progress,FileWorkProgress.Phase.PUBLISHING,0,-1);
             key = spool.copyFileKey(manifest.transferId());
-            messaging.queueFileOffer(manifest, key, caption, replyToMessageId);
+            messaging.queueFileOffer(manifest, key, caption, replyToMessageId,forwarded);
             return manifest;
         } catch (Exception exception) {
             try { spool.discard(manifest.transferId()); }

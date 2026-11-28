@@ -22,7 +22,7 @@ public final class HistoryExport {
     public record Result(Path path, long messages) {}
     private record Attachment(String fileName,String mediaType,long size) {}
     private record Entry(String id,String source,String destination,long createdAt,String status,
-                         String text,String replyTo,long revision,Attachment attachment) {}
+                         String text,String replyTo,long revision,Attachment attachment,boolean forwarded) {}
 
     private final String localId;
     private final MessageStorage storage;
@@ -70,6 +70,7 @@ public final class HistoryExport {
         byte[] plain=null;
         try {
             String text,reply;
+            boolean forwarded;
             Attachment file=null;
             if (row.attachment()!=null) {
                 plain=crypto.decrypt(row.attachment(),row.messageId(),row.sourceId(),row.destinationId());
@@ -80,6 +81,7 @@ public final class HistoryExport {
                     throw new GeneralSecurityException("Invalid stored attachment context");
                 text=metadata.caption();
                 reply=metadata.replyToMessageId();
+                forwarded=metadata.forwarded();
                 file=new Attachment(manifest.fileName(),manifest.mediaType(),manifest.size());
             } else {
                 plain=crypto.decrypt(row.payload(),row.messageId(),row.sourceId(),row.destinationId());
@@ -87,6 +89,7 @@ public final class HistoryExport {
                 if (content.isControl()) throw new GeneralSecurityException("Unexpected history control");
                 text=content.text();
                 reply=content.replyToMessageId();
+                forwarded=content.forwarded();
             }
             Arrays.fill(plain,(byte)0);
             plain=null;
@@ -100,7 +103,7 @@ public final class HistoryExport {
                 if (file!=null) FileAttachmentMetadata.validateCaption(text);
             }
             return new Entry(row.messageId(),row.sourceId(),row.destinationId(),row.createdAt(),
-                    row.status(),text,reply,row.revision(),file);
+                    row.status(),text,reply,row.revision(),file,forwarded);
         } finally {
             wipe(plain);wipe(row.payload());wipe(row.attachment());wipe(row.edit());
         }
@@ -141,6 +144,7 @@ public final class HistoryExport {
         json.writeStringField("text",entry.text());
         json.writeStringField("replyToMessageId",entry.replyTo());
         json.writeNumberField("revision",entry.revision());
+        json.writeBooleanField("forwarded",entry.forwarded());
         if (entry.attachment()!=null) {
             json.writeObjectFieldStart("attachment");
             json.writeStringField("fileName",entry.attachment().fileName());
@@ -160,6 +164,7 @@ public final class HistoryExport {
                 var entry=decode(row);
                 out.write(Instant.ofEpochMilli(entry.createdAt())+" "+(localId.equals(entry.source())?"YOU":"PEER")
                         +" ["+safe(entry.status())+"] "+safe(entry.id())+"\n");
+                if (entry.forwarded()) out.write("  Forwarded\n");
                 if (entry.replyTo()!=null) out.write("  Reply to: "+safe(entry.replyTo())+"\n");
                 if (entry.revision()>0) out.write("  Edited: v"+entry.revision()+"\n");
                 if (entry.attachment()!=null)

@@ -440,3 +440,8 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Conversation management
 
 `pin <nodeId>` / `unpin <nodeId>` prioritize a conversation; `archive <nodeId>` / `unarchive <nodeId>` hide or restore it in the main list. `archived [limit] [offset]` lists archived conversations. New visible messages unarchive the conversation. Archive is local and does not suppress notifications or search. `history-clear <nodeId>` requires typing `CLEAR`, cancels active transfers and removes local history and internal file copies. Export copies you want to keep before clearing. It preserves deduplication markers and necessary cancellation/deletion controls, not message content. It does not erase the other participant's history, previously exported files or backups. An unseen delayed message may still arrive. File cancellation can partially succeed before a failure; retry if necessary.
+
+
+## Retry and forwarding
+
+`retry <peerId> <messageId>` manually retries an expired outgoing text. An unchanged message retains its ID; an edited expired message is sent as a new independent message. `forward <peerId> <messageId> <destinationId>` forwards the latest text with a forwarded marker, not the original author's identity or reply ID. `file-forward <peerId> <transferId> <destinationId>` copies a complete internal attachment with new encryption and ID; `file-retry <peerId> <transferId>` creates a new offer for an expired outgoing file if a complete local copy still exists. If terminal cleanup removed it, offer the original or exported file manually. Update peers for the extended content format.

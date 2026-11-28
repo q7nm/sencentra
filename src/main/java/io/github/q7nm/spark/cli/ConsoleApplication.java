@@ -119,6 +119,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "probe" -> probe(parts);
                 case "session" -> establishSession(parts);
                 case "send" -> sendMessage(parts);
+                case "retry","forward","file-forward","file-retry" -> copyMessage(parts);
                 case "reply" -> replyMessage(parts);
                 case "edit" -> editMessage(parts);
                 case "delete" -> deleteMessage(parts);
@@ -443,6 +444,21 @@ public final class ConsoleApplication implements AutoCloseable {
                 "Trying a direct connection, selecting the best route and establishing a secure session..."));
         runtime.getContactService().resolveContact(parts[1]).get(30, TimeUnit.SECONDS);
         System.out.println(ConsoleColors.green("Route ready. Secure session established."));
+    }
+
+    private void copyMessage(String[] parts) throws Exception {
+        if(parts.length!=3) throw new IllegalArgumentException("Usage: "+parts[0]+" <peerId> <messageId> [destinationId]");
+        String[] target=parts[2].split("\\s+");
+        boolean forward=parts[0].equals("forward") || parts[0].equals("file-forward");
+        if(target.length!=(forward?2:1)) throw new IllegalArgumentException("Invalid copy command");
+        String id=switch(parts[0]) {
+            case "retry" -> runtime.getChatService().retryText(parts[1],target[0]).toCompletableFuture().get();
+            case "forward" -> runtime.getChatService().forwardText(parts[1],target[0],target[1]).toCompletableFuture().get();
+            case "file-retry" -> runtime.getFileOperations().retry(parts[1],target[0]).completion().toCompletableFuture().get();
+            case "file-forward" -> runtime.getFileOperations().forward(parts[1],target[0],target[1]).completion().toCompletableFuture().get();
+            default -> throw new IllegalArgumentException("Invalid copy command");
+        };
+        System.out.println("Copy/retry queued: "+id);
     }
 
     private void sendMessage(String[] parts) throws Exception {
@@ -829,8 +845,9 @@ public final class ConsoleApplication implements AutoCloseable {
 
     private String historyText(ConversationMessage message) {
         var file = message.attachment();
-        if (file == null) return message.text();
-        return "[FILE " + file.fileName() + " | " + file.size() + " bytes | "
+        String prefix=message.forwarded()?"[FORWARDED] ":"";
+        if (file == null) return prefix+message.text();
+        return prefix+"[FILE " + file.fileName() + " | " + file.size() + " bytes | "
                 + (file.delivered() ? "DELIVERED" : file.state()) + (file.paused() ? "/PAUSED" : "")
                 + (file.delivered() && !file.localCopyAvailable() ? " | local copy removed" : "") + "]"
                 + (message.text().isEmpty() ? "" : " " + message.text());
@@ -1193,6 +1210,10 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("probe <nodeId> [rank]", "Check a specific route (1 = primary)");
         printCommand("session <nodeId>", "Find a route and establish a secure session");
         printCommand("send <nodeId> <message>", "Save an encrypted message for delivery");
+        printCommand("retry <peerId> <messageId>", "Retry expired outgoing text");
+        printCommand("forward <peerId> <messageId> <destinationId>", "Forward current text");
+        printCommand("file-retry <peerId> <transferId>", "Retry expired file if a complete local copy exists");
+        printCommand("file-forward <peerId> <transferId> <destinationId>", "Forward verified local file copy");
         printCommand("reply <nodeId> <messageId> <text>", "Reply to a message in this conversation");
         printCommand("edit <nodeId> <messageId> <text>", "Edit your own message");
         printCommand("delete <nodeId> <messageId> [local|both]", "Delete locally or revoke your own message");

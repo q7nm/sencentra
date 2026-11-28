@@ -16,7 +16,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 public final class FileOperations implements AutoCloseable {
-    public enum Kind { OFFER, IMAGE, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE, POLICY, QUERY }
+    public enum Kind { OFFER, IMAGE, FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE, POLICY, QUERY }
 
     public record Snapshot(String operationId,Kind kind,String target,FileWorkProgress.Phase phase,
             long processedBytes,long totalBytes) {
@@ -69,6 +69,14 @@ public final class FileOperations implements AutoCloseable {
         Objects.requireNonNull(mode);
         return queue.submit(Kind.IMAGE,peerId,work ->
                 transfers.offerImage(peerId,source,mode,caption,replyToMessageId,work).transferId());
+    }
+
+    public Operation<String> forward(String peer,String transferId,String destination) {
+        return queue.submit(Kind.FORWARD,transferId,work->transfers.copyAttachment(peer,transferId,destination,false,work).transferId());
+    }
+
+    public Operation<String> retry(String peer,String transferId) {
+        return queue.submit(Kind.RETRY,transferId,work->transfers.copyAttachment(peer,transferId,peer,true,work).transferId());
     }
 
     public Operation<Void> export(String transferId,Path destination) {

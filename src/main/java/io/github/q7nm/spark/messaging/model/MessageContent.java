@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.UUID;
 
 public record MessageContent(String text, String replyToMessageId, String readMessageId,
-        String editMessageId, long revision, String deleteMessageId) {
+        String editMessageId, long revision, String deleteMessageId,boolean forwarded) {
 
     public static final int MAX_BYTES = 512 * 1024 - 29;
     private static final int HEADER_BYTES = 4;
@@ -18,6 +18,15 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     private static final byte READ = 2;
     private static final byte EDIT = 3;
     private static final byte DELETE = 4;
+    private static final byte FORWARDED = 5;
+
+    public MessageContent(String text,String replyToMessageId,String readMessageId,String editMessageId,long revision,String deleteMessageId) {
+        this(text,replyToMessageId,readMessageId,editMessageId,revision,deleteMessageId,false);
+    }
+
+    public static MessageContent forwarded(String text) {
+        return new MessageContent(text,null,null,null,0,null,true);
+    }
 
     public MessageContent(String text, String replyToMessageId) {
         this(text, replyToMessageId, null, null, 0, null);
@@ -52,6 +61,8 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     }
 
     public MessageContent {
+        if(forwarded && (replyToMessageId!=null || readMessageId!=null || editMessageId!=null || deleteMessageId!=null || revision!=0))
+            throw new IllegalArgumentException("Invalid forwarded content");
         if (deleteMessageId != null) {
             validateUuid(deleteMessageId);
             if (text != null || replyToMessageId != null || readMessageId != null
@@ -79,14 +90,14 @@ public record MessageContent(String text, String replyToMessageId, String readMe
 
     public byte[] encode() {
         byte type = isDelete() ? DELETE : isReadReceipt() ? READ : isEdit() ? EDIT
-                : replyToMessageId != null ? REPLY : TEXT;
-        int overhead = type == EDIT ? EDIT_BYTES : type == TEXT ? HEADER_BYTES : TARGET_BYTES;
+                : forwarded ? FORWARDED : replyToMessageId != null ? REPLY : TEXT;
+        int overhead = type == EDIT ? EDIT_BYTES : (type == TEXT || type == FORWARDED) ? HEADER_BYTES : TARGET_BYTES;
         byte[] body = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
         try {
             if (body.length > MAX_BYTES - overhead) throw new IllegalArgumentException("Message is too large");
             ByteBuffer buffer = ByteBuffer.allocate(overhead + body.length);
             buffer.put((byte) 0xff).put((byte) 'S').put((byte) 'P').put(type);
-            if (type != TEXT) {
+            if (type != TEXT && type != FORWARDED) {
                 UUID target = UUID.fromString(type == DELETE ? deleteMessageId
                         : type == READ ? readMessageId : type == EDIT ? editMessageId : replyToMessageId);
                 buffer.putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits());
@@ -108,6 +119,7 @@ public record MessageContent(String text, String replyToMessageId, String readMe
         }
         byte type = buffer.get();
         if (type == TEXT) return new MessageContent(decodeText(buffer), null);
+        if (type == FORWARDED) return forwarded(decodeText(buffer));
         if (type != READ && type != REPLY && type != EDIT && type != DELETE) {
             throw new IllegalArgumentException("Unknown message content type");
         }

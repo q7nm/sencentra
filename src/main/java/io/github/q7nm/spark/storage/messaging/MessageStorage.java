@@ -1294,6 +1294,26 @@ public class MessageStorage {
             long unreadCount, boolean pinned,boolean archived) {
     }
 
+    public boolean retryExpiredText(String local,String peer,String id) throws SQLException {
+        try(var c=databaseManager.getConnection();var q=c.prepareStatement("""
+                UPDATE messages SET status='QUEUED',next_attempt_at=0
+                WHERE message_id=? AND source_id=? AND destination_id=? AND status='EXPIRED'
+                    AND control=0 AND file_offer_record=0 AND length(encrypted_payload)=0
+                    AND length(local_payload)>0 AND unread=0
+                    AND NOT EXISTS (SELECT 1 FROM message_edits WHERE message_id=messages.message_id)
+                    AND (SELECT COUNT(*) FROM messages WHERE source_id=? AND
+                        (status='QUEUED' OR (status='SENT' AND next_attempt_at>0)))<?
+                    AND (SELECT COALESCE(SUM(length(local_payload)),0) FROM messages WHERE source_id=? AND
+                        (status='QUEUED' OR (status='SENT' AND next_attempt_at>0)))
+                        +length(local_payload)<=?
+                """)) {
+            q.setString(1,id);q.setString(2,local);q.setString(3,peer);
+            q.setString(4,local);q.setInt(5,NetworkLimits.MAX_QUEUED_MESSAGES);
+            q.setString(6,local);q.setLong(7,NetworkLimits.MAX_QUEUED_BYTES);
+            return q.executeUpdate()==1;
+        }
+    }
+
     public Optional<Message> findNextPending(String sourceId, long now)
             throws SQLException {
         String sql = """

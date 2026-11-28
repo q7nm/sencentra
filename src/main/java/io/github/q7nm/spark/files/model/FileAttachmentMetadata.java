@@ -8,11 +8,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.UUID;
 
-public record FileAttachmentMetadata(FileManifest manifest, String caption, String replyToMessageId) {
+public record FileAttachmentMetadata(FileManifest manifest, String caption, String replyToMessageId,boolean forwarded) {
     public static final int MAX_CAPTION_BYTES = 4096;
     public static final int MAX_ENCODED_BYTES = 5 + FileManifest.MAX_MANIFEST_BYTES + 16 + MAX_CAPTION_BYTES;
 
+    public FileAttachmentMetadata(FileManifest manifest,String caption,String replyToMessageId) {
+        this(manifest,caption,replyToMessageId,false);
+    }
+
     public FileAttachmentMetadata {
+        if(forwarded && replyToMessageId!=null) throw new IllegalArgumentException("Invalid forwarded attachment reply");
         Objects.requireNonNull(manifest);
         caption = caption == null ? "" : caption;
         validateCaption(caption);
@@ -34,7 +39,7 @@ public record FileAttachmentMetadata(FileManifest manifest, String caption, Stri
         byte[] text = caption.getBytes(StandardCharsets.UTF_8);
         var buffer = ByteBuffer.allocate(5 + file.length + text.length + (replyToMessageId == null ? 0 : 16))
                 .putShort((short) file.length).putShort((short) text.length)
-                .put((byte) (replyToMessageId == null ? 0 : 1)).put(file);
+                .put((byte) (forwarded ? 2 : replyToMessageId == null ? 0 : 1)).put(file);
         if (replyToMessageId != null) {
             var id = UUID.fromString(replyToMessageId);
             buffer.putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
@@ -50,14 +55,14 @@ public record FileAttachmentMetadata(FileManifest manifest, String caption, Stri
         int captionBytes = Short.toUnsignedInt(buffer.getShort());
         int reply = Byte.toUnsignedInt(buffer.get());
         if (manifestBytes == 0 || manifestBytes > FileManifest.MAX_MANIFEST_BYTES
-                || captionBytes > MAX_CAPTION_BYTES || reply > 1
-                || buffer.remaining() != manifestBytes + captionBytes + reply * 16)
+                || captionBytes > MAX_CAPTION_BYTES || reply > 2
+                || buffer.remaining() != manifestBytes + captionBytes + (reply==1?16:0))
             throw new IOException("Invalid attachment metadata geometry");
         byte[] file = new byte[manifestBytes];
         buffer.get(file);
-        String target = reply == 0 ? null : new UUID(buffer.getLong(), buffer.getLong()).toString();
+        String target = reply != 1 ? null : new UUID(buffer.getLong(), buffer.getLong()).toString();
         String caption = StandardCharsets.UTF_8.newDecoder().decode(buffer).toString();
-        try { return new FileAttachmentMetadata(FileManifest.decode(file), caption, target); }
+        try { return new FileAttachmentMetadata(FileManifest.decode(file), caption, target,reply==2); }
         catch (IllegalArgumentException exception) { throw new IOException("Invalid attachment metadata", exception); }
     }
 }
