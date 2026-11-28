@@ -32,7 +32,6 @@ public final class IdentityStorage {
 
     private static final int MAGIC = 0x53504152;
     private static final int VERSION = 2;
-    private static final int SALT_LENGTH = 16;
     private static final int IV_LENGTH = 12;
     private static final int GCM_TAG_LENGTH_BITS = 128;
     private static final int GCM_TAG_LENGTH_BYTES = 16;
