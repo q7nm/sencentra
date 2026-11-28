@@ -162,6 +162,18 @@ public final class ChatService implements AutoCloseable {
         });
     }
 
+    public CompletableFuture<Boolean> deleteMessage(String peerId, String messageId, boolean forEveryone) {
+        validateNodeId(peerId);
+        if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return messagingService.deleteMessage(peerId, messageId, forEveryone);
+            } catch (Exception exception) {
+                throw new CompletionException(exception);
+            }
+        });
+    }
+
     private void processOutbox() {
         if (closed) return;
 

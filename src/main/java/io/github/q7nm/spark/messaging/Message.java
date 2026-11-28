@@ -33,7 +33,11 @@ public record Message(
         if (destinationId == null || destinationId.isBlank()) {
             throw new IllegalArgumentException("Destination ID must not be empty");
         }
-        if (encryptedPayload == null || (encryptedPayload.length == 0
+        if ("DELETED".equals(status)) {
+            if (encryptedPayload == null || encryptedPayload.length != 0 || localPayload != null || unread) {
+                throw new IllegalArgumentException("Invalid deleted message marker");
+            }
+        } else if (encryptedPayload == null || (encryptedPayload.length == 0
                 && (!("QUEUED".equals(status) || "DELIVERED".equals(status) || "READ".equals(status))
                         || localPayload == null || localPayload.length == 0))) {
             throw new IllegalArgumentException("Payload must not be empty");
@@ -45,6 +49,10 @@ public record Message(
         if (control && unread) throw new IllegalArgumentException("Control message cannot be unread");
         encryptedPayload = encryptedPayload.clone();
         localPayload = localPayload == null ? null : localPayload.clone();
+    }
+
+    public boolean deleted() {
+        return "DELETED".equals(status);
     }
 
     @Override

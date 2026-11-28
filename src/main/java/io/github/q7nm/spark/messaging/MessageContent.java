@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.UUID;
 
 public record MessageContent(String text, String replyToMessageId, String readMessageId,
-        String editMessageId, long revision) {
+        String editMessageId, long revision, String deleteMessageId) {
 
     public static final int MAX_BYTES = 512 * 1024 - 29;
     private static final int HEADER_BYTES = 4;
@@ -17,17 +17,26 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     private static final byte REPLY = 1;
     private static final byte READ = 2;
     private static final byte EDIT = 3;
+    private static final byte DELETE = 4;
 
     public MessageContent(String text, String replyToMessageId) {
-        this(text, replyToMessageId, null, null, 0);
+        this(text, replyToMessageId, null, null, 0, null);
     }
 
     public static MessageContent readReceipt(String messageId) {
-        return new MessageContent(null, null, messageId, null, 0);
+        return new MessageContent(null, null, messageId, null, 0, null);
     }
 
     public static MessageContent edit(String messageId, long revision, String text) {
-        return new MessageContent(text, null, null, messageId, revision);
+        return new MessageContent(text, null, null, messageId, revision, null);
+    }
+
+    public static MessageContent delete(String messageId) {
+        return new MessageContent(null, null, null, null, 0, messageId);
+    }
+
+    public boolean isDelete() {
+        return deleteMessageId != null;
     }
 
     public boolean isReadReceipt() {
@@ -39,11 +48,17 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     }
 
     public boolean isControl() {
-        return isReadReceipt() || isEdit();
+        return isReadReceipt() || isEdit() || isDelete();
     }
 
     public MessageContent {
-        if (readMessageId != null) {
+        if (deleteMessageId != null) {
+            validateUuid(deleteMessageId);
+            if (text != null || replyToMessageId != null || readMessageId != null
+                    || editMessageId != null || revision != 0) {
+                throw new IllegalArgumentException("Invalid deletion");
+            }
+        } else if (readMessageId != null) {
             validateUuid(readMessageId);
             if (text != null || replyToMessageId != null || editMessageId != null || revision != 0) {
                 throw new IllegalArgumentException("Invalid read receipt");
@@ -63,7 +78,8 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     }
 
     public byte[] encode() {
-        byte type = isReadReceipt() ? READ : isEdit() ? EDIT : replyToMessageId != null ? REPLY : TEXT;
+        byte type = isDelete() ? DELETE : isReadReceipt() ? READ : isEdit() ? EDIT
+                : replyToMessageId != null ? REPLY : TEXT;
         int overhead = type == EDIT ? EDIT_BYTES : type == TEXT ? HEADER_BYTES : TARGET_BYTES;
         byte[] body = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
         try {
@@ -71,7 +87,8 @@ public record MessageContent(String text, String replyToMessageId, String readMe
             ByteBuffer buffer = ByteBuffer.allocate(overhead + body.length);
             buffer.put((byte) 0xff).put((byte) 'S').put((byte) 'P').put(type);
             if (type != TEXT) {
-                UUID target = UUID.fromString(type == READ ? readMessageId : type == EDIT ? editMessageId : replyToMessageId);
+                UUID target = UUID.fromString(type == DELETE ? deleteMessageId
+                        : type == READ ? readMessageId : type == EDIT ? editMessageId : replyToMessageId);
                 buffer.putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits());
             }
             if (type == EDIT) buffer.putLong(revision);
@@ -91,14 +108,14 @@ public record MessageContent(String text, String replyToMessageId, String readMe
         }
         byte type = buffer.get();
         if (type == TEXT) return new MessageContent(decodeText(buffer), null);
-        if (type != READ && type != REPLY && type != EDIT) {
+        if (type != READ && type != REPLY && type != EDIT && type != DELETE) {
             throw new IllegalArgumentException("Unknown message content type");
         }
         if (buffer.remaining() < 16) throw new IllegalArgumentException("Truncated message target");
         String target = new UUID(buffer.getLong(), buffer.getLong()).toString();
-        if (type == READ) {
-            if (buffer.hasRemaining()) throw new IllegalArgumentException("Invalid read receipt length");
-            return readReceipt(target);
+        if (type == READ || type == DELETE) {
+            if (buffer.hasRemaining()) throw new IllegalArgumentException("Invalid control length");
+            return type == READ ? readReceipt(target) : delete(target);
         }
         if (type == EDIT) {
             if (buffer.remaining() <= Long.BYTES) throw new IllegalArgumentException("Truncated edit");
@@ -120,7 +137,7 @@ public record MessageContent(String text, String replyToMessageId, String readMe
 
     public MessageContent validateFor(String messageId) {
         if (messageId.equals(replyToMessageId) || messageId.equals(readMessageId)
-                || messageId.equals(editMessageId)) {
+                || messageId.equals(editMessageId) || messageId.equals(deleteMessageId)) {
             throw new IllegalArgumentException("Message cannot target itself");
         }
         return this;

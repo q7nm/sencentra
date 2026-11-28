@@ -96,6 +96,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "send" -> sendMessage(parts);
                 case "reply" -> replyMessage(parts);
                 case "edit" -> editMessage(parts);
+                case "delete" -> deleteMessage(parts);
                 case "history" -> showHistory(parts);
                 case "chats" -> showChats(parts);
                 case "read" -> markRead(parts);
@@ -320,6 +321,22 @@ public final class ConsoleApplication implements AutoCloseable {
         long revision = runtime.getChatService().editMessage(parts[1], edit[0], edit[1])
                 .get(30, TimeUnit.SECONDS);
         System.out.println(ConsoleColors.green("Edit queued.") + " Revision: " + revision);
+    }
+
+    private void deleteMessage(String[] parts) throws Exception {
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Usage: delete <nodeId> <messageId> [local|both]");
+        }
+        String[] deletion = parts[2].split("\\s+");
+        if (deletion.length < 1 || deletion.length > 2
+                || (deletion.length == 2 && !("local".equals(deletion[1]) || "both".equals(deletion[1])))) {
+            throw new IllegalArgumentException("Usage: delete <nodeId> <messageId> [local|both]");
+        }
+        boolean both = deletion.length == 2 && "both".equals(deletion[1]);
+        boolean changed = runtime.getChatService().deleteMessage(parts[1], deletion[0], both)
+                .get(30, TimeUnit.SECONDS);
+        if (!changed) throw new IllegalArgumentException("Message not found or deletion is not permitted");
+        System.out.println(ConsoleColors.green(both ? "Deleted locally; remote deletion queued." : "Deleted locally."));
     }
 
     private void showHistory(String[] parts) throws Exception {
@@ -670,6 +687,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("send <nodeId> <message>", "Save an encrypted message for delivery");
         printCommand("reply <nodeId> <messageId> <text>", "Reply to a message in this conversation");
         printCommand("edit <nodeId> <messageId> <text>", "Edit your own message");
+        printCommand("delete <nodeId> <messageId> [local|both]", "Delete locally or revoke your own message");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
         printCommand("read <nodeId>", "Mark the whole conversation as read");

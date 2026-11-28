@@ -14,6 +14,8 @@ import java.util.Optional;
 
 public class MessageStorage {
 
+    private static final int MAX_PENDING_DELETIONS = 4096;
+    private static final int MAX_PENDING_DELETIONS_PER_PEER = 256;
     private final DatabaseManager databaseManager;
 
     public MessageStorage(DatabaseManager databaseManager) {
@@ -115,7 +117,7 @@ public class MessageStorage {
         String sql = """
                 SELECT message_id, source_id, destination_id,
                        encrypted_payload, local_payload, created_at, status, unread, control
-                FROM messages WHERE control=0
+                FROM messages WHERE control=0 AND status<>'DELETED'
                 ORDER BY created_at DESC
                 LIMIT ?
                 """;
@@ -434,15 +436,31 @@ public class MessageStorage {
                     return false;
                 }
                 try (var original = connection.prepareStatement("""
-                        SELECT 1 FROM messages WHERE message_id=? AND source_id=? AND destination_id=?
-                            AND control=0 AND status='RECEIVED'
+                        SELECT status FROM messages WHERE message_id=? AND source_id=? AND destination_id=?
+                            AND control=0 AND status IN ('RECEIVED','DELETED')
                         """)) {
                     original.setString(1, originalId);
                     original.setString(2, control.sourceId());
                     original.setString(3, control.destinationId());
                     try (var result = original.executeQuery()) {
                         if (!result.next()) throw new SecurityException("Edit target is not an incoming message from this sender");
+                        if ("DELETED".equals(result.getString(1))) {
+                            try (var erase = connection.prepareStatement("""
+                                    UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL
+                                    WHERE message_id=? AND control=1
+                                    """)) {
+                                erase.setString(1, control.messageId());
+                                erase.executeUpdate();
+                            }
+                            connection.commit();
+                            return true;
+                        }
                     }
+                }
+                try (var link = connection.prepareStatement("UPDATE messages SET depends_on=? WHERE message_id=?")) {
+                    link.setString(1, originalId);
+                    link.setString(2, control.messageId());
+                    link.executeUpdate();
                 }
                 try (var update = connection.prepareStatement("""
                         INSERT INTO message_edits(message_id,revision,local_payload) VALUES(?,?,?)
@@ -612,19 +630,172 @@ public class MessageStorage {
         }
     }
 
-    public void deleteMessage(String messageId) throws SQLException {
+    public boolean deleteLocal(String localId, String peerId, String messageId, Message deletion)
+            throws SQLException {
+        if (deletion != null && (!deletion.control() || !"QUEUED".equals(deletion.status())
+                || !localId.equals(deletion.sourceId()) || !peerId.equals(deletion.destinationId()))) {
+            throw new IllegalArgumentException("Invalid queued deletion");
+        }
 
-        String sql = """
-                DELETE FROM messages
-                WHERE message_id = ?
-                """;
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int changed;
+                try (var update = connection.prepareStatement("""
+                        UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
+                            next_attempt_at=0, unread=0, read_receipt_pending=0
+                        WHERE message_id=? AND control=0 AND status<>'DELETED'
+                            AND ((source_id=? AND destination_id=?)
+                                OR (?=0 AND source_id=? AND destination_id=?))
+                        """)) {
+                    update.setString(1, messageId);
+                    update.setString(2, localId);
+                    update.setString(3, peerId);
+                    update.setInt(4, deletion == null ? 0 : 1);
+                    update.setString(5, peerId);
+                    update.setString(6, localId);
+                    changed = update.executeUpdate();
+                }
+                if (changed != 1) {
+                    connection.rollback();
+                    return false;
+                }
+                eraseRelatedEdits(connection, messageId);
+                if (deletion != null) saveMessage(connection, deletion);
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
 
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+    private void eraseRelatedEdits(Connection connection, String originalId) throws SQLException {
+        try (var edits = connection.prepareStatement("DELETE FROM message_edits WHERE message_id=?");
+                var controls = connection.prepareStatement("""
+                        UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
+                            next_attempt_at=0, unread=0, read_receipt_pending=0
+                        WHERE control=1 AND depends_on=?
+                        """)) {
+            edits.setString(1, originalId);
+            edits.executeUpdate();
+            controls.setString(1, originalId);
+            controls.executeUpdate();
+        }
+    }
 
-            statement.setString(1, messageId);
+    private boolean hasPendingDeletion(Connection connection, String id, String source, String destination)
+            throws SQLException {
+        try (var query = connection.prepareStatement("""
+                SELECT 1 FROM pending_message_deletions
+                WHERE message_id=? AND source_id=? AND destination_id=?
+                """)) {
+            query.setString(1, id);
+            query.setString(2, source);
+            query.setString(3, destination);
+            try (var result = query.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
 
-            statement.executeUpdate();
+    public boolean importVisibleMessage(Message incoming) throws SQLException {
+        if (incoming.control() || !"RECEIVED".equals(incoming.status())) {
+            throw new IllegalArgumentException("Invalid incoming visible message");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                boolean deleted = hasPendingDeletion(connection, incoming.messageId(),
+                        incoming.sourceId(), incoming.destinationId());
+                Message stored = deleted
+                        ? new Message(incoming.messageId(), incoming.sourceId(), incoming.destinationId(),
+                                new byte[0], null, incoming.createdAt(), "DELETED", false, false)
+                        : incoming;
+                boolean inserted = saveMessageIfAbsent(connection, stored);
+                if (deleted && inserted) {
+                    try (var remove = connection.prepareStatement("""
+                            DELETE FROM pending_message_deletions
+                            WHERE message_id=? AND source_id=? AND destination_id=?
+                            """)) {
+                        remove.setString(1, incoming.messageId());
+                        remove.setString(2, incoming.sourceId());
+                        remove.setString(3, incoming.destinationId());
+                        remove.executeUpdate();
+                    }
+                }
+                connection.commit();
+                return inserted && !deleted;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public boolean importDeletion(Message deletion, String originalId) throws SQLException {
+        if (!deletion.control() || !"RECEIVED".equals(deletion.status())) {
+            throw new IllegalArgumentException("Invalid received deletion");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if (!saveMessageIfAbsent(connection, deletion)) {
+                    connection.rollback();
+                    return false;
+                }
+                boolean known;
+                try (var query = connection.prepareStatement("""
+                        SELECT source_id,destination_id,control,status FROM messages WHERE message_id=?
+                        """)) {
+                    query.setString(1, originalId);
+                    try (var result = query.executeQuery()) {
+                        known = result.next();
+                        if (known && (!deletion.sourceId().equals(result.getString(1))
+                                || !deletion.destinationId().equals(result.getString(2))
+                                || result.getInt(3)!=0
+                                || !("RECEIVED".equals(result.getString(4))
+                                        || "DELETED".equals(result.getString(4))))) {
+                            throw new SecurityException("Deletion target does not belong to sender");
+                        }
+                    }
+                }
+                if (known) {
+                    try (var erase = connection.prepareStatement("""
+                            UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
+                                next_attempt_at=0, unread=0, read_receipt_pending=0
+                            WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                            """)) {
+                        erase.setString(1, originalId);
+                        erase.setString(2, deletion.sourceId());
+                        erase.setString(3, deletion.destinationId());
+                        erase.executeUpdate();
+                    }
+                    eraseRelatedEdits(connection, originalId);
+                } else if (!hasPendingDeletion(connection, originalId, deletion.sourceId(),
+                        deletion.destinationId())) {
+                    try (var insert = connection.prepareStatement("""
+                            INSERT INTO pending_message_deletions(message_id,source_id,destination_id)
+                            SELECT ?,?,? WHERE
+                                (SELECT COUNT(*) FROM pending_message_deletions)<?
+                                AND (SELECT COUNT(*) FROM pending_message_deletions WHERE source_id=?)<?
+                            """)) {
+                        insert.setString(1, originalId);
+                        insert.setString(2, deletion.sourceId());
+                        insert.setString(3, deletion.destinationId());
+                        insert.setInt(4, MAX_PENDING_DELETIONS);
+                        insert.setString(5, deletion.sourceId());
+                        insert.setInt(6, MAX_PENDING_DELETIONS_PER_PEER);
+                        if (insert.executeUpdate()!=1) throw new SQLException("Pending deletion limit reached");
+                    }
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
         }
     }
 

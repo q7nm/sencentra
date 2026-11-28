@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 2;
+    private static final int SCHEMA_VERSION = 3;
 
     private final Path databasePath;
 
@@ -135,6 +135,19 @@ public class DatabaseManager {
                             depends_on TEXT REFERENCES messages(message_id) ON DELETE CASCADE,
                             CHECK (depends_on IS NULL OR control=1)
                         )
+                        """);
+
+                statement.execute("""
+                        CREATE TABLE pending_message_deletions (
+                            message_id TEXT NOT NULL,
+                            source_id TEXT NOT NULL,
+                            destination_id TEXT NOT NULL,
+                            PRIMARY KEY(message_id, source_id, destination_id)
+                        )
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_pending_deletions_source
+                        ON pending_message_deletions(source_id)
                         """);
 
                 statement.execute("""

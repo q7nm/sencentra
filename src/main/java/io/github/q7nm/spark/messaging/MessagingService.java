@@ -187,12 +187,37 @@ public class MessagingService {
         }
     }
 
+    public synchronized boolean deleteMessage(String peerId, String messageId, boolean forEveryone)
+            throws Exception {
+        Message deletion = null;
+        byte[] plaintext = null;
+        byte[] local = null;
+        try {
+            if (forEveryone) {
+                String controlId = UUID.randomUUID().toString();
+                plaintext = MessageContent.delete(messageId).encode();
+                local = historyEncryptionService.encrypt(plaintext, controlId, identity.nodeId(), peerId);
+                deletion = new Message(controlId, identity.nodeId(), peerId, new byte[0],
+                        local, System.currentTimeMillis(), "QUEUED", false, true);
+            }
+            boolean changed = messageStorage.deleteLocal(identity.nodeId(), peerId, messageId, deletion);
+            if (changed) notifyConversationsChanged();
+            return changed;
+        } finally {
+            if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
+            if (local != null) Arrays.fill(local, (byte) 0);
+        }
+    }
+
     private boolean importContent(Message received, MessageContent content, byte[] plaintext)
             throws Exception {
         if (content.isReadReceipt()) {
             return messageStorage.importReadReceipt(received, content.readMessageId());
         }
-        if (!content.isEdit()) return messageStorage.saveMessageIfAbsent(received);
+        if (content.isDelete()) {
+            return messageStorage.importDeletion(received, content.deleteMessageId());
+        }
+        if (!content.isEdit()) return messageStorage.importVisibleMessage(received);
 
         byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(),
                 received.sourceId(), received.destinationId());
@@ -441,10 +466,11 @@ public class MessagingService {
 
     private void verifyOfflineDuplicate(Message stored, OfflineEncryptionService.Envelope envelope,
             byte[] plaintext) throws Exception {
-        if (!"RECEIVED".equals(stored.status()) || !envelope.sourceId().equals(stored.sourceId())
+        if (!("RECEIVED".equals(stored.status()) || stored.deleted()) || !envelope.sourceId().equals(stored.sourceId())
                 || !identity.nodeId().equals(stored.destinationId())) {
             throw new GeneralSecurityException("Offline message ID collision");
         }
+        if (stored.deleted()) return;
         byte[] localPayload = stored.localPayload();
         byte[] original = null;
         try {
@@ -460,7 +486,7 @@ public class MessagingService {
     }
 
     private void verifyDuplicate(Message stored, Packet packet) throws GeneralSecurityException {
-        if (!"RECEIVED".equals(stored.status())
+        if (!("RECEIVED".equals(stored.status()) || stored.deleted())
                 || !packet.sourceId().equals(stored.sourceId())
                 || !identity.nodeId().equals(stored.destinationId())) {
             throw new GeneralSecurityException("Message ID collision");
