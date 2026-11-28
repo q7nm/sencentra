@@ -89,6 +89,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final InetAddress bindAddress;
     private final PeerStorage peerStorage;
     private final SettingsStorage settingsStorage;
+    private final io.github.q7nm.spark.app.profile.ProfileService profileService;
     private final io.github.q7nm.spark.app.notifications.NotificationService notifications;
     private final RelayStorage relayStorage;
     private final StorageCapacityService storageCapacity;
@@ -169,6 +170,8 @@ public final class NodeRuntime implements AutoCloseable {
         this.peerStorage.deleteExpiredAddresses(
                 System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         this.settingsStorage = new SettingsStorage(databaseManager);
+        this.profileService = new io.github.q7nm.spark.app.profile.ProfileService(identity.nodeId(),settingsStorage,vaultManager,
+                () -> events.publish(new AppEvent.ProfileChanged()));
         this.notifications = new io.github.q7nm.spark.app.notifications.NotificationService(settingsStorage);
         this.relayStorage = new RelayStorage(databaseManager, settingsStorage);
         this.lanEnabled = Boolean.parseBoolean(settingsStorage
@@ -555,6 +558,10 @@ public final class NodeRuntime implements AutoCloseable {
         settingsStorage.saveSetting("max_relay_file_bytes", Long.toString(bytes));
         relayPolicy.setMaxFileBytes(bytes);
         routingTable.notifyQualityChanged();
+    }
+
+    public io.github.q7nm.spark.app.profile.ProfileService getProfileService() {
+        return profileService;
     }
 
     public String getProfileName()

@@ -29,7 +29,7 @@ public final class BackupSnapshotCheck {
                 s.executeUpdate("INSERT INTO contacts VALUES('"+peer+"','contact',NULL,NULL,1)");
                 s.executeUpdate("INSERT INTO offline_peer_keys VALUES('"+peer+"',X'01',zeroblob(32),zeroblob(64))");
                 s.executeUpdate("INSERT INTO peer_addresses(node_id,host,port) VALUES('"+peer+"','localhost',1234),('"+other+"','localhost',1235)");
-                s.executeUpdate("INSERT INTO settings VALUES('profile_name','profile'),('max_relay_file_bytes','0'),('backup_enabled','true')");
+                s.executeUpdate("INSERT INTO settings VALUES('profile_name','profile'),('profile_details_v1','opaque-fixture'),('max_relay_file_bytes','0'),('backup_enabled','true')");
                 s.executeUpdate("INSERT INTO relay_reservations VALUES('relay','"+peer+"','"+other+"','FILE',100,3,100,200,1)");
                 s.executeUpdate("INSERT INTO relay_chunks VALUES('relay',0,X'010203')");
                 s.executeUpdate("INSERT INTO neighbors VALUES('"+peer+"','localhost',1234)");
@@ -64,7 +64,8 @@ public final class BackupSnapshotCheck {
                 eq(c,"SELECT count(*) FROM peers",2);
                 eq(c,"SELECT count(*) FROM offline_peer_keys",1);
                 eq(c,"SELECT count(*) FROM peer_addresses",2);
-                eq(c,"SELECT count(*) FROM settings",2);
+                eq(c,"SELECT count(*) FROM settings",3);
+                eq(c,"SELECT count(*) FROM settings WHERE setting_key='profile_details_v1'",1);
                 eq(c,"SELECT count(*) FROM settings WHERE setting_key='backup_enabled'",0);
                 eq(c,"SELECT count(*) FROM messages WHERE status='DELETED' AND local_payload IS NULL",2);
                 eq(c,"SELECT count(*) FROM messages WHERE message_id='queued' AND status='EXPIRED' AND local_payload=X'BB'",1);
@@ -93,6 +94,7 @@ public final class BackupSnapshotCheck {
                 eq(c,"SELECT count(*) FROM peers",0);
                 eq(c,"SELECT count(*) FROM contacts",0);
                 eq(c,"SELECT count(*) FROM settings WHERE setting_key='profile_name'",1);
+                eq(c,"SELECT count(*) FROM settings WHERE setting_key='profile_details_v1'",1);
                 eq(c,"SELECT count(*) FROM messages WHERE status='DELETED' AND local_payload IS NULL AND attachment_metadata IS NULL AND created_at=0",6);
                 eq(c,"SELECT count(*) FROM message_edits",0);
                 eq(c,"SELECT count(*) FROM file_offers",0);

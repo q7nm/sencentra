@@ -105,10 +105,10 @@ public final class BackupSnapshot {
                 }
                 if (selection.settings()) sql.executeUpdate("""
                         INSERT INTO settings SELECT * FROM source.settings
-                        WHERE setting_key<>'profile_name' AND setting_key NOT GLOB 'backup_*'
+                        WHERE setting_key NOT GLOB 'profile_*' AND setting_key NOT GLOB 'backup_*'
                         """);
                 if (selection.profile()) sql.executeUpdate("""
-                        INSERT INTO settings SELECT * FROM source.settings WHERE setting_key='profile_name'
+                        INSERT INTO settings SELECT * FROM source.settings WHERE setting_key IN ('profile_name','profile_details_v1')
                         """);
                 copyHistory(connection, nodeId, selection.history(), selection.attachments());
                 try (var rows = sql.executeQuery("PRAGMA main.foreign_key_check")) {

@@ -66,6 +66,54 @@ public final class ImageCompression {
         } finally { Arrays.fill(input,(byte)0); }
     }
 
+    public static byte[] profileAvatar(Path source) throws IOException {
+        if (!Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS) || Files.size(source)>MAX_INPUT_BYTES)
+            throw new IOException("Avatar must be a regular PNG or JPEG file of at most 32 MiB");
+        byte[] input;
+        try(var stream=Files.newInputStream(source,LinkOption.NOFOLLOW_LINKS)) {
+            input=stream.readNBytes(MAX_INPUT_BYTES+1);
+        }
+        try {
+            if(input.length>MAX_INPUT_BYTES) throw new IOException("Avatar exceeds input limit");
+            Format format=inspect(input);
+            BufferedImage decoded=decode(input,format.name());
+            try {
+                for(int edge=256;edge>=32;edge/=2) {
+                    BufferedImage scaled=scale(decoded,edge);
+                    try {
+                        BufferedImage oriented=orient(scaled,format.orientation());
+                        try {
+                            byte[] result=encode(oriented,oriented.getColorModel().hasAlpha());
+                            if(result.length<=128*1024) return result;
+                            Arrays.fill(result,(byte)0);
+                        } finally { if(oriented!=scaled) oriented.flush(); }
+                    } finally { scaled.flush(); }
+                }
+                throw new IOException("Avatar exceeds output limit");
+            } finally { decoded.flush(); }
+        } finally { Arrays.fill(input,(byte)0); }
+    }
+
+    public static void validateProfileAvatar(byte[] data) throws IOException {
+        if(data==null || data.length==0 || data.length>128*1024)
+            throw new IOException("Invalid avatar size");
+        Format format=inspect(data);
+        if(format.orientation()!=1) throw new IOException("Avatar must have normalized orientation");
+        try(var stream=new MemoryCacheImageInputStream(new ByteArrayInputStream(data))) {
+            var readers=ImageIO.getImageReadersByFormatName(format.name());
+            if(!readers.hasNext()) throw new IOException("Avatar decoder unavailable");
+            var reader=readers.next();
+            try {
+                reader.setInput(stream,true,true);
+                int width=reader.getWidth(0),height=reader.getHeight(0);
+                if(width<1 || height<1 || width>256 || height>256)
+                    throw new IOException("Avatar dimensions exceed limits");
+            } finally { reader.dispose(); }
+        }
+        BufferedImage decoded=decode(data,format.name());
+        decoded.flush();
+    }
+
     private static Format inspect(byte[] data) throws IOException {
         if(data.length>=8 && Arrays.equals(data,0,8,new byte[]{(byte)137,80,78,71,13,10,26,10},0,8))
             return new Format("png",pngOrientation(data));
@@ -204,8 +252,12 @@ public final class ImageCompression {
     }
 
     private static BufferedImage scale(BufferedImage source) {
+        return scale(source,MAX_EDGE);
+    }
+
+    private static BufferedImage scale(BufferedImage source,int maxEdge) {
         int width=source.getWidth(), height=source.getHeight();
-        double ratio=Math.min(1.0,MAX_EDGE/(double)Math.max(width,height));
+        double ratio=Math.min(1.0,maxEdge/(double)Math.max(width,height));
         int w=Math.max(1,(int)Math.round(width*ratio)),h=Math.max(1,(int)Math.round(height*ratio));
         var target=new BufferedImage(w,h,source.getColorModel().hasAlpha()
                 ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
