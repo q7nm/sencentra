@@ -69,7 +69,7 @@ Establish an end-to-end session:
 session <nodeId-of-B>
 ```
 
-When preparing a conversation, SPARK first tries a direct TCP connection using the peer addresses learned through peer exchange. If that does not work, it checks an existing routed path or discovers one through connected peers. Route discovery collects replies briefly and keeps the route with the fewest hops. A directly connected peer is represented as a one-hop route and takes priority over multi-hop routes.
+When preparing a conversation, SPARK first tries a manually configured contact address, if present, followed by learned peer addresses. If that does not work, it checks an existing routed path or discovers one through connected peers. Route discovery collects replies briefly and keeps the route with the fewest hops. A directly connected peer is represented as a one-hop route and takes priority over multi-hop routes.
 
 Send a message:
 
@@ -85,7 +85,13 @@ A contact is identified by its stable Node ID, which is derived from the node's 
 
 Peer address announcements are signed by the announcing node. Other peers verify the signature and the Node ID before saving or forwarding an address. Announcements include a timestamp and expire after seven days. A newer signed announcement updates the address information; older announcements cannot replace newer information. This protects the address book from unsigned or modified third-party announcements, but it does not solve NAT traversal or discover a public address when a node has no way to announce to the network.
 
-The `peers` command displays the stable Node ID. Each user can set a public profile name with `profile <name>`; it is included in the node's signed announcement and shared with peers. Use `profile -` to clear it. A user can also assign a private local contact name with `rename <nodeId> <name>`. This local name overrides the profile name in that user's contact list and is never sent to other peers. Use `rename <nodeId> -` to clear it. If two contacts have the same name, their Node IDs still distinguish them.
+The `peers` command displays the stable Node ID. Each user can set a public profile name with `profile <name>`; it is included in the node's signed announcement and shared with peers. Use `profile -` to clear it. A user can save a contact with `add <nodeId>` and assign a private local contact name with `rename <nodeId> <name>`. This local name overrides the profile name in that user's contact list and is never sent to other peers. Use `rename <nodeId> -` to clear it. If two contacts have the same name, their Node IDs still distinguish them.
+
+The discovered node directory is separate from locally saved contacts. A contact can be saved using only its full Node ID, even if its public key or address is not known yet. Use `session <nodeId>` to locate the node and establish an authenticated end-to-end session. If resolution fails, the contact remains saved. Use `address <nodeId> <host> <port>` to store a private manual connection hint, or `address <nodeId> -` to clear it. The expected Node ID is checked before registering an authenticated connection. The hint is never included in peer announcements. Removing a contact does not erase its discovered identity or conversation history.
+
+The directory distinguishes DIRECT (directly connected), KNOWN (identity discovered, reachability not established) and UNRESOLVED. Peer lists are sent in batches of at most 100 records; this remains a simple gossip-based directory, not a global presence service.
+
+`ContactService` exposes saved contacts, searchable discovered nodes, paginated results, manual address management, asynchronous contact resolution and change notifications. GTK must dispatch callbacks onto its main thread.
 
 ## Project structure
 
@@ -110,6 +116,12 @@ The `peers` command displays the stable Node ID. Each user can set a public prof
 | `help` | Show available commands |
 | `status` | Show node status |
 | `peers` | Show known peers |
+| `contacts [query]` | Show saved contacts |
+| `search [query]` | Search discovered nodes not already saved |
+| `add <nodeId> [nickname]` | Save a contact |
+| `remove <nodeId>` | Remove a contact |
+| `address <nodeId> <host> <port>` | Set a private manual address |
+| `address <nodeId> -` | Clear the manual address |
 | `rename <nodeId> <name|->` | Set or clear a local contact name |
 | `profile [name| -]` | Show, set or clear your public profile name |
 | `connect <host> <port>` | Connect to another node |

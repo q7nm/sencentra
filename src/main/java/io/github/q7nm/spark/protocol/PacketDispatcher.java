@@ -89,14 +89,24 @@ public class PacketDispatcher {
         this.localDeliveryHandler = handler;
     }
 
+    private volatile Runnable peerChangeHandler = () -> {};
+
+    public void setPeerChangeHandler(Runnable handler) {
+        this.peerChangeHandler = java.util.Objects.requireNonNull(handler);
+    }
+
     public void attach(PeerConnection connection) {
+        attach(connection, null);
+    }
+
+    public void attach(PeerConnection connection, String expectedNodeId) {
         if (connection == null) {
             throw new IllegalArgumentException("Connection must not be null");
         }
 
         try {
             HelloSession localHello = helloService.createHello(identity);
-            Session session = new Session(connection, localHello);
+            Session session = new Session(connection, localHello, expectedNodeId);
 
             connection.setPacketHandler(packet -> handle(session, packet));
 
@@ -163,6 +173,11 @@ public class PacketDispatcher {
 
         VerifiedHello remoteHello = helloService.verifyHello(payload);
 
+        if (session.expectedNodeId != null
+                && !session.expectedNodeId.equals(payload.nodeId())) {
+            throw new SecurityException("Connected node does not match expected Node ID");
+        }
+
         if (identity.nodeId().equals(payload.nodeId())) {
             throw new SecurityException("Connection to self");
         }
@@ -215,11 +230,17 @@ public class PacketDispatcher {
         session.peerId = peerId;
 
         session.connection.setCloseHandler(closed -> {
-            peerManager.unregisterPeer(peerId);
-            routingTable.removeRoutesThrough(peerId);
+            if (peerManager.getConnection(peerId).orElse(null) == closed) {
+                peerManager.unregisterPeer(peerId);
+            }
+            if (!peerManager.isConnected(peerId)) {
+                routingTable.removeRoutesThrough(peerId);
+            }
+            peerChangeHandler.run();
         });
 
-        session.connection.send(peerExchangeService.createPeerListPacket(peerId));
+        peerChangeHandler.run();
+        sendPeerLists(session.connection, peerId);
         broadcastPeerList(peerId);
     }
 
@@ -231,11 +252,13 @@ public class PacketDispatcher {
         switch (packet.type()) {
             case PEER_ANNOUNCE -> {
                 if (peerExchangeService.processAnnouncementPacket(packet, peerId)) {
+                    peerChangeHandler.run();
                     broadcastPeerList(peerId);
                 }
             }
             case PEER_LIST -> {
                 if (!peerExchangeService.processPeerListPacket(packet, peerId).isEmpty()) {
+                    peerChangeHandler.run();
                     broadcastPeerList(peerId);
                 }
             }
@@ -270,7 +293,13 @@ public class PacketDispatcher {
                 continue;
             }
 
-            connection.send(peerExchangeService.createPeerListPacket(peerId));
+            sendPeerLists(connection, peerId);
+        }
+    }
+
+    private void sendPeerLists(PeerConnection connection, String peerId) throws Exception {
+        for (Packet packet : peerExchangeService.createPeerListPackets(peerId)) {
+            connection.send(packet);
         }
     }
 
@@ -301,12 +330,14 @@ public class PacketDispatcher {
 
         private final PeerConnection connection;
         private final HelloSession localHello;
+        private final String expectedNodeId;
         private volatile VerifiedHello remoteHello;
         private volatile String peerId;
 
-        private Session(PeerConnection connection, HelloSession localHello) {
+        private Session(PeerConnection connection, HelloSession localHello, String expectedNodeId) {
             this.connection = connection;
             this.localHello = localHello;
+            this.expectedNodeId = expectedNodeId;
         }
     }
 }

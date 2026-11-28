@@ -8,6 +8,8 @@ import io.github.q7nm.spark.protocol.E2EHelloReplyPayload;
 import io.github.q7nm.spark.protocol.E2EReadyPayload;
 import io.github.q7nm.spark.protocol.HelloPayload;
 
+import io.github.q7nm.spark.storage.PeerStorage;
+import java.sql.SQLException;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Optional;
@@ -20,6 +22,8 @@ public class EndToEndHandshakeService {
     private final AuthService authService;
     private final KeyAgreementService keyAgreementService;
     private final KeyConfirmationService keyConfirmationService;
+    private final PeerStorage peerStorage;
+    private volatile Runnable peerChangeHandler = () -> {};
 
     private final ConcurrentHashMap<String, E2EHandshakeState> handshakes;
     private final ConcurrentHashMap<String, PendingSession> pendingSessions;
@@ -30,7 +34,8 @@ public class EndToEndHandshakeService {
             HelloService helloService,
             AuthService authService,
             KeyAgreementService keyAgreementService,
-            KeyConfirmationService keyConfirmationService) {
+            KeyConfirmationService keyConfirmationService,
+            PeerStorage peerStorage) {
         if (localIdentity == null || localIdentity.keyPair() == null) {
             throw new IllegalArgumentException("Invalid local identity");
         }
@@ -46,10 +51,22 @@ public class EndToEndHandshakeService {
         this.authService = authService;
         this.keyAgreementService = keyAgreementService;
         this.keyConfirmationService = keyConfirmationService;
+        this.peerStorage = java.util.Objects.requireNonNull(peerStorage);
 
         this.handshakes = new ConcurrentHashMap<>();
         this.pendingSessions = new ConcurrentHashMap<>();
         this.sessions = new ConcurrentHashMap<>();
+    }
+
+    public void setPeerChangeHandler(Runnable handler) {
+        this.peerChangeHandler = java.util.Objects.requireNonNull(handler);
+    }
+
+    private void rememberPeer(E2EHandshakeState state) throws SQLException {
+        var hello = state.remoteHello().payload();
+        if (peerStorage.rememberAuthenticatedPeer(hello.nodeId(), hello.publicKey())) {
+            peerChangeHandler.run();
+        }
     }
 
     public E2EHandshakeState beginHandshake(String destinationId)
@@ -184,7 +201,7 @@ public class EndToEndHandshakeService {
 
     public E2EReadyPayload processAuth(
             String handshakeId,
-            E2EAuthPayload authPayload) throws GeneralSecurityException, IOException {
+            E2EAuthPayload authPayload) throws GeneralSecurityException, IOException, SQLException {
 
         E2EHandshakeState state = requireHandshake(handshakeId);
 
@@ -229,6 +246,7 @@ public class EndToEndHandshakeService {
                 state.responderId(),
                 KeyConfirmationService.Phase.RESPONDER);
 
+        rememberPeer(state);
         sessions.put(state.initiatorId(), keys);
         handshakes.remove(handshakeId, state);
 
@@ -237,7 +255,7 @@ public class EndToEndHandshakeService {
 
     public void processReady(
             String handshakeId,
-            E2EReadyPayload readyPayload) throws GeneralSecurityException {
+            E2EReadyPayload readyPayload) throws GeneralSecurityException, SQLException {
 
         E2EHandshakeState state = requireHandshake(handshakeId);
 
@@ -268,6 +286,7 @@ public class EndToEndHandshakeService {
                     "Responder key confirmation failed");
         }
 
+        rememberPeer(state);
         sessions.put(pending.remoteNodeId(), pending.keys());
         pendingSessions.remove(handshakeId, pending);
         handshakes.remove(handshakeId, state);

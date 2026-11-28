@@ -53,6 +53,19 @@ public class DatabaseManager {
                     """);
 
             statement.execute("""
+                    CREATE TABLE IF NOT EXISTS contacts (
+                        node_id TEXT PRIMARY KEY,
+                        nickname TEXT,
+                        manual_host TEXT,
+                        manual_port INTEGER,
+                        created_at INTEGER NOT NULL,
+                        CHECK ((manual_host IS NULL AND manual_port IS NULL)
+                            OR (manual_host IS NOT NULL AND manual_port IS NOT NULL
+                                AND manual_port BETWEEN 1 AND 65535))
+                    )
+                    """);
+
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS peer_addresses (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         node_id TEXT NOT NULL,

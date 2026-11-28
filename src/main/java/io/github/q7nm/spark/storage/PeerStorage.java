@@ -52,6 +52,22 @@ public class PeerStorage {
         }
     }
 
+    public boolean rememberAuthenticatedPeer(String nodeId, byte[] publicKey)
+            throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var statement = connection.prepareStatement("""
+                    INSERT INTO peers (node_id, public_key, first_seen, last_seen)
+                    VALUES (?, ?, ?, ?) ON CONFLICT(node_id) DO NOTHING
+                    """)) {
+            long now = System.currentTimeMillis();
+            statement.setString(1, nodeId);
+            statement.setBytes(2, publicKey);
+            statement.setLong(3, now);
+            statement.setLong(4, now);
+            return statement.executeUpdate() != 0;
+        }
+    }
+
     public Optional<PeerInfo> findPeerById(String nodeId)
             throws SQLException {
 

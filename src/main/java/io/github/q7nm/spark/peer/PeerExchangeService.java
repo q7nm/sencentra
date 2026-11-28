@@ -47,19 +47,23 @@ public class PeerExchangeService {
                 objectMapper.valueToTree(announcement));
     }
 
-    public Packet createPeerListPacket(String destinationId) throws Exception {
-        PeerListPayload payload = new PeerListPayload(
-                announcementService.createKnownAnnouncements());
-
-        return new Packet(
-                PacketType.PEER_LIST,
-                localIdentity.nodeId(),
-                destinationId,
-                null,
-                0,
-                List.of(),
-                0,
-                objectMapper.valueToTree(payload));
+    public List<Packet> createPeerListPackets(String destinationId) throws Exception {
+        List<PeerAnnouncePayload> announcements = announcementService.createKnownAnnouncements();
+        List<Packet> packets = new ArrayList<>();
+        for (int start = 0; start < announcements.size(); start += PeerListPayload.MAX_PEERS) {
+            int end = Math.min(start + PeerListPayload.MAX_PEERS, announcements.size());
+            PeerListPayload payload = new PeerListPayload(announcements.subList(start, end));
+            packets.add(new Packet(
+                    PacketType.PEER_LIST,
+                    localIdentity.nodeId(),
+                    destinationId,
+                    null,
+                    0,
+                    List.of(),
+                    0,
+                    objectMapper.valueToTree(payload)));
+        }
+        return List.copyOf(packets);
     }
 
     public boolean processAnnouncementPacket(

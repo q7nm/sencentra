@@ -2,7 +2,6 @@ package io.github.q7nm.spark.peer;
 
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
-import io.github.q7nm.spark.protocol.PeerListPayload;
 import io.github.q7nm.spark.storage.PeerStorage;
 
 import java.io.ByteArrayOutputStream;
@@ -85,11 +84,12 @@ public class PeerAnnouncementService {
         String nodeId = localIdentity.nodeId();
         byte[] publicKey = localIdentity.keyPair().getPublic().getEncoded();
         long announcedAt = System.currentTimeMillis();
+        String name = displayName;
 
         byte[] signature = signAnnouncement(
                 nodeId,
                 publicKey,
-                displayName,
+                name,
                 localHost,
                 localPort,
                 announcedAt);
@@ -97,7 +97,7 @@ public class PeerAnnouncementService {
         return new PeerAnnouncePayload(
                 nodeId,
                 publicKey,
-                displayName,
+                name,
                 localHost,
                 localPort,
                 announcedAt,
@@ -115,10 +115,6 @@ public class PeerAnnouncementService {
         includedIds.add(localAnnouncement.nodeId());
 
         for (PeerInfo peer : peerStorage.findAllPeers()) {
-            if (announcements.size() >= PeerListPayload.MAX_PEERS) {
-                break;
-            }
-
             if (!includedIds.add(peer.nodeId())) {
                 continue;
             }

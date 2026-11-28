@@ -2,6 +2,7 @@ package io.github.q7nm.spark.cli;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.peer.PeerInfo;
+import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.messaging.ReceivedMessage;
 import io.github.q7nm.spark.messaging.ConversationMessage;
 import io.github.q7nm.spark.routing.Route;
@@ -56,6 +57,11 @@ public final class ConsoleApplication {
                 case "help" -> printHelp();
                 case "status" -> printStatus();
                 case "peers" -> printPeers();
+                case "contacts" -> printDirectory(parts, true);
+                case "search" -> printDirectory(parts, false);
+                case "add" -> addContact(parts);
+                case "remove" -> removeContact(parts);
+                case "address" -> setContactAddress(parts);
                 case "rename" -> renamePeer(parts);
                 case "profile" -> manageProfile(parts);
                 case "routes" -> printRoutes();
@@ -140,7 +146,7 @@ public final class ConsoleApplication {
 
         System.out.println(ConsoleColors.blue(
                 "Trying a direct connection, selecting the best route and establishing a secure session..."));
-        runtime.getChatService().prepareConversation(parts[1]).get(30, TimeUnit.SECONDS);
+        runtime.getContactService().resolveContact(parts[1]).get(30, TimeUnit.SECONDS);
         System.out.println(ConsoleColors.green("Route ready. Secure session established."));
     }
 
@@ -215,17 +221,78 @@ public final class ConsoleApplication {
                     ? ConsoleColors.green("ONLINE")
                     : ConsoleColors.gray("OFFLINE");
 
-            String name = peer.nickname() != null && !peer.nickname().isBlank()
-                    ? peer.nickname()
-                    : peer.displayName();
+            String name = runtime.getPeerLabel(peer.nodeId());
 
-            if (name == null || name.isBlank()) {
+            if (name.equals(peer.nodeId())) {
                 System.out.println(status + "  " + ConsoleColors.cyan(peer.nodeId()));
             } else {
                 System.out.println(status + "  " + ConsoleColors.bold(name));
                 System.out.println("         " + ConsoleColors.gray(peer.nodeId()));
             }
         }
+    }
+
+    private void printDirectory(String[] parts, boolean contacts) throws Exception {
+        String query = parts.length == 1 ? "" : parts[1]
+                + (parts.length == 3 ? " " + parts[2] : "");
+        List<DirectoryEntry> entries = contacts
+                ? runtime.getContactService().getContacts(query, 100, 0)
+                : runtime.getContactService().searchDiscovered(query, 100, 0);
+
+        System.out.println(ConsoleColors.bold(contacts ? "Contacts" : "Discovered nodes"));
+        for (DirectoryEntry entry : entries) {
+            String status = entry.directlyConnected() ? "DIRECT"
+                    : entry.discovered() ? "KNOWN" : "UNRESOLVED";
+            System.out.println(status + "  " + ConsoleColors.bold(entry.label()));
+            if (!entry.label().equals(entry.nodeId())) {
+                System.out.println("        " + ConsoleColors.gray(entry.nodeId()));
+            }
+            if (entry.manualHost() != null) {
+                System.out.println("        " + ConsoleColors.gray(
+                        "Manual address: " + entry.manualHost() + ":" + entry.manualPort()));
+            }
+        }
+        if (entries.isEmpty()) {
+            System.out.println(ConsoleColors.gray("No matching entries."));
+        }
+        if (entries.size() == 100) {
+            System.out.println(ConsoleColors.gray("Showing first 100 matches. Refine the search."));
+        }
+    }
+
+    private void addContact(String[] parts) throws Exception {
+        if (parts.length < 2) {
+            throw new IllegalArgumentException("Usage: add <nodeId> [nickname]");
+        }
+        runtime.getContactService().addContact(parts[1],
+                parts.length == 3 ? parts[2] : null);
+        System.out.println(ConsoleColors.green("Contact saved."));
+        System.out.println("Use session <nodeId> to resolve the contact.");
+    }
+
+    private void removeContact(String[] parts) throws Exception {
+        if (parts.length != 2) {
+            throw new IllegalArgumentException("Usage: remove <nodeId>");
+        }
+        runtime.getContactService().removeContact(parts[1]);
+        System.out.println(ConsoleColors.green("Contact removed."));
+    }
+
+    private void setContactAddress(String[] parts) throws Exception {
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Usage: address <nodeId> <host> <port> or address <nodeId> -");
+        }
+        if (parts[2].equals("-")) {
+            runtime.getContactService().setManualAddress(parts[1], null, null);
+        } else {
+            String[] address = parts[2].split("\\s+", 2);
+            if (address.length != 2) {
+                throw new IllegalArgumentException("Host and port are required");
+            }
+            runtime.getContactService().setManualAddress(parts[1],
+                    address[0], Integer.parseInt(address[1]));
+        }
+        System.out.println(ConsoleColors.green("Manual address updated."));
     }
 
     private void renamePeer(String[] parts) throws Exception {
@@ -324,6 +391,12 @@ public final class ConsoleApplication {
         printCommand("help", "Show this help");
         printCommand("status", "Show node status");
         printCommand("peers", "Show known peers");
+        printCommand("contacts [query]", "Show saved contacts");
+        printCommand("search [query]", "Search discovered nodes");
+        printCommand("add <nodeId> [nickname]", "Save a contact");
+        printCommand("remove <nodeId>", "Remove a saved contact");
+        printCommand("address <nodeId> <host> <port>", "Set a private manual address");
+        printCommand("address <nodeId> -", "Clear the manual address");
         printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
         printCommand("profile [name| -]", "Set, show or clear your public profile name");
         printCommand("connect <host> <port>", "Connect to a peer");

@@ -39,6 +39,14 @@ public class TcpClient {
     }
 
     public PeerConnection connect(String host, int port) throws IOException {
+        return connect(host, port, connectionHandler, connectTimeout);
+    }
+
+    public PeerConnection connect(String host, int port,
+            Consumer<PeerConnection> handler, int timeout) throws IOException {
+        if (handler == null || timeout <= 0) {
+            throw new IllegalArgumentException("Invalid connection options");
+        }
         if (host == null || host.isBlank()) {
             throw new IllegalArgumentException("Host must not be empty");
         }
@@ -52,7 +60,7 @@ public class TcpClient {
         try {
             socket.connect(
                     new InetSocketAddress(host, port),
-                    connectTimeout);
+                    timeout);
 
             socket.setTcpNoDelay(true);
 
@@ -62,7 +70,7 @@ public class TcpClient {
                     packetHandler,
                     errorHandler);
 
-            connectionHandler.accept(connection);
+            handler.accept(connection);
             connection.start();
 
             return connection;
