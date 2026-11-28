@@ -21,15 +21,15 @@ public final class TypingState {
                 || timestamp <= now - TTL_MILLIS || timestamp > now + FUTURE_TOLERANCE_MILLIS) {
             return false;
         }
-        entries.entrySet().removeIf(entry -> entry.getValue().forgetAfter() <= now);
+        boolean expired = expire(now);
         Entry old = entries.get(peerId);
-        if (old != null && timestamp <= old.timestamp()) return false;
-        if (old == null && entries.size() >= MAX_PEERS) return false;
+        if (old != null && timestamp <= old.timestamp()) return expired;
+        if (old == null && entries.size() >= MAX_PEERS) return expired;
         boolean wasActive = old != null && old.activeUntil() > now;
         long activeUntil = active ? Math.min(timestamp + TTL_MILLIS, now + TTL_MILLIS) : 0;
         entries.put(peerId, new Entry(timestamp, activeUntil,
                 Math.max(timestamp + TTL_MILLIS, now + TTL_MILLIS)));
-        return wasActive != active;
+        return expired || wasActive != active;
     }
 
     public synchronized boolean expire(long now) {

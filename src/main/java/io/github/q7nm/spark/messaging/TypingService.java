@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.messaging.MessagingService.E2ESessionAccess;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.protocol.TypingPayload;
@@ -111,7 +112,7 @@ public final class TypingService implements AutoCloseable {
         return result;
     }
 
-    public void receive(Packet packet) {
+    public synchronized void receive(Packet packet) {
         if (closed || packet.type() != PacketType.TYPING || !localId.equals(packet.destinationId())
                 || localId.equals(packet.sourceId())) return;
         try {

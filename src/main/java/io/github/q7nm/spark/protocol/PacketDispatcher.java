@@ -104,6 +104,7 @@ public class PacketDispatcher {
     }
 
     private volatile Runnable peerChangeHandler = () -> {};
+    private volatile java.util.function.Consumer<String> peerDisconnectedHandler = peerId -> {};
 
     public void setPeerChangeHandler(Runnable handler) {
         this.peerChangeHandler = java.util.Objects.requireNonNull(handler);
@@ -291,6 +292,7 @@ public class PacketDispatcher {
             peerManager.unregisterConnection(peerId, closed);
             if (!peerManager.isConnected(peerId)) {
                 routingTable.removeRoutesThrough(peerId);
+                peerDisconnectedHandler.accept(peerId);
             }
             peerChangeHandler.run();
         });
@@ -308,6 +310,10 @@ public class PacketDispatcher {
         peerChangeHandler.run();
         sendPeerLists(session.connection, peerId);
         gossipDirty.set(true);
+    }
+
+    public void setPeerDisconnectedHandler(java.util.function.Consumer<String> handler) {
+        this.peerDisconnectedHandler = java.util.Objects.requireNonNull(handler);
     }
 
     private void handleAuthenticated(Session session, Packet packet)

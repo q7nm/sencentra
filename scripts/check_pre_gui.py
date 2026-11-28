@@ -1,3 +1,4 @@
+import argparse
 import os
 import pathlib
 import re
@@ -327,11 +328,123 @@ def run_network(classpath):
                     print("Cleanup:", error)
 
 
-if __name__ == "__main__":
+def run_typing(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-typing-audit-") as path:
+        root = pathlib.Path(path)
+        a, r, b = [Node(root, name, port, classpath)
+                   for name, port in zip(("sender", "relay", "recipient"), ports(3))]
+        nodes = [a, r, b]
+
+        def output(node):
+            return node.log.read_text(encoding="utf-8")
+
+        def command_result(node, command, prefix):
+            count = output(node).count(prefix)
+            node.command(command)
+            return wait(command, lambda: (
+                output(node).rsplit(prefix, 1)[-1].splitlines()[0].strip()
+                if output(node).count(prefix) > count and
+                "\\n" in output(node).rsplit(prefix, 1)[-1] else None), 10)
+
+        def typing_status(node, peer):
+            return command_result(node, "typing-status " + peer.node_id, "Typing: " + peer.node_id + " ")
+
+        def typing_signal(node, peer, flag):
+            return command_result(node, "typing " + peer.node_id + " " + flag, "Typing signal sent: ")
+
+        try:
+            for node in nodes:
+                node.start()
+            a.command("connect 127.0.0.1 " + str(r.port))
+            b.command("connect 127.0.0.1 " + str(r.port))
+            wait("typing peer known", lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
+            assert typing_signal(a, b, "on") == "false"
+            a.command("session " + b.node_id)
+            wait("typing session established", lambda: "Route ready. Secure session established." in output(a))
+            assert typing_signal(a, b, "on") == "true"
+            wait("typing start received", lambda: typing_status(b, a) == "true", 5)
+            assert typing_signal(a, b, "off") == "true"
+            wait("typing stop received", lambda: typing_status(b, a) == "false", 5)
+            time.sleep(0.7)
+            assert typing_signal(a, b, "on") == "true"
+            wait("typing start received again", lambda: typing_status(b, a) == "true", 5)
+            wait("typing expires without refresh", lambda: typing_status(b, a) == "false", 10)
+            for node in nodes:
+                assert node.scalar("SELECT COUNT(*) FROM messages") == 0
+                assert node.scalar("SELECT COUNT(*) FROM relay_reservations") == 0
+            b.stop()
+            typing_signal(a, b, "on")
+            assert a.scalar("SELECT COUNT(*) FROM messages") == 0
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations") == 0
+            b.start()
+            assert typing_status(b, a) == "false"
+
+            a.command("send " + b.node_id + " typing-live-smoke")
+            message_id = wait("live smoke message queued", lambda: a.scalar(
+                "SELECT message_id FROM messages WHERE destination_id=? AND control=0", b.node_id))
+            wait("live smoke received", lambda: message_status(b, message_id) == "RECEIVED")
+            wait("live smoke acknowledged", lambda: message_status(a, message_id) == "DELIVERED")
+            print("SPARK live typing and expiry checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\\n--- " + node.name + " ---\\n" + output(node))
+            raise
+        finally:
+            for node in nodes:
+                try:
+                    node.stop()
+                except Exception as error:
+                    print("Cleanup:", error)
+
+
+def select_suites(base):
+    paths = subprocess.check_output(
+        ["git", "diff", "--name-only", base, "--"], cwd=ROOT, text=True).splitlines()
+    untracked = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard"], cwd=ROOT, text=True).splitlines()
+    paths = set(paths + untracked)
+    relevant = {p for p in paths if not p.endswith(".md")}
+    if not relevant:
+        return set()
+    typing_only = {
+        "src/main/java/io/github/q7nm/spark/messaging/TypingService.java",
+        "src/main/java/io/github/q7nm/spark/messaging/TypingState.java",
+        "src/main/java/io/github/q7nm/spark/protocol/TypingPayload.java",
+        "src/test/java/io/github/q7nm/spark/TypingCheck.java",
+    }
+    if relevant <= typing_only:
+        return {"typing"}
+    return {"core", "typing"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--only", choices=("typing", "core"), help="Run a focused suite")
+    selection.add_argument("--changed-from", metavar="REF",
+                           help="Select suites from changes since a known tested Git revision")
+    selection.add_argument("--all", action="store_true", help="Run all regression suites")
+    args = parser.parse_args()
+    suites = {args.only} if args.only else (
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing"})
+    print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
+    if not suites:
+        return
     subprocess.run(["mvn", "-B", "clean", "test-compile", "dependency:build-classpath",
                     "-Dmdep.outputFile=target/audit-classpath.txt"], cwd=ROOT, check=True)
     deps = (ROOT / "target/audit-classpath.txt").read_text(encoding="utf-8").strip()
     classpath = os.pathsep.join([str(ROOT / "target/classes"), str(ROOT / "target/test-classes"), deps])
-    subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.PreGuiCheck"],
-                   cwd=ROOT, check=True)
-    run_network(classpath)
+    if "core" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.PreGuiCheck"],
+                       cwd=ROOT, check=True)
+        run_network(classpath)
+    if "typing" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.TypingCheck"],
+                       cwd=ROOT, check=True)
+        run_typing(classpath)
+
+
+if __name__ == "__main__":
+    main()

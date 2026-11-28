@@ -286,6 +286,7 @@ public final class NodeRuntime implements AutoCloseable {
         });
         handshakeService.setPeerChangeHandler(contactService::notifyChanged);
 
+        packetDispatcher.setPeerDisconnectedHandler(typingService::clearPeer);
         sessionCoordinator.setDataHandler(packet -> {
             if (packet.type() == io.github.q7nm.spark.protocol.PacketType.TYPING) typingService.receive(packet);
             else messagingService.handleDelivered(packet);
