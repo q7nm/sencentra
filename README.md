@@ -410,3 +410,8 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Search local history
 
 `history-search <nodeId|*> <query>` searches one conversation or all local conversations, case-insensitively, including current edited text, file captions and filenames. `history-search-next` continues the bounded scan even when a page has no matches. Search never marks messages read, excludes deleted and internal records, and decrypts only in memory without a plaintext index. Results can change as the live history changes. File contents are not searched.
+
+
+## Export a conversation
+
+`history-export <nodeId> <txt|json> <path>` exports one conversation in chronological order, including full current text, message IDs, replies, edits and attachment names/metadata (not file bytes). Type `EXPORT` when prompted: the output is **not encrypted** and can be read by anyone with file access. It never includes keys, deleted content, hidden controls or other conversations, and does not mark messages read. Use an existing destination directory and a new filename ending in `.txt` or `.json` on a hard-link capable filesystem. A temporary plaintext file may remain after a crash. Backups remain encrypted and are separate from export.

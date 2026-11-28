@@ -128,6 +128,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "typing-status" -> typingStatus(parts);
                 case "history" -> showHistory(parts);
                 case "history-search" -> searchHistory(parts);
+                case "history-export" -> exportHistory(line);
                 case "history-search-next" -> nextHistorySearch(parts);
                 case "chats" -> showChats(parts);
                 case "read" -> markRead(parts);
@@ -574,6 +575,24 @@ public final class ConsoleApplication implements AutoCloseable {
                 + runtime.getChatService().getTypingPeers().contains(parts[1]));
     }
 
+    private void exportHistory(String line) throws Exception {
+        String[] parts=line.trim().split("\\s+",4);
+        if (parts.length!=4) throw new IllegalArgumentException("Usage: history-export <nodeId> <txt|json> <path>");
+        var format=io.github.q7nm.spark.messaging.HistoryExport.Format.valueOf(parts[2].toUpperCase(Locale.ROOT));
+        System.out.println("Warning: exported history will NOT be encrypted. Anyone with access to the file can read it.");
+        System.out.print("Type EXPORT to confirm: ");
+        System.out.flush();
+        var terminal=PasswordInput.terminal();
+        String confirmation=terminal==null?input.readLine():terminal.readLine();
+        if (!"EXPORT".equals(confirmation)) {
+            System.out.println("History export cancelled.");
+            return;
+        }
+        var result=runtime.getChatService().exportHistory(parts[1],Path.of(parts[3]),format,true)
+                .toCompletableFuture().get();
+        System.out.println("History exported: "+result.path()+" ("+result.messages()+" messages)");
+    }
+
     private void searchHistory(String[] parts) throws Exception {
         if (parts.length!=3) throw new IllegalArgumentException("Usage: history-search <nodeId|*> <query>");
         historySearchQuery=null;
@@ -996,6 +1015,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
         printCommand("history-search <nodeId|*> <query>", "Search local history without marking as read");
         printCommand("history-search-next", "Continue the previous history search");
+        printCommand("history-export <nodeId> <txt|json> <path>", "Export readable unencrypted history after confirmation");
         printCommand("read <nodeId>", "Mark the whole conversation as read");
         printCommand("quit", "Stop SPARK");
     }

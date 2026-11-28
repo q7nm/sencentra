@@ -736,6 +736,12 @@ public class MessagingService {
         }
     }
 
+    public HistoryExport.Result exportHistory(String peerId, java.nio.file.Path destination,
+            HistoryExport.Format format, boolean confirmPlaintext) throws Exception {
+        return new HistoryExport(identity.nodeId(),messageStorage,historyEncryptionService)
+                .export(peerId,destination,format,confirmPlaintext);
+    }
+
     public io.github.q7nm.spark.messaging.model.HistorySearchPage searchHistory(
             String peerId, String query, int limit,
             io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before) throws Exception {

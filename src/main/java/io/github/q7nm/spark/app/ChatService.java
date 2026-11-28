@@ -55,7 +55,7 @@ public final class ChatService implements AutoCloseable {
                 return thread;
             });
     private final Object historyLock = new Object();
-    private CompletableFuture<io.github.q7nm.spark.messaging.model.HistorySearchPage> historyPending;
+    private CompletableFuture<?> historyPending;
 
 
     private final ConcurrentMap<String, CompletableFuture<Void>> pendingPreparations =
@@ -251,7 +251,7 @@ public final class ChatService implements AutoCloseable {
 
     @Override
     public void close() {
-        CompletableFuture<io.github.q7nm.spark.messaging.model.HistorySearchPage> abandoned;
+        CompletableFuture<?> abandoned;
         synchronized (historyLock) {
             closed = true;
             abandoned = historyPending;
@@ -275,19 +275,29 @@ public final class ChatService implements AutoCloseable {
     public java.util.concurrent.CompletionStage<io.github.q7nm.spark.messaging.model.HistorySearchPage> searchHistory(
             String peerId, String query, int limit,
             io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before) {
-        var result = new CompletableFuture<io.github.q7nm.spark.messaging.model.HistorySearchPage>();
+        return submitHistory(() -> messagingService.searchHistory(peerId,query,limit,before));
+    }
+
+    public java.util.concurrent.CompletionStage<io.github.q7nm.spark.messaging.HistoryExport.Result> exportHistory(
+            String peerId, java.nio.file.Path destination,
+            io.github.q7nm.spark.messaging.HistoryExport.Format format, boolean confirmPlaintext) {
+        return submitHistory(() -> messagingService.exportHistory(peerId,destination,format,confirmPlaintext));
+    }
+
+    private <T> java.util.concurrent.CompletionStage<T> submitHistory(java.util.concurrent.Callable<T> action) {
+        var result = new CompletableFuture<T>();
         synchronized (historyLock) {
             if (closed || historyPending != null) {
-                result.completeExceptionally(new IllegalStateException(closed?"Chat service is closed":"History search already pending"));
+                result.completeExceptionally(new IllegalStateException(closed?"Chat service is closed":"History operation already pending"));
                 return result.minimalCompletionStage();
             }
             historyPending = result;
             try {
                 historyWorker.execute(() -> {
-                    io.github.q7nm.spark.messaging.model.HistorySearchPage page = null;
+                    T value = null;
                     Throwable failure = null;
                     try {
-                        page = messagingService.searchHistory(peerId,query,limit,before);
+                        value = action.call();
                     } catch (Throwable e) {
                         failure=e;
                     }
@@ -295,7 +305,7 @@ public final class ChatService implements AutoCloseable {
                         if (historyPending != result) return;
                         historyPending = null;
                     }
-                    if (failure==null) result.complete(page);
+                    if (failure==null) result.complete(value);
                     else result.completeExceptionally(failure);
                 });
             } catch (java.util.concurrent.RejectedExecutionException e) {

@@ -746,6 +746,40 @@ public class MessageStorage {
                             long createdAt, String status, byte[] payload, byte[] attachment,
                             long revision, byte[] edit) {}
 
+    @FunctionalInterface
+    public interface ExportVisitor {
+        void accept(SearchRow row) throws Exception;
+    }
+
+    public void visitExportRows(String localId, String peerId, ExportVisitor visitor) throws Exception {
+        String sql = """
+                SELECT m.message_id,m.source_id,m.destination_id,m.created_at,m.status,
+                    CASE WHEN m.attachment_metadata IS NULL THEN m.local_payload END,
+                    m.attachment_metadata,COALESCE(e.revision,0),e.local_payload
+                FROM messages m LEFT JOIN message_edits e ON e.message_id=m.message_id
+                WHERE m.status<>'DELETED' AND (m.control=0 OR m.attachment_metadata IS NOT NULL)
+                    AND (m.local_payload IS NOT NULL OR m.attachment_metadata IS NOT NULL)
+                    AND ((m.source_id=? AND m.destination_id=?) OR (m.source_id=? AND m.destination_id=?))
+                ORDER BY m.created_at ASC,m.message_id ASC
+                """;
+        try (var connection = databaseManager.getConnection();
+             var statement = connection.createStatement();
+             var query = connection.prepareStatement(sql)) {
+            statement.execute("PRAGMA query_only=ON");
+            query.setString(1,localId); query.setString(2,peerId);
+            query.setString(3,peerId); query.setString(4,localId);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) {
+                    if (Thread.currentThread().isInterrupted())
+                        throw new java.io.InterruptedIOException("History export interrupted");
+                    visitor.accept(new SearchRow(rows.getString(1),rows.getString(2),rows.getString(3),
+                            rows.getLong(4),rows.getString(5),rows.getBytes(6),rows.getBytes(7),
+                            rows.getLong(8),rows.getBytes(9)));
+                }
+            }
+        }
+    }
+
     public List<SearchRow> findSearchRows(String localId, String peerId,
             io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before, int limit)
             throws SQLException {

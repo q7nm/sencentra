@@ -6,10 +6,10 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний исходный коммит `eb01fc4525dea97ffec7e720406356c68609cb11`.
 
-- **Точка продолжения: 18, повторить `python3 scripts/check_pre_gui.py --only history-search` после исправления тестовых данных.** На f778a19 сборка успешна, HistorySearchCheck упал до поиска на валидации Message; этап 18 не закрыт.
-- **CI:** f778a19 / 46138717585 completed/failure (job 140959688524: HistorySearchCheck fixture invalid); a622837 / 46138518724, 6e61d3d / 46138324752, 8763a5e / 46138096621, e53136a / 46137857615 in_progress. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
+- **Точка продолжения: 19, проверить `python3 scripts/check_pre_gui.py --only history-export history-search`, затем 20 (уведомления).** Владелец подтвердил 18 на 9d66661 и явно запросил незашифрованный экспорт. Экспорт реализован, проверка ожидается.
+- **CI:** 9d66661 / 46138846223 in_progress, f778a19 / 46138717585 completed/failure (fixture corrected and owner-confirmed), a622837 / 46138518724, 6e61d3d / 46138324752, 8763a5e / 46138096621 in_progress. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
-- **Общий прогресс: 17/23 этапов закрыты по подтверждённым целевым проверкам владельца; этап 18 в работе, этапы 19–23 предстоят.** Внутри этапа 15: 8/8 закрыты; актуальный CI проверяется отдельно. Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
+- **Общий прогресс: 18/23 этапов закрыты по подтверждённым целевым проверкам владельца; этап 19 в работе, этапы 20–23 предстоят.** Внутри этапа 15: 8/8 закрыты; актуальный CI проверяется отдельно. Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
 
 
@@ -229,8 +229,8 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 15 | Передача файлов и изображений | №6 | Закрыт по целевым проверкам владельца; финальный CI 003e3d1 ещё выполняется |
 | 16 | Смена мастер-пароля | №13 | Закрыт по целевой проверке владельца на eb01fc4; CI ещё выполняется |
 | 17 | Ручное и автоматическое резервное копирование, восстановление | №14 | Закрыт по целевым проверкам владельца, 5/5; полный CI ожидается |
-| 18 | Поиск по истории | №7 | Реализован, ожидает целевой проверки |
-| 19 | Экспорт истории | №29 | Предстоит |
+| 18 | Поиск по истории | №7 | Закрыт по целевой проверке владельца после 9d66661 |
+| 19 | Экспорт истории | №29 | Реализован, ожидает целевой проверки |
 | 20 | Настройки уведомлений | №27 | Предстоит |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Предстоит; базовые profile name и directory API есть |
 | 22 | Итоговая проверка ядра перед GTK | прежний порядок 21 | Предстоит |
@@ -238,7 +238,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 
 **Правила подсчёта:**
 
-- Общий знаменатель — 23 этапа, включая GTK. Текущий результат: **17/23 закрыты (73,9%)**, 1 в работе, 5 предстоят. Не использовать прежние 14/22, 21 или 20a как показатели общего плана. Это доля закрытых задач, не оценка трудоёмкости или процента готовности к релизу.
+- Общий знаменатель — 23 этапа, включая GTK. Текущий результат: **18/23 закрыты (78,3%)**, 1 в работе, 4 предстоят. Не использовать прежние 14/22, 21 или 20a как показатели общего плана. Это доля закрытых задач, не оценка трудоёмкости или процента готовности к релизу.
 - Подэтапы 15.1–15.8 учитываются отдельно; не прибавлять их или отдельные коммиты к 23 этапам. При дополнительной проверке различать реализовано, проверено основным тестом и закрыто. Основной этап 15 закрывается только после всех обязательных подэтапов и их проверок.
 - Закрытые 1–8 ранее ревизованы по коду/в рамках согласованного плана, 9–14 подтверждены целевыми проверками владельца; закрытие не заменяет будущий аудит 22. Статус CI вести отдельно, привязывать к SHA; не подменять им факт реализации.
 - Счётчик всегда выводить пересчётом строк со статусом «Закрыт» актуальной таблицы; при обновлении статусов синхронизировать краткую точку продолжения. Нумерацию и знаменатель не менять из-за дробления работ на коммиты, тестовые наборы или технические шаги. Новую самостоятельную задачу добавлять только после согласования владельцем.
@@ -787,3 +787,11 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: исправление теста этапа 18 (28.11.2026)
 
 - Владелец прислал полный stdout f778a19: BUILD SUCCESS, затем IllegalArgumentException `Payload must not be empty` в Message:59, HistorySearchCheck.insert:94/main:31. CI 46138717585/job 140959688524 completed/failure, скачанные логи подтверждают тот же сбой. Поиск ещё не выполнялся. Исправлен fixture: RECEIVED получает непустой синтетический wire payload (не используется поиском), DELETED создаётся без local_payload и unread, hidden control содержит валидный MessageContent.edit вместо видимого текста. Production code/schema14 unchanged, критерии поиска не ослаблены. 17/23, этап18 awaiting target. Target `python3 scripts/check_pre_gui.py --only history-search`, ожидается `SPARK bounded encrypted history search, latest edits and pagination checks passed`. Агент Java25/Maven не запускал. Обнаружен отдельный вопрос для проверки backup restore: BackupSnapshot обнуляет wire ciphertext у RECEIVED и помечает незавершённый текст EXPIRED, а Message constructor допускает EXPIRED только для control и требует ciphertext у обычного RECEIVED; необходимо отдельное согласованное исправление/регрессия отображения восстановленных входящих/истёкших сообщений до итоговой проверки ядра.
+
+
+### Журнал: закрытие 18 и этап 19, plaintext conversation export (28.11.2026)
+
+- Владелец подтвердил исправление 18 на 9d66661 («Работает, экспорт чата нужно делать незашифрованный кстати»). Закрыт18, 18/23. CI 9d66661 pending, предшествующий f778a19 failure исправлен, полный CI нового HEAD не подтверждён. Schema14/vault1/archive1 unchanged.
+- HistoryExport explicit single-conversation plaintext UTF-8 TXT/JSON (formats chosen by agent), JSON v1 with local/peer IDs, UTC timestamps, message IDs/source/destination/status/full latest text/reply/revision and attachment filename/media type/size only; no file content, key, ciphertext, other chats, deleted rows or hidden controls. TXT readable chronological, indented lines, control chars sanitized; JSON exact text. No automatic export or read marking. SQLite single SELECT snapshot with latest edit join, streaming per row, no global plaintext collection; read transaction can delay writers on large histories. Existing original payload decrypted for reply context but old text never written. Corrupt payload fails export rather than silently dropping data. Explicit boolean consent API and console EXPORT confirmation, user-selected .txt/.json path, no overwrite, private same-dir temp, force and createLink atomic publication; hard-link filesystem required, non-POSIX inherited ACL, plaintext staging may survive crash, no secure erase/directory fsync guarantees. User responsible for sharing/storage. Backups remain encrypted.
+- ChatService search/export share one dedicated daemon worker, bounded one pending operation, minimal CompletionStage; GTK must marshal callbacks and confirm plaintext before submission. Close interrupts operation, no guarantee of immediate cancellation during SQL/disk. No wire/dependencies/schema change. Console history-export <nodeId> <txt|json> <path>. README updated. BackupSnapshot/Message restored history incompatibility previously recorded remains pending separate fix before core audit.
+- New HistoryExportCheck covers real encrypted text/edit/reply/file metadata, scope/exclusions, chronological JSON, readable TXT, no unread mutation, no consent/no overwrite, POSIX permissions, corruption leaves no published or temporary export. Target `python3 scripts/check_pre_gui.py --only history-export history-search`, expected `SPARK plaintext conversation export, current revisions and safe publication checks passed` and previous search pass. Full Java25/Maven execution not done by agent. CI all suites. After confirmation close19 (19/23), proceed20.
