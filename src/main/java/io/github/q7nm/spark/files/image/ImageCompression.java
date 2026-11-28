@@ -66,6 +66,22 @@ public final class ImageCompression {
         } finally { Arrays.fill(input,(byte)0); }
     }
 
+    public static byte[] preview(byte[] input) throws IOException {
+        if (input == null || input.length == 0 || input.length > MAX_INPUT_BYTES)
+            throw new IOException("Image exceeds preview limit");
+        Format format = inspect(input);
+        BufferedImage decoded = decode(input, format.name());
+        try {
+            BufferedImage scaled = scale(decoded, 768);
+            try {
+                BufferedImage oriented = orient(scaled, format.orientation());
+                try {
+                    return encode(oriented, oriented.getColorModel().hasAlpha());
+                } finally { if (oriented != scaled) oriented.flush(); }
+            } finally { if (scaled != decoded) scaled.flush(); }
+        } finally { decoded.flush(); }
+    }
+
     public static byte[] profileAvatar(Path source) throws IOException {
         if (!Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS) || Files.size(source)>MAX_INPUT_BYTES)
             throw new IOException("Avatar must be a regular PNG or JPEG file of at most 32 MiB");

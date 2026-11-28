@@ -882,6 +882,11 @@ public class MessagingService {
         return List.copyOf(history);
     }
 
+    public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
+        validateConversationPeer(peerId);
+        return messageStorage.historyOffset(identity.nodeId(), peerId, messageId);
+    }
+
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
         return getConversations(limit,offset,false);
     }

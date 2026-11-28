@@ -54,12 +54,17 @@ final class GtkMainWindow {
     private record Row(String peerId, String label, String detail) {}
     private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
-                            boolean older, int connected, List<FileOperations.Snapshot> operations) {}
+                            boolean older, int connected, List<FileOperations.Snapshot> operations, String profileName, String peerLabel) {}
 
     private final ApplicationWindow window;
     private final GtkApplication.Session session;
     private final NodeRuntime runtime;
     private final ExecutorService worker;
+    private final GtkPanels panels;
+    private final Label self = new Label("");
+    private final Button peerDetails = Button.withLabel("Contact / chat");
+    private final Button searchChat = Button.withLabel("Search chat");
+    private String highlightedMessage;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean idleScheduled = new AtomicBoolean();
     private final Box rows = new Box(Orientation.VERTICAL, 4);
@@ -131,6 +136,7 @@ final class GtkMainWindow {
         this.session = session;
         this.runtime = session.runtime();
         this.worker = worker;
+        this.panels = new GtkPanels(window, runtime, worker, this::refresh);
     }
 
     void show() {
@@ -183,10 +189,16 @@ final class GtkMainWindow {
         pagination.append(next);
         sidebar.append(pagination);
         String profile = session.profileName();
-        Label self = new Label(profile == null || profile.isBlank() ? "Local profile" : profile);
+        self.setText(profile == null || profile.isBlank() ? "Local profile" : profile);
         self.setWrap(true);
         self.setHalign(Align.START);
         sidebar.append(self);
+        Button profileButton = Button.withLabel("My profile");
+        profileButton.onClicked(() -> { if (!actionPending && !choosingFile) panels.profile(); });
+        sidebar.append(profileButton);
+        Button searchAll = Button.withLabel("Search history");
+        searchAll.onClicked(() -> { if (!actionPending && !choosingFile) panels.search(null, this::jumpTo); });
+        sidebar.append(searchAll);
         Label identity = new Label(session.nodeId());
         identity.setSelectable(true);
         identity.setWrap(true);
@@ -212,6 +224,10 @@ final class GtkMainWindow {
         historyPages.append(older);
         historyPages.append(newer);
         historyPages.append(markRead);
+        historyPages.append(peerDetails);
+        historyPages.append(searchChat);
+        peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
+        searchChat.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.search(selected, this::jumpTo); });
         chat.append(historyPages);
         historyScroll = scroll(messages);
         chat.append(historyScroll);
@@ -313,7 +329,7 @@ final class GtkMainWindow {
                 requestTypingWork();
             }
             if (event instanceof AppEvent.ConversationsChanged || event instanceof AppEvent.DirectoryChanged
-                    || event instanceof AppEvent.NetworkChanged) {
+                    || event instanceof AppEvent.NetworkChanged || event instanceof AppEvent.ProfileChanged) {
                 invalidate();
             }
             if (event instanceof AppEvent.FileTransfersChanged || event instanceof AppEvent.FileOperationsChanged) {
@@ -422,6 +438,7 @@ final class GtkMainWindow {
             description = draft == null ? "" : draft.description();
             setComposer(draft == null ? "" : draft.text());
         }
+        highlightedMessage = null;
         selected = row.peerId();
         lastInput = 0;
         actionStatus.setText("");
@@ -436,6 +453,15 @@ final class GtkMainWindow {
         attachmentWidgets.clear();
         pendingScroll = null;
         scrollGeneration++;
+        refresh();
+    }
+
+    private void jumpTo(GtkPanels.Jump target) {
+        if (closed.get() || actionPending || choosingFile) return;
+        select(new Row(target.peer(), target.label(), ""));
+        if (!Objects.equals(selected, target.peer())) return;
+        highlightedMessage = target.messageId();
+        historyOffset = target.offset();
         refresh();
     }
 
@@ -521,12 +547,18 @@ final class GtkMainWindow {
         boolean older = history.size() > PAGE_SIZE;
         return new Snapshot(List.copyOf(entries.subList(0, Math.min(PAGE_SIZE, entries.size()))),
                 more, List.copyOf(history.subList(older ? 1 : 0, history.size())), older,
-                runtime.getConnectedPeerCount(), runtime.getFileOperations().operations());
+                runtime.getConnectedPeerCount(), runtime.getFileOperations().operations(), runtime.getProfileName(),
+                request.peerId() == null ? null : runtime.getPeerLabel(request.peerId()));
     }
 
     private void render(Request request, Snapshot snapshot) {
         status.setText("");
         renderLocalProgress(snapshot.operations());
+        self.setText(snapshot.profileName() == null || snapshot.profileName().isBlank() ? "Local profile" : snapshot.profileName());
+        if (request.peerId() != null && snapshot.peerLabel() != null) {
+            selectedLabel = snapshot.peerLabel();
+            header.setText(selectedLabel);
+        }
         connection.setText(snapshot.connected() + " directly connected peers · port " + session.port());
         page.setText(Integer.toString(request.offset() / PAGE_SIZE + 1));
         previous.setSensitive(request.offset() > 0);
@@ -555,6 +587,10 @@ final class GtkMainWindow {
                 || lastRequest.historyOffset() != request.historyOffset()
                 || !last.history().equals(snapshot.history())) {
             updateHistory(request, snapshot.history());
+        }
+        for (var entry : messageWidgets.entrySet()) {
+            if (entry.getKey().equals(highlightedMessage)) entry.getValue().addCssClass("accent");
+            else entry.getValue().removeCssClass("accent");
         }
         last = snapshot;
         lastRequest = request;
@@ -651,6 +687,7 @@ final class GtkMainWindow {
         if (message.attachment() == null) {
             Box actions = new Box(Orientation.HORIZONTAL, 3);
             addAction(actions, "Reply", () -> chooseReply(message));
+            addAction(actions, "Forward", () -> { if (current(message)) panels.forward(message); });
             if (message.outgoing()) {
                 addAction(actions, "Edit", () -> chooseEdit(message));
                 if ("EXPIRED".equals(message.status())) {
@@ -698,6 +735,8 @@ final class GtkMainWindow {
         final Button export = Button.withLabel("Save as…");
         final Button remove = Button.withLabel("Remove copy");
         final Button retry = Button.withLabel("Retry");
+        final Button forward = Button.withLabel("Forward");
+        final Button previewImage = Button.withLabel("Preview");
         FileAttachment file;
 
         AttachmentWidgets(ConversationMessage message) {
@@ -717,7 +756,13 @@ final class GtkMainWindow {
 
             addAction(actions, "Reply", () -> chooseReply(message));
             if (message.outgoing()) addAction(actions, "Edit caption", () -> chooseEdit(message));
-            for (Button button : List.of(accept, reject, toggle, cancel, export, remove, retry)) actions.append(button);
+            for (Button button : List.of(accept, reject, toggle, cancel, export, remove, retry, forward, previewImage)) actions.append(button);
+            forward.onClicked(() -> {
+                if (current(message) && !choosingFile && file.localCopyAvailable()) panels.forward(message);
+            });
+            previewImage.onClicked(() -> {
+                if (current(message) && !choosingFile && GtkPanels.previewable(file)) panels.preview(message);
+            });
             accept.onClicked(() -> { if (file.canDecide()) fileAction(() -> files.decide(id, true), "File accepted."); });
             reject.onClicked(() -> { if (file.canDecide()) confirmFile("Reject this file?", () -> files.decide(id, false), "File rejected."); });
             toggle.onClicked(() -> {
@@ -761,6 +806,8 @@ final class GtkMainWindow {
             export.setVisible(file.canExport());
             remove.setVisible(file.delivered() && file.localCopyAvailable());
             retry.setVisible(file.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable());
+            forward.setVisible(file.localCopyAvailable() && (file.outgoing() || file.delivered()));
+            previewImage.setVisible(GtkPanels.previewable(file));
         }
     }
 
@@ -916,6 +963,8 @@ final class GtkMainWindow {
 
     private void updateComposer() {
         boolean enabled = selected != null && !actionPending && !choosingFile;
+        peerDetails.setSensitive(enabled);
+        searchChat.setSensitive(enabled);
         sendFile.setSensitive(enabled && editId == null && confirmation == null);
         sendImage.setSensitive(enabled && editId == null && confirmation == null);
         composer.setSensitive(enabled);

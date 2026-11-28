@@ -157,6 +157,16 @@ public final class FileTransferService implements AutoCloseable {
         }
     }
 
+    public synchronized byte[] previewImage(String peer, String transferId) throws Exception {
+        ensureOpen();
+        var original = messaging.messageForCopy(peer, transferId);
+        var attachment = original.attachment();
+        if (attachment == null || !attachment.localCopyAvailable()
+                || (!attachment.outgoing() && !attachment.delivered()))
+            throw new IllegalArgumentException("Verified image copy unavailable");
+        return spool.previewImage(transferId);
+    }
+
     public java.util.Optional<io.github.q7nm.spark.messaging.model.FileAttachment> attachment(String transferId) throws Exception {
         ensureOpen();
         if(transferId==null || !java.util.UUID.fromString(transferId).toString().equals(transferId))

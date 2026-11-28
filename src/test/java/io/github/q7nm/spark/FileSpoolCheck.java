@@ -94,6 +94,21 @@ public final class FileSpoolCheck {
                     System.out.printf(java.util.Locale.ROOT, "SPARK file preparation sample: %.2f MiB/s (%d bytes)%n",
                             large.length / 1048576.0 / Math.max(0.000001, elapsed / 1e9), large.length);
                     Arrays.fill(large, (byte) 0);
+                    var picture = new java.awt.image.BufferedImage(1000, 100, java.awt.image.BufferedImage.TYPE_INT_RGB);
+                    var imageBytes = new java.io.ByteArrayOutputStream();
+                    try (var stream = new javax.imageio.stream.MemoryCacheImageOutputStream(imageBytes)) {
+                        check(javax.imageio.ImageIO.write(picture, "png", stream), "PNG encoder");
+                    } finally { picture.flush(); }
+                    var photo = sender.prepareOutgoing(imageBytes.toByteArray(), "preview.png", b, "image/png");
+                    byte[] preview = sender.previewImage(photo.transferId());
+                    try (var stream = new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(preview))) {
+                        var decoded = javax.imageio.ImageIO.read(stream);
+                        check(decoded != null && decoded.getWidth() == 768 && decoded.getHeight() <= 100, "bounded preview dimensions");
+                        decoded.flush();
+                    } finally { Arrays.fill(preview,(byte)0); }
+                    check(sender.snapshot(photo.transferId()).orElseThrow().exportedAt()==0,"preview marked file exported");
+                    check(sender.discard(photo.transferId()),"preview spool cleanup");
+                    reject(IOException.class,()->sender.previewImage(manifest.transferId()));
                     fileKey = sender.copyFileKey(manifest.transferId());
                     check(defaults.shouldAutoAccept(manifest, true) && !defaults.shouldAutoAccept(manifest, false),
                             "contact-only auto acceptance");

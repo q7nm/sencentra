@@ -858,6 +858,40 @@ public class MessageStorage {
         return messages;
     }
 
+    public java.util.OptionalInt historyOffset(String localId, String peerId, String messageId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT COUNT(*) FROM messages newer
+                        JOIN messages target ON target.message_id=?
+                        WHERE target.status<>'DELETED'
+                            AND (target.control=0 OR target.attachment_metadata IS NOT NULL)
+                            AND (target.local_payload IS NOT NULL OR target.attachment_metadata IS NOT NULL)
+                            AND ((target.source_id=? AND target.destination_id=?) OR (target.source_id=? AND target.destination_id=?))
+                            AND newer.status<>'DELETED'
+                            AND (newer.control=0 OR newer.attachment_metadata IS NOT NULL)
+                            AND (newer.local_payload IS NOT NULL OR newer.attachment_metadata IS NOT NULL)
+                            AND ((newer.source_id=? AND newer.destination_id=?) OR (newer.source_id=? AND newer.destination_id=?))
+                            AND (newer.created_at>target.created_at OR
+                                 (newer.created_at=target.created_at AND newer.rowid>=target.rowid))
+                        """)) {
+            query.setString(1, messageId);
+            query.setString(2, localId);
+            query.setString(3, peerId);
+            query.setString(4, peerId);
+            query.setString(5, localId);
+            query.setString(6, localId);
+            query.setString(7, peerId);
+            query.setString(8, peerId);
+            query.setString(9, localId);
+            try (var result = query.executeQuery()) {
+                result.next();
+                long count = result.getLong(1);
+                return count == 0 ? java.util.OptionalInt.empty()
+                        : java.util.OptionalInt.of(Math.toIntExact(count - 1));
+            }
+        }
+    }
+
     public enum ConversationState { NORMAL, PINNED, ARCHIVED }
 
     private static String conversationKey(String peer) { return "conversation_state_"+peer; }

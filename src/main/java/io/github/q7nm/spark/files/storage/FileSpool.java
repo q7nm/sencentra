@@ -688,6 +688,37 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
+    public synchronized byte[] previewImage(String transferId)
+            throws SQLException, IOException, GeneralSecurityException {
+        ensureOpen();
+        Row row = requireRow(transferId);
+        if (row.state() != State.COMPLETE) throw new IOException("File is incomplete");
+        try (var secret = openSecret(transferId, row)) {
+            var manifest = secret.manifest();
+            if (!("image/png".equals(manifest.mediaType()) || "image/jpeg".equals(manifest.mediaType()))
+                    || manifest.size() <= 0
+                    || manifest.size() > io.github.q7nm.spark.files.image.ImageCompression.MAX_INPUT_BYTES)
+                throw new IOException("Unsupported preview");
+            byte[] plain = new byte[(int) manifest.size()];
+            try {
+                var output = new OutputStream() {
+                    private int position;
+                    @Override public void write(int value) throws IOException {
+                        if (position == plain.length) throw new EOFException("Image exceeds declared size");
+                        plain[position++] = (byte) value;
+                    }
+                    @Override public void write(byte[] bytes, int offset, int length) throws IOException {
+                        if (length > plain.length - position) throw new EOFException("Image exceeds declared size");
+                        System.arraycopy(bytes, offset, plain, position, length);
+                        position += length;
+                    }
+                };
+                streamVerified(transferId, secret, output, FileWorkProgress.NONE, Phase.VERIFYING);
+                return io.github.q7nm.spark.files.image.ImageCompression.preview(plain);
+            } finally { Arrays.fill(plain, (byte) 0); }
+        }
+    }
+
     public synchronized void verifyComplete(String transferId)
             throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();

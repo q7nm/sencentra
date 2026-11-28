@@ -90,6 +90,11 @@ public final class ContactService {
                         connected.test(e.nodeId()),e.manualHost(),e.manualPort())).toList();
     }
 
+    public DirectoryEntry getEntry(String nodeId) throws SQLException {
+        validateId(nodeId);
+        return toEntry(nodeId, peers.findPeerById(nodeId).orElse(null), contacts.find(nodeId).orElse(null));
+    }
+
     public String getLabel(String nodeId) throws SQLException {
         return toEntry(nodeId, peers.findPeerById(nodeId).orElse(null),
                 contacts.find(nodeId).orElse(null)).label();

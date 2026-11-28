@@ -50,6 +50,10 @@ public final class HistorySearchCheck {
                 try(var c=db.getConnection();var p=c.prepareStatement("INSERT INTO message_edits VALUES(?,?,?)")) {
                     p.setString(1,transfer);p.setLong(2,1);p.setBytes(3,caption);p.executeUpdate();
                 }
+                check(storage.historyOffset(LOCAL,PEER,transfer).orElseThrow()==0,"attachment history offset");
+                check(storage.historyOffset(LOCAL,PEER,incoming).orElseThrow()==1,"incoming history offset");
+                check(storage.historyOffset(LOCAL,PEER,original).orElseThrow()==2,"edited history offset");
+                check(storage.historyOffset(LOCAL,PEER,other).isEmpty(),"foreign conversation history offset");
                 var search=new HistorySearch(LOCAL,storage,crypto);
                 var page=search.search(null,"привет",10,null);
                 check(page.hits().size()==3 && page.hits().stream().map(HistorySearchPage.Hit::messageId)
@@ -68,6 +72,7 @@ public final class HistorySearchCheck {
                 } while(cursor!=null);
                 check(ids.size()==3,"Lost tied timestamp result");
                 for(int i=0;i<130;i++) insert(storage,crypto,LOCAL,PEER,"unrelated",100+i,"DELIVERED",false,false);
+                check(storage.historyOffset(LOCAL,PEER,incoming).orElseThrow()==131,"older page offset");
                 var limited=search.search(null,"привет",10,null);
                 check(limited.hits().isEmpty() && limited.scanned()==128 && limited.next()!=null,"Scan budget");
                 check(search.search(null,"привет",10,limited.next()).hits().size()==3,"Continue empty page");

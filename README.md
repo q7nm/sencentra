@@ -515,3 +515,8 @@ Direct live file routes now send bounded aligned windows of up to four chunks, r
 
 
 GTK uses non-overlay scrollbars for chat, contacts and composer. Unauthenticated connection byte budget stays at 4 MiB/s; authenticated connections have a bounded 24 MiB/s wire budget. Direct live file sending is paced per recipient at 16 MiB/s estimated wire bytes and 64 frames/s, with bounded bursts; relay limits remain unchanged. Direct receiver coalesces up to four adjacent chunks in one atomic SQLite transaction and returns individually authenticated ACKs only after commit. This does not change the packet format or schema. Actual throughput depends on disk and CPU; the wire budget is not a speed measurement.
+
+
+### GTK profiles, contacts, forwarding and history search
+
+**My profile** opens display name, status, description, details visibility and avatar import/removal. **Contact / chat** shows the selected node, cached shared profile and explicit refresh; edit nickname/address, resolve, remove contact, block/unblock, pin/archive and confirm local history clearing. **Forward** selects a saved contact and creates a newly encrypted copy using the existing core API. **Search history** searches all conversations; **Search chat** limits search to the selected conversation, with bounded older-page scanning and jump to the page containing a result. **Preview** opens a verified available static JPEG/PNG (up to 32 MiB, existing dimension limits, 768px output) from memory without a plaintext temporary file or exported marker. Preview is on demand, not inline thumbnails. Modal panels use existing worker/core queues; no schema or wire changes. Performance work from stage 23.5 is deferred.
