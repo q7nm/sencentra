@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +33,21 @@ public final class RelayStorage {
 
     public record Reservation(String id, String ownerId, String destinationId, Kind kind,
             long reservedBytes, long uploadDeadline, long expiresAt) {
+    }
+
+    public static final int DOWNLOAD_PAGE_SIZE = 32;
+
+    public record StoredObject(String id, String ownerId, Kind kind, long bytes,
+            int chunkCount, long expiresAt) {
+        public StoredObject {
+            validateReservationId(id);
+            validateId(ownerId);
+            Objects.requireNonNull(kind);
+            if (bytes <= 0 || bytes > MAX_QUOTA || chunkCount <= 0
+                    || chunkCount > MAX_CHUNKS || expiresAt <= 0) {
+                throw new IllegalArgumentException("Invalid stored object metadata");
+            }
+        }
     }
 
     private final DatabaseManager database;
@@ -273,6 +290,67 @@ public final class RelayStorage {
             delete.setString(1, id);
             delete.setString(2, ownerId);
             return delete.executeUpdate() == 1;
+        }
+    }
+
+    public List<StoredObject> listForRecipient(String recipientId, String afterId)
+            throws SQLException {
+        validateId(recipientId);
+        if (afterId != null) validateReservationId(afterId);
+        try (Connection connection = database.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT r.reservation_id, r.owner_id, r.kind, r.reserved_bytes,
+                            r.expires_at, (SELECT COUNT(*) FROM relay_chunks c
+                                WHERE c.reservation_id=r.reservation_id) AS chunk_count
+                        FROM relay_reservations r
+                        WHERE r.destination_id=? AND r.committed=1 AND r.expires_at>?
+                            AND r.reservation_id>?
+                        ORDER BY r.reservation_id LIMIT ?
+                        """)) {
+            query.setString(1, recipientId);
+            query.setLong(2, System.currentTimeMillis());
+            query.setString(3, afterId == null ? "" : afterId);
+            query.setInt(4, DOWNLOAD_PAGE_SIZE);
+            var objects = new ArrayList<StoredObject>();
+            try (var result = query.executeQuery()) {
+                while (result.next()) {
+                    objects.add(new StoredObject(result.getString("reservation_id"),
+                            result.getString("owner_id"), Kind.valueOf(result.getString("kind")),
+                            result.getLong("reserved_bytes"), result.getInt("chunk_count"),
+                            result.getLong("expires_at")));
+                }
+            }
+            return List.copyOf(objects);
+        }
+    }
+
+    public Optional<byte[]> readChunk(String recipientId, String reservationId, int index)
+            throws SQLException {
+        validateId(recipientId);
+        validateReservationId(reservationId);
+        if (index < 0 || index >= MAX_CHUNKS) {
+            throw new IllegalArgumentException("Invalid chunk index");
+        }
+        try (Connection connection = database.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT c.ciphertext FROM relay_chunks c
+                        JOIN relay_reservations r ON r.reservation_id=c.reservation_id
+                        WHERE r.destination_id=? AND r.reservation_id=? AND c.chunk_index=?
+                            AND r.committed=1 AND r.expires_at>?
+                        """)) {
+            query.setString(1, recipientId);
+            query.setString(2, reservationId);
+            query.setInt(3, index);
+            query.setLong(4, System.currentTimeMillis());
+            try (var result = query.executeQuery()) {
+                return result.next() ? Optional.of(result.getBytes(1)) : Optional.empty();
+            }
+        }
+    }
+
+    private static void validateReservationId(String id) {
+        if (id == null || !UUID.fromString(id).toString().equals(id)) {
+            throw new IllegalArgumentException("Invalid reservation ID");
         }
     }
 

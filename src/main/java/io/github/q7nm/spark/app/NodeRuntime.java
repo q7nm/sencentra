@@ -435,6 +435,10 @@ public final class NodeRuntime implements AutoCloseable {
         return storageCapacity.uploads();
     }
 
+    public io.github.q7nm.spark.network.RelayDownloadService relayDownloads() {
+        return storageCapacity.downloads();
+    }
+
     public CompletableFuture<StorageCapacityPayload> queryRelayStorage(String peerId) {
         return storageCapacity.query(peerId);
     }

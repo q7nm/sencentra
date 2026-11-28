@@ -139,6 +139,11 @@ public class DatabaseManager {
                     CREATE INDEX IF NOT EXISTS idx_relay_owner ON relay_reservations(owner_id)
                     """);
 
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_relay_recipient
+                    ON relay_reservations(destination_id, committed, reservation_id)
+                    """);
+
             if (!hasColumn(connection, "peers", "nickname")) {
                 statement.execute("ALTER TABLE peers ADD COLUMN nickname TEXT");
             }

@@ -26,6 +26,7 @@ public final class StorageCapacityService {
     private final ObjectMapper mapper;
     private final RelayStorage storage;
     private final RelayUploadService uploads;
+    private final RelayDownloadService downloads;
     private final ConcurrentHashMap<String, Pending> pending = new ConcurrentHashMap<>();
 
     public StorageCapacityService(NodeIdentity identity, PeerManager peers,
@@ -35,10 +36,15 @@ public final class StorageCapacityService {
         this.mapper = mapper;
         this.storage = storage;
         this.uploads = new RelayUploadService(identity, peers, mapper, storage);
+        this.downloads = new RelayDownloadService(identity, peers, mapper, storage);
     }
 
     public RelayUploadService uploads() {
         return uploads;
+    }
+
+    public RelayDownloadService downloads() {
+        return downloads;
     }
 
     public CompletableFuture<StorageCapacityPayload> query(String peerId) {
@@ -75,6 +81,11 @@ public final class StorageCapacityService {
 
         if (packet.type() == PacketType.STORAGE_UPLOAD || packet.type() == PacketType.STORAGE_UPLOAD_RESULT) {
             uploads.handle(packet, peerId, connection, peerKey);
+            return;
+        }
+
+        if (packet.type() == PacketType.STORAGE_DOWNLOAD || packet.type() == PacketType.STORAGE_DOWNLOAD_RESULT) {
+            downloads.handle(packet, peerId, connection, peerKey);
             return;
         }
 
