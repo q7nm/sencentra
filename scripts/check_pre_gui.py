@@ -606,6 +606,136 @@ def run_live_files(classpath):
                     print("Cleanup:", error)
 
 
+
+def run_file_failover(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-file-failover-audit-") as path:
+        root = pathlib.Path(path)
+        a_port, r_port, s_port, b_port = ports(4)
+        a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
+        r = Node(root, "first-relay", r_port, classpath)
+        s = Node(root, "second-relay", s_port, classpath)
+        b = Node(root, "recipient", b_port, classpath, advertised_host="127.0.0.2")
+        nodes = [a, r, s, b]
+        original = os.urandom(32 * 240 * 1024 + 17)
+        source = root / "failover.bin"
+        source.write_bytes(original)
+
+        def listing(node):
+            marker = "Known peers"
+            def output():
+                return re.sub(r"\x1b\[[0-9;]*m", "", node.log.read_text(encoding="utf-8"))
+            count = output().count(marker)
+            node.command("peers")
+            return wait("peer listing for " + node.name, lambda: (
+                output().rsplit(marker, 1)[-1].split("spark>", 1)[0]
+                if output().count(marker) > count and "spark>" in output().rsplit(marker, 1)[-1] else None), 10)
+
+        def assert_online(node, peer, expected):
+            status = "ONLINE" if expected else "OFFLINE"
+            result = listing(node)
+            assert re.search(r"(?m)^" + status + r"\s+" + re.escape(peer.node_id) + r"\s*$", result), result
+
+        def progress():
+            return a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer)
+
+        def received():
+            return b.rows("SELECT chunk_index,ciphertext FROM file_spool_chunks WHERE transfer_id=? ORDER BY chunk_index", transfer)
+
+        try:
+            for node in nodes:
+                node.start()
+            for node in (a, b):
+                try:
+                    with socket.create_connection((node.advertised_host, node.port), timeout=1):
+                        raise AssertionError("Unexpected direct endpoint")
+                except OSError:
+                    pass
+                node.command("connect 127.0.0.1 " + str(r.port))
+            wait("sender learns recipient", lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
+            wait("recipient learns sender", lambda: b.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", a.node_id) == 1)
+            wait("sender sees unreachable recipient address", lambda:
+                a.rows("SELECT DISTINCT host,port FROM peer_addresses WHERE node_id=?", b.node_id)
+                == [(b.advertised_host, b.port)])
+            wait("recipient sees unreachable sender address", lambda:
+                b.rows("SELECT DISTINCT host,port FROM peer_addresses WHERE node_id=?", a.node_id)
+                == [(a.advertised_host, a.port)])
+            assert_online(a, r, True)
+            assert_online(b, r, True)
+            assert_online(a, b, False)
+            assert_online(b, a, False)
+
+            a.command("file-offer " + b.node_id + " " + str(source))
+            transfer = wait("offer persisted", lambda: a.scalar("SELECT transfer_id FROM file_offers"))
+            wait("offer pending on recipient", lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?", transfer) == "PENDING")
+            b.command("file-accept " + transfer)
+            first = wait("partial file acknowledged through first relay", lambda: progress() or None)
+            assert 0 < first < 33, first
+
+            r.command("relay-limit 0")
+            wait("first relay disables file transit", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == "0")
+            before = progress()
+            assert first <= before < 33, before
+            prefix = dict(received())
+            assert len(prefix) >= before
+            assert a.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 0
+            assert_online(a, b, False)
+            assert_online(b, a, False)
+
+            for node in (a, b):
+                node.command("connect 127.0.0.1 " + str(s.port))
+            wait("second relay learns both endpoints", lambda: s.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id IN (?,?)", a.node_id, b.node_id) == 2)
+            assert_online(a, s, True)
+            assert_online(b, s, True)
+            assert_online(a, b, False)
+            assert_online(b, a, False)
+
+            highest = before
+            deadline = time.monotonic() + TIMEOUT
+            while time.monotonic() < deadline:
+                current = progress()
+                assert current >= highest, "confirmed progress regressed"
+                highest = current
+                if a.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 1:
+                    break
+                time.sleep(0.25)
+            else:
+                raise AssertionError("File did not complete over alternative relay")
+
+            assert highest == 33
+            assert b.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 1
+            final = dict(received())
+            assert set(final) == set(range(33))
+            assert all(final[index] == ciphertext for index, ciphertext in prefix.items())
+            assert r.scalar("SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == "0"
+            assert_online(a, b, False)
+            assert_online(b, a, False)
+            for relay in (r, s):
+                assert relay.scalar("SELECT COUNT(*) FROM file_spool_chunks") == 0
+                assert relay.scalar("SELECT COUNT(*) FROM relay_reservations WHERE kind='FILE'") == 0
+            output = root / "received.bin"
+            b.command("file-save " + transfer + " " + str(output))
+            wait("verified failover export", lambda: b.scalar(
+                "SELECT exported_at FROM file_spools WHERE transfer_id=?", transfer))
+            assert output.read_bytes() == original
+            print("SPARK live file route failover checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- " + node.name + " ---\n" + node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                try:
+                    node.stop()
+                except Exception as error:
+                    print("Cleanup:", error)
+
+
 def select_suites(base):
     paths = subprocess.check_output(
         ["git", "diff", "--name-only", base, "--"], cwd=ROOT, text=True).splitlines()
@@ -656,8 +786,13 @@ def select_suites(base):
         "src/main/java/io/github/q7nm/spark/files/transfer/FileAttemptTracker.java",
         "src/test/java/io/github/q7nm/spark/files/transfer/FileRefusalCheck.java",
     }
+    file_failover_only = {
+        "src/main/java/io/github/q7nm/spark/files/transfer/FileRoutePlanner.java",
+        "src/main/java/io/github/q7nm/spark/routing/FileRouteService.java",
+        "src/test/java/io/github/q7nm/spark/files/transfer/FileFailoverCheck.java",
+    }
     selected = set()
-    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only | file_refusal_only:
+    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only | file_refusal_only | file_failover_only:
         if relevant & typing_only:
             selected.add("typing")
         if relevant & file_crypto_only:
@@ -676,23 +811,27 @@ def select_suites(base):
             selected.add("file-refusal")
         if relevant & file_refusal_only:
             selected.add("file-live")
+        if relevant & (file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only | file_refusal_only | file_failover_only):
+            selected.add("file-failover")
+        if relevant & file_failover_only:
+            selected.add("file-live")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -733,6 +872,11 @@ def main():
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileLiveCheck"],
                        cwd=ROOT, check=True)
         run_live_files(classpath)
+
+    if "file-failover" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transfer.FileFailoverCheck"],
+                       cwd=ROOT, check=True)
+        run_file_failover(classpath)
 
 
 if __name__ == "__main__":

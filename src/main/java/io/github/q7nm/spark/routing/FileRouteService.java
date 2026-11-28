@@ -21,6 +21,12 @@ public final class FileRouteService {
 
     public CompletableFuture<List<Route>> findRoutes(String destinationId, long fileBytes,
             List<String> excludedNodes) {
+        return findRoutes(destinationId, fileBytes, excludedNodes, List.of());
+    }
+
+    public CompletableFuture<List<Route>> findRoutes(String destinationId, long fileBytes,
+            List<String> excludedNodes, List<List<String>> excludedPaths) {
+        List<List<String>> cooledPaths = excludedPaths.stream().map(List::copyOf).toList();
         RouteRequirements requirements = new RouteRequirements(fileBytes, excludedNodes);
         if (!requirements.requiresFileRelay()) {
             throw new IllegalArgumentException("File size must be positive");
@@ -30,11 +36,11 @@ public final class FileRouteService {
             throw new IllegalArgumentException("Invalid destination");
         }
 
-        return verify(routingTable.findRoutes(destinationId), requirements)
+        return verify(routingTable.findRoutes(destinationId), requirements, cooledPaths)
                 .thenCompose(cached -> {
                     if (!cached.isEmpty()) return CompletableFuture.completedFuture(cached);
                     return discovery.discoverCandidatesAsync(destinationId, requirements)
-                            .thenCompose(candidates -> verify(candidates, requirements));
+                            .thenCompose(candidates -> verify(candidates, requirements, cooledPaths));
                 })
                 .thenCompose(routes -> routes.isEmpty()
                         ? CompletableFuture.failedFuture(new IOException("No permitted file route found"))
@@ -42,9 +48,10 @@ public final class FileRouteService {
     }
 
     private CompletableFuture<List<Route>> verify(List<Route> routes,
-            RouteRequirements requirements) {
+            RouteRequirements requirements, List<List<String>> cooledPaths) {
         List<Route> candidates = routes.stream()
-                .filter(route -> !route.isExpired() && requirements.permitsPath(route.path()))
+                .filter(route -> !route.isExpired() && requirements.permitsPath(route.path())
+                        && !cooledPaths.contains(route.path()))
                 .toList();
         List<CompletableFuture<Boolean>> checks = candidates.stream()
                 .map(route -> check(route, requirements)).toList();
