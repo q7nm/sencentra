@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 8;
+    private static final int SCHEMA_VERSION = 9;
 
     private final Path databasePath;
 
@@ -179,6 +179,31 @@ public class DatabaseManager {
                         """);
                 statement.execute("""
                         CREATE INDEX idx_file_offers_live ON file_offers(source_id,state,delivered,next_attempt_at)
+                        """);
+
+                statement.execute("""
+                        CREATE TABLE file_shard_placements (
+                            reservation_id TEXT PRIMARY KEY,
+                            transfer_id TEXT NOT NULL REFERENCES file_offers(transfer_id) ON DELETE CASCADE,
+                            relay_id TEXT NOT NULL,
+                            header BLOB NOT NULL CHECK(length(header)=304),
+                            state TEXT NOT NULL CHECK(state IN ('UPLOADING','COMMITTING','STORED')),
+                            retry_after INTEGER NOT NULL CHECK(retry_after>0),
+                            retain_until INTEGER NOT NULL CHECK(retain_until>=retry_after)
+                        )
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_file_shard_active ON file_shard_placements(transfer_id,retry_after)
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_file_shard_retention ON file_shard_placements(retain_until)
+                        """);
+                statement.execute("""
+                        CREATE TABLE file_chunk_confirmations (
+                            transfer_id TEXT NOT NULL REFERENCES file_offers(transfer_id) ON DELETE CASCADE,
+                            chunk_index INTEGER NOT NULL CHECK(chunk_index>=0 AND chunk_index<4370),
+                            PRIMARY KEY(transfer_id,chunk_index)
+                        )
                         """);
 
                 statement.execute("""
