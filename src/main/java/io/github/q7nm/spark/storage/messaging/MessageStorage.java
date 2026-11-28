@@ -904,12 +904,16 @@ public class MessageStorage {
         return List.copyOf(conversations);
     }
 
-    public int markRead(String localId, String peerId, List<String> messageIds)
+    public int markRead(String localId, String peerId, List<String> messageIds) throws SQLException {
+        return markRead(localId,peerId,messageIds,true);
+    }
+
+    public int markRead(String localId, String peerId, List<String> messageIds, boolean receipt)
             throws SQLException {
         if (messageIds.isEmpty()) return 0;
 
         String sql = """
-                UPDATE messages SET unread = 0, read_receipt_pending = 1
+                UPDATE messages SET unread = 0, read_receipt_pending = ?
                 WHERE source_id = ? AND destination_id = ?
                   AND status = 'RECEIVED' AND (control=0 OR attachment_metadata IS NOT NULL) AND unread = 1 AND message_id = ?
                 """;
@@ -918,11 +922,12 @@ public class MessageStorage {
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             connection.setAutoCommit(false);
             try {
-                statement.setString(1, peerId);
-                statement.setString(2, localId);
+                statement.setInt(1,receipt?1:0);
+                statement.setString(2, peerId);
+                statement.setString(3, localId);
                 int changed = 0;
                 for (String id : messageIds) {
-                    statement.setString(3, id);
+                    statement.setString(4, id);
                     changed += statement.executeUpdate();
                 }
                 connection.commit();
@@ -935,17 +940,69 @@ public class MessageStorage {
     }
 
     public int markConversationRead(String localId, String peerId) throws SQLException {
+        return markConversationRead(localId,peerId,true);
+    }
+
+    public int markConversationRead(String localId, String peerId, boolean receipt) throws SQLException {
         String sql = """
-                UPDATE messages SET unread = 0, read_receipt_pending = 1
+                UPDATE messages SET unread = 0, read_receipt_pending = ?
                 WHERE source_id = ? AND destination_id = ?
                   AND status = 'RECEIVED' AND (control=0 OR attachment_metadata IS NOT NULL) AND unread = 1
                 """;
 
         try (Connection connection = databaseManager.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, peerId);
-            statement.setString(2, localId);
+            statement.setInt(1,receipt?1:0);
+            statement.setString(2, peerId);
+            statement.setString(3, localId);
             return statement.executeUpdate();
+        }
+    }
+
+    public List<Message> pendingControls(String localId,String peerId) throws SQLException {
+        var result=new ArrayList<Message>();
+        try(var connection=databaseManager.getConnection();
+            var q=connection.prepareStatement("""
+                    SELECT message_id,source_id,destination_id,encrypted_payload,local_payload,
+                        created_at,status,unread,control,(attachment_metadata IS NOT NULL) AS file_visible
+                    FROM messages WHERE source_id=? AND (? IS NULL OR destination_id=?)
+                        AND control=1 AND file_offer_record=0 AND local_payload IS NOT NULL
+                        AND status IN ('QUEUED','SENT')
+                    LIMIT 1001
+                    """)) {
+            q.setString(1,localId);q.setString(2,peerId);q.setString(3,peerId);
+            try(var rows=q.executeQuery()) {
+                while(rows.next()) result.add(mapMessage(rows));
+            }
+        }
+        if(result.size()>1000) throw new SQLException("Pending control limit exceeded");
+        return result;
+    }
+
+    public void discardPendingReads(String localId,String peerId,List<String> controls) throws SQLException {
+        try(var connection=databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try(var flags=connection.prepareStatement("""
+                    UPDATE messages SET read_receipt_pending=0 WHERE destination_id=?
+                        AND (? IS NULL OR source_id=?) AND read_receipt_pending=1
+                    """);
+                var erase=connection.prepareStatement("""
+                    UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL,
+                        next_attempt_at=0,unread=0,read_receipt_pending=0
+                    WHERE message_id=? AND source_id=? AND control=1 AND file_offer_record=0
+                        AND status IN ('QUEUED','SENT')
+                    """)) {
+                flags.setString(1,localId);flags.setString(2,peerId);flags.setString(3,peerId);
+                flags.executeUpdate();
+                for(String id:controls) {
+                    erase.setString(1,id);erase.setString(2,localId);erase.addBatch();
+                }
+                erase.executeBatch();
+                connection.commit();
+            } catch(SQLException | RuntimeException e) {
+                connection.rollback();
+                throw e;
+            }
         }
     }
 

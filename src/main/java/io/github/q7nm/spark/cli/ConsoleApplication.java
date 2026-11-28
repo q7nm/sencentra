@@ -140,6 +140,10 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "history-search" -> searchHistory(parts);
                 case "history-export" -> exportHistory(line);
                 case "notifications" -> manageNotifications(parts);
+                case "privacy" -> managePrivacy(parts);
+                case "block" -> blockPeer(parts,true);
+                case "unblock" -> blockPeer(parts,false);
+                case "blocked" -> printBlocked(parts);
                 case "mute" -> muteNotifications(parts,true);
                 case "unmute" -> muteNotifications(parts,false);
                 case "history-search-next" -> nextHistorySearch(parts);
@@ -660,6 +664,42 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println("  Revision: "+profile.revision());
     }
 
+    private void managePrivacy(String[] parts) throws Exception {
+        var p=runtime.getPrivacyPreferences();
+        if(parts.length!=1) {
+            if(parts.length!=3) throw new IllegalArgumentException("Usage: privacy [incoming all|contacts | read on|off | typing on|off]");
+            var next=switch(parts[1]) {
+                case "incoming" -> {
+                    if(!"all".equals(parts[2]) && !"contacts".equals(parts[2])) throw new IllegalArgumentException("Invalid incoming policy");
+                    yield new io.github.q7nm.spark.app.privacy.PrivacyService.Preferences("contacts".equals(parts[2]),p.readReceipts(),p.typing());
+                }
+                case "read","typing" -> {
+                    if(!"on".equals(parts[2]) && !"off".equals(parts[2])) throw new IllegalArgumentException("Expected on or off");
+                    boolean enabled="on".equals(parts[2]);
+                    yield new io.github.q7nm.spark.app.privacy.PrivacyService.Preferences(p.contactsOnly(),
+                            "read".equals(parts[1])?enabled:p.readReceipts(),"typing".equals(parts[1])?enabled:p.typing());
+                }
+                default -> throw new IllegalArgumentException("Unknown privacy setting");
+            };
+            runtime.configurePrivacy(next);
+        }
+        p=runtime.getPrivacyPreferences();
+        System.out.println("Privacy: incoming="+(p.contactsOnly()?"contacts":"all")
+                +" read="+(p.readReceipts()?"on":"off")+" typing="+(p.typing()?"on":"off"));
+    }
+
+    private void blockPeer(String[] parts,boolean blocked) throws Exception {
+        if(parts.length!=2) throw new IllegalArgumentException("Usage: "+(blocked?"block":"unblock")+" <nodeId>");
+        runtime.setBlocked(parts[1],blocked);
+        System.out.println(blocked?"Peer blocked.":"Peer unblocked.");
+    }
+
+    private void printBlocked(String[] parts) {
+        if(parts.length!=1) throw new IllegalArgumentException("Usage: blocked");
+        System.out.println("Blocked peers: "+runtime.getBlockedPeers().size());
+        runtime.getBlockedPeers().stream().sorted().forEach(System.out::println);
+    }
+
     private void manageNotifications(String[] parts) throws Exception {
         var service=runtime.getNotificationService();
         var p=service.preferences();
@@ -1147,6 +1187,10 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("profile-visibility <local|contacts|public>", "Set expanded profile visibility");
         printCommand("profile-fetch <nodeId>", "Request an authenticated peer profile");
         printCommand("notifications [all|messages|files|previews|sound on|off]", "Configure desktop notification preferences");
+        printCommand("privacy [incoming all|contacts | read on|off | typing on|off]", "Configure incoming and outgoing privacy");
+        printCommand("block <nodeId>", "Block new incoming messages and file offers from a peer");
+        printCommand("unblock <nodeId>", "Unblock a peer");
+        printCommand("blocked", "List blocked peers");
         printCommand("mute <nodeId>", "Mute notifications for a conversation");
         printCommand("unmute <nodeId>", "Unmute notifications for a conversation");
         printCommand("history-export <nodeId> <txt|json> <path>", "Export readable unencrypted history after confirmation");

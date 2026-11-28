@@ -430,3 +430,8 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Profile editing and contact picker
 
 `profile-status <text|->`, `profile-avatar <path|->`, `profile-details` and `profile-cached <nodeId>` edit or inspect profiles. Use `search [query]` or `search-page <offset> [query]` to browse locally discovered nodes, then `add-selected <row> [nickname]` to save a displayed node. Existing contacts and your own identity are excluded from discovered results. Manual `add <nodeId> [nickname]` remains available. DIRECT means directly connected, KNOWN does not guarantee current reachability. Directory pages may shift as discovery changes.
+
+
+## Messaging privacy
+
+`privacy` displays policy; `privacy incoming all|contacts`, `privacy read on|off`, `privacy typing on|off` change it. `block <nodeId>`, `unblock <nodeId>`, `blocked` control new incoming messages, edits, file offers and typing; blocked peers cannot obtain expanded profiles. Existing transfer obligations and old history remain; this is not a network/relay ban. Private reading still clears local unread counts; queued read receipts are retired when disabled, but already transmitted or placed receipts cannot be recalled. A rejected offline message may be offered again later if policy changes.

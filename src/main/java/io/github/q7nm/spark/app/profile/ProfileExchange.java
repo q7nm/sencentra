@@ -52,6 +52,13 @@ public final class ProfileExchange implements AutoCloseable {
                 return thread;
             });
     private volatile boolean closed;
+    private volatile io.github.q7nm.spark.app.privacy.PrivacyService privacy;
+
+    public void setPrivacy(io.github.q7nm.spark.app.privacy.PrivacyService value) {
+        privacy=Objects.requireNonNull(value);
+    }
+
+    private boolean blocked(String peer) { return privacy!=null && privacy.isBlocked(peer); }
 
     public ProfileExchange(NodeIdentity identity,ProfileService profile,ContactStorage contacts,PeerStorage peers,
                            E2ESessionAccess sessions,DataRoutingService routing,ObjectMapper mapper,Runnable changed) {
@@ -67,6 +74,7 @@ public final class ProfileExchange implements AutoCloseable {
 
     public CompletionStage<Optional<ProfileDetails>> request(String peer,Supplier<CompletableFuture<Void>> prepare) {
         if(!valid(peer)) throw new IllegalArgumentException("Invalid profile peer");
+        if(blocked(peer)) return CompletableFuture.completedFuture(Optional.empty());
         Pending item;
         synchronized(this) {
             if(closed) return CompletableFuture.failedFuture(new IllegalStateException("Profile exchange closed"));
@@ -97,6 +105,7 @@ public final class ProfileExchange implements AutoCloseable {
     }
 
     public synchronized Optional<ProfileDetails> cached(String peer) {
+        if(blocked(peer)) { cache.remove(peer); return Optional.empty(); }
         var item=cache.get(peer);
         if(item==null) return Optional.empty();
         if(System.nanoTime()-item.time()>=CACHE_TTL) {
@@ -128,7 +137,7 @@ public final class ProfileExchange implements AutoCloseable {
             var local=profile.get();
             boolean contact=local.visibility()==ProfileDetails.Visibility.CONTACTS
                     && contacts.find(packet.sourceId()).isPresent();
-            byte[] response=ProfileWire.encode(ProfileWire.permitted(local,contact));
+            byte[] response=ProfileWire.encode(blocked(packet.sourceId())?Optional.empty():ProfileWire.permitted(local,contact));
             try {
                 var path=new ArrayList<>(packet.path());
                 Collections.reverse(path);
@@ -149,6 +158,7 @@ public final class ProfileExchange implements AutoCloseable {
         finally { Arrays.fill(plain,(byte)0); }
         synchronized(this) {
             if(!active(packet.sourceId(),item)) return;
+            if(blocked(packet.sourceId())) result=Optional.empty();
             pending.remove(packet.sourceId());
             cache.remove(packet.sourceId());
             if(result.isPresent()) {

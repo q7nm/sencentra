@@ -165,6 +165,15 @@ public final class ChatService implements AutoCloseable {
         });
     }
 
+    public void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception {
+        messagingService.configurePrivacy(next);
+    }
+
+    public void blockPeer(String peer,boolean blocked) throws Exception {
+        messagingService.blockPeer(peer,blocked);
+        if(blocked) typingService.clearPeer(peer);
+    }
+
     public CompletableFuture<Boolean> setTyping(String peerId, boolean active) {
         validateNodeId(peerId);
         if (closed) return CompletableFuture.completedFuture(false);
@@ -216,17 +225,20 @@ public final class ChatService implements AutoCloseable {
                 return;
             }
 
+            if(!messagingService.allowPendingSend(message)) return;
             try {
                 prepareConversation(message.destinationId(), message.encryptedPayload().length > 0)
                         .get(45, TimeUnit.SECONDS);
 
-                if (!closed && !Thread.currentThread().isInterrupted()) {
+                if (!closed && !Thread.currentThread().isInterrupted()
+                        && messagingService.allowPendingSend(message)) {
                     messagingService.sendQueuedMessage(message);
                 }
             } catch (InterruptedException exception) {
                 throw exception;
             } catch (Exception directFailure) {
-                if (closed || Thread.currentThread().isInterrupted()) return;
+                if (closed || Thread.currentThread().isInterrupted()
+                        || !messagingService.allowPendingSend(message)) return;
                 var placement = offlineDelivery.place(message);
                 long retryDelay = placement.isPresent() ? 120_000L : 15_000L;
                 messagingService.deferAttempt(message.messageId(),

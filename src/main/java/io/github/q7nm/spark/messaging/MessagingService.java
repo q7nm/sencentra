@@ -58,6 +58,59 @@ public class MessagingService {
 
     private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
+    private volatile io.github.q7nm.spark.app.privacy.PrivacyService privacy;
+
+    public void setPrivacy(io.github.q7nm.spark.app.privacy.PrivacyService value) {
+        privacy=Objects.requireNonNull(value);
+    }
+
+    public synchronized void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception {
+        if(!next.readReceipts() || !privacy.preferences().readReceipts()) discardReads(null);
+        privacy.configure(next);
+    }
+
+    public synchronized void blockPeer(String peer,boolean blocked) throws Exception {
+        if(blocked || privacy.isBlocked(peer)) discardReads(peer);
+        privacy.setBlocked(peer,blocked);
+    }
+
+    private boolean readAllowed(String peer) {
+        return privacy==null || privacy.readAllowed(peer);
+    }
+
+    private boolean isReadControl(Message message) throws Exception {
+        if(!message.control() || message.fileOffer() || message.localPayload()==null) return false;
+        byte[] sealed=message.localPayload(),plain=null;
+        try {
+            plain=historyEncryptionService.decrypt(sealed,message.messageId(),message.sourceId(),message.destinationId());
+            return !FileControl.matches(plain) && MessageContent.decode(plain).isReadReceipt();
+        } finally {
+            Arrays.fill(sealed,(byte)0);
+            if(plain!=null) Arrays.fill(plain,(byte)0);
+        }
+    }
+
+    private void discardReads(String peer) throws Exception {
+        var ids=new ArrayList<String>();
+        for(var message:messageStorage.pendingControls(identity.nodeId(),peer))
+            if(isReadControl(message)) ids.add(message.messageId());
+        messageStorage.discardPendingReads(identity.nodeId(),peer,ids);
+    }
+
+    public synchronized boolean allowPendingSend(Message message) throws Exception {
+        if(!readAllowed(message.destinationId()) && isReadControl(message)) {
+            messageStorage.discardPendingReads(identity.nodeId(),message.destinationId(),List.of(message.messageId()));
+            return false;
+        }
+        var current=messageStorage.findMessageById(message.messageId());
+        return current.isPresent() && ("QUEUED".equals(current.get().status()) || "SENT".equals(current.get().status()));
+    }
+
+    private void requireIncoming(String peer) {
+        if(privacy!=null && !privacy.incomingAllowed(peer))
+            throw new SecurityException("Incoming message not permitted");
+    }
+
     private volatile Runnable fileOffersChanged = () -> {};
     private volatile Consumer<io.github.q7nm.spark.messaging.model.ReceivedFileOffer> incomingFileHandler = file -> {};
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
@@ -434,11 +487,13 @@ public class MessagingService {
         }
     }
 
-    private boolean importContent(Message received, MessageContent content, byte[] plaintext)
+    private synchronized boolean importContent(Message received, MessageContent content, byte[] plaintext)
             throws Exception {
+        if(content!=null && (!content.isControl() || content.isEdit())) requireIncoming(received.sourceId());
         if (content == null) {
             try (var file = FileControl.decode(plaintext)) {
                 file.validateFor(received.messageId(), received.sourceId(), received.destinationId());
+                if(file.type()==FileControl.Type.OFFER) requireIncoming(received.sourceId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
                         ? recordAttachmentOffer(received, file)
                         : file.type() == FileControl.Type.COMPLETE
@@ -486,10 +541,14 @@ public class MessagingService {
         }
     }
 
-    public void queuePendingReadReceipt() throws Exception {
+    public synchronized void queuePendingReadReceipt() throws Exception {
         var pending = messageStorage.findPendingRead(identity.nodeId());
         if (pending.isEmpty()) return;
         var target = pending.get();
+        if(!readAllowed(target.peerId())) {
+            messageStorage.discardPendingReads(identity.nodeId(),target.peerId(),List.of());
+            return;
+        }
         byte[] plaintext = MessageContent.readReceipt(target.messageId()).encode();
         String id = UUID.randomUUID().toString();
         byte[] local = null;
@@ -794,14 +853,14 @@ public class MessagingService {
         return List.copyOf(conversations);
     }
 
-    public int markRead(String peerId, List<String> messageIds) throws SQLException {
-        int changed = messageStorage.markRead(identity.nodeId(), peerId, messageIds);
+    public synchronized int markRead(String peerId, List<String> messageIds) throws SQLException {
+        int changed = messageStorage.markRead(identity.nodeId(), peerId, messageIds,readAllowed(peerId));
         if (changed > 0) notifyConversationsChanged();
         return changed;
     }
 
-    public int markConversationRead(String peerId) throws SQLException {
-        int changed = messageStorage.markConversationRead(identity.nodeId(), peerId);
+    public synchronized int markConversationRead(String peerId) throws SQLException {
+        int changed = messageStorage.markConversationRead(identity.nodeId(), peerId,readAllowed(peerId));
         if (changed > 0) notifyConversationsChanged();
         return changed;
     }

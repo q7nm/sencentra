@@ -45,6 +45,14 @@ public final class TypingService implements AutoCloseable {
                 return thread;
             });
     private volatile boolean closed;
+    private volatile io.github.q7nm.spark.app.privacy.PrivacyService privacy;
+
+    public void setPrivacy(io.github.q7nm.spark.app.privacy.PrivacyService value) {
+        privacy=Objects.requireNonNull(value);
+    }
+
+    private boolean maySend(String peer) { return privacy==null || privacy.typingAllowed(peer); }
+    private boolean mayReceive(String peer) { return privacy==null || privacy.incomingAllowed(peer); }
 
     public TypingService(String localId, E2ESessionAccess sessions, DataRoutingService routing,
             ObjectMapper mapper, Runnable changed) {
@@ -59,7 +67,7 @@ public final class TypingService implements AutoCloseable {
         if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId)) {
             throw new IllegalArgumentException("Invalid typing recipient");
         }
-        if (closed || sessions.findSession(peerId).isEmpty()) {
+        if (closed || !maySend(peerId) || sessions.findSession(peerId).isEmpty()) {
             return CompletableFuture.completedFuture(false);
         }
 
@@ -81,7 +89,7 @@ public final class TypingService implements AutoCloseable {
             sender.execute(() -> {
                 boolean sent = false;
                 try {
-                    if (!closed && System.currentTimeMillis() - timestamp < TypingState.TTL_MILLIS) {
+                    if (!closed && maySend(peerId) && System.currentTimeMillis() - timestamp < TypingState.TTL_MILLIS) {
                         var keys = sessions.findSession(peerId);
                         if (keys.isPresent()) {
                             String requestId = UUID.randomUUID().toString();
@@ -128,7 +136,7 @@ public final class TypingService implements AutoCloseable {
             long timestamp = data.getLong();
             byte flag = data.get();
             if (flag != 0 && flag != 1) return;
-            if (!closed && state.receive(packet.sourceId(), timestamp, flag == 1, System.currentTimeMillis())) {
+            if (!closed && mayReceive(packet.sourceId()) && state.receive(packet.sourceId(), timestamp, flag == 1, System.currentTimeMillis())) {
                 changed.run();
             }
         } catch (Exception ignored) {
@@ -136,7 +144,7 @@ public final class TypingService implements AutoCloseable {
     }
 
     public Set<String> activePeers() {
-        return state.activePeers(System.currentTimeMillis());
+        return state.activePeers(System.currentTimeMillis()).stream().filter(this::mayReceive).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     public void expire() {

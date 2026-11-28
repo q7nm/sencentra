@@ -89,6 +89,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final InetAddress bindAddress;
     private final PeerStorage peerStorage;
     private final SettingsStorage settingsStorage;
+    private final io.github.q7nm.spark.app.privacy.PrivacyService privacy;
     private final io.github.q7nm.spark.app.profile.ProfileService profileService;
     private final io.github.q7nm.spark.app.notifications.NotificationService notifications;
     private final RelayStorage relayStorage;
@@ -171,6 +172,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.peerStorage.deleteExpiredAddresses(
                 System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         this.settingsStorage = new SettingsStorage(databaseManager);
+        this.privacy = new io.github.q7nm.spark.app.privacy.PrivacyService(identity.nodeId(),settingsStorage,contactStorage);
         this.profileService = new io.github.q7nm.spark.app.profile.ProfileService(identity.nodeId(),settingsStorage,vaultManager,
                 () -> events.publish(new AppEvent.ProfileChanged()));
         this.notifications = new io.github.q7nm.spark.app.notifications.NotificationService(settingsStorage);
@@ -273,6 +275,7 @@ public final class NodeRuntime implements AutoCloseable {
                 new MessageSignatureService(),
                 objectMapper);
 
+        messagingService.setPrivacy(privacy);
         FileSpool fileSpool = FileSpool.open(databaseManager, identity.nodeId(), vaultManager);
         this.fileTransfers = new FileTransferService(identity.nodeId(),
                 fileSpool,
@@ -295,10 +298,12 @@ public final class NodeRuntime implements AutoCloseable {
                 packetDispatcher.getDataRoutingService(), objectMapper,
                 () -> events.publish(new AppEvent.TypingChanged()));
 
+        typingService.setPrivacy(privacy);
         this.profileExchange = new io.github.q7nm.spark.app.profile.ProfileExchange(identity,profileService,contactStorage,peerStorage,
                 sessionCoordinator::findSession,packetDispatcher.getDataRoutingService(),objectMapper,
                 () -> events.publish(new AppEvent.ProfileChanged()));
 
+        profileExchange.setPrivacy(privacy);
         this.chatService = new ChatService(
                 routeDiscoveryService,
                 routingTable,
@@ -667,6 +672,24 @@ public final class NodeRuntime implements AutoCloseable {
 
     public FileTransferService getFileTransfers() {
         return fileTransfers;
+    }
+
+    public io.github.q7nm.spark.app.privacy.PrivacyService.Preferences getPrivacyPreferences() {
+        return privacy.preferences();
+    }
+
+    public java.util.Set<String> getBlockedPeers() { return privacy.blockedPeers(); }
+
+    public void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception {
+        chatService.configurePrivacy(next);
+        events.publish(new AppEvent.TypingChanged());
+    }
+
+    public void setBlocked(String peer,boolean blocked) throws Exception {
+        chatService.blockPeer(peer,blocked);
+        if(blocked) profileExchange.cached(peer);
+        events.publish(new AppEvent.DirectoryChanged());
+        events.publish(new AppEvent.ProfileChanged());
     }
 
     public ChatService getChatService() {
