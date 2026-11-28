@@ -4,14 +4,13 @@
 
 ## 1. Точка продолжения
 
-Состояние на 28.11.2026, исходный код на коммите `d5d99d46cac165a157aef6955571798ec3cfdfba` в `work/console-bootstrap` (до документационного обновления и исправления вывода тестового runner).
+Состояние на 28.11.2026, исходный код на коммите `87735fefb8b919ecfc6447e526ae5844ea631d2c` в `work/console-bootstrap` (до текущего документационного обновления).
 
-- Последний подтверждённый владельцем полный прогон: №5 (удаление), исходный коммит `b7232984dc8c59e0c543eecb48185180ff387746`; все шесть строк passed, включая local/live/offline deletion.
-- №2 (индикатор набора текста) реализован коммитами `55719b0` и `d5d99d4`. Отдельные компонентные и сетевые проверки подготовлены, новый прогон пока не подтверждён.
+- Последний подтверждённый владельцем полный core-прогон: №5 (удаление), исходный коммит `b7232984dc8c59e0c543eecb48185180ff387746`; все шесть строк passed.
+- №2 (индикатор набора текста) реализован коммитами `55719b0` и `d5d99d4`. Владелец подтвердил обе строки целевого typing-прогона после `87735fe`. №2 закрыт. Core повторно не запускался.
 - Текущая версия схемы SQLite: **3**, изменений на №2 нет. Никаких миграций старых схем.
-- Следующий шаг: `git pull` и `python3 scripts/check_pre_gui.py --only typing`. При ошибке исправить и повторить целевые проверки; после успешного прогона закрыть №2 и перейти к №6 (файлы и изображения).
-- Прогресс: 13 из 21 задач закрыты в рамках плана, ещё одна реализована и ожидает проверки, 7 предстоят. Не переходить самовольно к GTK.
-
+- Следующий этап: №6 (файлы и изображения), проектирование. Владелец просит спрашивать о существенных архитектурных решениях до реализации. Не начинать спорные части без согласования; не спрашивать повторно об уже установленных требованиях. Подэтапы и открытые решения см. ниже.
+- Прогресс: 14 из 21 задач закрыты в рамках плана, 7 предстоят. Не переходить самовольно к GTK.
 
 ## 2. Правила работы с репозиторием
 
@@ -190,7 +189,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 - Read №1: чтение страницы помечает только отображённые входящие, read — весь диалог. Локальный unread=0 и read_receipt_pending=1 в одной операции; worker материализует флаг как скрытый контроль в bounded outbox транзакционно. Отправитель меняет статус на READ после проверки участника и факта попытки передачи; старый ACK не понижает статус. Read относится к оригиналу, а не каждой редакции.
 - Edit №4: только своё сообщение. Сохранение следующей ревизии и постановка скрытого control в outbox атомарны. Control зависит от original DELIVERED/READ через depends_on, поэтому не должен опередить оригинал. На принимающей стороне strictly higher revision обновляет latest encrypted edit; старые версии не перезаписывают новые. История показывает effective text и revision/edited(); ID, original timestamp, reply reference, положение, статус и unread сохраняются. Пока без временного лимита; исходный зашифрованный payload нужен для retries/dedup.
 - Delete №5 (проверено владельцем): local — свои/чужие сообщения только локально; both — только автор, атомарно удаляет содержимое и ставит независимый signed encrypted control. Не ждать DELIVERED оригинала. DELETED tombstone сохраняет идентификаторы; очищаются payloads, revisions, unread и dependent edit controls. Ранний delete хранится по (ID,source,destination), до 4096 записей и 256 per sender; запоздалый оригинал становится tombstone, правки не восстанавливают его. Уже размещённые у relay копии могут быть получены или истечь обычным порядком; нет гарантии forensic erase, удаления чужих резервных копий или выполнения команды модифицированным клиентом. Владелец подтвердил полный прогон.
-- Typing №2 (ожидается проверка): отдельный TYPING packet только через существующий аутентифицированный E2E-сеанс и сохранённый маршрут, без connect/discovery, SQLite, outbox, receipt или relay storage. TypingPayload имеет ровно 38 байт AES-GCM ciphertext (9 байт plaintext: long timestamp + boolean byte; 29 байт overhead). AAD использует отдельный идентификатор "typing:"+request UUID, исключая подстановку как DATA. TTL 6 с, future clock tolerance 2 с, строго возрастающий timestamp на peer; refresh максимум раз в 2 с, повторный старт после stop не раньше 500 мс. TypingState хранит до 1024 peers, expiry/replay watermark; TypingService имеет bounded sender queue 32 и до 1024 исходящих состояний. PacketDispatcher использует существующий handshake control budget, direct disconnect очищает состояние peer, indirect disconnect — истечение TTL. AppEvent.TypingChanged — coalesced invalidation; UI читает getTypingPeers(), вызывает setTyping(peerId,active) при вводе/остановке/закрытии диалога, не на каждом событии как отдельный сетевой запрос. Возвращаемый Boolean означает отправку пакета, не подтверждение получения. Команды typing <nodeId> <on|off>, typing-status <nodeId>. Schema не меняется. Не считать гарантированной доставку typing; пропуск сигнала допустим.
+- Typing №2 (проверено владельцем): отдельный TYPING packet только через существующий аутентифицированный E2E-сеанс и сохранённый маршрут, без connect/discovery, SQLite, outbox, receipt или relay storage. TypingPayload имеет ровно 38 байт AES-GCM ciphertext (9 байт plaintext: long timestamp + boolean byte; 29 байт overhead). AAD использует отдельный идентификатор "typing:"+request UUID, исключая подстановку как DATA. TTL 6 с, future clock tolerance 2 с, строго возрастающий timestamp на peer; refresh максимум раз в 2 с, повторный старт после stop не раньше 500 мс. TypingState хранит до 1024 peers, expiry/replay watermark; TypingService имеет bounded sender queue 32 и до 1024 исходящих состояний. PacketDispatcher использует существующий handshake control budget, direct disconnect очищает состояние peer, indirect disconnect — истечение TTL. AppEvent.TypingChanged — coalesced invalidation; UI читает getTypingPeers(), вызывает setTyping(peerId,active) при вводе/остановке/закрытии диалога, не на каждом событии как отдельный сетевой запрос. Возвращаемый Boolean означает отправку пакета, не подтверждение получения. Команды typing <nodeId> <on|off>, typing-status <nodeId>. Schema не меняется. Не считать гарантированной доставку typing; пропуск сигнала допустим.
 - Команды консоли: help, stats, status, peers, neighbors, contacts, search, add/remove, address, rename, profile, connect/disconnect, routes/discover/probe/session, send, chats/history/read, reply, edit, delete, typing, typing-status, relay-limit, storage-limit, storage-peer, lan, quit. Проверять ConsoleApplication для точных синтаксисов.
 - `NodeRuntime.subscribe(Consumer<AppEvent>)` возвращает Runnable для отписки. Events: DirectoryChanged, ConversationsChanged, NetworkChanged, RoutesChanged, ProfileChanged, MessageReceived, MessageDelivered, TypingChanged. Change events — invalidations, не готовые snapshot и не журнал упорядоченных статусов. Подписываться до первичного чтения, обновлять нужную часть состояния.
 - AppEventBus dispatch на отдельном daemon thread. GTK обязан выполнять изменения widgets на главном потоке GTK, а SQL, decryption, route preparation и network I/O — вне его. Не блокировать GUI вызовом future.get()/join(). Не выполнять медленные операции внутри listener или packet reader. Закрытие UI отписывает listener; NodeRuntime управляет остановкой worker и закрытием vault.
@@ -213,8 +212,8 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 11 | №1. Подтверждение прочтения | Проверено владельцем, закрыто |
 | 12 | №4. Редактирование сообщений | Проверено владельцем, закрыто |
 | 13 | №5. Удаление сообщений | Проверено владельцем, закрыто |
-| 14 | №2. Индикатор набора текста | Реализовано, целевой тест ожидается |
-| 15 | №6. Передача файлов и изображений | Предстоит |
+| 14 | №2. Индикатор набора текста | Проверено владельцем, закрыто |
+| 15 | №6. Передача файлов и изображений | Проектирование; согласование существенных решений |
 | 16 | №13. Смена мастер-пароля | Частичная основа VaultManager уже есть, полноценный этап предстоит |
 | 17 | №14. Резервная копия идентичности | Предстоит |
 | 18 | №7. Поиск по истории | Предстоит |
@@ -223,6 +222,14 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 21 | Итоговая проверка | Предстоит |
 
 GTK — после выполнения этой карты и проверки ядра. Не включён в 21 пункт. Нагрузочный/враждебный сетевой аудит не заменяется успешным трёхузловым сценарием.
+
+### №6: проектирование передачи файлов (открытые решения)
+
+Текущая основа проверена в исходниках: FileRouteService проверяет сохранённые маршруты, затем выполняет discovery с RouteRequirements и probe, ранжирует до четырёх вариантов. RelayPolicy задаёт максимальный размер одного транзитного файла (100 МиБ по умолчанию, 0 отключает). RouteRequirements.MAX_FILE_BYTES = 1 ТиБ — протокольная верхняя граница, не обещание поддержки такого размера. RelayStorage уже имеет FILE subquota 128 МиБ при общей квоте 256 МиБ, ограничение owner в четверть общей квоты (по умолчанию 64 МиБ на все объекты данного отправителя), chunk 256 КиБ, до 65536 chunks и upload window 5 минут. Сериализация, криптографический overhead и занятая квота уменьшают полезную ёмкость. OfflineInboxService пока пропускает FILE; существующие receipt semantics для MESSAGE нельзя без проверки распространять на FILE.
+
+Согласованные ранее требования: потоковая E2E-передача без загрузки целого файла в RAM; ограничения живых посредников и хранилищ, атомарное резервирование, отсутствие принудительного вытеснения; перестройка маршрута с исключением отказавших посредников; IPv6; возобновление по подтверждённым частям; поддержка online/offline, никакого legacy. Не повторно спрашивать о необходимости этих требований.
+
+Перед реализацией согласовать: (1) автоматическое получение или ручное принятие, отдельно для изображений; (2) локальная зашифрованная копия исходящих/полученных вложений, экспорт и сроки хранения; (3) практические лимиты отправки, автоприёма и локального места, отдельно от транзитных и relay storage; (4) офлайн-размещение всего файла на одном relay или распределение по нескольким, восстановление неполных загрузок; (5) изображения в исходном качестве и политика preview/thumbnail, удаление вложения из истории и экспортированных файлов. Пока это вопросы, не согласованные решения. Предлагаемая последовательность: формат метаданных и authenticated chunk crypto, локальный encrypted spool и учёт ресурсов, live stream/ACK и resume/route failover, offline file placement/import/receipt, публичный API/CLI, целевые проверки. Уточнить границы этапов по ответам владельца. Схему менять только при реализации, повышая версию без миграций.
 
 ### Требования к текущей и ещё не начатым задачам
 
@@ -267,7 +274,7 @@ SPARK local, live and offline deletion checks passed
 
 **№5 закрыт по результату владельца.** Проверка №5 включает local deletion, live both, offline both, удаление edited reply, очистку payload и dependent controls, проверку сторон, ранний delete, позднюю правку, duplicate, чужой маркер и отсутствие deleted rows в history. Не выдавать подготовленный сценарий за пройденный тест.
 
-Для №2 текущая целевая команда: `python3 scripts/check_pre_gui.py --only typing`. Ожидаемые строки (пока не подтверждены):
+Для №2 владелец подтвердил результат целевого прогона `python3 scripts/check_pre_gui.py --only typing` после 87735fe:
 
 ```text
 SPARK typing component checks passed
@@ -305,7 +312,7 @@ SPARK live typing and expiry checks passed
 | e752f53, 3c52a57 | №4: encrypted numbered edits, dependency на доставку original, transactional latest revision, тесты. Schema version 2 (историческая). Владелец подтвердил все пять строк |
 | 38f9d9d, b723298 | №5: local/both deletion, DELETED marker, early deletion, защита от late original/edit, тесты. Schema version 3. Владелец подтвердил все шесть строк |
 | b3c29d9 | Создание AGENTS.md, фиксация состояния на b723298 |
-| 55719b0, d5d99d4 | №2: TYPING через существующий E2E, bounded in-memory state/queue, TTL, защита от повторов, direct disconnect, AppEvent, CLI; отдельные typing tests и выбор suites. Schema 3 неизменна. Полный новый прогон ожидается; следующий №6 после проверки. |
+| 55719b0, d5d99d4 | №2: TYPING через существующий E2E, bounded in-memory state/queue, TTL, защита от повторов, direct disconnect, AppEvent, CLI; отдельные typing tests и выбор suites. Schema 3 неизменна. Владелец подтвердил обе строки целевого прогона; №2 закрыт. |
 
 ## 13. Открытые риски и вопросы для итоговой ревизии
 
