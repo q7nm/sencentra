@@ -155,7 +155,7 @@ public final class PreGuiCheck {
 
             var codec = new FrameCodec(new NetworkStatistics());
             var packet = new Packet(PacketType.PING, sender.nodeId(), relay.nodeId(), null,
-                    0, List.of(), 0, null);
+                    0, List.of(), 0, new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode());
             var bytes = new ByteArrayOutputStream();
             codec.write(bytes, packet);
             check(packet.equals(codec.read(new ByteArrayInputStream(bytes.toByteArray()))), "frame round trip");
