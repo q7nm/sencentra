@@ -192,7 +192,7 @@ public final class ConsoleApplication implements AutoCloseable {
         }
         System.out.println("Configured maximum relay file size: "
                 + runtime.getMaxRelayFileBytes() / (1024 * 1024) + " MiB");
-        System.out.println("File route checks enforce this limit; file transfer is not implemented yet.");
+        System.out.println("This limit applies to files forwarded through this node, not direct transfers.");
     }
 
     private void connect(String[] parts) throws IOException {

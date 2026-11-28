@@ -6,10 +6,10 @@
 
 Состояние на 28.11.2026, ветка `work/console-bootstrap`.
 
-- Последний подтверждённый полный CI: `005447393e4619639dc67c426b67f63ba76331bf`, run 46123582185, success. CI коммита 8db4db5 (run 46124259823) на момент проверки ещё in_progress, завершённых ошибок не обнаружено.
+- Последний подтверждённый полный CI: `005447393e4619639dc67c426b67f63ba76331bf`, run 46123582185, success. CI коммита 8db4db5 (run 46124259823) подтверждён success. CI коммита 685f586 (run 46124703120) на момент проверки ещё in_progress.
 - Владелец подтвердил 6.3a после 8db4db5: `SPARK authenticated file offer component checks passed`, `SPARK live and offline file offer checks passed`. 6.1/6.2/6.3a закрыты по целевым тестам.
 - SQLite schema **6**, file_offers содержит next_chunk, delivered, next_attempt_at. Без миграций.
-- 6.3b реализован в коммите после 8db4db5: live encrypted chunks, HMAC proofs, durable acknowledged progress, final hash completion, export. Новый тест ещё не запускался агентом. Следующий шаг: проверить CI, локально `git pull`, `python3 scripts/check_pre_gui.py --only file-live`. При ошибках исправить; после успешной проверки перейти к 6.4 (actual transit byte accounting, отказ/смена маршрута, полноценные pause/cancel/resume). Не приступать к GTK.
+- 6.3b реализован в коммите после 8db4db5: live encrypted chunks, HMAC proofs, durable acknowledged progress, final hash completion, export. Владелец подтвердил сборку Java 25 и компонентный FileLiveCheck, но run_live_files упал на проверке 0 chunks при relay-limit 0. Исправлен сценарий (не код передачи), повторный прогон пока неизвестен. Следующий шаг: проверить CI, локально `git pull`, `python3 scripts/check_pre_gui.py --only file-live`. При ошибках исправить; после успешной проверки перейти к 6.4 (actual transit byte accounting, отказ/смена маршрута, полноценные pause/cancel/resume). Не приступать к GTK.
 - Прогресс: 14 из 22 этапов закрыты; №6 в работе, 6.3b ожидает теста.
 
 ## 2. Правила работы с репозиторием
@@ -436,3 +436,9 @@ SPARK live typing and expiry checks passed
 ### Журнал: 6.3b
 
 - 28.11.2026: владелец подтвердил обе строки file-offers после 8db4db5; CI этого SHA ещё in_progress, предыдущий success. Реализованы FILE_CHUNK/FILE_FINISH/FILE_ACK, FileProof, FileProgressStorage, LiveFileTransferService, CLI progress/save, schema 6 и suite file-live. Новый прогон пока неизвестен; проверить текущий HEAD через Actions и локально только file-live.
+
+### Журнал: исправление сетевого теста 6.3b
+
+- Владелец запустил file-live на 685f586: BUILD SUCCESS (113 main / 6 test source files), `SPARK file proof and durable progress checks passed`. Сетевой сценарий остановился на assert COUNT(file_spool_chunks)==0 при relay-limit 0. WARN Unsafe/SQLite native access и отсутствие multicast не являются причиной AssertionError. CI 685f586 ещё in_progress на момент проверки, 8db4db5 success.
+- Диагноз по исходникам: ChatService.ensureRoute вызывает directConnectionAttempt перед маршрутизацией; NodeRuntime.connectPeer использует подписанные advertised addresses. Тестовые A/B слушали и объявляли 127.0.0.1, поэтому могли установить прямое соединение при обмене offer/accept. RelayPolicy применяется только к транзитным узлам, не к конечным адресатам. Логи падения не включали список фактических соединений, поэтому прямой маршрут — обоснованная гипотеза, а не наблюдённый факт. Не удалять assert и не ограничивать direct transfer ради теста.
+- Исправление: Node тестовый helper принимает advertised_host (default 127.0.0.1 без изменений для прежних suites). Только run_live_files запускает A/B с bind 127.0.0.1, advertised 127.0.0.2; R объявляет реальный адрес. Проверка TCP недоступности объявленных endpoint, signed peer_addresses, консольного ONLINE R/OFFLINE второго конечного узла до/после согласия и доставки. Ждём фактического применения relay-limit по ответу CLI и фактического начала попытки (next_attempt_at), проверяем отсутствие chunks и прогресса при 0, затем успешное получение через R при 100. Устаревший текст relay-limit в CLI исправлен. Wire format/schema 6/реализация передачи не менялись. Новый целевой прогон пока не подтверждён; `git pull; python3 scripts/check_pre_gui.py --only file-live`. При повторном падении анализировать фактическую топологию и журналы. CI всегда --all. 6.3b не закрывать до подтверждения сетевого теста, затем 6.4.

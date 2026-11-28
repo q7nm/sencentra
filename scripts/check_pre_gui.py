@@ -41,12 +41,13 @@ def ports(count):
 
 
 class Node:
-    def __init__(self, directory, name, port, classpath):
+    def __init__(self, directory, name, port, classpath, advertised_host="127.0.0.1"):
         self.directory = directory / name
         self.directory.mkdir()
         self.name = name
         self.port = port
         self.classpath = classpath
+        self.advertised_host = advertised_host
         self.db = self.directory / "data" / "spark" / "spark.db"
         self.log = self.directory / "console.log"
         self.process = None
@@ -69,7 +70,7 @@ class Node:
         with self.log.open("w", encoding="utf-8") as log:
             self.process = subprocess.Popen(
                 ["java", "-cp", self.classpath, MAIN, "--bind", "127.0.0.1",
-                 "--host", "127.0.0.1", "--port", str(self.port)],
+                 "--host", self.advertised_host, "--port", str(self.port)],
                 cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=log,
                 stderr=subprocess.STDOUT, text=True, encoding="utf-8")
         self.command(PASSWORD)
@@ -483,8 +484,10 @@ def run_file_offers(classpath):
 def run_live_files(classpath):
     with tempfile.TemporaryDirectory(prefix="spark-live-file-audit-") as path:
         root = pathlib.Path(path)
-        a, r, b = [Node(root, name, port, classpath)
-                   for name, port in zip(("sender", "relay", "recipient"), ports(3))]
+        a_port, r_port, b_port = ports(3)
+        a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
+        r = Node(root, "relay", r_port, classpath)
+        b = Node(root, "recipient", b_port, classpath, advertised_host="127.0.0.2")
         nodes = [a, r, b]
         original = os.urandom(2 * 240 * 1024 + 19)
         source = root / "live file.bin"
@@ -502,32 +505,68 @@ def run_live_files(classpath):
         def delivered(node, transfer):
             return node.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 1
 
+        def assert_relay_only(node, other):
+            marker = "Known peers"
+            def output():
+                return re.sub(r"\x1b\[[0-9;]*m", "", node.log.read_text(encoding="utf-8"))
+            count = output().count(marker)
+            node.command("peers")
+            listing = wait("peer listing for " + node.name, lambda: (
+                output().rsplit(marker, 1)[-1].split("spark>", 1)[0]
+                if output().count(marker) > count and "spark>" in output().rsplit(marker, 1)[-1] else None), 10)
+            assert re.search(r"(?m)^ONLINE\s+" + re.escape(r.node_id) + r"\s*$", listing), listing
+            assert re.search(r"(?m)^OFFLINE\s+" + re.escape(other.node_id) + r"\s*$", listing), listing
+
+        def set_relay_limit(mib):
+            marker = "Configured maximum relay file size: " + str(mib) + " MiB"
+            before = r.log.read_text(encoding="utf-8").count(marker)
+            r.command("relay-limit " + str(mib))
+            wait("relay applied limit", lambda: r.log.read_text(encoding="utf-8").count(marker) > before)
+            assert r.scalar("SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == str(mib * 1024 * 1024)
+
         try:
             for node in nodes:
                 node.start()
+            for node in (a, b):
+                try:
+                    with socket.create_connection((node.advertised_host, node.port), timeout=1):
+                        raise AssertionError("Test endpoint unexpectedly accepts direct connections")
+                except OSError:
+                    pass
             a.command("connect 127.0.0.1 " + str(r.port))
             b.command("connect 127.0.0.1 " + str(r.port))
             wait("sender learns recipient key", lambda: a.scalar(
                 "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
             wait("recipient learns sender key", lambda: b.scalar(
                 "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", a.node_id) == 1)
+            wait("sender learns only the unreachable advertised recipient address", lambda:
+                a.rows("SELECT DISTINCT host,port FROM peer_addresses WHERE node_id=?", b.node_id)
+                == [(b.advertised_host, b.port)])
+            wait("recipient learns only the unreachable advertised sender address", lambda:
+                b.rows("SELECT DISTINCT host,port FROM peer_addresses WHERE node_id=?", a.node_id)
+                == [(a.advertised_host, a.port)])
             transfer = offer(source)
             wait("manual offer pending", lambda: state(b, transfer) == "PENDING")
+            assert_relay_only(a, b)
+            assert_relay_only(b, a)
             assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", transfer) == 0
             assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer) == 0
-            r.command("relay-limit 0")
-            wait("relay disabled", lambda: r.scalar(
-                "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == "0")
+            set_relay_limit(0)
             b.command("file-accept " + transfer)
             wait("sender receives acceptance", lambda: state(a, transfer) == "ACCEPTED")
-            time.sleep(2)
+            wait("sender actually attempts a file route", lambda: a.scalar(
+                "SELECT next_attempt_at FROM file_offers WHERE transfer_id=?", transfer) > 0)
+            time.sleep(3)
+            assert_relay_only(a, b)
+            assert_relay_only(b, a)
             assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", transfer) == 0
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer) == 0
             assert not delivered(a, transfer)
-            r.command("relay-limit 100")
-            wait("relay enabled", lambda: r.scalar(
-                "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == str(100 * 1024 * 1024))
+            set_relay_limit(100)
             wait("receiver verified entire file", lambda: delivered(b, transfer))
             wait("sender received final proof", lambda: delivered(a, transfer))
+            assert_relay_only(a, b)
+            assert_relay_only(b, a)
             assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer) == 3
             assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", transfer) == 3
             assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?", transfer) == "COMPLETE"
