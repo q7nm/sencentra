@@ -125,6 +125,20 @@ public class DatabaseManager {
                     """);
 
             statement.execute("""
+                    CREATE TABLE IF NOT EXISTS offline_imports (
+                        relay_id TEXT NOT NULL,
+                        reservation_id TEXT NOT NULL,
+                        message_id TEXT NOT NULL REFERENCES messages(message_id) ON DELETE CASCADE,
+                        source_id TEXT NOT NULL,
+                        expires_at INTEGER NOT NULL,
+                        PRIMARY KEY (relay_id, reservation_id)
+                    )
+                    """);
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_offline_import_expiry ON offline_imports(expires_at)
+                    """);
+
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS settings (
                         setting_key TEXT PRIMARY KEY,
                         setting_value TEXT NOT NULL

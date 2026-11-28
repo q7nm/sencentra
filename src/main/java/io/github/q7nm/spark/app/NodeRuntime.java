@@ -47,6 +47,7 @@ import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.storage.RelayStorage;
 import io.github.q7nm.spark.storage.OfflineKeyStorage;
 import io.github.q7nm.spark.storage.OfflinePlacementStorage;
+import io.github.q7nm.spark.storage.OfflineImportStorage;
 import io.github.q7nm.spark.network.StorageCapacityService;
 import io.github.q7nm.spark.protocol.StorageCapacityPayload;
 import io.github.q7nm.spark.config.AppPaths;
@@ -94,6 +95,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final OfflineEncryptionService offlineEncryption;
     private final OfflineKeyStorage offlineKeys;
     private final OfflineDeliveryService offlineDelivery;
+    private final OfflineInboxService offlineInbox;
     private final ChatService chatService;
     private final ContactStorage contactStorage;
     private final ContactService contactService;
@@ -252,7 +254,11 @@ public final class NodeRuntime implements AutoCloseable {
                 routeProbeService,
                 sessionCoordinator,
                 messagingService,
+                offlineDelivery,
                 this::connectKnownPeer);
+        this.offlineInbox = new OfflineInboxService(peerManager, storageCapacity.downloads(),
+                offlineEncryption, messagingService, new OfflineImportStorage(databaseManager),
+                objectMapper);
 
         this.contactService = new ContactService(identity.nodeId(), contactStorage,
                 peerStorage, peerManager::isConnected, chatService);
@@ -328,6 +334,7 @@ public final class NodeRuntime implements AutoCloseable {
                 NetworkLimits.GOSSIP_INTERVAL_MILLIS, NetworkLimits.GOSSIP_INTERVAL_MILLIS,
                 TimeUnit.MILLISECONDS);
         chatService.start();
+        offlineInbox.start();
         events.publish(new AppEvent.NetworkChanged());
     }
 
@@ -809,6 +816,7 @@ public final class NodeRuntime implements AutoCloseable {
         reconnectService.close();
         heartbeat.shutdownNow();
         chatService.close();
+        offlineInbox.close();
         tcpServer.close();
         peerManager.closeAll();
         connectionManager.closeAll();

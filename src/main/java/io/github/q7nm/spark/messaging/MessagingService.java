@@ -11,6 +11,8 @@ import io.github.q7nm.spark.routing.DataRoutingService;
 import io.github.q7nm.spark.security.EncryptionService;
 import io.github.q7nm.spark.security.HistoryEncryptionService;
 import io.github.q7nm.spark.security.MessageSignatureService;
+import io.github.q7nm.spark.security.OfflineEncryptionService;
+import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.security.SessionKeys;
 import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
@@ -298,6 +300,91 @@ public class MessagingService {
         }
 
         sendDeliveryAck(packet, payload.messageId());
+    }
+
+    public void importOfflineMessage(OfflineEncryptionService.Envelope envelope,
+            OfflineEncryptionService offlineEncryption) throws Exception {
+        Objects.requireNonNull(envelope);
+        byte[] plaintext = offlineEncryption.decrypt(envelope);
+        try {
+            saveOfflineMessage(envelope, plaintext);
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
+        }
+    }
+
+    private void saveOfflineMessage(OfflineEncryptionService.Envelope envelope,
+            byte[] plaintext) throws Exception {
+        if (!identity.nodeId().equals(envelope.destinationId())
+                || identity.nodeId().equals(envelope.sourceId())
+                || plaintext == null || plaintext.length == 0
+                || plaintext.length > OfflineEncryptionService.MAX_PLAINTEXT_BYTES) {
+            throw new GeneralSecurityException("Invalid offline message");
+        }
+
+        String text = StandardCharsets.UTF_8.newDecoder()
+                .decode(java.nio.ByteBuffer.wrap(plaintext)).toString();
+        if (text.isBlank()) throw new GeneralSecurityException("Empty offline message");
+
+        var existing = messageStorage.findMessageById(envelope.messageId());
+        if (existing.isPresent()) {
+            verifyOfflineDuplicate(existing.get(), envelope, plaintext);
+            return;
+        }
+
+        var peer = peerStorage.findPeerById(envelope.sourceId());
+        if (peer.isPresent() && !Arrays.equals(peer.get().publicKey(), envelope.senderIdentityKey())) {
+            throw new GeneralSecurityException("Offline sender identity mismatch");
+        }
+        if (peer.isEmpty() && peerStorage.countPeers() < NetworkLimits.MAX_GOSSIP_PEERS) {
+            peerStorage.rememberAuthenticatedPeer(envelope.sourceId(), envelope.senderIdentityKey());
+        }
+
+        long receivedAt = System.currentTimeMillis();
+        byte[] localPayload = historyEncryptionService.encrypt(plaintext, envelope.messageId(),
+                envelope.sourceId(), identity.nodeId());
+        boolean inserted;
+        try {
+            inserted = messageStorage.saveMessageIfAbsent(new Message(envelope.messageId(),
+                    envelope.sourceId(), identity.nodeId(), envelope.ciphertext(),
+                    localPayload, receivedAt, "RECEIVED"));
+        } finally {
+            Arrays.fill(localPayload, (byte) 0);
+        }
+
+        if (!inserted) {
+            verifyOfflineDuplicate(messageStorage.findMessageById(envelope.messageId())
+                    .orElseThrow(), envelope, plaintext);
+            return;
+        }
+
+        notifyConversationsChanged();
+        try {
+            messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
+                    text, receivedAt));
+        } catch (RuntimeException exception) {
+            System.err.println("[spark] Message listener failed: " + exception.getMessage());
+        }
+    }
+
+    private void verifyOfflineDuplicate(Message stored, OfflineEncryptionService.Envelope envelope,
+            byte[] plaintext) throws Exception {
+        if (!"RECEIVED".equals(stored.status()) || !envelope.sourceId().equals(stored.sourceId())
+                || !identity.nodeId().equals(stored.destinationId())) {
+            throw new GeneralSecurityException("Offline message ID collision");
+        }
+        byte[] localPayload = stored.localPayload();
+        byte[] original = null;
+        try {
+            original = historyEncryptionService.decrypt(localPayload, stored.messageId(),
+                    stored.sourceId(), stored.destinationId());
+            if (!MessageDigest.isEqual(original, plaintext)) {
+                throw new GeneralSecurityException("Conflicting offline message content");
+            }
+        } finally {
+            if (original != null) Arrays.fill(original, (byte) 0);
+            if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+        }
     }
 
     private void verifyDuplicate(Message stored, Packet packet) throws GeneralSecurityException {

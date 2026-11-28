@@ -34,6 +34,7 @@ public final class ChatService implements AutoCloseable {
     private final RouteProbeService routeProbeService;
     private final E2ESessionCoordinator sessionCoordinator;
     private final MessagingService messagingService;
+    private final OfflineDeliveryService offlineDelivery;
     private final Function<String, CompletableFuture<Boolean>> directConnectionAttempt;
 
     private final ScheduledExecutorService outbox = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -53,11 +54,12 @@ public final class ChatService implements AutoCloseable {
             RouteProbeService routeProbeService,
             E2ESessionCoordinator sessionCoordinator,
             MessagingService messagingService,
+            OfflineDeliveryService offlineDelivery,
             Function<String, CompletableFuture<Boolean>> directConnectionAttempt) {
 
         if (routeDiscoveryService == null || routingTable == null
                 || routeProbeService == null || sessionCoordinator == null
-                || messagingService == null || directConnectionAttempt == null) {
+                || messagingService == null || offlineDelivery == null || directConnectionAttempt == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -66,6 +68,7 @@ public final class ChatService implements AutoCloseable {
         this.routeProbeService = routeProbeService;
         this.sessionCoordinator = sessionCoordinator;
         this.messagingService = messagingService;
+        this.offlineDelivery = offlineDelivery;
         this.directConnectionAttempt = directConnectionAttempt;
     }
 
@@ -154,11 +157,22 @@ public final class ChatService implements AutoCloseable {
                 return;
             }
 
-            prepareConversation(message.destinationId(), message.encryptedPayload().length > 0)
-                    .get(45, TimeUnit.SECONDS);
+            try {
+                prepareConversation(message.destinationId(), message.encryptedPayload().length > 0)
+                        .get(45, TimeUnit.SECONDS);
 
-            if (!closed && !Thread.currentThread().isInterrupted()) {
-                messagingService.sendQueuedMessage(message);
+                if (!closed && !Thread.currentThread().isInterrupted()) {
+                    messagingService.sendQueuedMessage(message);
+                }
+            } catch (InterruptedException exception) {
+                throw exception;
+            } catch (Exception directFailure) {
+                if (closed || Thread.currentThread().isInterrupted()) return;
+                var placement = offlineDelivery.place(message);
+                long retryDelay = placement.isPresent() ? 120_000L : 15_000L;
+                messagingService.deferAttempt(message.messageId(),
+                        System.currentTimeMillis() + retryDelay);
+                if (placement.isPresent()) messagingService.notifyConversationsChanged();
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
