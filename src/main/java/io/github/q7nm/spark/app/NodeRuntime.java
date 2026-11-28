@@ -82,6 +82,7 @@ public final class NodeRuntime implements AutoCloseable {
 
     private final NodeIdentity identity;
     private final VaultManager vaultManager;
+    private final io.github.q7nm.spark.backup.BackupService backupService;
     private final NetworkStatistics statistics = new NetworkStatistics();
     private final AppEventBus events = new AppEventBus();
     private final String advertisedHost;
@@ -348,6 +349,9 @@ public final class NodeRuntime implements AutoCloseable {
                 peerManager::isConnected, this::restoreNeighbor);
         this.lanDiscovery = new LanDiscoveryService(identity, port, bindAddress, peerManager::isConnected,
                 this::connectLanPeer, () -> events.publish(new AppEvent.NetworkChanged()));
+        this.backupService = new io.github.q7nm.spark.backup.BackupService(databaseManager,
+                AppPaths.getKeysDirectory().resolve("identity.bin"), AppPaths.getDataDirectory(),
+                identity.nodeId(), vaultManager);
     }
 
     public void start() throws IOException {
@@ -385,7 +389,12 @@ public final class NodeRuntime implements AutoCloseable {
         fileTransfers.start();
         liveFiles.start();
         offlineFiles.start();
+        backupService.start();
         events.publish(new AppEvent.NetworkChanged());
+    }
+
+    public io.github.q7nm.spark.backup.BackupService getBackupService() {
+        return backupService;
     }
 
     public void connect(String host, int port) throws IOException {
@@ -879,6 +888,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         closed = true;
+        backupService.close();
         lanDiscovery.close();
         events.close();
         reconnectService.close();
