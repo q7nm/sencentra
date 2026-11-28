@@ -4,6 +4,7 @@ import pathlib
 import re
 import socket
 import sqlite3
+import struct
 import subprocess
 import tempfile
 import time
@@ -893,6 +894,140 @@ def run_offline_files(classpath):
                     print("Cleanup:",error)
 
 
+def run_mixed_files(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-mixed-file-audit-") as path:
+        root = pathlib.Path(path)
+        a_port, r_port, s_port, b_port = ports(4)
+        a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
+        r = Node(root, "head-relay", r_port, classpath)
+        s = Node(root, "tail-relay", s_port, classpath)
+        b = Node(root, "recipient", b_port, classpath, advertised_host="127.0.0.2")
+        nodes = [a,r,s,b]
+        chunk_bytes = 240 * 1024
+        original = os.urandom(8 * chunk_bytes)
+        source = root / "mixed.bin"
+        source.write_bytes(original)
+
+        def quota(relay, files):
+            relay.command("storage-limit 256 " + str(files))
+            wait("relay storage policy applied", lambda: relay.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'")
+                == "268435456:" + str(files * 1024 * 1024))
+
+        def transit(relay, mib):
+            relay.command("relay-limit " + str(mib))
+            wait("relay transit policy applied", lambda: relay.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'") == str(mib * 1024 * 1024))
+
+        def placed(relay, transfer):
+            rows = a.rows("SELECT reservation_id,header FROM file_shard_placements "
+                          "WHERE transfer_id=? AND relay_id=? AND state='STORED'",transfer,relay.node_id)
+            if len(rows) != 1:
+                return None
+            reservation, header = rows[0]
+            assert len(header) == 304 and header[:4] == b"SSH1"
+            size, first, count = struct.unpack_from(">qii",header,132)
+            assert size == len(original)
+            if relay.scalar("SELECT committed FROM relay_reservations WHERE reservation_id=?",reservation) != 1:
+                return None
+            return reservation,first,count
+
+        def received(transfer):
+            return dict(b.rows("SELECT chunk_index,ciphertext FROM file_spool_chunks "
+                               "WHERE transfer_id=? ORDER BY chunk_index",transfer))
+
+        def delivered(node, transfer):
+            return node.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?",transfer) == 1
+
+        try:
+            for node in nodes:
+                node.start()
+            for relay in (r,s):
+                quota(relay,0)
+                transit(relay,0)
+            for endpoint in (a,b):
+                for relay in (r,s):
+                    endpoint.command("connect 127.0.0.1 " + str(relay.port))
+            wait("sender learns recipient",lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",b.node_id)==1)
+            wait("recipient learns sender",lambda: b.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",a.node_id)==1)
+            for endpoint,other in ((a,b),(b,a)):
+                wait("only unreachable endpoint address",lambda: endpoint.rows(
+                    "SELECT DISTINCT host,port FROM peer_addresses WHERE node_id=?",other.node_id)
+                    == [(other.advertised_host,other.port)])
+            a.command("file-offer " + b.node_id + " " + str(source))
+            transfer=wait("mixed offer persisted",lambda: a.scalar("SELECT transfer_id FROM file_offers"))
+            wait("mixed offer pending",lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",transfer)=="PENDING")
+            b.command("file-accept " + transfer)
+            wait("mixed offer accepted",lambda: a.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",transfer)=="ACCEPTED")
+            b.stop()
+
+            quota(r,1)
+            head=wait("first half committed",lambda: placed(r,transfer))
+            assert head[1:]==(0,4),head
+            assert r.scalar("SELECT SUM(reserved_bytes) FROM relay_reservations WHERE kind='FILE'") <= 1024*1024
+            quota(s,1)
+            tail=wait("second half committed",lambda: placed(s,transfer))
+            assert tail[1:]==(4,4),tail
+            assert s.scalar("SELECT SUM(reserved_bytes) FROM relay_reservations WHERE kind='FILE'") <= 1024*1024
+            assert a.scalar("SELECT COUNT(*) FROM file_shard_placements WHERE transfer_id=? AND state='STORED'",transfer)==2
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?",transfer)==0
+            assert not delivered(a,transfer)
+            a.stop()
+            r.stop()
+
+            b.start()
+            wait("tail imported out of order",lambda: set(received(transfer))==set(range(4,8)))
+            wait("tail receipt releases relay quota",lambda: s.scalar(
+                "SELECT COUNT(*) FROM relay_file_receipts WHERE reservation_id=?",tail[0])==1)
+            assert s.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?",tail[0])==0
+            assert not delivered(b,transfer)
+            assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?",transfer)=="RECEIVING"
+            tail_ciphertext=received(transfer)
+            b.stop()
+            b.start()
+            assert received(transfer)==tail_ciphertext
+            quota(s,0)
+            a.start()
+            wait("sender consumes selective tail receipt",lambda: a.rows(
+                "SELECT chunk_index FROM file_chunk_confirmations WHERE transfer_id=? ORDER BY chunk_index",transfer)
+                == [(4,),(5,),(6,),(7,)])
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?",transfer)==0
+            assert not delivered(a,transfer)
+            transit(s,100)
+            wait("missing head arrives by recovered live route",lambda: delivered(a,transfer) and delivered(b,transfer))
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?",transfer)==8
+            assert a.scalar("SELECT COUNT(*) FROM file_chunk_confirmations WHERE transfer_id=?",transfer)==0
+            final=received(transfer)
+            assert set(final)==set(range(8))
+            assert all(final[i]==data for i,data in tail_ciphertext.items())
+            output=root / "mixed-received.bin"
+            b.command("file-save " + transfer + " " + str(output))
+            wait("mixed file exported",lambda: b.scalar(
+                "SELECT exported_at FROM file_spools WHERE transfer_id=?",transfer))
+            assert output.read_bytes()==original and source.read_bytes()==original
+            r.start()
+            wait("obsolete head copy released",lambda: r.scalar(
+                "SELECT COUNT(*) FROM relay_file_receipts WHERE reservation_id=?",head[0])==1)
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?",head[0])==0
+            assert received(transfer)==final
+            print("SPARK quota-split offline shards and mixed live recovery checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- " + node.name + " ---\n" + node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                try:
+                    node.stop()
+                except Exception as error:
+                    print("Cleanup:",error)
+
+
 def select_suites(base):
     paths = subprocess.check_output(
         ["git", "diff", "--name-only", base, "--"], cwd=ROOT, text=True).splitlines()
@@ -1104,6 +1239,7 @@ def main():
 
     if "file-offline" in suites:
         run_offline_files(classpath)
+        run_mixed_files(classpath)
 
     if "file-failover" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transfer.FileFailoverCheck"],

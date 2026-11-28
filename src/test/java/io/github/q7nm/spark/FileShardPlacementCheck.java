@@ -100,6 +100,10 @@ public final class FileShardPlacementCheck {
             require(restarted.active(manifest.transferId(),NOW+DAY).size()==4,"premature release under clock skew");
             require(restarted.active(manifest.transferId(),NOW+DAY+FileShardPlacementStorage.CLOCK_MARGIN).isEmpty(),"lease not released");
             require(restarted.find(h4.reservationId()).isPresent(),"late receipt history lost");
+            long repairAt=NOW+DAY+FileShardPlacementStorage.CLOCK_MARGIN;
+            var repair=FileShardPlanner.choose(manifest,empty,restarted.active(manifest.transferId(),repairAt),
+                    candidates,repairAt).orElseThrow();
+            require(!repair.replica() && repair.range().firstChunk()==0,"expired placement blocks repair");
 
             try(var connection=db.getConnection();var update=connection.prepareStatement(
                     "UPDATE file_offers SET next_chunk=1,source_paused=1 WHERE transfer_id=?");
