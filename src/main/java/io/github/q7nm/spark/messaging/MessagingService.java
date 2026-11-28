@@ -163,7 +163,7 @@ public class MessagingService {
             Message queued = new Message(id, identity.nodeId(), peerId, new byte[0], sealed,
                     System.currentTimeMillis(), "QUEUED", false, true);
             if (control.type() == FileControl.Type.OFFER) {
-                messageStorage.recordFileOffer(queued);
+                messageStorage.recordFileOffer(queued, control.manifest().createdAt());
             } else if (FileControl.isLifecycle(control.type())) {
                 messageStorage.recordFileLifecycle(queued, control.transferId(), control.type(), control.revision());
             } else {
@@ -305,7 +305,7 @@ public class MessagingService {
             try (var file = FileControl.decode(plaintext)) {
                 file.validateFor(received.messageId(), received.sourceId(), received.destinationId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
-                        ? messageStorage.recordFileOffer(received)
+                        ? messageStorage.recordFileOffer(received, file.manifest().createdAt())
                         : FileControl.isLifecycle(file.type())
                         ? messageStorage.recordFileLifecycle(received, file.transferId(), file.type(), file.revision())
                         : messageStorage.recordFileDecision(received, file.transferId(),

@@ -90,7 +90,21 @@ public class MessageStorage {
         public boolean paused() { return sourcePaused || destinationPaused; }
     }
 
+    public static final long FILE_OFFER_TTL = java.util.concurrent.TimeUnit.DAYS.toMillis(7);
+    public static final long FILE_IDLE_TTL = java.util.concurrent.TimeUnit.DAYS.toMillis(30);
+    public static final long FILE_TERMINAL_TTL = java.util.concurrent.TimeUnit.DAYS.toMillis(30);
+
     public boolean recordFileOffer(Message message) throws SQLException {
+        return recordFileOffer(message, message.createdAt());
+    }
+
+    public boolean recordFileOffer(Message message, long manifestCreatedAt) throws SQLException {
+        long now = message.createdAt();
+        boolean expired = manifestCreatedAt <= now - FILE_OFFER_TTL;
+        if (manifestCreatedAt <= 0 || manifestCreatedAt > now + java.util.concurrent.TimeUnit.MINUTES.toMillis(5)
+                || (expired && "QUEUED".equals(message.status()))) {
+            throw new IllegalArgumentException("Invalid file offer lifetime");
+        }
         if (!message.control() || !("QUEUED".equals(message.status()) || "RECEIVED".equals(message.status()))) {
             throw new IllegalArgumentException("Invalid file offer message");
         }
@@ -103,19 +117,28 @@ public class MessageStorage {
                     connection.rollback();
                     return false;
                 }
+                try (var mark = connection.prepareStatement("UPDATE messages SET file_offer_record=1 WHERE message_id=?")) {
+                    mark.setString(1, message.messageId());
+                    mark.executeUpdate();
+                }
+                if (expired) {
+                    connection.commit();
+                    return true;
+                }
                 try (var insert = connection.prepareStatement("""
-                        INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at)
-                        SELECT ?,?,?,'PENDING',?
-                        WHERE (SELECT COUNT(*) FROM file_offers)<4096
+                        INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,last_progress_at)
+                        SELECT ?,?,?,'PENDING',?,?
+                        WHERE (SELECT COUNT(*) FROM file_offers WHERE state IN ('PENDING','ACCEPTED') AND delivered=0)<4096
                           AND (SELECT COUNT(*) FROM file_offers WHERE source_id=? AND destination_id=?
                                AND state='PENDING')<64
                         """)) {
                     insert.setString(1, message.messageId());
                     insert.setString(2, message.sourceId());
                     insert.setString(3, message.destinationId());
-                    insert.setLong(4, message.createdAt());
-                    insert.setString(5, message.sourceId());
-                    insert.setString(6, message.destinationId());
+                    insert.setLong(4, Math.min(now, manifestCreatedAt));
+                    insert.setLong(5, now);
+                    insert.setString(6, message.sourceId());
+                    insert.setString(7, message.destinationId());
                     if (insert.executeUpdate()!=1) throw new SQLException("File offer limit reached");
                 }
                 connection.commit();
@@ -143,18 +166,36 @@ public class MessageStorage {
                     connection.rollback();
                     return false;
                 }
-                try (var update = connection.prepareStatement("""
-                        UPDATE file_offers SET state=CASE WHEN state='CANCELLED' THEN state ELSE ? END
+                try (var expire = connection.prepareStatement("""
+                        UPDATE file_offers SET state='EXPIRED',terminal_at=?,next_attempt_at=0
                         WHERE transfer_id=? AND source_id=? AND destination_id=?
-                          AND (state='PENDING' OR (state IN (?, 'CANCELLED') AND ?=0))
+                          AND state='PENDING' AND created_at<=?
+                        """)) {
+                    expire.setLong(1, decision.createdAt());
+                    expire.setString(2, transferId);
+                    expire.setString(3, decision.destinationId());
+                    expire.setString(4, decision.sourceId());
+                    expire.setLong(5, decision.createdAt() - FILE_OFFER_TTL);
+                    expire.executeUpdate();
+                }
+                try (var update = connection.prepareStatement("""
+                        UPDATE file_offers SET state=CASE WHEN state IN ('CANCELLED','EXPIRED') THEN state ELSE ? END,
+                            last_progress_at=CASE WHEN state='PENDING' THEN ? ELSE last_progress_at END,
+                            terminal_at=CASE WHEN state='PENDING' AND ?='REJECTED' THEN ? ELSE terminal_at END
+                        WHERE transfer_id=? AND source_id=? AND destination_id=?
+                          AND (state='PENDING' OR (state IN (?, 'CANCELLED','EXPIRED') AND ?=0))
                         """)) {
                     update.setString(1, state);
-                    update.setString(2, transferId);
-                    update.setString(3, decision.destinationId());
-                    update.setString(4, decision.sourceId());
-                    update.setString(5, state);
-                    update.setInt(6, outgoing ? 1 : 0);
-                    if (update.executeUpdate()!=1) throw new SecurityException("File decision does not match pending offer");
+                    update.setLong(2, decision.createdAt());
+                    update.setString(3, state);
+                    update.setLong(4, decision.createdAt());
+                    update.setString(5, transferId);
+                    update.setString(6, decision.destinationId());
+                    update.setString(7, decision.sourceId());
+                    update.setString(8, state);
+                    update.setInt(9, outgoing ? 1 : 0);
+                    if (update.executeUpdate()!=1 && (outgoing || !archivedFileOffer(connection, transferId, decision, true)))
+                        throw new SecurityException("File decision does not match pending offer");
                 }
                 connection.commit();
                 return true;
@@ -187,9 +228,15 @@ public class MessageStorage {
                         """)) {
                     query.setString(1, id);
                     try (var result = query.executeQuery()) {
-                        if (!result.next()) throw new SQLException("File offer not yet available");
-                        row = mapFileOffer(result);
+                        row = result.next() ? mapFileOffer(result) : null;
                     }
+                }
+                if (row == null) {
+                    if (!outgoing && archivedFileOffer(connection, id, message, false)) {
+                        connection.commit();
+                        return true;
+                    }
+                    throw new SQLException("File offer not yet available");
                 }
                 boolean source = row.sourceId().equals(message.sourceId()) && row.destinationId().equals(message.destinationId());
                 boolean destination = row.destinationId().equals(message.sourceId()) && row.sourceId().equals(message.destinationId());
@@ -198,7 +245,8 @@ public class MessageStorage {
                 boolean cancel = type == io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL;
                 boolean pause = type == io.github.q7nm.spark.protocol.payload.files.FileControl.Type.PAUSE;
                 boolean terminal = row.delivered() || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.CANCELLED
-                        || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.REJECTED;
+                        || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.REJECTED
+                        || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.EXPIRED;
                 if (outgoing && (terminal || revision != previous + 1
                         || (!cancel && row.state() != io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED))) {
                     throw new IllegalStateException("File lifecycle no longer applicable");
@@ -207,11 +255,14 @@ public class MessageStorage {
                     String column = source ? "source" : "destination";
                     try (var update = connection.prepareStatement("UPDATE file_offers SET " + column
                             + "_revision=?, " + column + "_paused=?, state=CASE WHEN ?=1 THEN 'CANCELLED' ELSE state END,"
+                            + " terminal_at=CASE WHEN ?=1 THEN ? ELSE terminal_at END,"
                             + " next_attempt_at=0 WHERE transfer_id=? AND delivered=0 AND state IN ('PENDING','ACCEPTED')")) {
                         update.setLong(1, Math.max(revision, previous));
                         update.setInt(2, pause ? 1 : 0);
                         update.setInt(3, cancel ? 1 : 0);
-                        update.setString(4, id);
+                        update.setInt(4, cancel ? 1 : 0);
+                        update.setLong(5, message.createdAt());
+                        update.setString(6, id);
                         if (update.executeUpdate() != 1) throw new SQLException("File lifecycle changed concurrently");
                     }
                 }
@@ -221,6 +272,79 @@ public class MessageStorage {
                 connection.rollback();
                 throw exception;
             }
+        }
+    }
+
+    private boolean archivedFileOffer(Connection connection, String id, Message control, boolean decision)
+            throws SQLException {
+        try (var query = connection.prepareStatement("""
+                SELECT source_id,destination_id FROM messages WHERE message_id=? AND file_offer_record=1
+                    AND NOT EXISTS (SELECT 1 FROM file_offers WHERE transfer_id=messages.message_id)
+                """)) {
+            query.setString(1, id);
+            try (var result = query.executeQuery()) {
+                if (!result.next()) return false;
+                String source = result.getString(1), destination = result.getString(2);
+                return (source.equals(control.destinationId()) && destination.equals(control.sourceId()))
+                        || (!decision && source.equals(control.sourceId()) && destination.equals(control.destinationId()));
+            }
+        }
+    }
+
+    public int expireFileOffers(String localId, long now) throws SQLException {
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int count;
+                try (var update = connection.prepareStatement("""
+                        UPDATE file_offers SET state='EXPIRED',terminal_at=?,next_attempt_at=0
+                        WHERE (source_id=? OR destination_id=?) AND delivered=0
+                          AND ((state='PENDING' AND created_at<=?)
+                            OR (state='ACCEPTED' AND last_progress_at<=?))
+                        """)) {
+                    update.setLong(1, now);
+                    update.setString(2, localId);
+                    update.setString(3, localId);
+                    update.setLong(4, now - FILE_OFFER_TTL);
+                    update.setLong(5, now - FILE_IDLE_TTL);
+                    count = update.executeUpdate();
+                }
+                try (var update = connection.prepareStatement("""
+                        UPDATE messages SET status='EXPIRED',next_attempt_at=0
+                        WHERE source_id=? AND file_offer_record=1 AND status IN ('QUEUED','SENT')
+                          AND EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=messages.message_id
+                            AND (f.state='EXPIRED' OR (f.state IN ('REJECTED','CANCELLED') AND f.created_at<=?)))
+                        """)) {
+                    update.setString(1, localId);
+                    update.setLong(2, now - FILE_OFFER_TTL);
+                    update.executeUpdate();
+                }
+                connection.commit();
+                return count;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public int pruneTerminalFileOffers(String localId, long now) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var delete = connection.prepareStatement("""
+                        DELETE FROM file_offers WHERE transfer_id IN (
+                            SELECT f.transfer_id FROM file_offers f JOIN messages m ON m.message_id=f.transfer_id
+                            WHERE (f.source_id=? OR f.destination_id=?) AND f.delivered=0
+                              AND f.state IN ('REJECTED','CANCELLED','EXPIRED') AND f.terminal_at>0
+                              AND f.terminal_at<=?
+                              AND NOT EXISTS (SELECT 1 FROM file_spools s WHERE s.transfer_id=f.transfer_id)
+                              AND NOT (m.status='QUEUED' OR (m.status='SENT' AND m.next_attempt_at>0))
+                            ORDER BY f.terminal_at,f.transfer_id LIMIT 256
+                        )
+                        """)) {
+            delete.setString(1, localId);
+            delete.setString(2, localId);
+            delete.setLong(3, now - FILE_TERMINAL_TTL);
+            return delete.executeUpdate();
         }
     }
 

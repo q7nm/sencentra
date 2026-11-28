@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 7;
+    private static final int SCHEMA_VERSION = 8;
 
     private final Path databasePath;
 
@@ -132,6 +132,7 @@ public class DatabaseManager {
                             unread INTEGER NOT NULL DEFAULT 0 CHECK (unread IN (0, 1)),
                             control INTEGER NOT NULL DEFAULT 0 CHECK (control IN (0, 1)),
                             read_receipt_pending INTEGER NOT NULL DEFAULT 0 CHECK (read_receipt_pending IN (0, 1)),
+                            file_offer_record INTEGER NOT NULL DEFAULT 0 CHECK(file_offer_record IN (0,1)),
                             depends_on TEXT REFERENCES messages(message_id) ON DELETE CASCADE,
                             CHECK (depends_on IS NULL OR control=1)
                         )
@@ -155,8 +156,10 @@ public class DatabaseManager {
                             transfer_id TEXT PRIMARY KEY REFERENCES messages(message_id),
                             source_id TEXT NOT NULL,
                             destination_id TEXT NOT NULL,
-                            state TEXT NOT NULL CHECK(state IN ('PENDING','ACCEPTED','REJECTED','CANCELLED')),
+                            state TEXT NOT NULL CHECK(state IN ('PENDING','ACCEPTED','REJECTED','CANCELLED','EXPIRED')),
                             created_at INTEGER NOT NULL,
+                            last_progress_at INTEGER NOT NULL DEFAULT 0,
+                            terminal_at INTEGER NOT NULL DEFAULT 0,
                             source_revision INTEGER NOT NULL DEFAULT 0 CHECK(source_revision>=0),
                             destination_revision INTEGER NOT NULL DEFAULT 0 CHECK(destination_revision>=0),
                             source_paused INTEGER NOT NULL DEFAULT 0 CHECK(source_paused IN (0,1)),
@@ -170,6 +173,9 @@ public class DatabaseManager {
                 statement.execute("""
                         CREATE INDEX idx_file_offers_pending
                         ON file_offers(destination_id,state,created_at)
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_file_offers_retention ON file_offers(state,delivered,terminal_at,last_progress_at)
                         """);
                 statement.execute("""
                         CREATE INDEX idx_file_offers_live ON file_offers(source_id,state,delivered,next_attempt_at)

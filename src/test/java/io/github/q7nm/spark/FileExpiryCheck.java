@@ -1,0 +1,144 @@
+package io.github.q7nm.spark;
+
+import io.github.q7nm.spark.files.model.FileOffer;
+import io.github.q7nm.spark.files.storage.FileProgressStorage;
+import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.protocol.payload.files.FileControl.Type;
+import io.github.q7nm.spark.security.vault.VaultManager;
+import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+
+import java.nio.file.Files;
+import java.util.Comparator;
+import java.util.UUID;
+
+public final class FileExpiryCheck {
+    private static final String A = "a".repeat(64), B = "b".repeat(64), C = "c".repeat(64);
+    private static final long NOW = System.currentTimeMillis();
+    private static final long WEEK = MessageStorage.FILE_OFFER_TTL, MONTH = MessageStorage.FILE_IDLE_TTL;
+
+    public static void main(String[] args) throws Exception {
+        var dir = Files.createTempDirectory("spark-file-expiry-");
+        try {
+            var db = new DatabaseManager(dir.resolve("test.db"));
+            db.initialize();
+            var messages = new MessageStorage(db);
+            var progress = new FileProgressStorage(db);
+            String stale = id();
+            Message old = message(stale, B, A, NOW, false);
+            require(messages.recordFileOffer(old, NOW-WEEK), "expired offline offer acknowledged");
+            require(messages.findFileOffer(stale).isEmpty(), "expired offline offer reactivated");
+            require(!messages.recordFileOffer(old, NOW-WEEK), "expired offer replay imported");
+            require(messages.recordFileLifecycle(message(id(), B, A, NOW, false), stale, Type.CANCEL, 1),
+                    "late control for archived offer");
+            require(messages.findFileOffer(stale).isEmpty(), "archived control revived offer");
+
+            String delayed = id();
+            messages.recordFileOffer(message(delayed, A, B, NOW, true), NOW);
+            messages.recordFileDecision(message(id(), B, A, NOW+WEEK, false), delayed, true);
+            require(messages.findFileOffer(delayed).orElseThrow().state() == FileOffer.State.EXPIRED,
+                    "late accept before maintenance revived offer");
+            require(messages.expireFileOffers(A, NOW+WEEK)==0, "decision already expired offer");
+            require(messages.pruneTerminalFileOffers(A, NOW+WEEK+MONTH)==1, "late decision marker not retired");
+
+            String early = id();
+            Message cancel = message(id(), B, A, NOW, false);
+            try {
+                messages.recordFileLifecycle(cancel, early, Type.CANCEL, 1);
+                throw new AssertionError("early control accepted without offer");
+            } catch (java.sql.SQLException expected) {}
+            require(messages.findMessageById(cancel.messageId()).isEmpty(), "early control deduplicated before retry");
+            messages.recordFileOffer(message(early, B, A, NOW, false), NOW);
+            messages.recordFileLifecycle(cancel, early, Type.CANCEL, 1);
+            require(messages.findFileOffer(early).orElseThrow().state() == FileOffer.State.CANCELLED, "retried early control lost");
+
+            var source = dir.resolve("original.bin");
+            Files.write(source, new byte[]{1,2,3});
+            try (var vault = new VaultManager(dir.resolve("test.vault"))) {
+                vault.create("test-file-expiry-password".toCharArray());
+                try (var spool = FileSpool.open(db, A, vault)) {
+                    String pending = spool.prepareOutgoing(source, B, "application/octet-stream").transferId();
+                    messages.recordFileOffer(message(pending, A, B, NOW, true), NOW);
+                    require(messages.expireFileOffers(A, NOW+WEEK-1)==0, "premature expiry");
+                    require(messages.expireFileOffers(A, NOW+WEEK)==1, "pending expiry boundary");
+                    require(messages.findFileOffer(pending).orElseThrow().state()==FileOffer.State.EXPIRED, "pending not expired");
+                    require(messages.findMessageById(pending).orElseThrow().status().equals("EXPIRED"), "expired offer still queued");
+                    require(spool.discardTerminalTransfers()==1, "expired spool retained");
+                    messages.recordFileDecision(message(id(), B, A, NOW+WEEK, false), pending, true);
+                    require(messages.findFileOffer(pending).orElseThrow().state()==FileOffer.State.EXPIRED, "late accept revived expired");
+                    require(messages.pruneTerminalFileOffers(A, NOW+WEEK+MONTH-1)==1, "earlier cancelled marker not pruned");
+                    require(messages.findFileOffer(pending).isPresent(), "terminal marker removed early");
+                    require(messages.pruneTerminalFileOffers(A, NOW+WEEK+MONTH)==1, "terminal marker not pruned");
+                    require(messages.findMessageById(pending).isPresent(), "dedup record removed");
+                    messages.recordFileDecision(message(id(), B, A, NOW+WEEK+MONTH, false), pending, true);
+                    require(messages.findFileOffer(pending).isEmpty(), "archived late accept revived");
+                    require(Files.readAllBytes(source).length==3, "original removed");
+
+                    String active = spool.prepareOutgoing(source, B, "application/octet-stream").transferId();
+                    messages.recordFileOffer(message(active, A, B, NOW, true), NOW);
+                    messages.recordFileDecision(message(id(), B, A, NOW, false), active, true);
+                    require(progress.acknowledge(active,A,B,0,1), "progress");
+                    long latest;
+                    try (var connection=db.getConnection(); var query=connection.prepareStatement(
+                            "SELECT last_progress_at FROM file_offers WHERE transfer_id=?")) {
+                        query.setString(1,active);
+                        try (var row=query.executeQuery()) { row.next(); latest=row.getLong(1); }
+                    }
+                    require(latest>=NOW, "ack did not renew progress");
+                    require(messages.expireFileOffers(A,latest+MONTH-1)==0, "active expired early");
+                    var row=progress.find(active).orElseThrow();
+                    require(progress.reserveAttempt(row,latest+MONTH-1,latest+MONTH+1000), "retry reservation");
+                    require(messages.expireFileOffers(A,latest+MONTH)==1, "retry improperly prolonged lifetime");
+                    require(spool.discardTerminalTransfers()==1, "inactive spool retained");
+
+                    String complete = spool.prepareOutgoing(source,B,"application/octet-stream").transferId();
+                    messages.recordFileOffer(message(complete,A,B,NOW,true),NOW);
+                    messages.recordFileDecision(message(id(),B,A,NOW,false),complete,true);
+                    require(progress.acknowledge(complete,A,B,0,1) && progress.acknowledge(complete,A,B,-1,1), "completion");
+                    messages.expireFileOffers(A,NOW+2*MONTH);
+                    require(progress.find(complete).orElseThrow().delivered(), "completed expired");
+                    require(spool.discardTerminalTransfers()==0 && spool.snapshot(complete).isPresent(), "completed spool removed");
+                }
+            }
+
+            try (var connection=db.getConnection()) {
+                connection.setAutoCommit(false);
+                try (var insert=connection.prepareStatement("""
+                        INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,created_at,status,control,file_offer_record)
+                        VALUES(?,?,?,X'',?,'RECEIVED',1,1)
+                        """); var offer=connection.prepareStatement("""
+                        INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,last_progress_at,terminal_at)
+                        VALUES(?,?,?,'REJECTED',?,?,?)
+                        """)) {
+                    for(int i=0;i<4096;i++) {
+                        String id=id();
+                        insert.setString(1,id);insert.setString(2,B);insert.setString(3,A);insert.setLong(4,NOW);insert.addBatch();
+                        offer.setString(1,id);offer.setString(2,B);offer.setString(3,A);
+                        offer.setLong(4,NOW);offer.setLong(5,NOW);offer.setLong(6,NOW);offer.addBatch();
+                    }
+                    insert.executeBatch();offer.executeBatch();
+                }
+                connection.commit();
+            }
+            String fresh=id();
+            require(messages.recordFileOffer(message(fresh,B,A,NOW,false),NOW), "lifetime cap still blocks offers");
+            require(messages.findFileOffer(fresh).orElseThrow().state()==FileOffer.State.PENDING, "new offer not pending");
+            try {
+                messages.recordFileLifecycle(message(id(),C,A,NOW,false),stale,Type.CANCEL,2);
+                throw new AssertionError("foreign archived control accepted");
+            } catch (java.sql.SQLException expected) {}
+        } finally {
+            try(var paths=Files.walk(dir)) {
+                for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+            }
+        }
+        System.out.println("SPARK file expiry, terminal retention and replay checks passed");
+    }
+    private static String id(){return UUID.randomUUID().toString();}
+    private static Message message(String id,String source,String destination,long now,boolean outgoing){
+        return new Message(id,source,destination,outgoing?new byte[0]:new byte[]{1},
+                new byte[]{2},now,outgoing?"QUEUED":"RECEIVED",false,true);
+    }
+    private static void require(boolean value,String reason){if(!value)throw new AssertionError(reason);}
+}

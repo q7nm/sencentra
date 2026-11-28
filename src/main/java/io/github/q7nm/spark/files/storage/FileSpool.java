@@ -288,6 +288,15 @@ public final class FileSpool implements AutoCloseable {
                     insert.setBytes(3, ciphertext);
                     insert.executeUpdate();
                 }
+                try (var progress = connection.prepareStatement("""
+                        UPDATE file_offers SET last_progress_at=?
+                        WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
+                        """)) {
+                    progress.setLong(1, System.currentTimeMillis());
+                    progress.setString(2, transferId);
+                    progress.setString(3, localId);
+                    progress.executeUpdate();
+                }
                 transaction.execute("COMMIT");
                 return true;
             } catch (IOException | SQLException | RuntimeException exception) {
@@ -500,7 +509,7 @@ public final class FileSpool implements AutoCloseable {
                             AND ((direction='OUT' AND source_id=?) OR (direction='IN' AND destination_id=?))
                             AND EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
                                 AND f.source_id=file_spools.source_id AND f.destination_id=file_spools.destination_id
-                                AND f.state IN ('REJECTED','CANCELLED') AND f.delivered=0)
+                                AND f.state IN ('REJECTED','CANCELLED','EXPIRED') AND f.delivered=0)
                         """)) {
             delete.setString(1, localId);
             delete.setString(2, localId);

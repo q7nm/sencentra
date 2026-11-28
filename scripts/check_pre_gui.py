@@ -457,6 +457,24 @@ def run_file_offers(classpath):
             wait("rejected offer synchronized", lambda: state(a, rejected) == "REJECTED")
             assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", rejected) == 0
 
+            b.stop()
+            cancelled = offer()
+            wait("offline cancellable offer stored", lambda: a.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?", cancelled) == "STORED")
+            before = {row[0] for row in a.rows("SELECT message_id FROM messages")}
+            a.command("file-cancel " + cancelled)
+            control = wait("offline cancellation queued", lambda: next(iter(
+                {row[0] for row in a.rows("SELECT message_id FROM messages WHERE source_id=? AND control=1", a.node_id)} - before), None))
+            wait("offline cancellation stored", lambda: a.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?", control) == "STORED")
+            a.stop()
+            b.start()
+            wait("offline cancellation imported with offer", lambda: state(b, cancelled) == "CANCELLED")
+            assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", cancelled) == 0
+            a.start()
+            assert state(a, cancelled) == "CANCELLED"
+            print("SPARK offline file cancellation checks passed")
+
             b.command("add " + a.node_id + " trusted")
             wait("sender saved as contact", lambda: b.scalar(
                 "SELECT COUNT(*) FROM contacts WHERE node_id=?", a.node_id) == 1)
@@ -902,6 +920,8 @@ def main():
 
     if "file-lifecycle" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileLifecycleCheck"],
+                       cwd=ROOT, check=True)
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileExpiryCheck"],
                        cwd=ROOT, check=True)
 
     if "file-failover" in suites:

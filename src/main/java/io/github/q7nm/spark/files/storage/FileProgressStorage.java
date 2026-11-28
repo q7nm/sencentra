@@ -85,17 +85,19 @@ public final class FileProgressStorage {
         }
         try (var connection = database.getConnection();
                 var update = connection.prepareStatement("""
-                        UPDATE file_offers SET next_chunk=?, delivered=?,next_attempt_at=?
+                        UPDATE file_offers SET next_chunk=?, delivered=?,next_attempt_at=?,last_progress_at=?
                         WHERE transfer_id=? AND source_id=? AND destination_id=?
                             AND state='ACCEPTED' AND delivered=0 AND next_chunk=?
                         """)) {
             update.setInt(1, index == -1 ? chunkCount : index + 1);
             update.setInt(2, index == -1 ? 1 : 0);
-            update.setLong(3, System.currentTimeMillis());
-            update.setString(4, transferId);
-            update.setString(5, localId);
-            update.setString(6, peerId);
-            update.setInt(7, index == -1 ? chunkCount : index);
+            long now = System.currentTimeMillis();
+            update.setLong(3, now);
+            update.setLong(4, now);
+            update.setString(5, transferId);
+            update.setString(6, localId);
+            update.setString(7, peerId);
+            update.setInt(8, index == -1 ? chunkCount : index);
             return update.executeUpdate() == 1;
         }
     }

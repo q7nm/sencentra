@@ -54,7 +54,16 @@ public final class FileTransferService implements AutoCloseable {
         ensureOpen();
         spool.discardInterruptedPreparations();
         spool.discardUnpublishedOutgoing();
-        spool.discardTerminalTransfers();
+        maintain(System.currentTimeMillis());
+    }
+
+    private void maintain(long now) throws SQLException {
+        int changedCount = messages.expireFileOffers(localId, now);
+        changedCount += spool.discardTerminalTransfers();
+        changedCount += messages.pruneTerminalFileOffers(localId, now);
+        changedCount += spool.cleanupExpired(now);
+        if (changedCount > 0) changed.run();
+        nextCleanup = now + 60_000;
     }
 
     public synchronized void start() {
@@ -101,6 +110,10 @@ public final class FileTransferService implements AutoCloseable {
 
     public synchronized boolean decide(String transferId, boolean accepted) throws Exception {
         ensureOpen();
+        if (messages.expireFileOffers(localId, System.currentTimeMillis()) > 0) {
+            spool.discardTerminalTransfers();
+            changed.run();
+        }
         var row = messages.findFileOffer(transferId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
         if (!localId.equals(row.destinationId())) throw new SecurityException("Only recipient can decide");
@@ -129,7 +142,7 @@ public final class FileTransferService implements AutoCloseable {
         var row = messages.findFileOffer(transferId).orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
         boolean outgoing = localId.equals(row.sourceId());
         if (!outgoing && !localId.equals(row.destinationId())) throw new SecurityException("Foreign file");
-        if (row.delivered() || row.state() == FileOffer.State.CANCELLED || row.state() == FileOffer.State.REJECTED)
+        if (row.delivered() || row.state() == FileOffer.State.CANCELLED || row.state() == FileOffer.State.REJECTED || row.state() == FileOffer.State.EXPIRED)
             return false;
         if (type != FileControl.Type.CANCEL) {
             if (row.state() != FileOffer.State.ACCEPTED) throw new IllegalStateException("File not accepted");
@@ -161,7 +174,9 @@ public final class FileTransferService implements AutoCloseable {
     private synchronized void process() {
         if (closed) return;
         try {
-            if (spool.discardTerminalTransfers() > 0) changed.run();
+            long now = System.currentTimeMillis();
+            if (now >= nextCleanup) maintain(now);
+            else if (spool.discardTerminalTransfers() > 0) changed.run();
             var pending = messages.findFileOffers(localId, true, 64, scanOffset);
             scanOffset = pending.size() < 64 ? 0 : scanOffset + pending.size();
             for (var row : pending) {
@@ -175,11 +190,6 @@ public final class FileTransferService implements AutoCloseable {
                         }
                     }
                 }
-            }
-            long now = System.currentTimeMillis();
-            if (now >= nextCleanup) {
-                if (spool.cleanupExpired(now) > 0) changed.run();
-                nextCleanup = now + 60_000;
             }
         } catch (Exception exception) {
             if (!closed) System.err.println("[spark] File offer processing failed: " + exception.getMessage());
