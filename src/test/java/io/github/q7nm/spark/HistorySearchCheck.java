@@ -90,8 +90,15 @@ public final class HistorySearchCheck {
                                  String from,String to,String text,long time,String status,
                                  boolean unread,boolean control) throws Exception {
         String id=UUID.randomUUID().toString();
-        byte[] sealed=crypto.encrypt(new MessageContent(text,null).encode(),id,from,to);
-        storage.saveMessage(new Message(id,from,to,new byte[0],sealed,time,status,unread,control));
+        if ("DELETED".equals(status)) {
+            storage.saveMessage(new Message(id,from,to,new byte[0],null,time,status,false,control));
+        } else {
+            byte[] plain=control ? MessageContent.edit(UUID.randomUUID().toString(),1,text).encode()
+                    : new MessageContent(text,null).encode();
+            byte[] sealed=crypto.encrypt(plain,id,from,to);
+            byte[] wire="RECEIVED".equals(status) ? new byte[]{1,2,3} : new byte[0];
+            storage.saveMessage(new Message(id,from,to,wire,sealed,time,status,unread,control));
+        }
         return id;
     }
 }
