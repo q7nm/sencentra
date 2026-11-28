@@ -20,6 +20,8 @@ import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.protocol.PacketDispatcher;
 import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
+import io.github.q7nm.spark.routing.FileRouteService;
+import io.github.q7nm.spark.routing.RelayPolicy;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
 import io.github.q7nm.spark.security.AuthService;
@@ -70,6 +72,8 @@ public final class NodeRuntime implements AutoCloseable {
     private final RoutingTable routingTable;
     private final RouteDiscoveryService routeDiscoveryService;
     private final RouteProbeService routeProbeService;
+    private final RelayPolicy relayPolicy;
+    private final FileRouteService fileRouteService;
     private final PacketDispatcher packetDispatcher;
     private final E2ESessionCoordinator sessionCoordinator;
     private final EndToEndHandshakeService handshakeService;
@@ -125,6 +129,9 @@ public final class NodeRuntime implements AutoCloseable {
         this.peerStorage.deleteExpiredAddresses(
                 System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         this.settingsStorage = new SettingsStorage(databaseManager);
+        this.relayPolicy = new RelayPolicy(Long.parseLong(settingsStorage
+                .findSetting("max_relay_file_bytes")
+                .orElse(Long.toString(RelayPolicy.DEFAULT_FILE_BYTES))));
         MessageStorage messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
         this.peerManager = new PeerManager(connectionManager, identity.nodeId());
@@ -153,13 +160,15 @@ public final class NodeRuntime implements AutoCloseable {
                 identity.nodeId(),
                 peerManager,
                 routingTable,
-                objectMapper);
+                objectMapper, relayPolicy);
 
         this.routeProbeService = new RouteProbeService(
                 identity.nodeId(),
                 peerManager,
                 routingTable,
-                objectMapper, statistics);
+                objectMapper, statistics, relayPolicy);
+        this.fileRouteService = new FileRouteService(routingTable, routeDiscoveryService,
+                routeProbeService);
 
         this.packetDispatcher = new PacketDispatcher(
                 identity,
@@ -348,15 +357,16 @@ public final class NodeRuntime implements AutoCloseable {
     }
 
     public long getMaxRelayFileBytes() throws SQLException {
-        return Long.parseLong(settingsStorage.findSetting("max_relay_file_bytes")
-                .orElse("104857600"));
+        return relayPolicy.getMaxFileBytes();
     }
 
-    public void setMaxRelayFileBytes(long bytes) throws SQLException {
+    public synchronized void setMaxRelayFileBytes(long bytes) throws SQLException {
         if (bytes < 0 || bytes > 1024L * 1024 * 1024 * 1024) {
             throw new IllegalArgumentException("Invalid relay file limit");
         }
         settingsStorage.saveSetting("max_relay_file_bytes", Long.toString(bytes));
+        relayPolicy.setMaxFileBytes(bytes);
+        routingTable.notifyQualityChanged();
     }
 
     public String getProfileName()
@@ -391,6 +401,24 @@ public final class NodeRuntime implements AutoCloseable {
 
     public List<Route> getRoutes() {
         return routingTable.getAllRoutes();
+    }
+
+    public CompletableFuture<List<Route>> findFileRoutes(String destinationId, long fileBytes,
+            List<String> excludedNodes) {
+        if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
+                || identity.nodeId().equals(destinationId)) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid destination"));
+        }
+        var requirements = new io.github.q7nm.spark.protocol.RouteRequirements(fileBytes, excludedNodes);
+        if (!requirements.requiresFileRelay() || requirements.excludedNodes().contains(identity.nodeId())
+                || requirements.excludedNodes().contains(destinationId)) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid file route requirements"));
+        }
+        return connectKnownPeer(destinationId).handle((connected, error) -> {
+            routeDiscoveryService.findDirectRoute(destinationId);
+            return destinationId;
+        }).thenCompose(id -> fileRouteService.findRoutes(id, requirements.fileBytes(),
+                requirements.excludedNodes()));
     }
 
     public String discoverRoute(String destinationId) throws IOException {

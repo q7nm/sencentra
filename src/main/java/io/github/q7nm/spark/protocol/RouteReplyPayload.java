@@ -7,13 +7,15 @@ public record RouteReplyPayload(
         String requestId,
         String originId,
         String destinationId,
-        List<String> path) {
+        List<String> path,
+        RouteRequirements requirements) {
 
     private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
     private static final int MAX_TTL = 32;
 
     public RouteReplyPayload {
+        requirements = requirements == null ? RouteRequirements.TEXT : requirements;
         if (requestId == null || requestId.isBlank()) {
             throw new IllegalArgumentException("Request ID must not be empty");
         }
@@ -25,6 +27,11 @@ public record RouteReplyPayload(
         if (destinationId == null
                 || !NODE_ID_PATTERN.matcher(destinationId).matches()) {
             throw new IllegalArgumentException("Invalid destination ID");
+        }
+
+        if (requirements.excludedNodes().contains(originId)
+                || requirements.excludedNodes().contains(destinationId)) {
+            throw new IllegalArgumentException("Route endpoint is excluded");
         }
 
         if (originId.equals(destinationId)) {

@@ -157,7 +157,7 @@ public class RoutingTable {
                 System.currentTimeMillis());
     }
 
-    private List<Route> rank(List<Route> candidates) {
+    public List<Route> rank(List<Route> candidates) {
         long now = System.currentTimeMillis();
         return candidates.stream()
                 .map(route -> new RankedRoute(route, RouteQuality.score(route,

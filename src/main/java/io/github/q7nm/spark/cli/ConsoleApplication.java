@@ -86,6 +86,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "connect" -> connect(parts);
                 case "disconnect" -> disconnect(parts);
                 case "discover" -> discover(parts);
+                case "file-route" -> findFileRoute(parts);
                 case "probe" -> probe(parts);
                 case "session" -> establishSession(parts);
                 case "send" -> sendMessage(parts);
@@ -124,7 +125,7 @@ public final class ConsoleApplication implements AutoCloseable {
         }
         System.out.println("Configured maximum relay file size: "
                 + runtime.getMaxRelayFileBytes() / (1024 * 1024) + " MiB");
-        System.out.println("File transfer is not implemented yet; this setting is reserved for it.");
+        System.out.println("File route checks enforce this limit; file transfer is not implemented yet.");
     }
 
     private void connect(String[] parts) throws IOException {
@@ -164,6 +165,30 @@ public final class ConsoleApplication implements AutoCloseable {
         if (neighbors.isEmpty()) {
             System.out.println(ConsoleColors.gray("No remembered neighbors."));
         }
+    }
+
+    private void findFileRoute(String[] parts) throws Exception {
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Usage: file-route <nodeId> <MiB> [excludedNodeId ...]");
+        }
+        String[] options = parts[2].split("\\s+");
+        long mib = Long.parseLong(options[0]);
+        if (mib < 1 || mib > 1_048_576) {
+            throw new IllegalArgumentException("Invalid file size in MiB");
+        }
+        var excluded = java.util.Arrays.asList(options).subList(1, options.length);
+        var routes = runtime.findFileRoutes(parts[1], mib * 1024 * 1024, excluded)
+                .get(35, TimeUnit.SECONDS);
+
+        System.out.println(ConsoleColors.bold("Permitted file routes (" + mib + " MiB)"));
+        for (int i = 0; i < routes.size(); i++) {
+            Route route = routes.get(i);
+            System.out.printf(Locale.ROOT, "%s hops=%d cost=%.1f %s%n",
+                    i == 0 ? "[PRIMARY]" : "[BACKUP " + i + "]",
+                    route.hopCount(), runtime.getRouteScore(route),
+                    String.join(" -> ", route.path()));
+        }
+        System.out.println("Policy checked; no file was transferred.");
     }
 
     private void discover(String[] parts) throws IOException {
@@ -539,7 +564,8 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("address <nodeId> -", "Clear the manual address");
         printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
         printCommand("profile [name| -]", "Set, show or clear your public profile name");
-        printCommand("relay-limit [MiB]", "Configure the future relay file limit (0 disables files)");
+        printCommand("relay-limit [MiB]", "Configure transit file route limit (0 disables files)");
+        printCommand("file-route <nodeId> <MiB> [excludedNodeId ...]", "Find permitted file routes");
         printCommand("connect <host> [port]", "Connect and remember the authenticated neighbor");
         printCommand("disconnect <nodeId>", "Disconnect and forget automatic reconnect");
         printCommand("routes", "Show known routes");

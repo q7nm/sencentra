@@ -8,6 +8,7 @@ import io.github.q7nm.spark.network.NetworkStatistics;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.protocol.ProbePayload;
+import io.github.q7nm.spark.protocol.RouteRequirements;
 import io.github.q7nm.spark.protocol.ProbeAckPayload;
 
 import java.io.IOException;
@@ -26,6 +27,7 @@ public class RouteProbeService {
     private final RoutingTable routingTable;
     private final ObjectMapper objectMapper;
     private final NetworkStatistics statistics;
+    private final RelayPolicy relayPolicy;
 
     private final ConcurrentMap<String, PendingProbe> pendingProbes = new ConcurrentHashMap<>();
 
@@ -33,7 +35,7 @@ public class RouteProbeService {
             String localNodeId,
             PeerManager peerManager,
             RoutingTable routingTable,
-            ObjectMapper objectMapper, NetworkStatistics statistics) {
+            ObjectMapper objectMapper, NetworkStatistics statistics, RelayPolicy relayPolicy) {
         if (localNodeId == null || localNodeId.isBlank()) {
             throw new IllegalArgumentException("Local node ID must not be empty");
         }
@@ -55,6 +57,7 @@ public class RouteProbeService {
         this.routingTable = routingTable;
         this.objectMapper = objectMapper;
         this.statistics = java.util.Objects.requireNonNull(statistics);
+        this.relayPolicy = java.util.Objects.requireNonNull(relayPolicy);
     }
 
     public CompletableFuture<Boolean> probeRoute(String destinationId)
@@ -71,7 +74,16 @@ public class RouteProbeService {
     }
 
     public CompletableFuture<Boolean> probeRoute(Route route) throws IOException {
+        return probeRoute(route, RouteRequirements.TEXT);
+    }
+
+    public CompletableFuture<Boolean> probeRoute(Route route, RouteRequirements requirements)
+            throws IOException {
         java.util.Objects.requireNonNull(route);
+        java.util.Objects.requireNonNull(requirements);
+        if (!requirements.permitsPath(route.path())) {
+            return CompletableFuture.completedFuture(false);
+        }
         if (route.isExpired() || !localNodeId.equals(route.path().getFirst())) {
             throw new IllegalArgumentException("Invalid or expired route");
         }
@@ -81,12 +93,12 @@ public class RouteProbeService {
 
         ProbePayload payload = new ProbePayload(
                 probeId,
-                System.currentTimeMillis());
+                System.currentTimeMillis(), requirements);
 
         CompletableFuture<Boolean> result = new CompletableFuture<>();
         PendingProbe pendingProbe = new PendingProbe(
                 destinationId,
-                route.path(),
+                route.path(), requirements,
                 result);
 
         synchronized (pendingProbes) {
@@ -99,10 +111,12 @@ public class RouteProbeService {
         long startedAt = System.nanoTime();
         CompletableFuture<Boolean> measured = result.whenComplete((success, error) -> {
             pendingProbes.remove(probeId, pendingProbe);
-            statistics.recordProbe(pendingProbe.path(),
-                    error == null && Boolean.TRUE.equals(success),
-                    System.nanoTime() - startedAt);
-            routingTable.notifyQualityChanged();
+            if (!requirements.requiresFileRelay()) {
+                statistics.recordProbe(pendingProbe.path(),
+                        error == null && Boolean.TRUE.equals(success),
+                        System.nanoTime() - startedAt);
+                routingTable.notifyQualityChanged();
+            }
         });
         result.orTimeout(5, TimeUnit.SECONDS);
 
@@ -168,10 +182,13 @@ public class RouteProbeService {
             throw new IllegalArgumentException("Invalid PROBE TTL");
         }
 
+        if (!payload.requirements().permitsPath(path)) return;
         if (currentIndex == path.size() - 1) {
             sendProbeAck(packet, payload);
             return;
         }
+
+        if (!relayPolicy.allows(localNodeId, payload.requirements())) return;
 
         if (packet.ttl() <= 1) {
             throw new IllegalArgumentException("PROBE TTL expired");
@@ -203,7 +220,7 @@ public class RouteProbeService {
 
         ProbeAckPayload ackPayload = new ProbeAckPayload(
                 probePayload.probeId(),
-                System.currentTimeMillis());
+                System.currentTimeMillis(), probePayload.requirements());
 
         Packet ackPacket = new Packet(
                 PacketType.PROBE_ACK,
@@ -266,6 +283,9 @@ public class RouteProbeService {
             throw new IllegalArgumentException("Invalid PROBE_ACK TTL");
         }
 
+        if (!payload.requirements().permitsPath(path)) return false;
+        if (currentIndex > 0 && !relayPolicy.allows(localNodeId, payload.requirements())) return false;
+
         if (currentIndex == 0) {
             PendingProbe pending = pendingProbes.remove(packet.requestId());
 
@@ -274,7 +294,8 @@ public class RouteProbeService {
             }
 
             if (!pending.destinationId().equals(path.get(path.size() - 1))
-                    || !pending.path().equals(path)) {
+                    || !pending.path().equals(path)
+                    || !pending.requirements().equals(payload.requirements())) {
                 pending.result().completeExceptionally(
                         new SecurityException("PROBE_ACK route mismatch"));
                 return false;
@@ -337,6 +358,7 @@ public class RouteProbeService {
     private record PendingProbe(
             String destinationId,
             List<String> path,
+            RouteRequirements requirements,
             CompletableFuture<Boolean> result) {
         private PendingProbe {
             path = List.copyOf(path);

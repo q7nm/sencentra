@@ -1,0 +1,71 @@
+package io.github.q7nm.spark.routing;
+
+import io.github.q7nm.spark.protocol.RouteRequirements;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+public final class FileRouteService {
+
+    private final RoutingTable routingTable;
+    private final RouteDiscoveryService discovery;
+    private final RouteProbeService probes;
+
+    public FileRouteService(RoutingTable routingTable, RouteDiscoveryService discovery,
+            RouteProbeService probes) {
+        this.routingTable = routingTable;
+        this.discovery = discovery;
+        this.probes = probes;
+    }
+
+    public CompletableFuture<List<Route>> findRoutes(String destinationId, long fileBytes,
+            List<String> excludedNodes) {
+        RouteRequirements requirements = new RouteRequirements(fileBytes, excludedNodes);
+        if (!requirements.requiresFileRelay()) {
+            throw new IllegalArgumentException("File size must be positive");
+        }
+        if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
+                || requirements.excludedNodes().contains(destinationId)) {
+            throw new IllegalArgumentException("Invalid destination");
+        }
+
+        return verify(routingTable.findRoutes(destinationId), requirements)
+                .thenCompose(cached -> {
+                    if (!cached.isEmpty()) return CompletableFuture.completedFuture(cached);
+                    return discovery.discoverCandidatesAsync(destinationId, requirements)
+                            .thenCompose(candidates -> verify(candidates, requirements));
+                })
+                .thenCompose(routes -> routes.isEmpty()
+                        ? CompletableFuture.failedFuture(new IOException("No permitted file route found"))
+                        : CompletableFuture.completedFuture(routes));
+    }
+
+    private CompletableFuture<List<Route>> verify(List<Route> routes,
+            RouteRequirements requirements) {
+        List<Route> candidates = routes.stream()
+                .filter(route -> !route.isExpired() && requirements.permitsPath(route.path()))
+                .toList();
+        List<CompletableFuture<Boolean>> checks = candidates.stream()
+                .map(route -> check(route, requirements)).toList();
+
+        return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> {
+                    var accepted = new java.util.ArrayList<Route>();
+                    for (int i = 0; i < candidates.size(); i++) {
+                        Route route = candidates.get(i);
+                        if (checks.get(i).join() && !route.isExpired()) accepted.add(route);
+                    }
+                    return routingTable.rank(accepted).stream().limit(4).toList();
+                });
+    }
+
+    private CompletableFuture<Boolean> check(Route route, RouteRequirements requirements) {
+        try {
+            return probes.probeRoute(route, requirements)
+                    .handle((ok, error) -> error == null && Boolean.TRUE.equals(ok));
+        } catch (IOException | RuntimeException exception) {
+            return CompletableFuture.completedFuture(false);
+        }
+    }
+}
