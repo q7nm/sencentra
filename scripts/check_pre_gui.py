@@ -344,7 +344,7 @@ def run_typing(classpath):
             return wait(command, lambda: (
                 output(node).rsplit(prefix, 1)[-1].splitlines()[0].strip()
                 if output(node).count(prefix) > count and
-                "\\n" in output(node).rsplit(prefix, 1)[-1] else None), 10)
+                "\n" in output(node).rsplit(prefix, 1)[-1] else None), 10)
 
         def typing_status(node, peer):
             return command_result(node, "typing-status " + peer.node_id, "Typing: " + peer.node_id + " ")
@@ -389,7 +389,7 @@ def run_typing(classpath):
         except Exception:
             for node in nodes:
                 if node.log.exists():
-                    print("\\n--- " + node.name + " ---\\n" + output(node))
+                    print("\n--- " + node.name + " ---\n" + output(node))
             raise
         finally:
             for node in nodes:
