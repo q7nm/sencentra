@@ -44,15 +44,36 @@ public final class FileExpiryCheck {
             require(messages.pruneTerminalFileOffers(A, NOW+WEEK+MONTH)==1, "late decision marker not retired");
 
             String early = id();
-            Message cancel = message(id(), B, A, NOW, false);
+            Message pause = message(id(), B, A, NOW, false);
             try {
-                messages.recordFileLifecycle(cancel, early, Type.CANCEL, 1);
-                throw new AssertionError("early control accepted without offer");
+                messages.recordFileLifecycle(pause, early, Type.PAUSE, 1);
+                throw new AssertionError("early pause accepted without offer");
             } catch (java.sql.SQLException expected) {}
-            require(messages.findMessageById(cancel.messageId()).isEmpty(), "early control deduplicated before retry");
-            messages.recordFileOffer(message(early, B, A, NOW, false), NOW);
-            messages.recordFileLifecycle(cancel, early, Type.CANCEL, 1);
-            require(messages.findFileOffer(early).orElseThrow().state() == FileOffer.State.CANCELLED, "retried early control lost");
+            require(messages.findMessageById(pause.messageId()).isEmpty(), "early pause retained");
+            Message cancel = message(id(), B, A, NOW, false);
+            require(messages.recordFileLifecycle(cancel, early, Type.CANCEL, 1), "early cancellation not recorded");
+            require(messages.findMessageById(cancel.messageId()).isPresent(), "early cancellation not durable");
+            require(messages.findFileOffer(early).isEmpty(), "early cancellation created a transfer without offer");
+            require(!messages.recordFileLifecycle(cancel, early, Type.CANCEL, 1), "duplicate early cancellation imported");
+            try (var connection=db.getConnection(); var query=connection.prepareStatement(
+                    "SELECT expires_at FROM pending_file_cancels WHERE transfer_id=? AND source_id=? AND destination_id=?")) {
+                query.setString(1,early); query.setString(2,B); query.setString(3,A);
+                try (var row=query.executeQuery()) {
+                    require(row.next() && row.getLong(1)>NOW+WEEK, "early cancellation marker missing or expired");
+                }
+            }
+            var restarted = new MessageStorage(db);
+            require(restarted.recordFileOffer(message(early, B, A, NOW, false), NOW), "cancelled offer not recorded");
+            require(restarted.findFileOffer(early).orElseThrow().state() == FileOffer.State.CANCELLED,
+                    "durable early cancellation lost on offer");
+            require(!restarted.recordFileLifecycle(cancel, early, Type.CANCEL, 1), "late duplicate cancellation imported");
+            try (var connection=db.getConnection(); var query=connection.prepareStatement(
+                    "SELECT COUNT(*) FROM pending_file_cancels WHERE transfer_id=?")) {
+                query.setString(1,early);
+                try (var row=query.executeQuery()) {
+                    require(row.next() && row.getInt(1)==0, "matched early cancellation marker not consumed");
+                }
+            }
 
             var source = dir.resolve("original.bin");
             Files.write(source, new byte[]{1,2,3});
@@ -128,13 +149,41 @@ public final class FileExpiryCheck {
                 }
                 connection.commit();
             }
+            String orphan = id();
+            require(messages.recordFileLifecycle(message(id(),B,A,NOW,false),orphan,Type.CANCEL,1),
+                    "orphan cancellation not recorded");
+            long expires;
+            try (var connection=db.getConnection(); var query=connection.prepareStatement(
+                    "SELECT expires_at FROM pending_file_cancels WHERE transfer_id=?")) {
+                query.setString(1,orphan);
+                try (var row=query.executeQuery()) {
+                    require(row.next(), "orphan marker missing");
+                    expires=row.getLong(1);
+                }
+            }
+            messages.retireTerminalAttachmentKeys(A,expires-1);
+            try (var connection=db.getConnection(); var query=connection.prepareStatement(
+                    "SELECT COUNT(*) FROM pending_file_cancels WHERE transfer_id=?")) {
+                query.setString(1,orphan);
+                try (var row=query.executeQuery()) {
+                    require(row.next() && row.getInt(1)==1, "early cancellation expired prematurely");
+                }
+            }
+            messages.retireTerminalAttachmentKeys(A,expires);
+            try (var connection=db.getConnection(); var query=connection.prepareStatement(
+                    "SELECT COUNT(*) FROM pending_file_cancels WHERE transfer_id=?")) {
+                query.setString(1,orphan);
+                try (var row=query.executeQuery()) {
+                    require(row.next() && row.getInt(1)==0, "expired orphan cancellation not removed");
+                }
+            }
             String fresh=id();
             require(messages.recordFileOffer(message(fresh,B,A,NOW,false),NOW), "lifetime cap still blocks offers");
             require(messages.findFileOffer(fresh).orElseThrow().state()==FileOffer.State.PENDING, "new offer not pending");
             try {
                 messages.recordFileLifecycle(message(id(),C,A,NOW,false),stale,Type.CANCEL,2);
                 throw new AssertionError("foreign archived control accepted");
-            } catch (java.sql.SQLException expected) {}
+            } catch (SecurityException expected) {}
         } finally {
             try(var paths=Files.walk(dir)) {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
