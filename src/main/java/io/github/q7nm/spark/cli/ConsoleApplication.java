@@ -95,6 +95,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "session" -> establishSession(parts);
                 case "send" -> sendMessage(parts);
                 case "reply" -> replyMessage(parts);
+                case "edit" -> editMessage(parts);
                 case "history" -> showHistory(parts);
                 case "chats" -> showChats(parts);
                 case "read" -> markRead(parts);
@@ -310,6 +311,17 @@ public final class ConsoleApplication implements AutoCloseable {
                 + " ID: " + ConsoleColors.gray(messageId));
     }
 
+    private void editMessage(String[] parts) throws Exception {
+        if (parts.length != 3) throw new IllegalArgumentException("Usage: edit <nodeId> <messageId> <text>");
+        String[] edit = parts[2].split("\\s+", 2);
+        if (edit.length != 2 || edit[1].isBlank()) {
+            throw new IllegalArgumentException("Usage: edit <nodeId> <messageId> <text>");
+        }
+        long revision = runtime.getChatService().editMessage(parts[1], edit[0], edit[1])
+                .get(30, TimeUnit.SECONDS);
+        System.out.println(ConsoleColors.green("Edit queued.") + " Revision: " + revision);
+    }
+
     private void showHistory(String[] parts) throws Exception {
         if (parts.length < 2) {
             throw new IllegalArgumentException("Usage: history <nodeId> [limit] [offset]");
@@ -337,6 +349,7 @@ public final class ConsoleApplication implements AutoCloseable {
             System.out.println(ConsoleColors.gray(timestamp)
                     + " " + ConsoleColors.cyan(direction)
                     + " " + message.text()
+                    + (message.edited() ? " " + ConsoleColors.gray("(edited v" + message.revision() + ")") : "")
                     + " " + ConsoleColors.gray("[" + message.status() + "]"));
             System.out.println(ConsoleColors.gray("  ID: " + message.messageId()
                     + (message.replyToMessageId() == null ? ""
@@ -656,6 +669,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("session <nodeId>", "Find a route and establish a secure session");
         printCommand("send <nodeId> <message>", "Save an encrypted message for delivery");
         printCommand("reply <nodeId> <messageId> <text>", "Reply to a message in this conversation");
+        printCommand("edit <nodeId> <messageId> <text>", "Edit your own message");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
         printCommand("read <nodeId>", "Mark the whole conversation as read");

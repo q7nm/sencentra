@@ -156,6 +156,53 @@ public class MessagingService {
         }
     }
 
+    public synchronized long editMessage(String destinationId, String messageId, String text)
+            throws Exception {
+        var original = messageStorage.findMessageById(messageId)
+                .orElseThrow(() -> new IllegalArgumentException("Edit target not found"));
+        if (original.control() || !identity.nodeId().equals(original.sourceId())
+                || !original.destinationId().equals(destinationId) || original.localPayload() == null) {
+            throw new IllegalArgumentException("Only your own messages in this conversation can be edited");
+        }
+
+        long revision = Math.addExact(messageStorage.findEditRevision(messageId), 1);
+        String controlId = UUID.randomUUID().toString();
+        byte[] plaintext = MessageContent.edit(messageId, revision, text).encode();
+        byte[] localControl = null;
+        byte[] localEdit = null;
+        try {
+            localControl = historyEncryptionService.encrypt(plaintext, controlId, identity.nodeId(), destinationId);
+            localEdit = historyEncryptionService.encrypt(plaintext, messageId, identity.nodeId(), destinationId);
+            var control = new Message(controlId, identity.nodeId(), destinationId, new byte[0],
+                    localControl, System.currentTimeMillis(), "QUEUED", false, true);
+            if (!messageStorage.queueEdit(messageId, revision, localEdit, control)) {
+                throw new IllegalStateException("Message changed while editing");
+            }
+            notifyConversationsChanged();
+            return revision;
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
+            if (localControl != null) Arrays.fill(localControl, (byte) 0);
+            if (localEdit != null) Arrays.fill(localEdit, (byte) 0);
+        }
+    }
+
+    private boolean importContent(Message received, MessageContent content, byte[] plaintext)
+            throws Exception {
+        if (content.isReadReceipt()) {
+            return messageStorage.importReadReceipt(received, content.readMessageId());
+        }
+        if (!content.isEdit()) return messageStorage.saveMessageIfAbsent(received);
+
+        byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(),
+                received.sourceId(), received.destinationId());
+        try {
+            return messageStorage.importEdit(received, content.editMessageId(), content.revision(), localEdit);
+        } finally {
+            Arrays.fill(localEdit, (byte) 0);
+        }
+    }
+
     public void queuePendingReadReceipt() throws Exception {
         var pending = messageStorage.findPendingRead(identity.nodeId());
         if (pending.isEmpty()) return;
@@ -301,17 +348,15 @@ public class MessagingService {
             try {
                 var received = new Message(payload.messageId(), packet.sourceId(),
                         identity.nodeId(), payload.encryptedPayload(), localPayload,
-                        receivedAt, "RECEIVED", !content.isReadReceipt(), content.isReadReceipt());
-                newMessage = content.isReadReceipt()
-                        ? messageStorage.importReadReceipt(received, content.readMessageId())
-                        : messageStorage.saveMessageIfAbsent(received);
+                        receivedAt, "RECEIVED", !content.isControl(), content.isControl());
+                newMessage = importContent(received, content, plaintext);
             } finally {
                 Arrays.fill(localPayload, (byte) 0);
             }
 
             if (newMessage) {
                 notifyConversationsChanged();
-                if (!content.isReadReceipt()) try {
+                if (!content.isControl()) try {
                     messageHandler.accept(new ReceivedMessage(
                             payload.messageId(), packet.sourceId(), content.text(), receivedAt,
                             content.replyToMessageId()));
@@ -372,10 +417,8 @@ public class MessagingService {
         try {
             var received = new Message(envelope.messageId(), envelope.sourceId(), identity.nodeId(),
                     envelope.ciphertext(), localPayload, receivedAt, "RECEIVED",
-                    !content.isReadReceipt(), content.isReadReceipt());
-            inserted = content.isReadReceipt()
-                    ? messageStorage.importReadReceipt(received, content.readMessageId())
-                    : messageStorage.saveMessageIfAbsent(received);
+                    !content.isControl(), content.isControl());
+            inserted = importContent(received, content, plaintext);
         } finally {
             Arrays.fill(localPayload, (byte) 0);
         }
@@ -387,7 +430,7 @@ public class MessagingService {
         }
 
         notifyConversationsChanged();
-        if (content.isReadReceipt()) return;
+        if (content.isControl()) return;
         try {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
                     content.text(), receivedAt, content.replyToMessageId()));
@@ -470,10 +513,31 @@ public class MessagingService {
             plaintext = historyEncryptionService.decrypt(localPayload,
                     message.messageId(), message.sourceId(), message.destinationId());
             var content = MessageContent.decode(plaintext).validateFor(message.messageId());
+            String text = content.text();
+            long revision = 0;
+            var edit = messageStorage.findEdit(message.messageId());
+            if (edit.isPresent()) {
+                byte[] localEdit = edit.get().localPayload();
+                byte[] editPlaintext = null;
+                try {
+                    editPlaintext = historyEncryptionService.decrypt(localEdit, message.messageId(),
+                            message.sourceId(), message.destinationId());
+                    var edited = MessageContent.decode(editPlaintext);
+                    if (!edited.isEdit() || !message.messageId().equals(edited.editMessageId())
+                            || edited.revision() != edit.get().revision()) {
+                        throw new GeneralSecurityException("Invalid stored message edit");
+                    }
+                    text = edited.text();
+                    revision = edited.revision();
+                } finally {
+                    if (editPlaintext != null) Arrays.fill(editPlaintext, (byte) 0);
+                    Arrays.fill(localEdit, (byte) 0);
+                }
+            }
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(),
-                    content.text(), message.createdAt(), message.status(),
+                    text, message.createdAt(), message.status(),
                     identity.nodeId().equals(message.sourceId()), message.unread(),
-                    content.replyToMessageId());
+                    content.replyToMessageId(), revision);
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
             if (localPayload != null) Arrays.fill(localPayload, (byte) 0);

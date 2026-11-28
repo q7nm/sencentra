@@ -6,97 +6,122 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;
 
-public record MessageContent(String text, String replyToMessageId, String readMessageId) {
+public record MessageContent(String text, String replyToMessageId, String readMessageId,
+        String editMessageId, long revision) {
+
+    public static final int MAX_BYTES = 512 * 1024 - 29;
+    private static final int HEADER_BYTES = 4;
+    private static final int TARGET_BYTES = HEADER_BYTES + 16;
+    private static final int EDIT_BYTES = TARGET_BYTES + Long.BYTES;
+    private static final byte TEXT = 0;
+    private static final byte REPLY = 1;
+    private static final byte READ = 2;
+    private static final byte EDIT = 3;
 
     public MessageContent(String text, String replyToMessageId) {
-        this(text, replyToMessageId, null);
+        this(text, replyToMessageId, null, null, 0);
     }
 
     public static MessageContent readReceipt(String messageId) {
-        return new MessageContent(null, null, messageId);
+        return new MessageContent(null, null, messageId, null, 0);
+    }
+
+    public static MessageContent edit(String messageId, long revision, String text) {
+        return new MessageContent(text, null, null, messageId, revision);
     }
 
     public boolean isReadReceipt() {
         return readMessageId != null;
     }
 
-    public static final int MAX_BYTES = 512 * 1024 - 29;
-    private static final byte[] TEXT_HEADER = {(byte) 0xff, 'S', 'P', 0};
-    private static final byte[] REPLY_HEADER = {(byte) 0xff, 'S', 'P', 1};
-    private static final byte[] READ_HEADER = {(byte) 0xff, 'S', 'P', 2};
-    private static final int REPLY_OVERHEAD = REPLY_HEADER.length + 16;
+    public boolean isEdit() {
+        return editMessageId != null;
+    }
+
+    public boolean isControl() {
+        return isReadReceipt() || isEdit();
+    }
 
     public MessageContent {
         if (readMessageId != null) {
-            if (text != null || replyToMessageId != null
-                    || !UUID.fromString(readMessageId).toString().equals(readMessageId)) {
-                throw new IllegalArgumentException("Invalid read receipt content");
+            validateUuid(readMessageId);
+            if (text != null || replyToMessageId != null || editMessageId != null || revision != 0) {
+                throw new IllegalArgumentException("Invalid read receipt");
             }
-        } else if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("Message must not be empty");
-        }
-        if (replyToMessageId != null
-                && !UUID.fromString(replyToMessageId).toString().equals(replyToMessageId)) {
-            throw new IllegalArgumentException("Invalid reply message ID");
+        } else {
+            if (text == null || text.isBlank()) throw new IllegalArgumentException("Message must not be empty");
+            if (editMessageId != null) {
+                validateUuid(editMessageId);
+                if (revision <= 0 || replyToMessageId != null) {
+                    throw new IllegalArgumentException("Invalid edit");
+                }
+            } else if (revision != 0) {
+                throw new IllegalArgumentException("Unexpected revision");
+            }
+            if (replyToMessageId != null) validateUuid(replyToMessageId);
         }
     }
 
     public byte[] encode() {
-        if (isReadReceipt()) {
-            UUID target = UUID.fromString(readMessageId);
-            return ByteBuffer.allocate(REPLY_OVERHEAD).put(READ_HEADER)
-                    .putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits()).array();
-        }
-        byte[] body = text.getBytes(StandardCharsets.UTF_8);
+        byte type = isReadReceipt() ? READ : isEdit() ? EDIT : replyToMessageId != null ? REPLY : TEXT;
+        int overhead = type == EDIT ? EDIT_BYTES : type == TEXT ? HEADER_BYTES : TARGET_BYTES;
+        byte[] body = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
         try {
-            int overhead = replyToMessageId == null ? TEXT_HEADER.length : REPLY_OVERHEAD;
-            if (body.length > MAX_BYTES - overhead) {
-                throw new IllegalArgumentException("Message is too large");
+            if (body.length > MAX_BYTES - overhead) throw new IllegalArgumentException("Message is too large");
+            ByteBuffer buffer = ByteBuffer.allocate(overhead + body.length);
+            buffer.put((byte) 0xff).put((byte) 'S').put((byte) 'P').put(type);
+            if (type != TEXT) {
+                UUID target = UUID.fromString(type == READ ? readMessageId : type == EDIT ? editMessageId : replyToMessageId);
+                buffer.putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits());
             }
-            if (replyToMessageId == null) {
-                return ByteBuffer.allocate(overhead + body.length).put(TEXT_HEADER).put(body).array();
-            }
-            UUID target = UUID.fromString(replyToMessageId);
-            return ByteBuffer.allocate(overhead + body.length).put(REPLY_HEADER)
-                    .putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits())
-                    .put(body).array();
+            if (type == EDIT) buffer.putLong(revision);
+            return buffer.put(body).array();
         } finally {
             Arrays.fill(body, (byte) 0);
         }
     }
 
     public static MessageContent decode(byte[] data) throws CharacterCodingException {
-        if (data == null || data.length == 0 || data.length > MAX_BYTES) {
+        if (data == null || data.length <= HEADER_BYTES || data.length > MAX_BYTES) {
             throw new IllegalArgumentException("Invalid message content length");
         }
         ByteBuffer buffer = ByteBuffer.wrap(data);
-        String replyTo = null;
-        if (data.length <= TEXT_HEADER.length || data[0] != TEXT_HEADER[0]) {
+        if (buffer.get() != (byte) 0xff || buffer.get() != 'S' || buffer.get() != 'P') {
             throw new IllegalArgumentException("Invalid message header");
         }
-        if (Arrays.equals(data, 0, TEXT_HEADER.length, TEXT_HEADER, 0, TEXT_HEADER.length)) {
-            buffer.position(TEXT_HEADER.length);
-        } else {
-            if (data.length == REPLY_OVERHEAD && Arrays.equals(data, 0, READ_HEADER.length,
-                    READ_HEADER, 0, READ_HEADER.length)) {
-                buffer.position(READ_HEADER.length);
-                return readReceipt(new UUID(buffer.getLong(), buffer.getLong()).toString());
-            }
-            if (data.length <= REPLY_OVERHEAD
-                    || !Arrays.equals(data, 0, REPLY_HEADER.length,
-                            REPLY_HEADER, 0, REPLY_HEADER.length)) {
-                throw new IllegalArgumentException("Unsupported or truncated message content");
-            }
-            buffer.position(REPLY_HEADER.length);
-            replyTo = new UUID(buffer.getLong(), buffer.getLong()).toString();
+        byte type = buffer.get();
+        if (type == TEXT) return new MessageContent(decodeText(buffer), null);
+        if (type != READ && type != REPLY && type != EDIT) {
+            throw new IllegalArgumentException("Unknown message content type");
         }
-        String text = StandardCharsets.UTF_8.newDecoder().decode(buffer).toString();
-        return new MessageContent(text, replyTo);
+        if (buffer.remaining() < 16) throw new IllegalArgumentException("Truncated message target");
+        String target = new UUID(buffer.getLong(), buffer.getLong()).toString();
+        if (type == READ) {
+            if (buffer.hasRemaining()) throw new IllegalArgumentException("Invalid read receipt length");
+            return readReceipt(target);
+        }
+        if (type == EDIT) {
+            if (buffer.remaining() <= Long.BYTES) throw new IllegalArgumentException("Truncated edit");
+            long revision = buffer.getLong();
+            return edit(target, revision, decodeText(buffer));
+        }
+        return new MessageContent(decodeText(buffer), target);
+    }
+
+    private static String decodeText(ByteBuffer buffer) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder().decode(buffer).toString();
+    }
+
+    private static void validateUuid(String value) {
+        if (value == null || !UUID.fromString(value).toString().equals(value)) {
+            throw new IllegalArgumentException("Invalid message UUID");
+        }
     }
 
     public MessageContent validateFor(String messageId) {
-        if (messageId.equals(replyToMessageId) || messageId.equals(readMessageId)) {
-            throw new IllegalArgumentException("Message cannot reply to itself");
+        if (messageId.equals(replyToMessageId) || messageId.equals(readMessageId)
+                || messageId.equals(editMessageId)) {
+            throw new IllegalArgumentException("Message cannot target itself");
         }
         return this;
     }

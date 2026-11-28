@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 1;
+    private static final int SCHEMA_VERSION = 2;
 
     private final Path databasePath;
 
@@ -131,7 +131,17 @@ public class DatabaseManager {
                             next_attempt_at INTEGER NOT NULL DEFAULT 0,
                             unread INTEGER NOT NULL DEFAULT 0 CHECK (unread IN (0, 1)),
                             control INTEGER NOT NULL DEFAULT 0 CHECK (control IN (0, 1)),
-                            read_receipt_pending INTEGER NOT NULL DEFAULT 0 CHECK (read_receipt_pending IN (0, 1))
+                            read_receipt_pending INTEGER NOT NULL DEFAULT 0 CHECK (read_receipt_pending IN (0, 1)),
+                            depends_on TEXT REFERENCES messages(message_id) ON DELETE CASCADE,
+                            CHECK (depends_on IS NULL OR control=1)
+                        )
+                        """);
+
+                statement.execute("""
+                        CREATE TABLE message_edits (
+                            message_id TEXT PRIMARY KEY REFERENCES messages(message_id) ON DELETE CASCADE,
+                            revision INTEGER NOT NULL CHECK (revision>0),
+                            local_payload BLOB NOT NULL CHECK (length(local_payload)>0)
                         )
                         """);
 

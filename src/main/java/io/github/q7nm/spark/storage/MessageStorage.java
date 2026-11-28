@@ -27,6 +27,10 @@ public class MessageStorage {
     }
 
     private void saveMessage(Connection connection, Message message) throws SQLException {
+        saveMessage(connection, message, null);
+    }
+
+    private void saveMessage(Connection connection, Message message, String dependsOn) throws SQLException {
         String sql = """
                 INSERT INTO messages (
                     message_id,
@@ -37,9 +41,10 @@ public class MessageStorage {
                     created_at,
                     status,
                     unread,
-                    control
+                    control,
+                    depends_on
                 )
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 WHERE ? = 0 OR (
                     SELECT COUNT(*) < ?
                        AND COALESCE(SUM(length(local_payload)), 0) + ? <= ?
@@ -60,13 +65,14 @@ public class MessageStorage {
             statement.setString(7, message.status());
             statement.setInt(8, message.unread() ? 1 : 0);
             statement.setInt(9, message.control() ? 1 : 0);
-            statement.setInt(10, "QUEUED".equals(message.status()) ? 1 : 0);
-            statement.setInt(11, NetworkLimits.MAX_QUEUED_MESSAGES);
+            statement.setString(10, dependsOn);
+            statement.setInt(11, "QUEUED".equals(message.status()) ? 1 : 0);
+            statement.setInt(12, NetworkLimits.MAX_QUEUED_MESSAGES);
             byte[] localPayload = message.localPayload();
             long localBytes = localPayload == null ? 0 : localPayload.length;
-            statement.setLong(12, localBytes);
-            statement.setLong(13, NetworkLimits.MAX_QUEUED_BYTES);
-            statement.setString(14, message.sourceId());
+            statement.setLong(13, localBytes);
+            statement.setLong(14, NetworkLimits.MAX_QUEUED_BYTES);
+            statement.setString(15, message.sourceId());
 
             if (statement.executeUpdate() == 0) {
                 throw new SQLException("Outgoing message queue is full");
@@ -347,6 +353,117 @@ public class MessageStorage {
         }
     }
 
+    public record Edit(long revision, byte[] localPayload) {
+        public Edit {
+            localPayload = localPayload.clone();
+        }
+        @Override public byte[] localPayload() { return localPayload.clone(); }
+    }
+
+    public long findEditRevision(String messageId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement("SELECT revision FROM message_edits WHERE message_id=?")) {
+            query.setString(1, messageId);
+            try (var result = query.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0;
+            }
+        }
+    }
+
+    public Optional<Edit> findEdit(String messageId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement(
+                        "SELECT revision, local_payload FROM message_edits WHERE message_id=?")) {
+            query.setString(1, messageId);
+            try (var result = query.executeQuery()) {
+                return result.next() ? Optional.of(new Edit(result.getLong(1), result.getBytes(2)))
+                        : Optional.empty();
+            }
+        }
+    }
+
+    public boolean queueEdit(String originalId, long revision, byte[] localEdit, Message control)
+            throws SQLException {
+        if (!control.control() || !"QUEUED".equals(control.status()) || revision <= 0) {
+            throw new IllegalArgumentException("Invalid queued edit");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var update = connection.prepareStatement("""
+                        INSERT INTO message_edits(message_id,revision,local_payload)
+                        SELECT message_id,?,? FROM messages
+                        WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                            AND status IN ('QUEUED','SENT','DELIVERED','READ')
+                            AND COALESCE((SELECT revision FROM message_edits WHERE message_id=?),0)=?
+                        ON CONFLICT(message_id) DO UPDATE SET revision=excluded.revision,
+                            local_payload=excluded.local_payload
+                        """)) {
+                    update.setLong(1, revision);
+                    update.setBytes(2, localEdit);
+                    update.setString(3, originalId);
+                    update.setString(4, control.sourceId());
+                    update.setString(5, control.destinationId());
+                    update.setString(6, originalId);
+                    update.setLong(7, revision - 1);
+                    if (update.executeUpdate() != 1) {
+                        connection.rollback();
+                        return false;
+                    }
+                }
+                saveMessage(connection, control, originalId);
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public boolean importEdit(Message control, String originalId, long revision, byte[] localEdit)
+            throws SQLException {
+        if (!control.control() || !"RECEIVED".equals(control.status()) || revision <= 0) {
+            throw new IllegalArgumentException("Invalid received edit");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if (!saveMessageIfAbsent(connection, control)) {
+                    connection.rollback();
+                    return false;
+                }
+                try (var original = connection.prepareStatement("""
+                        SELECT 1 FROM messages WHERE message_id=? AND source_id=? AND destination_id=?
+                            AND control=0 AND status='RECEIVED'
+                        """)) {
+                    original.setString(1, originalId);
+                    original.setString(2, control.sourceId());
+                    original.setString(3, control.destinationId());
+                    try (var result = original.executeQuery()) {
+                        if (!result.next()) throw new SecurityException("Edit target is not an incoming message from this sender");
+                    }
+                }
+                try (var update = connection.prepareStatement("""
+                        INSERT INTO message_edits(message_id,revision,local_payload) VALUES(?,?,?)
+                        ON CONFLICT(message_id) DO UPDATE SET revision=excluded.revision,
+                            local_payload=excluded.local_payload
+                        WHERE excluded.revision>message_edits.revision
+                        """)) {
+                    update.setString(1, originalId);
+                    update.setLong(2, revision);
+                    update.setBytes(3, localEdit);
+                    update.executeUpdate();
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
     public record ConversationRow(String peerId, String label, Message lastMessage,
             long unreadCount) {
     }
@@ -360,6 +477,8 @@ public class MessageStorage {
                 WHERE source_id = ? AND local_payload IS NOT NULL
                   AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
                   AND next_attempt_at <= ?
+                  AND (depends_on IS NULL OR EXISTS (SELECT 1 FROM messages original
+                    WHERE original.message_id=messages.depends_on AND original.status IN ('DELIVERED','READ')))
                 ORDER BY CASE WHEN next_attempt_at = 0 THEN created_at ELSE next_attempt_at END,
                          created_at, message_id
                 LIMIT 1

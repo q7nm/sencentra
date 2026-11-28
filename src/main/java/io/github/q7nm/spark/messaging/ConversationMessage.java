@@ -9,7 +9,18 @@ public record ConversationMessage(
         String status,
         boolean outgoing,
         boolean unread,
-        String replyToMessageId) {
+        String replyToMessageId,
+        long revision) {
+
+    public boolean edited() {
+        return revision > 0;
+    }
+
+    public ConversationMessage(String messageId, String peerId, String sourceId,
+            String text, long createdAt, String status, boolean outgoing, boolean unread,
+            String replyToMessageId) {
+        this(messageId, peerId, sourceId, text, createdAt, status, outgoing, unread, replyToMessageId, 0);
+    }
 
     public ConversationMessage(String messageId, String peerId, String sourceId,
             String text, long createdAt, String status, boolean outgoing, boolean unread) {
