@@ -291,6 +291,68 @@ public final class VaultManager implements AutoCloseable {
         }
     }
 
+
+    public synchronized byte[] snapshotForBackup() throws IOException {
+        if (masterKey == null) throw new IllegalStateException("Vault is locked");
+        if (!Files.isRegularFile(vaultFile, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Missing backup vault");
+        try (var input = Files.newInputStream(vaultFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            byte[] data = input.readNBytes(513);
+            if (data.length != 108) throw new IOException("Invalid vault snapshot size");
+            return data;
+        }
+    }
+
+    public synchronized byte[] sealBackupRecovery(byte[] recoveryKey, byte[] archiveId)
+            throws GeneralSecurityException {
+        if (masterKey == null) throw new IllegalStateException("Vault is locked");
+        validateRecoveryInputs(recoveryKey, archiveId);
+        byte[] nonce = new byte[NONCE_SIZE];
+        random.nextBytes(nonce);
+        byte[] encrypted = encrypt(recoveryKey, nonce, recoveryAad(archiveId), masterKey);
+        byte[] result = Arrays.copyOf(nonce, NONCE_SIZE + encrypted.length);
+        System.arraycopy(encrypted, 0, result, NONCE_SIZE, encrypted.length);
+        return result;
+    }
+
+    public synchronized void restoreBackupRecovery(byte[] recoveryKey, byte[] archiveId,
+                                                    byte[] sealed, char[] newPassword)
+            throws IOException, GeneralSecurityException {
+        validateRecoveryInputs(recoveryKey, archiveId);
+        validatePassword(newPassword);
+        if (masterKey != null || Files.exists(vaultFile, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Recovery requires a new vault");
+        if (sealed == null || sealed.length != NONCE_SIZE + KEY_SIZE + TAG_SIZE_BITS / 8)
+            throw new GeneralSecurityException("Invalid recovery envelope");
+        byte[] recovered = decrypt(recoveryKey, Arrays.copyOf(sealed, NONCE_SIZE),
+                recoveryAad(archiveId), Arrays.copyOfRange(sealed, NONCE_SIZE, sealed.length));
+        try {
+            if (recovered.length != KEY_SIZE) throw new GeneralSecurityException("Invalid recovered key");
+            masterKey = recovered.clone();
+            try {
+                createReplacementVault(newPassword);
+            } catch (IOException | GeneralSecurityException | RuntimeException e) {
+                lock();
+                throw e;
+            }
+        } finally {
+            Arrays.fill(recovered, (byte) 0);
+        }
+    }
+
+    private static void validateRecoveryInputs(byte[] recoveryKey, byte[] archiveId) {
+        if (recoveryKey == null || recoveryKey.length != KEY_SIZE
+                || archiveId == null || archiveId.length != 16)
+            throw new IllegalArgumentException("Invalid backup recovery key or archive ID");
+    }
+
+    private static byte[] recoveryAad(byte[] archiveId) {
+        byte[] domain = "SPARK-BACKUP-RECOVERY-V1".getBytes(StandardCharsets.US_ASCII);
+        byte[] aad = Arrays.copyOf(domain, domain.length + archiveId.length);
+        System.arraycopy(archiveId, 0, aad, domain.length, archiveId.length);
+        return aad;
+    }
+
     public synchronized void deleteVault()
             throws IOException {
 

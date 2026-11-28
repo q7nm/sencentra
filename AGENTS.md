@@ -6,10 +6,10 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний исходный коммит `eb01fc4525dea97ffec7e720406356c68609cb11`.
 
-- **Точка продолжения: 17, согласовать архитектуру ручного и автоматического backup/restore.** Владелец подтвердил целевую проверку vault на eb01fc4 («ПРоверки прошли, дальше»); этап 16 закрыт по проверке владельца. Backup ещё не реализован; существенные решения согласовать.
-- **CI:** eb01fc4 / 46137212955 и 003e3d1 / 46136496936 in_progress при последней проверке; abd6bbb / 46135972107, 3224b8e / 46135246308, 9417043 / 46134768320 completed/success. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
+- **Точка продолжения: 17.1, проверить `python3 scripts/check_pre_gui.py --only backup vault`, затем 17.2 (снимок SQLite).** Архитектуру этапа 17 владелец согласовал («Давай»); защищённый контейнер реализован, проверка ожидается.
+- **CI:** 86c5887 / 46137471425 и eb01fc4 / 46137212955 in_progress при последней проверке; 003e3d1 / 46136496936, abd6bbb / 46135972107, 3224b8e / 46135246308 completed/success. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
-- **Общий прогресс: 16/23 этапов закрыты по подтверждённым целевым проверкам владельца; этапы 17–23 предстоят.** Внутри этапа 15: 8/8 закрыты; актуальный CI проверяется отдельно. Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
+- **Общий прогресс: 16/23 этапов закрыты по подтверждённым целевым проверкам владельца; этап 17 в работе, этапы 18–23 предстоят.** Внутри этапа 15: 8/8 закрыты; актуальный CI проверяется отдельно. Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
 
 
@@ -228,7 +228,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 14 | Индикатор набора текста | №2 | Закрыт |
 | 15 | Передача файлов и изображений | №6 | Закрыт по целевым проверкам владельца; финальный CI 003e3d1 ещё выполняется |
 | 16 | Смена мастер-пароля | №13 | Закрыт по целевой проверке владельца на eb01fc4; CI ещё выполняется |
-| 17 | Ручное и автоматическое резервное копирование, восстановление | №14 | Предстоит |
+| 17 | Ручное и автоматическое резервное копирование, восстановление | №14 | В работе: 17.1 формат и криптография, проверка ожидается |
 | 18 | Поиск по истории | №7 | Предстоит |
 | 19 | Экспорт истории | №29 | Предстоит |
 | 20 | Настройки уведомлений | №27 | Предстоит |
@@ -238,7 +238,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 
 **Правила подсчёта:**
 
-- Общий знаменатель — 23 этапа, включая GTK. Текущий результат: **16/23 закрыты (69,6%)**, 7 предстоят. Не использовать прежние 14/22, 21 или 20a как показатели общего плана. Это доля закрытых задач, не оценка трудоёмкости или процента готовности к релизу.
+- Общий знаменатель — 23 этапа, включая GTK. Текущий результат: **16/23 закрыты (69,6%)**, 1 в работе, 6 предстоят. Не использовать прежние 14/22, 21 или 20a как показатели общего плана. Это доля закрытых задач, не оценка трудоёмкости или процента готовности к релизу.
 - Подэтапы 15.1–15.8 учитываются отдельно; не прибавлять их или отдельные коммиты к 23 этапам. При дополнительной проверке различать реализовано, проверено основным тестом и закрыто. Основной этап 15 закрывается только после всех обязательных подэтапов и их проверок.
 - Закрытые 1–8 ранее ревизованы по коду/в рамках согласованного плана, 9–14 подтверждены целевыми проверками владельца; закрытие не заменяет будущий аудит 22. Статус CI вести отдельно, привязывать к SHA; не подменять им факт реализации.
 - Счётчик всегда выводить пересчётом строк со статусом «Закрыт» актуальной таблицы; при обновлении статусов синхронизировать краткую точку продолжения. Нумерацию и знаменатель не менять из-за дробления работ на коммиты, тестовые наборы или технические шаги. Новую самостоятельную задачу добавлять только после согласования владельцем.
@@ -731,3 +731,11 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 
 - Владелец подтвердил успешное прохождение целевой проверки после указания `python3 scripts/check_pre_gui.py --only vault` («ПРоверки прошли, дальше») на исходном HEAD eb01fc4. Полный stdout не предоставлен; источник результата — подтверждение владельца. Этап 16 закрыт, 16/23 основных; файловые 8/8. CI eb01fc4/46137212955 и 003e3d1/46136496936 ещё in_progress, предыдущие abd6bbb/3224b8e/9417043 success. Schema 14, vault 1, код не менялся в документационном коммите.
 - Следующий этап 17: согласовать архитектуру backup/restore до написания кода. Не считать предложенные значения по умолчанию утверждёнными. Особое внимание: идентичность, master key и восстановление offline key, доверенные контакты, согласованный snapshot выбранных данных SQLite, отсутствие relay objects и временных передач, защита автоматических копий без хранения пароля, безопасная публикация и восстановление без перезаписи живого профиля.
+
+
+### Журнал: 17.1, authenticated backup container (28.11.2026)
+
+- Владелец согласовал предложенную архитектуру этапа 17 («Давай»), без изменения предложенных значений: auto disabled, interval 24h, retention 5, history on, completed attachments off, independent recovery key supported. Identity/master key mandatory, contacts/verified keys/settings/profile/known addresses/history selectable; relay objects/active transfers/sessions excluded. Defaults are implementation choices; no actual scheduler yet. Plan 17.1 crypto/container, 17.2 selected consistent SQLite snapshot, 17.3 offline safe profile restore, 17.4 schedule/rotation, 17.5 API/CLI/integration. Schema14/vault1 unchanged; parent 86c5887.
+- BackupArchive V1 (.sparkbackup): fixed magic/version, random 16-byte archive ID, bounded payload <=64GiB, exact 108-byte existing password-wrapped vault, optional 60-byte recovery envelope. Recovery key random 32 bytes, AES-GCM wraps master key with independent random nonce and domain/ID AAD. Archive key HMAC-SHA256(vault-derived backup-archive-v1, archive ID); each 1MiB plaintext chunk uses AES-256-GCM, distinct counter nonce and SHA-256 of canonical header as AAD. Empty payload has authenticated tag, reject truncation/trailing bytes/unknown format or invalid size. Archive header (wrapped vault and size) is visible; no password or raw master key exported. Recovery restores same master key with a new password. Vault snapshot/key/recovery captured under same synchronized vault lock; external modification or concurrent profiles unsupported. Existing copies need the password at creation or their independent recovery key. Recovery key generation/storage UX not implemented.
+- Archive publication: restricted same-directory temp, force(true), createLink no-clobber publication; requires hard-link capable filesystem, no unsafe fallback, not power-loss directory durability guarantee. Restore only into new private staging directory (vault.bin and opaque payload.bin), delete both on ordinary failure; plaintext staging is local, not live profile, crash may leave staging/temp. Non-POSIX inherited ACL. No SQLite snapshot or automatic scheduling yet. Caller must supply stable immutable payload; no backup of arbitrary live DB. Next 17.2 needs data selection/consistent snapshot and safe staging policy; 17.3 must not activate unvalidated payload, must handle rollback/replay and profile lock. No schema/wire/dependencies change.
+- New suite backup: BackupArchiveCheck roundtrip multi-chunk/empty, password change, recovery/new password, wrong credentials, header/body tamper, truncation/trailing, no overwrite and staging cleanup. Runner --only/--all/default/conservative changed-from include backup. Target `python3 scripts/check_pre_gui.py --only backup vault`, expected `SPARK authenticated streaming backup archive and recovery checks passed` plus existing vault checks. Java25/Maven not available in agent environment; no full run claim. CI all suites. After confirmation proceed 17.2.
