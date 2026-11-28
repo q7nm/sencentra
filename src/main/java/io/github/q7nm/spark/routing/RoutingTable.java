@@ -23,6 +23,12 @@ public class RoutingTable {
     private final Map<String, List<Route>> routes = new HashMap<>();
     private int routeCount;
     private volatile Runnable changeHandler = () -> {};
+    private volatile java.util.function.Predicate<List<String>> pathAllowed=path->true;
+
+    public synchronized void setPathPolicy(java.util.function.Predicate<List<String>> policy) {
+        pathAllowed=java.util.Objects.requireNonNull(policy);
+        removeExpiredRoutes();
+    }
 
     public RoutingTable(String localNodeId, NetworkStatistics statistics) {
         if (localNodeId == null || localNodeId.isBlank()) {
@@ -41,7 +47,7 @@ public class RoutingTable {
         if (!localNodeId.equals(route.path().getFirst())) {
             throw new IllegalArgumentException("Route does not start with local node");
         }
-        if (localNodeId.equals(route.destinationId()) || route.isExpired()) return false;
+        if (localNodeId.equals(route.destinationId()) || route.isExpired() || !pathAllowed.test(route.path())) return false;
 
         if (routeCount >= NetworkLimits.MAX_ROUTES) removeExpiredRoutes();
         else pruneDestination(route.destinationId());
@@ -119,7 +125,7 @@ public class RoutingTable {
         boolean changed = false;
         for (String destination : List.copyOf(routes.keySet())) {
             List<Route> old = routes.get(destination);
-            List<Route> kept = old.stream().filter(r -> !r.isExpired()).toList();
+            List<Route> kept = old.stream().filter(r -> !r.isExpired() && pathAllowed.test(r.path())).toList();
             if (kept.size() != old.size()) {
                 replace(destination, kept);
                 changed = true;
@@ -131,7 +137,7 @@ public class RoutingTable {
     private void pruneDestination(String destinationId) {
         List<Route> old = routes.get(destinationId);
         if (old == null) return;
-        List<Route> kept = old.stream().filter(r -> !r.isExpired()).toList();
+        List<Route> kept = old.stream().filter(r -> !r.isExpired() && pathAllowed.test(r.path())).toList();
         if (kept.size() != old.size()) {
             replace(destinationId, kept);
             changeHandler.run();

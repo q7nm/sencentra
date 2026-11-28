@@ -17,9 +17,6 @@ public record RouteRequirements(long fileBytes, List<String> excludedNodes) {
                 || excludedNodes.stream().distinct().count() != excludedNodes.size()) {
             throw new IllegalArgumentException("Invalid excluded nodes");
         }
-        if (fileBytes == 0 && !excludedNodes.isEmpty()) {
-            throw new IllegalArgumentException("Text routes cannot have file exclusions");
-        }
     }
 
     public boolean requiresFileRelay() {
@@ -27,7 +24,7 @@ public record RouteRequirements(long fileBytes, List<String> excludedNodes) {
     }
 
     public boolean permitsRelay(String nodeId, long limit) {
-        return !requiresFileRelay() || (!excludedNodes.contains(nodeId) && fileBytes <= limit);
+        return !excludedNodes.contains(nodeId) && (!requiresFileRelay() || fileBytes <= limit);
     }
 
     public boolean permitsPath(List<String> path) {

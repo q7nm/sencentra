@@ -1232,6 +1232,64 @@ def run_live_files(classpath):
 
 
 
+
+def run_text_relay(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-text-relay-") as path:
+        root=pathlib.Path(path)
+        a_port,r_port,s_port,b_port=ports(4)
+        a=Node(root,"sender",a_port,classpath,advertised_host="127.0.0.2")
+        r=Node(root,"first-relay",r_port,classpath)
+        s=Node(root,"second-relay",s_port,classpath)
+        b=Node(root,"recipient",b_port,classpath,advertised_host="127.0.0.2")
+        nodes=[a,r,s,b]
+        def send(source,target,value):
+            before={row[0] for row in source.rows("SELECT message_id FROM messages WHERE control=0")}
+            source.command("send "+target.node_id+" "+value)
+            return wait("new message queued",lambda:next((row[0] for row in source.rows(
+                "SELECT message_id FROM messages WHERE control=0 AND destination_id=?",target.node_id)
+                if row[0] not in before),None))
+        def delivered(source,target,message):
+            wait("message received",lambda:message_status(target,message)=="RECEIVED")
+            wait("message acknowledged",lambda:message_status(source,message)=="DELIVERED")
+        try:
+            for node in nodes: node.start()
+            for node in (r,s):
+                node.command("storage-limit 0 0")
+                wait("offline storage disabled",lambda:node.scalar(
+                    "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'")=="0:0")
+            for node in (a,b):
+                node.command("connect 127.0.0.1 "+str(r.port))
+            wait("recipient known",lambda:a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",b.node_id)==1)
+            delivered(a,b,send(a,b,"before-relay-change"))
+            r.command("text-relay off")
+            wait("relay disabled",lambda:r.scalar("SELECT setting_value FROM settings WHERE setting_key='text_relay_policy'")=="1:0:0:0")
+            delivered(r,a,send(r,a,"own-message-still-works"))
+            for node in (a,b):
+                node.command("connect 127.0.0.1 "+str(s.port))
+            wait("alternative knows endpoints",lambda:s.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id IN (?,?)",a.node_id,b.node_id)==2)
+            s.command("add "+a.node_id+" authorized")
+            wait("relay contact saved",lambda:s.scalar("SELECT COUNT(*) FROM contacts WHERE node_id=?",a.node_id)==1)
+            s.command("relay-scope contacts")
+            wait("contacts relay",lambda:s.scalar("SELECT setting_value FROM settings WHERE setting_key='text_relay_policy'")=="1:1:1:0")
+            a.command("relay-avoid "+r.node_id)
+            wait("excluded first relay",lambda:a.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_avoided_nodes'")==r.node_id)
+            delivered(a,b,send(a,b,"alternative-relay-message"))
+            for node in (r,s):
+                assert node.scalar("SELECT COUNT(*) FROM relay_reservations")==0
+            print("SPARK live text relay policy and alternative route checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists(): print("\n--- "+node.name+" ---\n"+node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                try: node.stop()
+                except Exception as error: print("Cleanup:",error)
+
+
 def run_file_failover(classpath):
     with tempfile.TemporaryDirectory(prefix="spark-file-failover-audit-") as path:
         root = pathlib.Path(path)
@@ -1742,22 +1800,22 @@ def select_suites(base):
         if relevant & (file_crypto_only | file_spool_only | file_offer_only | file_live_only):
             selected.add("file-images")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault, backup, backup-snapshot, backup-restore, backup-schedule, backup-cli, history-search, history-export, notifications, profile, profile-network, directory, privacy, conversations, message-copy")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault, backup, backup-snapshot, backup-restore, backup-schedule, backup-cli, history-search, history-export, notifications, profile, profile-network, directory, privacy, conversations, message-copy, text-relay")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -1765,6 +1823,9 @@ def main():
                     "-Dmdep.outputFile=target/audit-classpath.txt"], cwd=ROOT, check=True)
     deps = (ROOT / "target/audit-classpath.txt").read_text(encoding="utf-8").strip()
     classpath = os.pathsep.join([str(ROOT / "target/classes"), str(ROOT / "target/test-classes"), deps])
+    if "text-relay" in suites:
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.TextRelayCheck"],cwd=ROOT,check=True)
+        run_text_relay(classpath)
     if "message-copy" in suites:
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.MessageCopyCheck"],cwd=ROOT,check=True)
     if "conversations" in suites:

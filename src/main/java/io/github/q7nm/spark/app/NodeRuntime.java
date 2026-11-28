@@ -182,10 +182,27 @@ public final class NodeRuntime implements AutoCloseable {
         this.relayPolicy = new RelayPolicy(Long.parseLong(settingsStorage
                 .findSetting("max_relay_file_bytes")
                 .orElse(Long.toString(RelayPolicy.DEFAULT_FILE_BYTES))));
+        relayPolicy.setContacts(id -> {
+            try { return contactStorage.find(id).isPresent(); }
+            catch(SQLException e) { return false; }
+        });
+        String textRelay=settingsStorage.findSetting("text_relay_policy").orElse("1:1:0:0");
+        try {
+            String[] values=textRelay.split(":",-1);
+            if(values.length!=4 || !values[0].equals("1") || !values[1].matches("[01]") || !values[2].matches("[01]"))
+                throw new IllegalArgumentException("Invalid relay policy");
+            relayPolicy.setTextPolicy(new RelayPolicy.TextPolicy(values[1].equals("1"),values[2].equals("1"),Long.parseLong(values[3])));
+        } catch(IllegalArgumentException e) {
+            relayPolicy.setTextPolicy(new RelayPolicy.TextPolicy(false,true,0));
+        }
+        String avoided=settingsStorage.findSetting("relay_avoided_nodes").orElse("");
+        if(!avoided.isEmpty()) relayPolicy.setAvoidedNodes(java.util.Set.of(avoided.split(",",-1)));
+        relayStorage.setMessageAdmission(relayPolicy::allowsText);
         MessageStorage messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
         this.peerManager = new PeerManager(connectionManager, identity.nodeId());
         this.routingTable = new RoutingTable(identity.nodeId(), statistics);
+        routingTable.setPathPolicy(relayPolicy::permitsPath);
 
         ObjectMapper objectMapper = new ObjectMapper();
         FrameCodec frameCodec = new FrameCodec(statistics);
@@ -238,6 +255,20 @@ public final class NodeRuntime implements AutoCloseable {
                 objectMapper, statistics, storageCapacity);
 
         packetDispatcher.getDataRoutingService().setFileRelayPolicy(relayPolicy);
+        packetDispatcher.getDataRoutingService().setTextSourceVerifier(packet -> {
+            try {
+                var known=peerStorage.findPeerById(packet.sourceId());
+                if(known.isEmpty()) return false;
+                byte[] encoded=known.get().publicKey();
+                if(!java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(encoded))
+                        .equals(packet.sourceId())) return false;
+                var key=java.security.KeyFactory.getInstance("Ed25519").generatePublic(new java.security.spec.X509EncodedKeySpec(encoded));
+                var payload=objectMapper.treeToValue(packet.payload(),io.github.q7nm.spark.protocol.payload.messaging.DataPayload.class);
+                return packet.requestId().equals(payload.messageId())
+                        && new MessageSignatureService().verify(key,payload.messageId(),packet.sourceId(),
+                            packet.destinationId(),payload.encryptedPayload(),payload.signature());
+            } catch(Exception e) { return false; }
+        });
 
         this.handshakeService = new EndToEndHandshakeService(
                 identity,
@@ -263,6 +294,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.offlineDelivery = new OfflineDeliveryService(identity.nodeId(), peerManager,
                 storageCapacity, offlineEncryption, offlineKeys, historyEncryptionService,
                 new OfflinePlacementStorage(databaseManager), objectMapper);
+        offlineDelivery.setRelayAllowed(id->!relayPolicy.avoids(id));
 
         MessagingService messagingService = new MessagingService(
                 identity,
@@ -292,6 +324,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.offlineFiles = new OfflineFileService(identity, peerManager, databaseManager, fileSpool,
                 fileProgress, messagingService, liveFiles, storageCapacity,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
+        offlineFiles.setRelayAllowed(id->!relayPolicy.avoids(id));
         messagingService.setFileOffersChanged(() -> events.publish(new AppEvent.FileTransfersChanged()));
 
         this.typingService = new TypingService(identity.nodeId(), sessionCoordinator::findSession,
@@ -558,6 +591,29 @@ public final class NodeRuntime implements AutoCloseable {
 
     public CompletableFuture<StorageCapacityPayload> queryRelayStorage(String peerId) {
         return storageCapacity.query(peerId);
+    }
+
+    public RelayPolicy.TextPolicy getTextRelayPolicy() { return relayPolicy.textPolicy(); }
+    public java.util.Set<String> getAvoidedRelays() { return relayPolicy.avoidedNodes(); }
+
+    public synchronized void setTextRelayPolicy(RelayPolicy.TextPolicy next) throws SQLException {
+        java.util.Objects.requireNonNull(next);
+        settingsStorage.saveSetting("text_relay_policy","1:"+(next.enabled()?"1":"0")+":"+
+                (next.contactsOnly()?"1":"0")+":"+next.bytesPerSecond());
+        relayPolicy.setTextPolicy(next);
+        routingTable.notifyQualityChanged();
+    }
+
+    public synchronized void setAvoidedRelay(String id,boolean avoided) throws SQLException {
+        if(id==null || !id.matches("[0-9a-f]{64}") || identity.nodeId().equals(id))
+            throw new IllegalArgumentException("Invalid relay ID");
+        var next=new java.util.TreeSet<>(relayPolicy.avoidedNodes());
+        if(avoided) next.add(id);else next.remove(id);
+        if(next.size()>16) throw new IllegalArgumentException("Maximum 16 excluded intermediaries");
+        settingsStorage.saveSetting("relay_avoided_nodes",String.join(",",next));
+        relayPolicy.setAvoidedNodes(next);
+        routingTable.removeExpiredRoutes();
+        routingTable.notifyQualityChanged();
     }
 
     public long getMaxRelayFileBytes() throws SQLException {

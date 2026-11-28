@@ -31,6 +31,9 @@ public final class FileShardUploader {
     private final RelayUploadService uploads;
     private final FileSpool spool;
     private final FileShardPlacementStorage placements;
+    private volatile java.util.function.Predicate<String> relayAllowed=id->true;
+
+    public void setRelayAllowed(java.util.function.Predicate<String> policy) { relayAllowed=Objects.requireNonNull(policy); }
 
     public FileShardUploader(NodeIdentity identity, PeerManager peers, StorageCapacityService capacity,
             FileSpool spool, FileShardPlacementStorage placements) {
@@ -65,6 +68,7 @@ public final class FileShardUploader {
                 placements.active(transferId, now), candidates, now);
         if (plan.isEmpty()) return Outcome.NO_PLAN;
         var selected = plan.get();
+        if(!relayAllowed.test(selected.relayId())) return Outcome.DEFERRED;
         var digest = new FileShardHeader.Digest(selected.range());
         for (int i = selected.range().firstChunk(); i < selected.range().endExclusive(); i++) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
@@ -77,7 +81,7 @@ public final class FileShardUploader {
         if (headerLifetime < FileShardPlanner.MIN_RETENTION) return Outcome.NO_PLAN;
         var header = FileShardHeader.create(identity, manifest, UUID.randomUUID().toString(),
                 selected.relayId(), selected.range(), now, now + headerLifetime, digest.finish());
-        if (!allowed.getAsBoolean() || !placements.begin(manifest, header, now)) return Outcome.DEFERRED;
+        if (!allowed.getAsBoolean() || !relayAllowed.test(selected.relayId()) || !placements.begin(manifest, header, now)) return Outcome.DEFERRED;
         return upload(header, retention, allowed);
     }
 
@@ -85,7 +89,7 @@ public final class FileShardUploader {
         String relay = header.relayId(), reservation = header.reservationId();
         boolean reserved = false, commitIntent = false, reserveAttempted = false;
         try {
-            if (!allowed.getAsBoolean() || !placements.eligible(header)) {
+            if (!allowed.getAsBoolean() || !relayAllowed.test(relay) || !placements.eligible(header)) {
                 placements.forgetUncommitted(reservation);
                 return Outcome.DEFERRED;
             }
@@ -160,7 +164,7 @@ public final class FileShardUploader {
 
     private List<FileShardPlanner.Candidate> candidates(FileManifest manifest) throws InterruptedException {
         var ids = new ArrayList<>(peers.getConnectedPeerIds());
-        ids.removeIf(id -> id.equals(identity.nodeId()) || id.equals(manifest.destinationId()));
+        ids.removeIf(id -> id.equals(identity.nodeId()) || id.equals(manifest.destinationId()) || !relayAllowed.test(id));
         Collections.shuffle(ids);
         var queries = ids.stream().limit(FileShardPlanner.MAX_CANDIDATES)
                 .map(id -> capacity.query(id).handle((value, error) -> error == null && value != null

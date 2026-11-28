@@ -81,7 +81,7 @@ public class RouteProbeService {
             throws IOException {
         java.util.Objects.requireNonNull(route);
         java.util.Objects.requireNonNull(requirements);
-        if (!requirements.permitsPath(route.path())) {
+        if (!requirements.permitsPath(route.path()) || !relayPolicy.permitsPath(route.path())) {
             return CompletableFuture.completedFuture(false);
         }
         if (route.isExpired() || !localNodeId.equals(route.path().getFirst())) {
@@ -182,13 +182,13 @@ public class RouteProbeService {
             throw new IllegalArgumentException("Invalid PROBE TTL");
         }
 
-        if (!payload.requirements().permitsPath(path)) return;
+        if (!payload.requirements().permitsPath(path) || !relayPolicy.permitsPath(path)) return;
         if (currentIndex == path.size() - 1) {
             sendProbeAck(packet, payload);
             return;
         }
 
-        if (!relayPolicy.allows(localNodeId, payload.requirements())) return;
+        if (!relayPolicy.allows(localNodeId, payload.requirements(),path.getFirst())) return;
 
         if (packet.ttl() <= 1) {
             throw new IllegalArgumentException("PROBE TTL expired");
@@ -283,8 +283,8 @@ public class RouteProbeService {
             throw new IllegalArgumentException("Invalid PROBE_ACK TTL");
         }
 
-        if (!payload.requirements().permitsPath(path)) return false;
-        if (currentIndex > 0 && !relayPolicy.allows(localNodeId, payload.requirements())) return false;
+        if (!payload.requirements().permitsPath(path) || !relayPolicy.permitsPath(path)) return false;
+        if (currentIndex > 0 && !relayPolicy.allows(localNodeId, payload.requirements(),path.getFirst())) return false;
 
         if (currentIndex == 0) {
             PendingProbe pending = pendingProbes.remove(packet.requestId());

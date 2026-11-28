@@ -28,6 +28,11 @@ public class DataRoutingService {
     private final TokenBucket refusalBudget = new TokenBucket(32, 8);
     private final ObjectMapper refusalMapper = new ObjectMapper();
     private volatile NodeIdentity refusalIdentity;
+    private volatile java.util.function.Predicate<Packet> textSourceVerifier=packet->false;
+
+    public void setTextSourceVerifier(java.util.function.Predicate<Packet> verifier) {
+        textSourceVerifier=java.util.Objects.requireNonNull(verifier);
+    }
 
     public void setFileRefusalIdentity(NodeIdentity identity) {
         if (!localNodeId.equals(identity.nodeId())) throw new IllegalArgumentException("Wrong relay identity");
@@ -119,6 +124,7 @@ public class DataRoutingService {
 
         validateRoutablePacket(packet);
         validatePath(path, packet.destinationId());
+        if(!fileRelayPolicy.permitsPath(path)) throw new IOException("Excluded route intermediary");
 
         if (!localNodeId.equals(packet.sourceId())) {
             throw new SecurityException("Invalid packet source");
@@ -194,6 +200,7 @@ public class DataRoutingService {
             return;
         }
 
+        if(!fileRelayPolicy.permitsPath(path)) { statistics.forwardingFailed();return; }
         String nextHopId = path.get(currentIndex + 1);
 
         Packet forwardedPacket = new Packet(
@@ -214,7 +221,9 @@ public class DataRoutingService {
                         decision.set(result);
                         return result == FileTransitGuard.Decision.ALLOW;
                     })
-                    : sendToPeer(nextHopId, forwardedPacket);
+                    : sendToPeer(nextHopId, forwardedPacket,size->fileRelayPolicy.admitText(packet.type(),packet.sourceId(),packet.destinationId(),size)
+                            && (packet.type()!=PacketType.DATA || !fileRelayPolicy.textPolicy().contactsOnly()
+                                || textSourceVerifier.test(packet)));
             if (bytes == 0) {
                 statistics.forwardingFailed();
                 rejectFile(packet, decision.get());

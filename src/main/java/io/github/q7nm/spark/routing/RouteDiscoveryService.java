@@ -117,6 +117,7 @@ public class RouteDiscoveryService {
     private DiscoveryAttempt startDiscovery(String destinationId, RouteRequirements requirements)
             throws IOException {
         java.util.Objects.requireNonNull(requirements);
+        requirements=relayPolicy.withAvoided(requirements,localNodeId,destinationId);
         if (requirements.excludedNodes().contains(localNodeId)
                 || requirements.excludedNodes().contains(destinationId)) {
             throw new IllegalArgumentException("Route endpoint is excluded");
@@ -229,7 +230,8 @@ public class RouteDiscoveryService {
 
         if (!payload.requirements().permitsPath(payload.path())) return;
         if (!localNodeId.equals(payload.destinationId())
-                && !relayPolicy.allows(localNodeId, payload.requirements())) return;
+                && !relayPolicy.allows(localNodeId, payload.requirements(),payload.originId())) return;
+        if(payload.path().stream().skip(1).anyMatch(relayPolicy::avoids)) return;
 
         if (!markRequest(payload.originId(), payload.requestId(), payload.path())) {
             return;
@@ -354,7 +356,8 @@ public class RouteDiscoveryService {
         }
 
         if (!reply.requirements().permitsPath(path)) return;
-        if (hopIndex > 0 && !relayPolicy.allows(localNodeId, reply.requirements())) return;
+        if (!relayPolicy.permitsPath(path)) return;
+        if (hopIndex > 0 && !relayPolicy.allows(localNodeId, reply.requirements(),reply.originId())) return;
 
         if (hopIndex == 0) {
             if (!localNodeId.equals(reply.originId())) {
@@ -417,7 +420,7 @@ public class RouteDiscoveryService {
         }
 
         List<Route> candidates = routingTable.rank(pending.candidates().stream()
-                .filter(route -> !route.isExpired() && peerManager.isConnected(route.nextHopId()))
+                .filter(route -> !route.isExpired() && relayPolicy.permitsPath(route.path()) && peerManager.isConnected(route.nextHopId()))
                 .toList());
 
         if (candidates.isEmpty()) {
@@ -465,7 +468,8 @@ public class RouteDiscoveryService {
         for (String peerId : peerManager.getConnectedPeerIds()) {
 
             if (peerId.equals(excludedPeerId) || packet.path().contains(peerId)
-                    || requirements.excludedNodes().contains(peerId)) {
+                    || requirements.excludedNodes().contains(peerId)
+                    || !peerId.equals(packet.destinationId()) && relayPolicy.avoids(peerId)) {
                 continue;
             }
 

@@ -62,6 +62,8 @@ public final class OfflineFileService implements AutoCloseable {
         collector = new FileShardReceiptCollector(localId, spool, placements, capacity.receipts());
     }
 
+    public void setRelayAllowed(java.util.function.Predicate<String> policy) { uploader.setRelayAllowed(policy); }
+
     public void start() {
         if (closed) throw new IllegalStateException("Offline file service closed");
         if (started.compareAndSet(false, true)) {

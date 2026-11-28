@@ -64,6 +64,9 @@ public final class RelayStorage {
 
     private final DatabaseManager database;
     private final SettingsStorage settings;
+    private volatile java.util.function.Predicate<String> messageAdmission=id->true;
+
+    public void setMessageAdmission(java.util.function.Predicate<String> policy) { messageAdmission=Objects.requireNonNull(policy); }
 
     public RelayStorage(DatabaseManager database, SettingsStorage settings) {
         this.database = Objects.requireNonNull(database);
@@ -160,6 +163,7 @@ public final class RelayStorage {
                 || retentionMillis <= 0 || retentionMillis > MAX_RETENTION_MILLIS) {
             throw new IllegalArgumentException("Invalid relay reservation");
         }
+        if(kind==Kind.MESSAGE && !messageAdmission.test(ownerId)) return Optional.empty();
         long[] limits = limits();
         long now = System.currentTimeMillis();
         try (Connection connection = database.getConnection();

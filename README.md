@@ -445,3 +445,8 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Retry and forwarding
 
 `retry <peerId> <messageId>` manually retries an expired outgoing text. An unchanged message retains its ID; an edited expired message is sent as a new independent message. `forward <peerId> <messageId> <destinationId>` forwards the latest text with a forwarded marker, not the original author's identity or reply ID. `file-forward <peerId> <transferId> <destinationId>` copies a complete internal attachment with new encryption and ID; `file-retry <peerId> <transferId>` creates a new offer for an expired outgoing file if a complete local copy still exists. If terminal cleanup removed it, offer the original or exported file manually. Update peers for the extended content format.
+
+
+## Text transit and intermediary selection
+
+`text-relay off|on`, `relay-scope all|contacts`, `traffic-limit <KiB/s>` (0 = no extra limit, 128..65536) govern forwarded non-file-chunk packets. Own endpoint communication is unaffected. DATA contains encrypted text and file controls, so text transit restrictions can also affect file setup. The rate budget is aggregate with a burst allowance; excess frames are dropped and existing delivery retries apply. New offline MESSAGE reservations honor text admission; already accepted storage remains. `relay-avoid <nodeId>` / `relay-allow <nodeId>` / `relay-avoided` manage up to 16 excluded intermediaries for routes and new offline placements. Direct endpoint communication and previous storage obligations remain; separate from chat blocking. Update nodes for text route exclusions.

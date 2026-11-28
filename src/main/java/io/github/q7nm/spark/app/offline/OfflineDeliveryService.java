@@ -47,6 +47,9 @@ public final class OfflineDeliveryService {
     private final HistoryEncryptionService history;
     private final OfflinePlacementStorage placements;
     private final ObjectMapper mapper;
+    private volatile java.util.function.Predicate<String> relayAllowed=id->true;
+
+    public void setRelayAllowed(java.util.function.Predicate<String> policy) { relayAllowed=Objects.requireNonNull(policy); }
 
     public OfflineDeliveryService(String localId, PeerManager peers, StorageCapacityService capacity,
             OfflineEncryptionService encryption, OfflineKeyStorage keys,
@@ -91,6 +94,7 @@ public final class OfflineDeliveryService {
         List<Candidate> candidates = findCandidates(message.destinationId(), serialized.length);
         int attempts = 0;
         for (Candidate candidate : candidates) {
+            if(!relayAllowed.test(candidate.peerId())) continue;
             if (attempts++ >= MAX_RELAY_ATTEMPTS) break;
             long retention = Math.min(DEFAULT_RETENTION_MILLIS, candidate.capacity().maxRetentionMillis());
             long now = System.currentTimeMillis();
@@ -153,7 +157,7 @@ public final class OfflineDeliveryService {
 
     private List<Candidate> findCandidates(String destinationId, int bytes) throws InterruptedException {
         var ids = new ArrayList<>(peers.getConnectedPeerIds());
-        ids.removeIf(id -> id.equals(localId) || id.equals(destinationId));
+        ids.removeIf(id -> id.equals(localId) || id.equals(destinationId) || !relayAllowed.test(id));
         Collections.shuffle(ids);
 
         List<CompletableFuture<Candidate>> queries = ids.stream().limit(MAX_CAPACITY_QUERIES)

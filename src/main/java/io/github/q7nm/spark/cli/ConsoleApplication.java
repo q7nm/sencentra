@@ -109,6 +109,8 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "profile-fetch" -> fetchProfile(parts);
                 case "profile" -> manageProfile(parts);
                 case "relay-limit" -> manageRelayLimit(parts);
+                case "text-relay","traffic-limit","relay-scope" -> manageTextRelay(parts);
+                case "relay-avoid","relay-allow","relay-avoided" -> manageAvoidedRelays(parts);
                 case "storage-limit" -> manageStorageLimit(parts);
                 case "storage-peer" -> queryStoragePeer(parts);
                 case "routes" -> printRoutes();
@@ -331,6 +333,41 @@ public final class ConsoleApplication implements AutoCloseable {
                 capacity.availableBytes(), capacity.availableFileBytes(), capacity.availableSlots(),
                 capacity.maxRetentionMillis() / 3600000);
         System.out.println("Signed snapshot, not a reservation.");
+    }
+
+    private void manageTextRelay(String[] parts) throws Exception {
+        var old=runtime.getTextRelayPolicy();
+        if(parts.length>2) throw new IllegalArgumentException("Invalid relay policy command");
+        if(parts.length==2) {
+            var next=switch(parts[0]) {
+                case "text-relay" -> {
+                    if(!parts[1].equals("on") && !parts[1].equals("off")) throw new IllegalArgumentException("Expected on or off");
+                    yield new io.github.q7nm.spark.routing.RelayPolicy.TextPolicy(parts[1].equals("on"),old.contactsOnly(),old.bytesPerSecond());
+                }
+                case "relay-scope" -> {
+                    if(!parts[1].equals("all") && !parts[1].equals("contacts")) throw new IllegalArgumentException("Expected all or contacts");
+                    yield new io.github.q7nm.spark.routing.RelayPolicy.TextPolicy(old.enabled(),parts[1].equals("contacts"),old.bytesPerSecond());
+                }
+                case "traffic-limit" -> new io.github.q7nm.spark.routing.RelayPolicy.TextPolicy(old.enabled(),old.contactsOnly(),
+                        Math.multiplyExact(Long.parseLong(parts[1]),1024L));
+                default -> throw new IllegalArgumentException("Unknown relay setting");
+            };
+            runtime.setTextRelayPolicy(next);
+        }
+        var p=runtime.getTextRelayPolicy();
+        System.out.println("Text relay: "+(p.enabled()?"on":"off")+" scope="+(p.contactsOnly()?"contacts":"all")
+                +" rate="+(p.bytesPerSecond()==0?"unlimited":p.bytesPerSecond()/1024+" KiB/s"));
+    }
+
+    private void manageAvoidedRelays(String[] parts) throws Exception {
+        if(parts[0].equals("relay-avoided")) {
+            if(parts.length!=1) throw new IllegalArgumentException("Usage: relay-avoided");
+            runtime.getAvoidedRelays().stream().sorted().forEach(System.out::println);
+        } else {
+            if(parts.length!=2) throw new IllegalArgumentException("Usage: "+parts[0]+" <nodeId>");
+            runtime.setAvoidedRelay(parts[1],parts[0].equals("relay-avoid"));
+        }
+        System.out.println("Excluded intermediaries: "+runtime.getAvoidedRelays().size());
     }
 
     private void manageRelayLimit(String[] parts) throws Exception {
@@ -1202,6 +1239,12 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("storage-limit [totalMiB fileMiB]", "Show or set relay storage quotas");
         printCommand("storage-peer <nodeId>", "Query connected peer storage capacity");
         printCommand("relay-limit [MiB]", "Configure transit file route limit (0 disables files)");
+        printCommand("text-relay [on|off]", "Configure encrypted non-file-chunk transit and new offline message storage");
+        printCommand("traffic-limit [KiB/s]", "Limit non-file-chunk transit (0 unlimited, 128..65536)");
+        printCommand("relay-scope [all|contacts]", "Configure origin admission for text relay");
+        printCommand("relay-avoid <nodeId>", "Avoid an intermediary in routes and new offline placements");
+        printCommand("relay-allow <nodeId>", "Remove intermediary exclusion");
+        printCommand("relay-avoided", "List excluded intermediaries");
         printCommand("file-route <nodeId> <MiB> [excludedNodeId ...]", "Find permitted file routes");
         printCommand("connect <host> [port]", "Connect and remember the authenticated neighbor");
         printCommand("disconnect <nodeId>", "Disconnect and forget automatic reconnect");
