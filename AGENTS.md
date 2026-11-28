@@ -4,10 +4,10 @@
 
 ## 1. Точка продолжения
 
-Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; следующий коммит содержит 23.1.
+Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.1 GTK bootstrap реализован, ожидает сборки и запуска владельцем; далее графическая разблокировка и каркас чатов.** 22.6 закрыт по успешному CI на 15ce0f5.
-- **CI:** 15ce0f5 / 46145232805 / job 140979721057 success, `--all` (36 suites, 66 checks-passed markers), checkout SHA verified. Новый GTK коммит требует своего CI.
+- **Точка продолжения: 23.2 графическая разблокировка и платформенный Maven launcher реализованы, ожидают сборки/ручной проверки; далее 23.3 каркас чатов.**
+- **CI:** 15ce0f5 / 46145232805 success; 65af412 / 46146665915 in_progress на момент проверки. Новый коммит требует своего CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
@@ -58,7 +58,7 @@ SPARK (Secure Peer-to-peer Adaptive Routing Kernel) — учебный прое�
 - Зависимости текущего pom.xml: jackson-databind 2.20.1, bcprov-jdk18on 1.87, sqlite-jdbc 3.50.3.0. Lombok использовался в более ранних экспериментах, сейчас его в pom.xml нет. Не добавлять его по старому контексту.
 - Entry point: `io.github.q7nm.spark.SparkApplication`; сборка `mvn clean package`; запуск `mvn exec:java`.
 - Первоначальные эксперименты с несколькими модулями и отдельным discovery server оставлены. Сейчас сеть строится из известных контактов, подписанного обмена сведениями и существующих прямых связей; LAN discovery является дополнительным локальным механизмом, не сервером.
-- GUI: 23.1 экспериментальное окно GTK4 через Java-GI 1.0.0-RC3, `--gui` после консольного unlock. Консоль сохраняется; ядро и wire/schema не меняются.
+- GUI: 23.1 экспериментальное окно GTK4 через Java-GI 1.0.0-RC3, `--gui` с графическим unlock (23.2), `mvn compile exec:exec@gtk`. Консоль сохраняется; ядро и wire/schema не меняются.
 - Исходники: `src/main/java/io/github/q7nm/spark/`; проверки: `src/test/java/io/github/q7nm/spark/PreGuiCheck.java`, `scripts/check_pre_gui.py`, CI `.github/workflows/pre-gui.yml`.
 
 ## 4. Карта архитектуры
@@ -234,7 +234,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
 | 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1 GTK bootstrap реализован, ожидает проверки |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1 bootstrap, 23.2 graphical unlock + launcher реализованы, ожидают проверки |
 
 **Правила подсчёта:**
 
@@ -901,3 +901,10 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 - Добавлены org.java-gi:gtk:1.0.0-RC3, gui/GtkApplication, параметр --gui. Запуск существующего runtime под существующим ProfileLock/vault, GUI loop на вызывающем main thread, снимок ID/name/port до GTK callbacks; закрытие окна возвращает управление try-with-resources. Консольный режим default, --restore с --gui запрещён. Никаких изменений schema14, vault1, wire.
 - Первый этап намеренно использует консольный unlock. Графический unlock, contact/chat UI, фоновые worker/UI dispatch, профиль, вложения, настройки, уведомления и native packaging/проверки Windows/macOS ещё не реализованы. Java-GI RC3 соответствует Java25 и GTK4; native GTK требуется отдельно.
 - Проверка владельцем: команды README (mvn package dependency:build-classpath, standalone java --gui); создать или разблокировать vault, проверить окно, ID/port, закрыть окно, повторить запуск и убедиться, что lock и port освобождены. Агент не запускал Java25/GTK; CI автоматически запустит полный core --all (не проверяет показ окна). Следующий этап 23.2 graphical unlock and main chat layout; не дублировать vault/runtime lifecycle.
+
+
+### Журнал: 23.2 graphical unlock and platform launch (28.11.2026)
+
+- Владелец перешёл дальше и указал https://java-gi.org/usage/; CI родителя 65af412 / 46146665915 ещё in_progress. 22/23. Maven named execution gtk запускает отдельную JVM через exec:exec, автоматически активируемые mac/windows profiles добавляют native library path и mac -XstartOnFirstThread; Linux default native access. Paths overridable spark.gtk.libraryPath, additional app args spark.gtk.args. GTK native installation separate; no claim of native portability yet.
+- SparkApplication shares identity/vault authentication between CLI and GUI, checks paired identity/vault before startup; no instruction to delete data. GUI PasswordEntry + confirmation for creation; single worker for Argon2id/runtime startup, GLib idle dispatch to GTK thread, disable resubmission/close during startup; retry on failure, vault locked and partial runtime closed, successful runtime closed after GTK loop then profile lock released. char arrays wiped, entry cleared immediately; Java-GI creates immutable String transiently, no guaranteed memory erasure. No password in arguments or logs. Schema14/wire unchanged.
+- Verify locally: mvn compile exec:exec@gtk (existing and new test profile, wrong password, mismatch, retry, close/restart, occupied port). Existing CLI tests --only vault core and full CI. Java25/Maven/GTK unavailable in agent environment (Java21 only); no local compile or native smoke test claimed. Main window remains status placeholder; next 23.3 contact/chat layout and event dispatch. Windows/macOS actual launch still unverified.

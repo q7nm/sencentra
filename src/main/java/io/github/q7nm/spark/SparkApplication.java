@@ -53,6 +53,30 @@ public final class SparkApplication {
                     IdentityStorage identityStorage = new IdentityStorage(vaultManager);
                     IdentityManager identityManager = new IdentityManager(identityStorage);
 
+                    if (options.gui()) {
+                        validateIdentityFiles(identityStorage, vaultManager);
+                        GtkApplication.run(vaultManager::exists, (password, confirmation) -> {
+                            NodeRuntime runtime = null;
+                            try {
+                                NodeIdentity identity = authenticateIdentity(identityManager, identityStorage,
+                                        vaultManager, password, confirmation);
+                                runtime = new NodeRuntime(identity, options.port(), options.bindHost(),
+                                        options.advertisedHost(), vaultManager);
+                                runtime.start();
+                                return new GtkApplication.Session(runtime, identity.nodeId(),
+                                        runtime.getProfileName(), runtime.getPort());
+                            } catch (Exception | LinkageError failure) {
+                                try {
+                                    if (runtime != null) runtime.close();
+                                } finally {
+                                    vaultManager.lock();
+                                }
+                                throw failure;
+                            }
+                        });
+                        return;
+                    }
+
                     NodeIdentity identity = loadOrCreateIdentity(
                             identityManager,
                             identityStorage,
@@ -65,12 +89,6 @@ public final class SparkApplication {
                             options.bindHost(),
                             options.advertisedHost(),
                             vaultManager)) {
-
-                        if (options.gui()) {
-                            runtime.start();
-                            GtkApplication.run(identity.nodeId(), runtime.getProfileName(), runtime.getPort());
-                            return;
-                        }
 
                         try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
                             runtime.start();
@@ -129,58 +147,46 @@ public final class SparkApplication {
         }
     }
 
-    private static NodeIdentity loadOrCreateIdentity(
-            IdentityManager identityManager,
-            IdentityStorage identityStorage,
-            VaultManager vaultManager,
-            BufferedReader input) throws Exception {
+    private static void validateIdentityFiles(IdentityStorage identityStorage, VaultManager vaultManager)
+            throws IOException {
+        if (vaultManager.exists() != identityStorage.exists()) {
+            throw new IOException("Vault and identity files do not match. Preserve the profile and restore a valid backup.");
+        }
+    }
 
+    private static NodeIdentity authenticateIdentity(IdentityManager identityManager,
+            IdentityStorage identityStorage, VaultManager vaultManager, char[] password,
+            char[] confirmation) throws Exception {
+        validateIdentityFiles(identityStorage, vaultManager);
         if (vaultManager.exists()) {
-            if (!identityStorage.exists()) {
-                throw new IOException(
-                        "Vault exists, but the identity file is missing");
-            }
-
-            char[] password = PasswordInput.read(input, "Master password: ");
-
-            try {
-                vaultManager.unlock(password);
-
-                return identityManager.loadIdentity();
-            } finally {
-                Arrays.fill(password, '\0');
-            }
+            vaultManager.unlock(password);
+            return identityManager.loadIdentity();
         }
-
-        if (identityStorage.exists()) {
-            throw new IOException(
-                    "An identity file exists without a vault. "
-                            + "The current build requires a vault. "
-                            + "Delete the SPARK data directory and restart.");
+        if (!Arrays.equals(password, confirmation)) {
+            throw new IllegalArgumentException("Passwords do not match");
         }
+        vaultManager.create(password);
+        try {
+            return identityManager.createIdentity();
+        } catch (Exception exception) {
+            vaultManager.deleteVault();
+            throw exception;
+        }
+    }
 
-        System.out.println(ConsoleColors.yellow(
-                "No identity found. Creating a new SPARK vault."));
-
+    private static NodeIdentity loadOrCreateIdentity(IdentityManager identityManager,
+            IdentityStorage identityStorage, VaultManager vaultManager, BufferedReader input) throws Exception {
+        validateIdentityFiles(identityStorage, vaultManager);
+        boolean create = !vaultManager.exists();
+        if (create) {
+            System.out.println(ConsoleColors.yellow("No identity found. Creating a new SPARK vault."));
+        }
         char[] password = null;
         char[] confirmation = null;
-
         try {
-            password = PasswordInput.read(input, "Create master password: ");
-            confirmation = PasswordInput.read(input, "Repeat master password: ");
-            if (!Arrays.equals(password, confirmation)) {
-                throw new IllegalArgumentException("Passwords do not match");
-            }
-
-            vaultManager.create(password);
-
-            try {
-                return identityManager.createIdentity();
-            } catch (Exception exception) {
-                vaultManager.deleteVault();
-                throw exception;
-            }
-
+            password = PasswordInput.read(input, create ? "Create master password: " : "Master password: ");
+            if (create) confirmation = PasswordInput.read(input, "Repeat master password: ");
+            return authenticateIdentity(identityManager, identityStorage, vaultManager, password, confirmation);
         } finally {
             if (password != null) Arrays.fill(password, '\0');
             if (confirmation != null) Arrays.fill(confirmation, '\0');
@@ -261,7 +267,7 @@ public final class SparkApplication {
         System.out.println("  --restore <archive>     Restore offline and exit");
         System.out.println("  --replace               Explicitly allow replacement of an existing profile");
         System.out.println("  --recovery-key <file>   Restore using a private recovery key file and a new password");
-        System.out.println("  --gui           Open the experimental GTK interface after terminal unlock");
+        System.out.println("  --gui           Open the experimental GTK interface");
         System.out.println("  --help          Show this help");
     }
 

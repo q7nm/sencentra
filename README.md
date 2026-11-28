@@ -23,15 +23,21 @@ mvn exec:java
 
 ### Experimental GTK interface
 
-Install GTK 4 and its native dependencies. On Fedora: `sudo dnf install gtk4`.
-The first GTK development step opens a status window after the existing terminal master-password prompt. Chat controls and graphical unlock are not implemented yet.
+Install the native GTK 4 libraries for your platform:
+
+- Fedora: `sudo dnf install gtk4`.
+- macOS: `brew install gtk4`.
+- Windows: MSYS2 MINGW64 terminal, `pacman -S mingw-w64-x86_64-gtk4`; add the matching MSYS2 bin directory to PATH for dependent DLLs. Use an x64 JDK with x64 libraries.
+
+Run from the project directory on any of these systems:
 
 ```bash
-mvn package dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
-java --enable-native-access=ALL-UNNAMED -cp "target/classes:$(cat target/classpath.txt)" io.github.q7nm.spark.SparkApplication --gui
+mvn compile exec:exec@gtk
 ```
 
-Close the window to stop the node and release the profile lock. The default CLI entry point is unchanged. On macOS, a standalone JVM with `-XstartOnFirstThread` and native GTK is required; Windows also requires native GTK libraries. Native GUI support on these platforms is not yet verified.
+The GUI is launched in a separate JVM. Maven automatically applies the macOS and Windows profiles; Linux uses the default native-access flag. On macOS, the JVM starts GTK on the first thread and searches Homebrew library directories. On Windows, the default library path is C:/msys64/mingw64/bin. Override either with `-Dspark.gtk.libraryPath=...` if needed. Override the GTK application's network options with `-Dspark.gtk.args="--port 5001 --bind 127.0.0.1"`.
+
+Create a profile or unlock an existing vault in the GTK window. Authentication and startup run on a background worker; the window cannot close during an active startup attempt. Close the main window to stop the node and release its profile lock. The default CLI entry point remains `mvn exec:java`. Chat controls are not yet implemented; native GUI support on Windows and macOS has not yet been verified.
 
 By default, SPARK listens on TCP port 57725. The same number is used for UDP IPv4/IPv6 multicast LAN discovery. This is a private/dynamic port, not an exclusive IANA assignment. Use --port to override it.
 
