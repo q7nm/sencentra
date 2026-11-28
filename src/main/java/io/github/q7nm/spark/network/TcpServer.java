@@ -5,6 +5,8 @@ import io.github.q7nm.spark.protocol.Packet;
 
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketException;
 import java.util.function.Consumer;
@@ -12,6 +14,7 @@ import java.util.function.Consumer;
 public class TcpServer implements AutoCloseable {
 
     private final int port;
+    private final InetAddress bindAddress;
     private final FrameCodec codec;
     private final Consumer<Packet> packetHandler;
     private final Consumer<Throwable> errorHandler;
@@ -24,6 +27,7 @@ public class TcpServer implements AutoCloseable {
 
     public TcpServer(
             int port,
+            InetAddress bindAddress,
             FrameCodec codec,
             Consumer<Packet> packetHandler,
             Consumer<Throwable> errorHandler,
@@ -38,6 +42,7 @@ public class TcpServer implements AutoCloseable {
         }
 
         this.port = port;
+        this.bindAddress = bindAddress;
         this.codec = codec;
         this.packetHandler = packetHandler;
         this.errorHandler = errorHandler;
@@ -49,7 +54,14 @@ public class TcpServer implements AutoCloseable {
             throw new IllegalStateException("Server already started");
         }
 
-        serverSocket = new ServerSocket(port);
+        ServerSocket candidate = new ServerSocket();
+        try {
+            candidate.bind(new InetSocketAddress(bindAddress, port));
+        } catch (IOException | RuntimeException exception) {
+            candidate.close();
+            throw exception;
+        }
+        serverSocket = candidate;
         running = true;
 
         acceptThread = new Thread(this::acceptLoop);

@@ -55,35 +55,38 @@ public class TcpClient {
             throw new IllegalArgumentException("Invalid port");
         }
 
-        Socket socket = new Socket();
-
-        try {
-            socket.connect(
-                    new InetSocketAddress(host, port),
-                    timeout);
-
-            socket.setTcpNoDelay(true);
-
-            PeerConnection connection = new PeerConnection(
-                    socket,
-                    codec,
-                    packetHandler,
-                    errorHandler,
-                    true);
-
-            handler.accept(connection);
-            connection.start();
-
-            return connection;
-
-        } catch (IOException | RuntimeException e) {
+        var addresses = NetworkAddresses.resolve(host);
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeout);
+        IOException failure = new IOException("No reachable address: " + host);
+        for (int i = 0; i < addresses.size(); i++) {
+            long remaining = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+            if (remaining <= 0) break;
+            int attempt = (int) Math.max(1, remaining / (addresses.size() - i));
+            Socket socket = new Socket();
             try {
+                socket.connect(new InetSocketAddress(addresses.get(i), port), attempt);
+            } catch (IOException exception) {
+                failure = exception;
                 socket.close();
-            } catch (IOException closeError) {
-                e.addSuppressed(closeError);
+                continue;
             }
 
-            throw e;
+            try {
+                socket.setTcpNoDelay(true);
+                PeerConnection connection = new PeerConnection(
+                        socket, codec, packetHandler, errorHandler, true);
+                handler.accept(connection);
+                connection.start();
+                return connection;
+            } catch (IOException | RuntimeException e) {
+                try {
+                    socket.close();
+                } catch (IOException closeError) {
+                    e.addSuppressed(closeError);
+                }
+                throw e;
+            }
         }
+        throw failure;
     }
 }

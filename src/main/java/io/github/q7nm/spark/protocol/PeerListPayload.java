@@ -17,9 +17,12 @@ public record PeerListPayload(List<PeerAnnouncePayload> peers) {
 
         peers = List.copyOf(peers);
 
-        if (peers.stream().map(PeerAnnouncePayload::nodeId).distinct().count()
+        if (peers.stream().map(peer -> new Endpoint(peer.nodeId(), peer.host(), peer.port())).distinct().count()
                 != peers.size()) {
             throw new IllegalArgumentException("Peer list contains duplicates");
         }
+    }
+
+    private record Endpoint(String nodeId, String host, int port) {
     }
 }

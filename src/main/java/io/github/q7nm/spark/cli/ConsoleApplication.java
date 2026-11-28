@@ -3,6 +3,7 @@ package io.github.q7nm.spark.cli;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.AppEvent;
 import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.network.NetworkAddresses;
 import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.messaging.ReceivedMessage;
@@ -130,7 +131,7 @@ public final class ConsoleApplication implements AutoCloseable {
         for (var peer : peers) {
             String state = runtime.isConnected(peer.nodeId()) ? "CONNECTED" : "ANNOUNCED";
             System.out.println(state + "  " + peer.nodeId() + "  "
-                    + peer.host() + ":" + peer.port());
+                    + NetworkAddresses.endpoint(peer.host(), peer.port()));
         }
         if (peers.isEmpty()) System.out.println(ConsoleColors.gray("No current LAN announcements."));
     }
@@ -337,8 +338,8 @@ public final class ConsoleApplication implements AutoCloseable {
     private void printStatus() throws Exception {
         System.out.println(ConsoleColors.bold("Node status"));
         System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
-        System.out.println("Listening: " + runtime.getAdvertisedHost()
-                + ":" + runtime.getPort());
+        System.out.println("Listening: " + runtime.getBindHost() + " (TCP " + runtime.getPort() + ")");
+        System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
         System.out.println("Connected peers: " + runtime.getConnectedPeerCount());
         System.out.println("Known peers: " + runtime.getKnownPeerCount());
         System.out.println("Known routes: " + runtime.getRouteCount());

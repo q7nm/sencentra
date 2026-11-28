@@ -13,7 +13,6 @@ import io.github.q7nm.spark.cli.ConsoleColors;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.net.InetAddress;
 import java.util.Arrays;
 
 public final class SparkApplication {
@@ -51,6 +50,7 @@ public final class SparkApplication {
                 try (NodeRuntime runtime = new NodeRuntime(
                         identity,
                         options.port(),
+                        options.bindHost(),
                         options.advertisedHost(),
                         vaultManager)) {
 
@@ -66,7 +66,8 @@ public final class SparkApplication {
                         }
                         System.out.println("Listening on port: "
                                 + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
-                        System.out.println("Advertised address: " + runtime.getAdvertisedHost());
+                        System.out.println("Bind: " + runtime.getBindHost());
+                        System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
                         System.out.println("Type " + ConsoleColors.yellow("help")
                                 + " to see available commands.");
 
@@ -173,7 +174,8 @@ public final class SparkApplication {
 
     private static Options parseOptions(String[] args) throws Exception {
         int port = DEFAULT_PORT;
-        String advertisedHost = InetAddress.getLocalHost().getHostAddress();
+        String bindHost = null;
+        String advertisedHost = null;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -188,6 +190,11 @@ public final class SparkApplication {
                         throw new IllegalArgumentException("Port must be between 1 and 65535");
                     }
                 }
+                case "--bind" -> {
+                    if (i + 1 >= args.length) throw new IllegalArgumentException("Missing value for --bind");
+                    bindHost = args[++i];
+                    if (bindHost.isBlank()) throw new IllegalArgumentException("Bind address must not be empty");
+                }
                 case "--host" -> {
                     if (i + 1 >= args.length) {
                         throw new IllegalArgumentException("Missing value for --host");
@@ -200,14 +207,14 @@ public final class SparkApplication {
                     }
                 }
                 case "--help", "-h" -> {
-                    return new Options(port, advertisedHost, true);
+                    return new Options(port, bindHost, advertisedHost, true);
                 }
                 default -> throw new IllegalArgumentException(
                         "Unknown argument: " + args[i]);
             }
         }
 
-        return new Options(port, advertisedHost, false);
+        return new Options(port, bindHost, advertisedHost, false);
     }
 
     private static void printUsage() {
@@ -217,12 +224,14 @@ public final class SparkApplication {
         System.out.println();
         System.out.println("Options:");
         System.out.println("  --port <port>   TCP port to listen on (default: " + DEFAULT_PORT + ")");
-        System.out.println("  --host <host>   Address announced to other peers");
+        System.out.println("  --bind <IP>     Listen only on this local address (default: all interfaces)");
+        System.out.println("  --host <host>   Override advertised address (default: automatic)");
         System.out.println("  --help          Show this help");
     }
 
     private record Options(
             int port,
+            String bindHost,
             String advertisedHost,
             boolean help) {
     }

@@ -7,6 +7,8 @@ import io.github.q7nm.spark.network.ConnectionManager;
 import io.github.q7nm.spark.network.NetworkStatistics;
 import io.github.q7nm.spark.network.LanDiscoveryService;
 import io.github.q7nm.spark.network.LanPeer;
+import io.github.q7nm.spark.network.NetworkAddresses;
+import java.net.InetAddress;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.network.TcpClient;
 import io.github.q7nm.spark.network.ReconnectService;
@@ -66,6 +68,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final NetworkStatistics statistics = new NetworkStatistics();
     private final AppEventBus events = new AppEventBus();
     private final String advertisedHost;
+    private final InetAddress bindAddress;
     private final PeerStorage peerStorage;
     private final SettingsStorage settingsStorage;
     private final PeerAnnouncementService announcementService;
@@ -101,6 +104,7 @@ public final class NodeRuntime implements AutoCloseable {
     public NodeRuntime(
             NodeIdentity identity,
             int port,
+            String bindHost,
             String advertisedHost,
             VaultManager vaultManager) throws IOException, SQLException, java.security.GeneralSecurityException {
 
@@ -116,12 +120,13 @@ public final class NodeRuntime implements AutoCloseable {
             throw new IllegalArgumentException("Invalid port");
         }
 
-        if (advertisedHost == null || advertisedHost.isBlank()) {
+        if (advertisedHost != null && advertisedHost.isBlank()) {
             throw new IllegalArgumentException("Advertised host must not be empty");
         }
 
         this.identity = identity;
         this.advertisedHost = advertisedHost;
+        this.bindAddress = NetworkAddresses.resolveBind(bindHost);
 
         AppPaths.initialize();
 
@@ -153,7 +158,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.announcementService = new PeerAnnouncementService(
                 identity,
                 peerStorage,
-                advertisedHost,
+                () -> NetworkAddresses.advertised(bindAddress, advertisedHost),
                 port,
                 profileName);
 
@@ -251,7 +256,7 @@ public final class NodeRuntime implements AutoCloseable {
         packetDispatcher.setLocalDeliveryHandler(sessionCoordinator::handleDelivered);
 
         this.tcpServer = new TcpServer(
-                port,
+                port, bindAddress,
                 frameCodec,
                 packet -> {
                 },
@@ -268,7 +273,7 @@ public final class NodeRuntime implements AutoCloseable {
 
         this.reconnectService = new ReconnectService(new NeighborStorage(databaseManager),
                 peerManager::isConnected, this::restoreNeighbor);
-        this.lanDiscovery = new LanDiscoveryService(identity, port, peerManager::isConnected,
+        this.lanDiscovery = new LanDiscoveryService(identity, port, bindAddress, peerManager::isConnected,
                 this::connectLanPeer, () -> events.publish(new AppEvent.NetworkChanged()));
     }
 
@@ -502,7 +507,16 @@ public final class NodeRuntime implements AutoCloseable {
     }
 
     public String getAdvertisedHost() {
-        return advertisedHost;
+        List<String> addresses = getAdvertisedAddresses();
+        return addresses.isEmpty() ? "none" : String.join(", ", addresses);
+    }
+
+    public List<String> getAdvertisedAddresses() {
+        return NetworkAddresses.advertised(bindAddress, advertisedHost);
+    }
+
+    public String getBindHost() {
+        return bindAddress == null ? "all interfaces" : bindAddress.getHostAddress();
     }
 
     public int getPort() {
@@ -593,8 +607,15 @@ public final class NodeRuntime implements AutoCloseable {
                 addCandidate(addresses, address);
             }
 
+            List<PeerAddress> preferred = new ArrayList<>();
+            var ipv6 = addresses.stream().filter(a -> NetworkAddresses.familyPriority(a.host()) == 0).toList();
+            var other = addresses.stream().filter(a -> NetworkAddresses.familyPriority(a.host()) != 0).toList();
+            for (int i = 0; i < Math.max(ipv6.size(), other.size()); i++) {
+                if (i < ipv6.size()) preferred.add(ipv6.get(i));
+                if (i < other.size()) preferred.add(other.get(i));
+            }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-            for (PeerAddress address : addresses) {
+            for (PeerAddress address : preferred) {
                 if (!allowed.getAsBoolean() || Thread.currentThread().isInterrupted()) {
                     return false;
                 }
@@ -618,7 +639,7 @@ public final class NodeRuntime implements AutoCloseable {
                 };
 
                 if (tryConnectAddress(destinationId, address, deadline,
-                        (int) Math.min(3000, remaining), allowed, authenticated)) {
+                        (int) Math.min(1500, remaining), allowed, authenticated)) {
                     return true;
                 }
             }

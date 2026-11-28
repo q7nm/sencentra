@@ -30,23 +30,21 @@ public class PeerAnnouncementService {
 
     private final NodeIdentity localIdentity;
     private final PeerStorage peerStorage;
-    private final String localHost;
+    private final java.util.function.Supplier<List<String>> localHosts;
     private final int localPort;
     private volatile String displayName;
 
     public PeerAnnouncementService(
             NodeIdentity localIdentity,
             PeerStorage peerStorage,
-            String localHost,
+            java.util.function.Supplier<List<String>> localHosts,
             int localPort,
             String displayName) {
         if (localIdentity == null || peerStorage == null) {
             throw new IllegalArgumentException("Identity and storage must not be null");
         }
 
-        if (localHost == null || localHost.isBlank()) {
-            throw new IllegalArgumentException("Local host must not be empty");
-        }
+        Objects.requireNonNull(localHosts);
 
         if (localPort < 1 || localPort > 65535) {
             throw new IllegalArgumentException("Invalid local port");
@@ -58,7 +56,7 @@ public class PeerAnnouncementService {
 
         this.localIdentity = localIdentity;
         this.peerStorage = peerStorage;
-        this.localHost = localHost;
+        this.localHosts = localHosts;
         this.localPort = localPort;
         this.displayName = displayName;
     }
@@ -79,14 +77,26 @@ public class PeerAnnouncementService {
         this.displayName = displayName;
     }
 
-    public PeerAnnouncePayload createAnnouncement()
+    public PeerAnnouncePayload createAnnouncement() throws GeneralSecurityException {
+        return createLocalAnnouncements().stream().findFirst()
+                .orElseThrow(() -> new IllegalStateException("No advertised address"));
+    }
+
+    private List<PeerAnnouncePayload> createLocalAnnouncements() throws GeneralSecurityException {
+        List<PeerAnnouncePayload> announcements = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        String name = displayName;
+        for (String host : localHosts.get()) {
+            announcements.add(createAnnouncement(host, now, name));
+        }
+        return announcements;
+    }
+
+    private PeerAnnouncePayload createAnnouncement(String localHost, long announcedAt, String name)
             throws GeneralSecurityException {
 
         String nodeId = localIdentity.nodeId();
         byte[] publicKey = localIdentity.keyPair().getPublic().getEncoded();
-        long announcedAt = System.currentTimeMillis();
-        String name = displayName;
-
         byte[] signature = signAnnouncement(
                 nodeId,
                 publicKey,
@@ -111,9 +121,8 @@ public class PeerAnnouncementService {
         List<PeerAnnouncePayload> announcements = new ArrayList<>();
         Set<String> includedIds = new HashSet<>();
 
-        PeerAnnouncePayload localAnnouncement = createAnnouncement();
-        announcements.add(localAnnouncement);
-        includedIds.add(localAnnouncement.nodeId());
+        announcements.addAll(createLocalAnnouncements());
+        includedIds.add(localIdentity.nodeId());
 
         for (PeerInfo peer : peerStorage.findAllPeers()) {
             if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS) break;
@@ -127,21 +136,18 @@ public class PeerAnnouncementService {
                 continue;
             }
 
-            PeerAddress address = addresses.get(0);
-            byte[] signature = address.signature();
-
-            if (signature == null) {
-                continue;
+            for (PeerAddress address : addresses) {
+                if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS) break;
+                if (address.signature() == null) continue;
+                PeerAnnouncePayload candidate = new PeerAnnouncePayload(
+                        peer.nodeId(), peer.publicKey(), peer.displayName(),
+                        address.host(), address.port(), address.announcedAt(), address.signature());
+                try {
+                    verifyAnnouncement(candidate);
+                    announcements.add(candidate);
+                } catch (GeneralSecurityException | SecurityException ignored) {
+                }
             }
-
-            announcements.add(new PeerAnnouncePayload(
-                    peer.nodeId(),
-                    peer.publicKey(),
-                    peer.displayName(),
-                    address.host(),
-                    address.port(),
-                    address.announcedAt(),
-                    signature));
         }
 
         return List.copyOf(announcements);
@@ -184,9 +190,14 @@ public class PeerAnnouncementService {
                 .max()
                 .orElse(0);
 
-        if (payload.announcedAt() <= latestAnnouncement) {
+        PeerAddress existingAddress = existingAddresses.stream()
+                .filter(address -> address.host().equals(payload.host())
+                        && address.port() == payload.port())
+                .findFirst().orElse(null);
+        if (existingAddress != null && payload.announcedAt() <= existingAddress.announcedAt()) {
             return false;
         }
+        if (updatedProfile && payload.announcedAt() <= latestAnnouncement) return false;
 
         boolean newAddress = existingAddresses.stream().noneMatch(address ->
                 address.host().equals(payload.host())
