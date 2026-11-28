@@ -1,0 +1,208 @@
+import os
+import pathlib
+import re
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+PASSWORD = "spark-audit-test-password"
+TIMEOUT = 180
+MAIN = "io.github.q7nm.spark.SparkApplication"
+
+
+def wait(description, predicate, timeout=TIMEOUT):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            value = predicate()
+            if value:
+                return value
+        except sqlite3.OperationalError:
+            pass
+        time.sleep(0.5)
+    raise AssertionError("Timed out: " + description)
+
+
+def ports(count):
+    sockets = []
+    try:
+        for _ in range(count):
+            sock = socket.socket()
+            sock.bind(("127.0.0.1", 0))
+            sockets.append(sock)
+        return [sock.getsockname()[1] for sock in sockets]
+    finally:
+        for sock in sockets:
+            sock.close()
+
+
+class Node:
+    def __init__(self, directory, name, port, classpath):
+        self.directory = directory / name
+        self.directory.mkdir()
+        self.name = name
+        self.port = port
+        self.classpath = classpath
+        self.db = self.directory / "data" / "spark" / "spark.db"
+        self.log = self.directory / "console.log"
+        self.process = None
+        self.node_id = None
+
+    def rows(self, sql, *args):
+        if not self.db.exists():
+            return []
+        with sqlite3.connect(self.db, timeout=2) as db:
+            return db.execute(sql, args).fetchall()
+
+    def scalar(self, sql, *args):
+        rows = self.rows(sql, *args)
+        return rows[0][0] if rows else None
+
+    def start(self):
+        existing = self.db.exists()
+        env = dict(os.environ, XDG_DATA_HOME=str(self.directory / "data"),
+                   XDG_CONFIG_HOME=str(self.directory / "config"))
+        with self.log.open("w", encoding="utf-8") as log:
+            self.process = subprocess.Popen(
+                ["java", "-cp", self.classpath, MAIN, "--bind", "127.0.0.1",
+                 "--host", "127.0.0.1", "--port", str(self.port)],
+                cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=log,
+                stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        self.command(PASSWORD)
+        if not existing:
+            self.command(PASSWORD)
+
+        def ready():
+            self.assert_running()
+            output = re.sub(r"\x1b\[[0-9;]*m", "", self.log.read_text(encoding="utf-8"))
+            match = re.search(r"Node ID: ([0-9a-f]{64})", output)
+            return match.group(1) if match else None
+
+        node_id = wait(self.name + " startup", ready)
+        if self.node_id is not None and node_id != self.node_id:
+            raise AssertionError("Identity changed after restart")
+        self.node_id = node_id
+        self.command("lan off")
+        wait(self.name + " LAN disabled", lambda: self.scalar(
+            "SELECT setting_value FROM settings WHERE setting_key='lan_discovery_enabled'") == "false")
+
+    def assert_running(self):
+        if self.process is None or self.process.poll() is not None:
+            raise AssertionError(self.name + " exited: " + self.log.read_text(encoding="utf-8"))
+
+    def command(self, value):
+        self.assert_running()
+        self.process.stdin.write(value + "\n")
+        self.process.stdin.flush()
+
+    def stop(self):
+        if self.process is None:
+            return
+        process = self.process
+        try:
+            if process.poll() is None:
+                self.command("quit")
+                process.wait(timeout=15)
+            if process.returncode != 0:
+                raise AssertionError(self.name + " stopped with status " + str(process.returncode))
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            process.stdin.close()
+            self.process = None
+
+
+def message_status(node, message_id):
+    return node.scalar("SELECT status FROM messages WHERE message_id=?", message_id)
+
+
+def run_network(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-network-audit-") as path:
+        root = pathlib.Path(path)
+        a, r, b = [Node(root, name, port, classpath)
+                   for name, port in zip(("sender", "relay", "recipient"), ports(3))]
+        nodes = [a, r, b]
+        try:
+            for node in nodes:
+                node.start()
+            a.command("connect 127.0.0.1 " + str(r.port))
+            b.command("connect 127.0.0.1 " + str(r.port))
+            wait("sender learns recipient offline key", lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
+            wait("recipient learns sender offline key", lambda: b.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", a.node_id) == 1)
+
+            b.stop()
+            text = "offline-audit-" + os.urandom(8).hex()
+            a.command("send " + b.node_id + " " + text)
+            message_id = wait("outgoing message persisted", lambda: a.scalar(
+                "SELECT message_id FROM messages WHERE destination_id=?", b.node_id))
+            reservation_id = wait("relay committed message", lambda: r.scalar(
+                "SELECT reservation_id FROM relay_reservations WHERE owner_id=? AND destination_id=? "
+                "AND committed=1 AND kind='MESSAGE'", a.node_id, b.node_id))
+            wait("sender received storage confirmation", lambda: a.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?", message_id) == "STORED")
+            assert message_status(a, message_id) != "DELIVERED"
+            a.stop()
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?", reservation_id) == 1
+            r.command("storage-limit 0 0")
+            wait("zero storage quota", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "0:0")
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?", reservation_id) == 1
+            r.stop()
+            r.start()
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?", reservation_id) == 1
+
+            b.start()
+            wait("offline recipient imported message", lambda: message_status(b, message_id) == "RECEIVED")
+            wait("relay receipt persisted", lambda: r.scalar(
+                "SELECT COUNT(*) FROM relay_receipts WHERE reservation_id=? AND message_id=?",
+                reservation_id, message_id) == 1)
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?", reservation_id) == 0
+            assert r.scalar("SELECT COUNT(*) FROM relay_chunks WHERE reservation_id=?", reservation_id) == 0
+            assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=?", message_id) == 1
+            for payload in b.rows("SELECT local_payload,encrypted_payload FROM messages WHERE message_id=?", message_id)[0]:
+                assert text.encode() not in payload
+            b.command("history " + a.node_id)
+            wait("recipient can decrypt local history", lambda: text in b.log.read_text(encoding="utf-8"))
+            b.stop()
+
+            a.start()
+            wait("sender receives delayed receipt while recipient offline",
+                 lambda: message_status(a, message_id) == "DELIVERED")
+            assert a.scalar("SELECT COUNT(*) FROM messages WHERE message_id=?", message_id) == 1
+
+            b.start()
+            direct_text = "live-audit-" + os.urandom(8).hex()
+            a.command("send " + b.node_id + " " + direct_text)
+            direct_id = wait("second outgoing message", lambda: a.scalar(
+                "SELECT message_id FROM messages WHERE destination_id=? AND message_id<>?", b.node_id, message_id))
+            wait("live message received", lambda: message_status(b, direct_id) == "RECEIVED")
+            wait("live message acknowledged", lambda: message_status(a, direct_id) == "DELIVERED")
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations") == 0
+            print("SPARK three-node offline and live checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- " + node.name + " ---\n" + node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                try:
+                    node.stop()
+                except Exception as error:
+                    print("Cleanup:", error)
+
+
+if __name__ == "__main__":
+    subprocess.run(["mvn", "-B", "clean", "test-compile", "dependency:build-classpath",
+                    "-Dmdep.outputFile=target/audit-classpath.txt"], cwd=ROOT, check=True)
+    deps = (ROOT / "target/audit-classpath.txt").read_text(encoding="utf-8").strip()
+    classpath = os.pathsep.join([str(ROOT / "target/classes"), str(ROOT / "target/test-classes"), deps])
+    subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.PreGuiCheck"],
+                   cwd=ROOT, check=True)
+    run_network(classpath)

@@ -311,3 +311,7 @@ Receipt metadata is separately bounded to 8192 total entries and 256 per sender.
 ### Receipt reconciliation hardening
 
 Before requesting a remote commit, the sender atomically records the reservation/message/relay association in a separate placement history. This association remains available until the conservative object expiry plus the seven-day receipt retention, even when a newer placement replaces the current one. A valid recipient signature alone is not sufficient to mark a queued message delivered: the receipt must match an actual local commit attempt. Existing COMMITTING/STORED placements are migrated on startup. A failed receipt-list request does not prevent the inbox from attempting downloads from the same relay.
+
+### Pre-GUI verification
+
+Run `python3 scripts/check_pre_gui.py` on Linux with JDK 25, Maven and Python 3. It builds the actual project and runs dependency-free component assertions plus a three-process integration scenario using isolated temporary XDG data/config directories and loopback TCP ports. The scenario verifies key propagation, offline placement, persistence after relay restart, quota reduction without eviction, recipient import, delayed signed receipt while the recipient is offline, and a subsequent live message. No production data is used. The script fails on timeouts or failed assertions and prints process logs on failure. It is not a substitute for larger multi-hop, hostile-network, load, cross-platform and GUI tests. Run it before implementing GTK and after changes to message delivery.
