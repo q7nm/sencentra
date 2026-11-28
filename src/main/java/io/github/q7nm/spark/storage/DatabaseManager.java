@@ -115,6 +115,16 @@ public class DatabaseManager {
                     """);
 
             statement.execute("""
+                    CREATE TABLE IF NOT EXISTS offline_placements (
+                        message_id TEXT PRIMARY KEY REFERENCES messages(message_id) ON DELETE CASCADE,
+                        relay_id TEXT NOT NULL,
+                        reservation_id TEXT NOT NULL UNIQUE,
+                        state TEXT NOT NULL CHECK (state IN ('UPLOADING','COMMITTING','STORED')),
+                        retry_after INTEGER NOT NULL
+                    )
+                    """);
+
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS settings (
                         setting_key TEXT PRIMARY KEY,
                         setting_value TEXT NOT NULL

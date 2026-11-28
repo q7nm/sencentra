@@ -46,6 +46,7 @@ import io.github.q7nm.spark.storage.PeerStorage;
 import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.storage.RelayStorage;
 import io.github.q7nm.spark.storage.OfflineKeyStorage;
+import io.github.q7nm.spark.storage.OfflinePlacementStorage;
 import io.github.q7nm.spark.network.StorageCapacityService;
 import io.github.q7nm.spark.protocol.StorageCapacityPayload;
 import io.github.q7nm.spark.config.AppPaths;
@@ -92,6 +93,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final HistoryEncryptionService historyEncryptionService;
     private final OfflineEncryptionService offlineEncryption;
     private final OfflineKeyStorage offlineKeys;
+    private final OfflineDeliveryService offlineDelivery;
     private final ChatService chatService;
     private final ContactStorage contactStorage;
     private final ContactService contactService;
@@ -228,6 +230,10 @@ public final class NodeRuntime implements AutoCloseable {
         } finally {
             Arrays.fill(historyKey, (byte) 0);
         }
+
+        this.offlineDelivery = new OfflineDeliveryService(identity.nodeId(), peerManager,
+                storageCapacity, offlineEncryption, offlineKeys, historyEncryptionService,
+                new OfflinePlacementStorage(databaseManager), objectMapper);
 
         MessagingService messagingService = new MessagingService(
                 identity,
@@ -442,6 +448,10 @@ public final class NodeRuntime implements AutoCloseable {
     public Optional<OfflineEncryptionService.PublicBundle> findOfflineKey(String nodeId)
             throws SQLException, java.security.GeneralSecurityException, IOException {
         return offlineKeys.find(nodeId);
+    }
+
+    public OfflineDeliveryService offlineDelivery() {
+        return offlineDelivery;
     }
 
     public OfflineEncryptionService offlineEncryption() {
