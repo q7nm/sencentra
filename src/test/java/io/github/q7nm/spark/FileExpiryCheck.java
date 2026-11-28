@@ -177,6 +177,24 @@ public final class FileExpiryCheck {
                     require(row.next() && row.getInt(1)==0, "expired orphan cancellation not removed");
                 }
             }
+            long attachmentTime=System.currentTimeMillis();
+            String visible=id();
+            require(messages.recordFileOffer(message(visible,A,B,attachmentTime,true),attachmentTime,new byte[]{3}),
+                    "visible expiry fixture");
+            require(messages.expireFileOffers(A,attachmentTime+WEEK)>=1,"visible offer did not expire");
+            messages.retireTerminalAttachmentKeys(A,attachmentTime+WEEK);
+            var retired=messages.findMessageById(visible).orElseThrow();
+            require(retired.fileOffer() && retired.visible() && retired.localPayload()==null
+                    && retired.encryptedPayload().length==0 && retired.status().equals("EXPIRED"),"expired attachment key retained");
+            require(messages.findAttachment(visible).orElseThrow().state().equals("EXPIRED"),"expired attachment metadata lost");
+            long pruneAt=attachmentTime+WEEK+MONTH;
+            for(int page=0;page<20 && messages.findFileOffer(visible).isPresent();page++)
+                messages.pruneTerminalFileOffers(A,pruneAt);
+            require(messages.findFileOffer(visible).isEmpty(),"expired visible offer not pruned");
+            require(messages.findAttachment(visible).orElseThrow().state().equals("EXPIRED"),"pruned attachment state lost");
+            require(messages.findMessageById(visible).orElseThrow().visible(),"pruned attachment hidden");
+            messages.recordFileDecision(message(id(),B,A,pruneAt,false),visible,true);
+            require(messages.findFileOffer(visible).isEmpty(),"late decision revived pruned visible offer");
             String fresh=id();
             require(messages.recordFileOffer(message(fresh,B,A,NOW,false),NOW), "lifetime cap still blocks offers");
             require(messages.findFileOffer(fresh).orElseThrow().state()==FileOffer.State.PENDING, "new offer not pending");

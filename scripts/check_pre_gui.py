@@ -714,6 +714,144 @@ def run_image_files(classpath):
                 node.stop()
 
 
+def run_offline_image_history(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-offline-image-history-") as path:
+        root=pathlib.Path(path)
+        a_port,r_port,b_port=ports(3)
+        a=Node(root,"sender",a_port,classpath,advertised_host="127.0.0.2")
+        r=Node(root,"relay",r_port,classpath)
+        b=Node(root,"recipient",b_port,classpath,advertised_host="127.0.0.2")
+        nodes=[a,r,b]
+        source=root/"offline image.png"
+        width,height=2100,100
+
+        def chunk(kind,data):
+            return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
+
+        original=(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,6,0,0,0))
+                  +chunk(b"tEXt",b"Comment\x00private-offline-image")
+                  +chunk(b"IDAT",zlib.compress((b"\x00"+bytes([20,90,160,128])*width)*height))
+                  +chunk(b"IEND",b""))
+        source.write_bytes(original)
+
+        def quota(files):
+            r.command("storage-limit 256 "+str(files))
+            wait("image relay quota",lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'")
+                =="268435456:"+str(files*1024*1024))
+
+        def controls(node,peer):
+            return {row[0] for row in node.rows(
+                "SELECT message_id FROM messages WHERE source_id=? AND destination_id=? AND control=1",
+                node.node_id,peer.node_id)}
+
+        def stored(node,message):
+            return node.scalar("SELECT state FROM offline_placements WHERE message_id=?",message)=="STORED"
+
+        def delivered(node,transfer):
+            return node.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?",transfer)==1
+
+        def output(node):
+            return re.sub(r"\x1b\[[0-9;]*m","",node.log.read_text(encoding="utf-8"))
+
+        try:
+            for node in nodes:
+                node.start()
+            quota(0)
+            r.command("relay-limit 0")
+            wait("no live file transit",lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'")=="0")
+            for endpoint in (a,b):
+                endpoint.command("connect 127.0.0.1 "+str(r.port))
+            wait("sender learns recipient",lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",b.node_id)==1)
+            wait("recipient learns sender",lambda: b.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",a.node_id)==1)
+            a.command("image-offer "+b.node_id+" compressed "+str(source))
+            transfer=wait("image offer queued",lambda: a.scalar("SELECT transfer_id FROM file_offers"))
+            wait("image pending",lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",transfer)=="PENDING")
+            caption="offline-caption-"+os.urandom(5).hex()
+            a.command("edit "+b.node_id+" "+transfer+" "+caption)
+            wait("image caption edit received",lambda: b.scalar(
+                "SELECT revision FROM message_edits WHERE message_id=?",transfer)==1)
+            assert b.scalar("SELECT unread FROM messages WHERE message_id=?",transfer)==1
+            assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",transfer)==0
+            b.command("file-accept "+transfer)
+            wait("image accepted",lambda: a.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",transfer)=="ACCEPTED")
+            before=controls(b,a)
+            b.stop()
+            quota(128)
+            reservation=wait("offline encrypted image stored",lambda: r.scalar(
+                "SELECT reservation_id FROM relay_reservations WHERE kind='FILE' AND committed=1 AND owner_id=? AND destination_id=?",
+                a.node_id,b.node_id))
+            assert not delivered(a,transfer)
+            a.stop()
+            b.start()
+            wait("image recovered with sender offline",lambda: delivered(b,transfer))
+            wait("image receipt committed",lambda: r.scalar(
+                "SELECT COUNT(*) FROM relay_file_receipts WHERE reservation_id=?",reservation)==1)
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?",reservation)==0
+            final_id=wait("completion queued",lambda: next(iter(controls(b,a)-before),None))
+            wait("final image proof stored offline",lambda: stored(b,final_id))
+            exported=root/"offline-export.png"
+            b.command("file-save "+transfer+" "+str(exported))
+            wait("image exported",lambda: b.scalar(
+                "SELECT exported_at FROM file_spools WHERE transfer_id=?",transfer))
+            compressed=exported.read_bytes()
+            assert compressed[:8]==b"\x89PNG\r\n\x1a\n"
+            assert struct.unpack_from(">II",compressed,16)==(2048,98) and compressed[25]==6
+            assert b"private-offline-image" not in compressed
+            b.command("file-remove "+transfer)
+            wait("image spool and key erased",lambda: b.scalar(
+                "SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",transfer)==0
+                and b.rows("SELECT local_payload,length(encrypted_payload) FROM messages WHERE message_id=?",transfer)==[(None,0)])
+            b.stop()
+            b.start()
+            b.command("history "+a.node_id)
+            wait("retired image history and caption",lambda: caption in output(b)
+                 and "[FILE offline image-compressed.png" in output(b)
+                 and "DELIVERED | local copy removed]" in output(b))
+            b.command("reply "+a.node_id+" "+transfer+" offline-image-reply")
+            reply=wait("reply queued after image key retirement",lambda: b.scalar(
+                "SELECT message_id FROM messages WHERE source_id=? AND control=0",b.node_id))
+            wait("reply stored offline",lambda: stored(b,reply))
+            b.stop()
+            a.start()
+            wait("sender receives completion with recipient offline",lambda: delivered(a,transfer))
+            wait("sender receives offline image reply",lambda: message_status(a,reply)=="RECEIVED")
+            a.command("history "+b.node_id)
+            wait("reply retains attachment reference",lambda: "ID: "+reply+" | Reply to: "+transfer in output(a))
+            wait("reply read receipt queued",lambda: a.scalar(
+                "SELECT unread=0 AND read_receipt_pending=0 FROM messages WHERE message_id=?",reply)==1)
+            before=controls(a,b)
+            a.command("delete "+b.node_id+" "+transfer+" both")
+            wait("author image deletion",lambda: message_status(a,transfer)=="DELETED")
+            deletion=wait("deletion queued",lambda: next(iter(controls(a,b)-before),None))
+            wait("deletion stored offline",lambda: stored(a,deletion))
+            a.stop()
+            b.start()
+            wait("offline deletion applied",lambda: message_status(b,transfer)=="DELETED")
+            for node in (a,b):
+                assert node.rows("SELECT local_payload,attachment_metadata,length(encrypted_payload),file_offer_record "
+                                 "FROM messages WHERE message_id=?",transfer)==[(None,None,0,1)]
+                assert node.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",transfer)==0
+                assert node.scalar("SELECT COUNT(*) FROM file_offers WHERE transfer_id=?",transfer)==0
+                assert node.scalar("SELECT COUNT(*) FROM message_edits WHERE message_id=?",transfer)==0
+            assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=?",reply)==1
+            assert source.read_bytes()==original and exported.read_bytes()==compressed
+            print("SPARK offline image history, key retirement and remote deletion checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- "+node.name+" ---\n"+node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                node.stop()
+
+
 def run_live_files(classpath):
     with tempfile.TemporaryDirectory(prefix="spark-live-file-audit-") as path:
         root = pathlib.Path(path)
@@ -1411,6 +1549,7 @@ def main():
         subprocess.run(["java", "-Djava.awt.headless=true", "-cp", classpath, "io.github.q7nm.spark.ImageCompressionCheck"],
                        cwd=ROOT, check=True)
         run_image_files(classpath)
+        run_offline_image_history(classpath)
 
     if "file-spool" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileSpoolCheck"],
