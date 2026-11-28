@@ -54,6 +54,15 @@ public class DatabaseManager {
                     """);
 
             statement.execute("""
+                    CREATE TABLE IF NOT EXISTS offline_peer_keys (
+                        node_id TEXT PRIMARY KEY REFERENCES peers(node_id) ON DELETE CASCADE,
+                        identity_key BLOB NOT NULL CHECK (length(identity_key) BETWEEN 1 AND 256),
+                        encryption_key BLOB NOT NULL CHECK (length(encryption_key)=32),
+                        signature BLOB NOT NULL CHECK (length(signature)=64)
+                    )
+                    """);
+
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS contacts (
                         node_id TEXT PRIMARY KEY,
                         nickname TEXT,

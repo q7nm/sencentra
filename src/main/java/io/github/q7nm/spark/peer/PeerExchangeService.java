@@ -6,6 +6,8 @@ import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
 import io.github.q7nm.spark.protocol.PeerListPayload;
+import io.github.q7nm.spark.security.OfflineEncryptionService.PublicBundle;
+import io.github.q7nm.spark.storage.OfflineKeyStorage;
 
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
@@ -16,11 +18,15 @@ public class PeerExchangeService {
     private final NodeIdentity localIdentity;
     private final PeerAnnouncementService announcementService;
     private final ObjectMapper objectMapper;
+    private final OfflineKeyStorage offlineKeys;
+    private final PublicBundle localOfflineKey;
 
     public PeerExchangeService(
             NodeIdentity localIdentity,
             PeerAnnouncementService announcementService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            OfflineKeyStorage offlineKeys,
+            PublicBundle localOfflineKey) {
         if (localIdentity == null
                 || announcementService == null
                 || objectMapper == null) {
@@ -30,6 +36,8 @@ public class PeerExchangeService {
         this.localIdentity = localIdentity;
         this.announcementService = announcementService;
         this.objectMapper = objectMapper;
+        this.offlineKeys = java.util.Objects.requireNonNull(offlineKeys);
+        this.localOfflineKey = java.util.Objects.requireNonNull(localOfflineKey);
     }
 
     public Packet createAnnouncementPacket(String destinationId)
@@ -50,20 +58,27 @@ public class PeerExchangeService {
     public List<Packet> createPeerListPackets(String destinationId) throws Exception {
         List<PeerAnnouncePayload> announcements = announcementService.createKnownAnnouncements();
         List<Packet> packets = new ArrayList<>();
+        packets.add(createPeerListPacket(destinationId,
+                new PeerListPayload(List.of(), List.of(localOfflineKey))));
         for (int start = 0; start < announcements.size(); start += PeerListPayload.MAX_PEERS) {
             int end = Math.min(start + PeerListPayload.MAX_PEERS, announcements.size());
             PeerListPayload payload = new PeerListPayload(announcements.subList(start, end));
-            packets.add(new Packet(
-                    PacketType.PEER_LIST,
-                    localIdentity.nodeId(),
-                    destinationId,
-                    null,
-                    0,
-                    List.of(),
-                    0,
-                    objectMapper.valueToTree(payload)));
+            packets.add(createPeerListPacket(destinationId, payload));
+        }
+        List<PublicBundle> bundles = offlineKeys.list().stream()
+                .filter(bundle -> !bundle.nodeId().equals(localIdentity.nodeId())
+                        && !bundle.nodeId().equals(destinationId)).toList();
+        for (int start = 0; start < bundles.size(); start += PeerListPayload.MAX_PEERS) {
+            int end = Math.min(start + PeerListPayload.MAX_PEERS, bundles.size());
+            packets.add(createPeerListPacket(destinationId,
+                    new PeerListPayload(List.of(), bundles.subList(start, end))));
         }
         return List.copyOf(packets);
+    }
+
+    private Packet createPeerListPacket(String destinationId, PeerListPayload payload) {
+        return new Packet(PacketType.PEER_LIST, localIdentity.nodeId(), destinationId,
+                null, 0, List.of(), 0, objectMapper.valueToTree(payload));
     }
 
     public boolean processAnnouncementPacket(
@@ -118,6 +133,16 @@ public class PeerExchangeService {
 
             if (announcementService.processAnnouncement(announcement)) {
                 newlyKnownPeers.add(announcement.nodeId());
+            }
+        }
+
+        for (PublicBundle bundle : payload.offlineKeys()) {
+            if (localIdentity.nodeId().equals(bundle.nodeId())) continue;
+            try {
+                if (offlineKeys.remember(bundle) && !newlyKnownPeers.contains(bundle.nodeId())) {
+                    newlyKnownPeers.add(bundle.nodeId());
+                }
+            } catch (GeneralSecurityException | java.io.IOException | IllegalArgumentException ignored) {
             }
         }
 

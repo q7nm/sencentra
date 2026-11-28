@@ -45,6 +45,7 @@ import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
 import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.storage.RelayStorage;
+import io.github.q7nm.spark.storage.OfflineKeyStorage;
 import io.github.q7nm.spark.network.StorageCapacityService;
 import io.github.q7nm.spark.protocol.StorageCapacityPayload;
 import io.github.q7nm.spark.config.AppPaths;
@@ -90,6 +91,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final EndToEndHandshakeService handshakeService;
     private final HistoryEncryptionService historyEncryptionService;
     private final OfflineEncryptionService offlineEncryption;
+    private final OfflineKeyStorage offlineKeys;
     private final ChatService chatService;
     private final ContactStorage contactStorage;
     private final ContactService contactService;
@@ -171,10 +173,14 @@ public final class NodeRuntime implements AutoCloseable {
                 port,
                 profileName);
 
+        this.offlineEncryption = new OfflineEncryptionService(identity, vaultManager);
+        this.offlineKeys = new OfflineKeyStorage(databaseManager);
         PeerExchangeService peerExchangeService = new PeerExchangeService(
                 identity,
                 announcementService,
-                objectMapper);
+                objectMapper,
+                offlineKeys,
+                offlineEncryption.publicBundle());
 
         this.routeDiscoveryService = new RouteDiscoveryService(
                 identity.nodeId(),
@@ -216,7 +222,6 @@ public final class NodeRuntime implements AutoCloseable {
                 packetDispatcher.getDataRoutingService(),
                 objectMapper);
 
-        this.offlineEncryption = new OfflineEncryptionService(identity, vaultManager);
         byte[] historyKey = vaultManager.deriveKey("history");
         try {
             this.historyEncryptionService = new HistoryEncryptionService(historyKey);
@@ -432,6 +437,11 @@ public final class NodeRuntime implements AutoCloseable {
     public void setRelayStorageLimits(long totalBytes, long fileBytes) throws SQLException {
         relayStorage.setLimits(totalBytes, fileBytes);
         events.publish(new AppEvent.NetworkChanged());
+    }
+
+    public Optional<OfflineEncryptionService.PublicBundle> findOfflineKey(String nodeId)
+            throws SQLException, java.security.GeneralSecurityException, IOException {
+        return offlineKeys.find(nodeId);
     }
 
     public OfflineEncryptionService offlineEncryption() {
