@@ -100,13 +100,9 @@ public class RouteDiscoveryService {
     }
 
     public CompletableFuture<Route> discoverRouteAsync(String destinationId) {
-        try {
-            return discoverCandidatesAsync(destinationId, RouteRequirements.TEXT)
-                    .thenApply(candidates -> routingTable.findRoute(destinationId)
-                            .orElse(candidates.getFirst()));
-        } catch (IOException | RuntimeException exception) {
-            return CompletableFuture.failedFuture(exception);
-        }
+        return discoverCandidatesAsync(destinationId, RouteRequirements.TEXT)
+                .thenApply(candidates -> routingTable.findRoute(destinationId)
+                        .orElseGet(candidates::getFirst));
     }
 
     public CompletableFuture<List<Route>> discoverCandidatesAsync(
