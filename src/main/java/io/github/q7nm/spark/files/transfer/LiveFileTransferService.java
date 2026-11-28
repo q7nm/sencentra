@@ -42,6 +42,8 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     private record Search(FileProgressStorage.Progress row, long retryAt, CompletableFuture<List<Route>> future) {}
     private static final int MAX_SEARCHES = 8;
+    private long nextPoll;
+    private long activeUntil;
 
     private final String localId;
     private final FileSpool spool;
@@ -89,7 +91,7 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     public void start() {
         if (closed) throw new IllegalStateException("File transfer closed");
-        if (started.compareAndSet(false, true)) sender.scheduleWithFixedDelay(this::sendNext, 0, 250, TimeUnit.MILLISECONDS);
+        if (started.compareAndSet(false, true)) sender.scheduleWithFixedDelay(this::sendNext, 0, 25, TimeUnit.MILLISECONDS);
     }
 
     public boolean offlineAllowed(String transferId) {
@@ -106,11 +108,19 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     private void sendNext() {
         if (closed) return;
+        long tick = System.nanoTime();
+        if (nextPoll != 0 && tick - nextPoll < 0) return;
         try {
             finishSearches();
             long now = System.currentTimeMillis();
             var candidate = progress.nextOutgoing(localId, now);
-            if (candidate.isEmpty()) return;
+            if (candidate.isEmpty()) {
+                nextPoll = tick + TimeUnit.MILLISECONDS.toNanos(
+                        activeUntil != 0 && tick - activeUntil < 0 ? 25 : 250);
+                return;
+            }
+            activeUntil = tick + TimeUnit.SECONDS.toNanos(2);
+            nextPoll = 0;
             var row = candidate.get();
             if (searches.containsKey(row.transferId())) return;
             long retryAt = now + 30_000;
@@ -121,10 +131,10 @@ public final class LiveFileTransferService implements AutoCloseable {
                 allowOffline(row.transferId());
             }
 
-            var snapshot = spool.snapshot(row.transferId()).orElseThrow();
-            FileManifest manifest = snapshot.manifest();
-            if (snapshot.direction() != FileSpool.Direction.OUT || snapshot.state() != FileSpool.State.COMPLETE
-                    || !manifest.sourceId().equals(localId) || !manifest.destinationId().equals(row.destinationId())) return;
+            var available = spool.outgoingManifest(row.transferId());
+            if (available.isEmpty()) return;
+            FileManifest manifest = available.get();
+            if (!manifest.sourceId().equals(localId) || !manifest.destinationId().equals(row.destinationId())) return;
 
             Route route = planner.select(row.transferId());
             if (route == null) {

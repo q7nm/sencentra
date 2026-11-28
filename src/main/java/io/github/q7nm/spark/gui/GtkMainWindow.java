@@ -64,6 +64,11 @@ final class GtkMainWindow {
     private final AtomicBoolean idleScheduled = new AtomicBoolean();
     private final Box rows = new Box(Orientation.VERTICAL, 4);
     private final Box messages = new Box(Orientation.VERTICAL, 8);
+    private ScrolledWindow historyScroll;
+    private final Map<String, Box> messageWidgets = new LinkedHashMap<>();
+    private long scrollGeneration;
+    private Double pendingScroll;
+    private boolean pendingBottom;
     private final Label header = new Label("Select a conversation");
     private final Label connection = new Label("");
     private final Label page = new Label("");
@@ -206,7 +211,8 @@ final class GtkMainWindow {
         historyPages.append(newer);
         historyPages.append(markRead);
         chat.append(historyPages);
-        chat.append(scroll(messages));
+        historyScroll = scroll(messages);
+        chat.append(historyScroll);
         status.setWrap(true);
         chat.append(status);
         Box contextBar = new Box(Orientation.HORIZONTAL, 4);
@@ -414,6 +420,9 @@ final class GtkMainWindow {
         typing.setVisible(false);
         requestTypingWork();
         clear(messages);
+        messageWidgets.clear();
+        pendingScroll = null;
+        scrollGeneration++;
         refresh();
     }
 
@@ -530,21 +539,69 @@ final class GtkMainWindow {
         if (last == null || !Objects.equals(lastRequest.peerId(), request.peerId())
                 || lastRequest.historyOffset() != request.historyOffset()
                 || !last.history().equals(snapshot.history())) {
-            clear(messages);
-            if (request.peerId() == null) {
-                messages.append(new Label("Choose a chat or contact."));
-            } else if (snapshot.history().isEmpty()) {
-                messages.append(new Label("No messages on this page."));
-            } else {
-                for (ConversationMessage message : snapshot.history()) addMessage(message);
-            }
+            updateHistory(request, snapshot.history());
         }
         last = snapshot;
         lastRequest = request;
         updateComposer();
     }
 
-    private void addMessage(ConversationMessage message) {
+    private void updateHistory(Request request, List<ConversationMessage> history) {
+        boolean samePage = lastRequest != null && Objects.equals(lastRequest.peerId(), request.peerId())
+                && lastRequest.historyOffset() == request.historyOffset();
+        var adjustment = historyScroll.getVadjustment();
+        double position = pendingScroll != null && samePage ? pendingScroll : adjustment.getValue();
+        boolean bottom = samePage && pendingScroll != null ? pendingBottom
+                : samePage ? adjustment.getUpper() - adjustment.getPageSize() - position <= 24
+                : request.historyOffset() == 0;
+        if (!samePage || history.isEmpty() || messageWidgets.isEmpty()) {
+            clear(messages);
+            messageWidgets.clear();
+            if (request.peerId() == null) messages.append(new Label("Choose a chat or contact."));
+            else if (history.isEmpty()) messages.append(new Label("No messages on this page."));
+        }
+        if (!history.isEmpty()) {
+            var old = new java.util.HashMap<String, ConversationMessage>();
+            if (samePage && last != null) for (var message : last.history()) old.put(message.messageId(), message);
+            var ids = history.stream().map(ConversationMessage::messageId).collect(java.util.stream.Collectors.toSet());
+            var iterator = messageWidgets.entrySet().iterator();
+            while (iterator.hasNext()) {
+                var item = iterator.next();
+                if (!ids.contains(item.getKey())) {
+                    messages.remove(item.getValue());
+                    iterator.remove();
+                }
+            }
+            Box previous = null;
+            for (var message : history) {
+                String id = message.messageId();
+                Box widget = messageWidgets.get(id);
+                if (widget == null || !message.equals(old.get(id))) {
+                    Box replacement = createMessage(message);
+                    if (widget != null) messages.remove(widget);
+                    messages.insertChildAfter(replacement, previous);
+                    messageWidgets.put(id, replacement);
+                    widget = replacement;
+                } else if (!Objects.equals(widget.getPrevSibling(), previous)) {
+                    messages.reorderChildAfter(widget, previous);
+                }
+                previous = widget;
+            }
+        }
+        pendingScroll = samePage ? position : 0.0;
+        pendingBottom = bottom;
+        long generation = ++scrollGeneration;
+        GLib.idleAdd(GLib.PRIORITY_LOW, () -> {
+            if (closed.get() || generation != scrollGeneration || pendingScroll == null) return false;
+            var value = historyScroll.getVadjustment();
+            double max = Math.max(value.getLower(), value.getUpper() - value.getPageSize());
+            value.setValue(pendingBottom ? max : Math.max(value.getLower(), Math.min(pendingScroll, max)));
+            pendingScroll = null;
+            return false;
+        });
+    }
+
+    private Box createMessage(ConversationMessage message) {
         Box bubble = new Box(Orientation.VERTICAL, 3);
         bubble.setHalign(message.outgoing() ? Align.END : Align.START);
         Label text = new Label(message.text() == null ? "" : message.text());
@@ -583,7 +640,7 @@ final class GtkMainWindow {
         } else {
             addFileActions(bubble, message);
         }
-        messages.append(bubble);
+        return bubble;
     }
 
     private static String bytes(long value) {

@@ -35,6 +35,7 @@ public final class FileSpool implements AutoCloseable {
 
     private static final int KEY_BYTES = 32;
     private static final int MAX_TRANSFERS = 1024;
+    private static final int PREPARATION_BATCH = 16;
     private final DatabaseManager database;
     private final SettingsStorage settings;
     private final String localId;
@@ -171,17 +172,7 @@ public final class FileSpool implements AutoCloseable {
             reserved = true;
             try (var cipher = new FileChunkCipher(manifest, key);
                     InputStream input = source.open()) {
-                for (int index = 0; index < manifest.chunkCount(); index++) {
-                    byte[] plain = input.readNBytes(manifest.plaintextBytes(index));
-                    try {
-                        if (plain.length != manifest.plaintextBytes(index)) throw new EOFException("Source truncated");
-                        append(manifest.transferId(), index, cipher.encrypt(index, plain));
-                        FileWorkProgress.report(progress,Phase.ENCRYPTING,
-                                Math.min(size,(long)(index+1)*FileManifest.CHUNK_BYTES),size);
-                    } finally {
-                        Arrays.fill(plain, (byte) 0);
-                    }
-                }
+                writePreparedChunks(manifest, cipher, index -> input.readNBytes(manifest.plaintextBytes(index)), progress);
                 if (input.read() != -1) throw new IOException("Source grew during preparation");
             }
             complete(manifest.transferId(),progress);
@@ -216,16 +207,11 @@ public final class FileSpool implements AutoCloseable {
                 try(var connection=database.getConnection();
                     var oldCipher=new FileChunkCipher(source,original.key());
                     var newCipher=new FileChunkCipher(manifest,key)) {
-                    for(int i=0;i<source.chunkCount();i++) {
-                        byte[] ciphertext=readChunk(connection,originalId,i);
-                        if(ciphertext==null) throw new EOFException("Original file chunk missing");
-                        byte[] plain=oldCipher.decrypt(i,ciphertext);
-                        try {
-                            append(manifest.transferId(),i,newCipher.encrypt(i,plain));
-                            FileWorkProgress.report(progress,Phase.ENCRYPTING,
-                                    Math.min(source.size(),(long)(i+1)*FileManifest.CHUNK_BYTES),source.size());
-                        } finally { Arrays.fill(plain,(byte)0); }
-                    }
+                    writePreparedChunks(manifest, newCipher, index -> {
+                        byte[] ciphertext = readChunk(connection, originalId, index);
+                        if (ciphertext == null) throw new EOFException("Original file chunk missing");
+                        return oldCipher.decrypt(index, ciphertext);
+                    }, progress);
                 }
                 complete(manifest.transferId(),progress);
                 return manifest;
@@ -234,6 +220,81 @@ public final class FileSpool implements AutoCloseable {
                 catch(SQLException cleanup) { e.addSuppressed(cleanup); }
                 throw e;
             } finally { Arrays.fill(key,(byte)0); }
+        }
+    }
+
+    @FunctionalInterface
+    private interface PlainChunk {
+        byte[] read(int index) throws SQLException, IOException, GeneralSecurityException;
+    }
+
+    private void writePreparedChunks(FileManifest manifest, FileChunkCipher cipher, PlainChunk source,
+            FileWorkProgress progress) throws SQLException, IOException, GeneralSecurityException {
+        try (var connection = database.getConnection();
+                var transaction = connection.createStatement();
+                var insert = connection.prepareStatement("""
+                        INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
+                        """);
+                var update = connection.prepareStatement("""
+                        UPDATE file_spools SET stored_bytes=stored_bytes+?
+                        WHERE transfer_id=? AND direction='OUT' AND state='PREPARING'
+                            AND source_id=? AND destination_id=? AND stored_bytes+?<=reserved_bytes
+                        """)) {
+            for (int first = 0; first < manifest.chunkCount(); first += PREPARATION_BATCH) {
+                int end = Math.min(first + PREPARATION_BATCH, manifest.chunkCount());
+                byte[][] batch = new byte[end - first][];
+                long stored = 0;
+                try {
+                    for (int index = first; index < end; index++) {
+                        FileWorkProgress.report(progress, Phase.ENCRYPTING,
+                                Math.min(manifest.size(), (long) index * FileManifest.CHUNK_BYTES), manifest.size());
+                        byte[] plain = source.read(index);
+                        try {
+                            if (plain.length != manifest.plaintextBytes(index)) throw new EOFException("Source truncated");
+                            byte[] encrypted = cipher.encrypt(index, plain);
+                            batch[index-first] = encrypted;
+                            stored += encrypted.length;
+                        } finally {
+                            Arrays.fill(plain, (byte) 0);
+                        }
+                    }
+                    transaction.execute("BEGIN IMMEDIATE");
+                    try {
+                        if (!hasDiskSpace(stored)) throw new IOException("Insufficient free disk space");
+                        update.setLong(1, stored);
+                        update.setString(2, manifest.transferId());
+                        update.setString(3, manifest.sourceId());
+                        update.setString(4, manifest.destinationId());
+                        update.setLong(5, stored);
+                        if (update.executeUpdate() != 1) throw new SQLException("File reservation unavailable");
+                        for (int index = first; index < end; index++) {
+                            insert.setString(1, manifest.transferId());
+                            insert.setInt(2, index);
+                            insert.setBytes(3, batch[index-first]);
+                            if (insert.executeUpdate() != 1) throw new SQLException("File chunk not stored");
+                        }
+                        transaction.execute("COMMIT");
+                    } catch (IOException | SQLException | RuntimeException exception) {
+                        try { transaction.execute("ROLLBACK"); }
+                        catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                        throw exception;
+                    }
+                    FileWorkProgress.report(progress, Phase.ENCRYPTING,
+                            Math.min(manifest.size(), (long) end * FileManifest.CHUNK_BYTES), manifest.size());
+                } finally {
+                    for (byte[] chunk : batch) if (chunk != null) Arrays.fill(chunk, (byte) 0);
+                }
+            }
+        }
+    }
+
+    public synchronized Optional<FileManifest> outgoingManifest(String transferId)
+            throws SQLException, IOException, GeneralSecurityException {
+        ensureOpen();
+        Row row = findRow(transferId);
+        if (row == null || row.direction() != Direction.OUT || row.state() != State.COMPLETE) return Optional.empty();
+        try (var secret = openSecret(transferId, row)) {
+            return Optional.of(secret.manifest());
         }
     }
 
@@ -558,10 +619,13 @@ public final class FileSpool implements AutoCloseable {
         long size=secret.manifest().size(),done=0;
         FileWorkProgress.report(progress,phase,0,size);
         var hash = MessageDigest.getInstance("SHA-256");
-        try (var connection = database.getConnection(); var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
+        try (var connection = database.getConnection(); var cipher = new FileChunkCipher(secret.manifest(), secret.key());
+                var query = connection.prepareStatement("SELECT chunk_index,ciphertext FROM file_spool_chunks WHERE transfer_id=? ORDER BY chunk_index")) {
+            query.setString(1, transferId);
+            try (var rows = query.executeQuery()) {
             for (int index = 0; index < secret.manifest().chunkCount(); index++) {
-                byte[] ciphertext = readChunk(connection, transferId, index);
-                if (ciphertext == null) throw new EOFException("Missing file chunk");
+                if (!rows.next() || rows.getInt(1) != index) throw new EOFException("Missing file chunk");
+                byte[] ciphertext = rows.getBytes(2);
                 byte[] plain = cipher.decrypt(index, ciphertext);
                 try {
                     hash.update(plain);
@@ -571,6 +635,8 @@ public final class FileSpool implements AutoCloseable {
                 } finally {
                     Arrays.fill(plain, (byte) 0);
                 }
+            }
+            if (rows.next()) throw new GeneralSecurityException("Unexpected file chunk");
             }
         }
         if (!MessageDigest.isEqual(hash.digest(), HexFormat.of().parseHex(secret.manifest().sha256()))) {

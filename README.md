@@ -503,3 +503,6 @@ Select a contact and click **Send file** to choose an original file, or **Compre
 
 
 File transfer pause is independent on each participant: resuming releases only your own pause; GTK shows which side is paused. A verified delivery receipt for the sender's current RESUME clears an outstanding chunk retry delay, without overriding the recipient's pause or a newer revision. Local file preparation includes hashing, encrypted SQLite storage, and a complete verification pass; the encryption phase is not a pure cipher benchmark.
+
+
+File preparation now commits up to 16 newly encrypted outgoing chunks per transaction, with a bounded in-memory ciphertext batch and complete authenticated SHA-256 verification before publication. Incoming chunk admission/durability is unchanged. The live sender polls every 25 ms during activity and 250 ms when idle; it still waits for authenticated acknowledgement of each chunk. History updates reuse unchanged message widgets and preserve the scroll position, following the bottom only when already near it. `FileSpoolCheck` prints a preparation throughput sample (not a performance assertion).

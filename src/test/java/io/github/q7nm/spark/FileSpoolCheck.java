@@ -62,6 +62,32 @@ public final class FileSpoolCheck {
                     } finally { Thread.interrupted(); }
                     check(sender.usage().reservedBytes()==before && sender.usage().transfers()==1,
                             "interrupted preparation leaked reservation");
+                    byte[] large = new byte[FileManifest.CHUNK_BYTES * 17 + 13];
+                    new java.security.SecureRandom().nextBytes(large);
+                    long started = System.nanoTime();
+                    var batched = sender.prepareOutgoing(large, "batch.bin", b, "application/octet-stream");
+                    long elapsed = System.nanoTime() - started;
+                    var batchSnapshot = sender.snapshot(batched.transferId()).orElseThrow();
+                    check(batchSnapshot.state() == FileSpool.State.COMPLETE && batchSnapshot.receivedChunks() == 18
+                            && batchSnapshot.confirmedPlaintextBytes() == large.length, "multi-batch preparation");
+                    check(sender.outgoingManifest(batched.transferId()).orElseThrow().equals(batched), "fast outgoing manifest");
+                    var copied = sender.copyOutgoing(batched.transferId(), b, FileWorkProgress.NONE);
+                    check(copied.sha256().equals(batched.sha256()) && copied.size() == large.length, "multi-batch copy");
+                    sender.verifyComplete(copied.transferId());
+                    check(sender.discard(copied.transferId()) && sender.discard(batched.transferId()), "batch cleanup");
+                    check(sender.usage().reservedBytes() == before, "batch reservation accounting");
+                    try {
+                        reject(java.io.InterruptedIOException.class, () -> sender.prepareOutgoing(large, "interrupted.bin",
+                                b, "application/octet-stream", (phase,done,total) -> {
+                                    if (phase == FileWorkProgress.Phase.ENCRYPTING && done >= 16L * FileManifest.CHUNK_BYTES)
+                                        Thread.currentThread().interrupt();
+                                }));
+                    } finally { Thread.interrupted(); }
+                    check(sender.usage().reservedBytes() == before && sender.usage().transfers() == 1,
+                            "committed batch cleanup after interruption");
+                    System.out.printf(java.util.Locale.ROOT, "SPARK file preparation sample: %.2f MiB/s (%d bytes)%n",
+                            large.length / 1048576.0 / Math.max(0.000001, elapsed / 1e9), large.length);
+                    Arrays.fill(large, (byte) 0);
                     fileKey = sender.copyFileKey(manifest.transferId());
                     check(defaults.shouldAutoAccept(manifest, true) && !defaults.shouldAutoAccept(manifest, false),
                             "contact-only auto acceptance");
