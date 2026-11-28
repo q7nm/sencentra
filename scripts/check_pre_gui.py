@@ -416,19 +416,31 @@ def select_suites(base):
     }
     if relevant <= typing_only:
         return {"typing"}
-    return {"core", "typing"}
+    file_crypto_only = {
+        "src/main/java/io/github/q7nm/spark/files/FileManifest.java",
+        "src/main/java/io/github/q7nm/spark/files/FileChunkCipher.java",
+        "src/test/java/io/github/q7nm/spark/FileCryptoCheck.java",
+    }
+    selected = set()
+    if relevant <= typing_only | file_crypto_only:
+        if relevant & typing_only:
+            selected.add("typing")
+        if relevant & file_crypto_only:
+            selected.add("file-crypto")
+        return selected
+    return {"core", "typing", "file-crypto"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--only", choices=("typing", "core"), help="Run a focused suite")
+    selection.add_argument("--only", choices=("typing", "core", "file-crypto"), help="Run a focused suite")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = {args.only} if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -444,6 +456,9 @@ def main():
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.TypingCheck"],
                        cwd=ROOT, check=True)
         run_typing(classpath)
+    if "file-crypto" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileCryptoCheck"],
+                       cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":
