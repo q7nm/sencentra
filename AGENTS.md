@@ -6,8 +6,8 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.5 ACK-driven live sending and stable attachment UI реализованы, ждут CI/ручной проверки.** Владелец отметил улучшение, рывок на Pause и низкую скорость localhost. Далее проверить speed/pause/scroll, затем 23.6.
-- **CI:** 7224ca4 / 46149198634 success; 20d8ebe / 46150134148 и f4f6a4c / 46150489299 in_progress на момент проверки. Новый коммит требует своего CI.
+- **Точка продолжения: 23.5 direct transfer windows + duplicate progress correction, ждут CI/ручной проверки.** Владелец сообщил около 1 MB/s localhost, дублирование показателя. Далее проверить speed/pause/scroll, затем 23.6.
+- **CI:** 7224ca4 / 46149198634 success; 20d8ebe / 46150134148, f4f6a4c / 46150489299, 29ed059 / 46151045448 in_progress на момент проверки. Новый коммит требует своего CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
@@ -951,3 +951,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.5 ACK-driven transfer and stable attachment widgets (28.11.2026)
 
 - Parent f4f6a4cc340842648765aea6b75f3b7b020f6534. Владелец подтвердил улучшение, отметил рывок Pause и невысокую скорость localhost. Live sender after verified durable ACK uses coalesced immediate wake on same serialized sender executor, periodic 25/250ms fallback remains; one in-flight block per transfer, no wire/schema change. Incoming and ACK paths avoid full chunk index scan using authenticated direction-checked live manifest lookup. GTK file event coalescing 200ms; attachment widget updates in place for progress/pause, same toggle changes label, stable progress/status rows, no per-refresh disabling of pagination. Full multi-block window remains deferred, no measured throughput yet. FileSpoolCheck direction and receiving manifest assertions. Verify two nodes pause/resume, scroll, send 100MiB measure preparation and transmission separately. Agent did not compile/run GTK; full CI on push.
+
+
+### Журнал: 23.5 direct file windows (28.11.2026)
+
+- Parent 29ed059ee83ab6a05777e433e166a0d48e842a4e. Владелец сообщил ~1 MB/s localhost и два одинаковых показателя. GTK phase only above progress, bytes once in progress. TcpServer enables TCP_NODELAY for accepted sockets (outgoing already does). Direct live route window up to four aligned chunks, durable individually authenticated ACK via existing file_chunk_confirmations; only contiguous prefix advances, next window released after boundary, pause check before each packet, final ACK still strict. Relay route stays stop-and-wait with refusal tracking. No packet/schema changes. Tests in FileLiveCheck for out-of-order/duplicate/foreign/out-of-window ACKs, durable gap fill, boundary, tail and completion. No throughput measured, no local compilation/GTK execution. Full CI on push. Potential remaining bottlenecks: receiver per-chunk durable commits, route revalidation and long retry timeout for lost direct ACK. Test >100 MiB, pause both sides, restart, verify hash before next feature.

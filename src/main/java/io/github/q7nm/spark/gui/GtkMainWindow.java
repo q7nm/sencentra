@@ -740,13 +740,13 @@ final class GtkMainWindow {
         void update(FileAttachment next) {
             file = next;
             name.setText("File: " + file.fileName());
-            state.setText(file.phase() + " · " + bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
+            state.setText(file.phase().toString());
             pauseOwner.setText(file.phase() != FileAttachment.Phase.PAUSED ? " "
                     : file.localPaused() && file.remotePaused() ? "Paused by both sides"
                     : file.localPaused() ? "Paused by you" : "Paused by the other peer");
             double fraction = file.size() == 0 ? 0 : (double) file.confirmedBytes() / file.size();
             progress.setFraction(file.delivered() ? 1 : Math.min(0.99, fraction));
-            progress.setText(file.delivered() ? "Verified delivery"
+            progress.setText(file.delivered() ? "Verified delivery · " + bytes(file.size())
                     : file.phase() == FileAttachment.Phase.VERIFYING ? "Awaiting verification"
                     : bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
             local.setText(file.delivered() && !file.localCopyAvailable() ? "Local copy unavailable"

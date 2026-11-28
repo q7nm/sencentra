@@ -11,6 +11,7 @@ import java.util.Optional;
 public final class FileProgressStorage {
 
     private final DatabaseManager database;
+    public static final int DIRECT_WINDOW = 4;
 
     public record Progress(String transferId, String sourceId, String destinationId,
             int nextChunk, boolean delivered, boolean paused) {}
@@ -132,6 +133,68 @@ public final class FileProgressStorage {
                 if (changed) discardPrefix(connection, transferId, next);
                 transaction.execute("COMMIT");
                 return changed;
+            } catch (SQLException | RuntimeException exception) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                throw exception;
+            }
+        }
+    }
+
+    public static int directWindowEnd(int prefix, int count) {
+        if (prefix < 0 || count < prefix || count > 4370) throw new IllegalArgumentException("Invalid window");
+        return Math.min(count, (prefix / DIRECT_WINDOW + 1) * DIRECT_WINDOW);
+    }
+
+    public boolean acknowledgeDirect(String transferId, String localId, String peerId, int index, int chunkCount)
+            throws SQLException {
+        if (index == -1) return acknowledge(transferId, localId, peerId, index, chunkCount);
+        if (chunkCount < 0 || chunkCount > 4370 || index < 0 || index >= chunkCount)
+            throw new IllegalArgumentException("Invalid acknowledgement index");
+        try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                int prefix;
+                try (var query = connection.prepareStatement("""
+                        SELECT next_chunk FROM file_offers
+                        WHERE transfer_id=? AND source_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
+                        """)) {
+                    query.setString(1, transferId);
+                    query.setString(2, localId);
+                    query.setString(3, peerId);
+                    try (var rows = query.executeQuery()) {
+                        if (!rows.next()) { transaction.execute("ROLLBACK"); return false; }
+                        prefix = rows.getInt(1);
+                    }
+                }
+                int end = directWindowEnd(prefix, chunkCount);
+                if (index < prefix || index >= end) { transaction.execute("ROLLBACK"); return false; }
+                try (var insert = connection.prepareStatement("""
+                        INSERT INTO file_chunk_confirmations(transfer_id,chunk_index) VALUES(?,?)
+                        ON CONFLICT(transfer_id,chunk_index) DO NOTHING
+                        """)) {
+                    insert.setString(1, transferId);
+                    insert.setInt(2, index);
+                    if (insert.executeUpdate() == 0) { transaction.execute("ROLLBACK"); return false; }
+                }
+                int next = contiguousEnd(connection, transferId, prefix, chunkCount);
+                try (var update = connection.prepareStatement("""
+                        UPDATE file_offers SET next_chunk=?,last_progress_at=?,
+                            next_attempt_at=CASE WHEN ?>=? THEN 0 ELSE next_attempt_at END
+                        WHERE transfer_id=? AND source_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
+                        """)) {
+                    update.setInt(1, next);
+                    update.setLong(2, System.currentTimeMillis());
+                    update.setInt(3, next);
+                    update.setInt(4, end);
+                    update.setString(5, transferId);
+                    update.setString(6, localId);
+                    update.setString(7, peerId);
+                    if (update.executeUpdate() != 1) throw new SQLException("File window changed");
+                }
+                discardPrefix(connection, transferId, next);
+                transaction.execute("COMMIT");
+                return true;
             } catch (SQLException | RuntimeException exception) {
                 try { transaction.execute("ROLLBACK"); }
                 catch (SQLException rollback) { exception.addSuppressed(rollback); }

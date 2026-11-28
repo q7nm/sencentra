@@ -159,9 +159,19 @@ public final class LiveFileTransferService implements AutoCloseable {
             offlineUntil.remove(row.transferId());
             if (closed || !progress.find(row.transferId()).filter(row::equals).isPresent()) return;
             if (row.nextChunk() < manifest.chunkCount()) {
-                var chunk = new FileChunkPayload(row.transferId(), manifest.size(), row.nextChunk(),
-                        spool.readCiphertext(row.transferId(), row.nextChunk()));
-                sendAttempt(packet(PacketType.FILE_CHUNK, row.destinationId(), chunk), route, row, retryAt);
+                int end = route.path().size() == 2
+                        ? FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount())
+                        : row.nextChunk() + 1;
+                for (int index = row.nextChunk(); index < end; index++) {
+                    var current = progress.find(row.transferId()).orElse(null);
+                    if (closed || current == null || current.delivered() || current.paused()) break;
+                    if (index < current.nextChunk()) continue;
+                    var chunk = new FileChunkPayload(row.transferId(), manifest.size(), index,
+                            spool.readCiphertext(row.transferId(), index));
+                    Packet packet = packet(PacketType.FILE_CHUNK, row.destinationId(), chunk);
+                    if (index == row.nextChunk()) sendAttempt(packet, route, row, retryAt);
+                    else routing.sendAlongPath(packet, route.path());
+                }
             } else if (row.nextChunk() == manifest.chunkCount()) {
                 byte[] key = spool.copyFileKey(row.transferId());
                 try {
@@ -330,9 +340,12 @@ public final class LiveFileTransferService implements AutoCloseable {
                     || !FileProof.verify(manifest, key, true, ack.index(), ack.proof())) {
                 throw new SecurityException("Invalid file acknowledgement");
             }
-            if (progress.acknowledge(row.transferId(), localId, packet.sourceId(), ack.index(), manifest.chunkCount())) {
+            boolean accepted = packet.path().size() == 2
+                    ? progress.acknowledgeDirect(row.transferId(), localId, packet.sourceId(), ack.index(), manifest.chunkCount())
+                    : progress.acknowledge(row.transferId(), localId, packet.sourceId(), ack.index(), manifest.chunkCount());
+            if (accepted) {
                 offlineUntil.remove(row.transferId());
-                attempts.acknowledged(row.transferId(), row.nextChunk());
+                attempts.acknowledged(row.transferId(), ack.index() == -1 ? row.nextChunk() : ack.index());
                 if (ack.index() == -1) planner.complete(row.transferId());
                 wakeSender();
                 changed.run();

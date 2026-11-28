@@ -67,6 +67,29 @@ public final class FileLiveCheck {
             check(progress.acknowledge(id,a,b,-1,2),"final ack");
             check(progress.find(id).orElseThrow().delivered(),"delivery not persisted");
             check(progress.nextOutgoing(a,now+2000).isEmpty(),"delivered file scheduled");
+
+            String direct = UUID.randomUUID().toString();
+            messages.recordFileOffer(new Message(direct,a,b,new byte[0],new byte[]{1},now,"QUEUED",false,true));
+            messages.recordFileDecision(new Message(UUID.randomUUID().toString(),b,a,new byte[]{1},
+                    new byte[]{2},now,"RECEIVED",false,true),direct,true);
+            var directRow = progress.nextOutgoing(a, now).orElseThrow();
+            check(progress.reserveAttempt(directRow, now, now+30_000), "direct window reserved");
+            check(!progress.acknowledgeDirect(direct,a,c,1,6),"foreign window ACK");
+            check(!progress.acknowledgeDirect(direct,a,b,4,6),"outside window ACK");
+            check(progress.acknowledgeDirect(direct,a,b,2,6),"out-of-order window ACK");
+            check(!progress.acknowledgeDirect(direct,a,b,2,6),"duplicate window ACK");
+            check(progress.find(direct).orElseThrow().nextChunk()==0,"gap skipped");
+            check(progress.acknowledgeDirect(direct,a,b,0,6),"window prefix");
+            check(progress.nextOutgoing(a,now).isEmpty(),"partial window released early");
+            check(new FileProgressStorage(db).acknowledgeDirect(direct,a,b,1,6),"durable gap fill");
+            check(progress.find(direct).orElseThrow().nextChunk()==3,"confirmed gap not restored");
+            check(progress.acknowledgeDirect(direct,a,b,3,6),"window complete");
+            check(progress.nextOutgoing(a,now).orElseThrow().nextChunk()==4,"next window not ready");
+            check(!progress.acknowledgeDirect(direct,a,b,-1,6),"premature window completion");
+            check(progress.acknowledgeDirect(direct,a,b,5,6),"tail out of order");
+            check(progress.acknowledgeDirect(direct,a,b,4,6),"tail gap");
+            check(progress.acknowledgeDirect(direct,a,b,-1,6),"window finish");
+            check(progress.find(direct).orElseThrow().delivered(),"window delivery missing");
         } finally {
             try (var paths = Files.walk(dir)) {
                 for (var p : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);

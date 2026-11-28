@@ -509,3 +509,6 @@ File preparation now commits up to 16 newly encrypted outgoing chunks per transa
 
 
 Live sender is now woken immediately after authenticated durable chunk ACKs (one coalesced wake task, periodic fallback remains). Incoming chunk and ACK paths read authenticated manifest metadata without scanning the chunk list. GTK keeps attachment controls/progress widgets in place and coalesces file-driven refreshes at 200 ms. The transport still uses stop-and-wait, not a multiple-block flight window; disk commit latency and round trips remain limiting factors.
+
+
+Direct live file routes now send bounded aligned windows of up to four chunks, retaining individual authenticated ACKs and durable out-of-order confirmations. Relay routes retain one-chunk attempts and signed relay refusal handling. TCP_NODELAY applies to accepted and outgoing sockets. GTK shows transferred bytes only once per attachment. Actual speed remains dependent on database commits, transport and hardware.

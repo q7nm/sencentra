@@ -76,6 +76,7 @@ public class TcpServer implements AutoCloseable {
 
             try {
                 socket = serverSocket.accept();
+                socket.setTcpNoDelay(true);
 
                 PeerConnection connection = new PeerConnection(
                         socket,
