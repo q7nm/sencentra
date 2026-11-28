@@ -74,6 +74,10 @@ public final class FileTransferService implements AutoCloseable {
     }
 
     public synchronized FileManifest offer(String peerId, Path source) throws Exception {
+        return offer(peerId, source, "", null);
+    }
+
+    public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId) throws Exception {
         ensureOpen();
         if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId)) {
             throw new IllegalArgumentException("Invalid file recipient");
@@ -86,7 +90,7 @@ public final class FileTransferService implements AutoCloseable {
         byte[] key = null;
         try {
             key = spool.copyFileKey(manifest.transferId());
-            messaging.queueFileOffer(manifest, key);
+            messaging.queueFileOffer(manifest, key, caption, replyToMessageId);
             return manifest;
         } catch (Exception exception) {
             try { spool.discard(manifest.transferId()); }

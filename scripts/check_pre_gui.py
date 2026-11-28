@@ -439,6 +439,11 @@ def run_file_offers(classpath):
             b.start()
             wait("offline offer imported", lambda: state(b, transfer) == "PENDING")
             assert b.scalar("SELECT COUNT(*) FROM file_spools") == 0
+            assert b.scalar("SELECT unread FROM messages WHERE message_id=?",transfer)==1
+            assert b.scalar("SELECT length(attachment_metadata) FROM messages WHERE message_id=?",transfer)>29
+            b.command("chats")
+            wait("offline attachment visible in chat summary before acceptance", lambda:
+                 "[FILE offer sample.bin" in b.log.read_text(encoding="utf-8"))
             b.command("file-accept " + transfer)
             wait("manual acceptance", lambda: state(b, transfer) == "ACCEPTED")
             assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?", transfer) == "RECEIVING"
@@ -498,6 +503,68 @@ def run_file_offers(classpath):
                     node.stop()
                 except Exception as error:
                     print("Cleanup:", error)
+
+
+def run_attachment_history(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-attachment-history-") as path:
+        root=pathlib.Path(path)
+        a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
+        nodes=[a,b]
+        source=root/"history sample.bin"
+        source.write_bytes(os.urandom(2048))
+
+        def output(node):
+            return re.sub(r"\x1b\[[0-9;]*m","",node.log.read_text(encoding="utf-8"))
+
+        try:
+            a.start()
+            b.start()
+            a.command("connect 127.0.0.1 "+str(b.port))
+            wait("attachment peer key",lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",b.node_id)==1)
+            a.command("send "+b.node_id+" attachment-parent")
+            parent=wait("parent message",lambda: a.scalar("SELECT message_id FROM messages WHERE control=0"))
+            wait("parent received",lambda: message_status(b,parent)=="RECEIVED")
+            a.command("file-reply "+b.node_id+" "+parent+" "+str(source))
+            transfer=wait("attachment queued",lambda: a.scalar(
+                "SELECT message_id FROM messages WHERE attachment_metadata IS NOT NULL"))
+            wait("attachment received",lambda: b.scalar("SELECT state FROM file_offers WHERE transfer_id=?",transfer)=="PENDING")
+            assert b.scalar("SELECT unread FROM messages WHERE message_id=?",transfer)==1
+            b.command("chats")
+            wait("attachment summary",lambda: "[FILE history sample.bin" in output(b))
+            b.command("history "+a.node_id)
+            wait("attachment reply reference",lambda: "ID: "+transfer+" | Reply to: "+parent in output(b))
+            wait("file offer read receipt",lambda: message_status(a,transfer)=="READ")
+            caption="updated-caption-"+os.urandom(5).hex()
+            a.command("edit "+b.node_id+" "+transfer+" "+caption)
+            wait("caption edit imported",lambda: b.scalar(
+                "SELECT revision FROM message_edits WHERE message_id=?",transfer)==1)
+            b.command("history "+a.node_id)
+            wait("caption displayed",lambda: caption in output(b))
+            b.command("reply "+a.node_id+" "+transfer+" reply-to-file")
+            reply=wait("text reply to attachment queued",lambda: b.scalar(
+                "SELECT message_id FROM messages WHERE source_id=? AND control=0",b.node_id))
+            wait("text reply received",lambda: message_status(a,reply)=="RECEIVED")
+            a.command("history "+b.node_id)
+            wait("text reply points to file",lambda: "ID: "+reply+" | Reply to: "+transfer in output(a))
+            b.command("file-reject "+transfer)
+            wait("file rejected",lambda: a.scalar("SELECT state FROM file_offers WHERE transfer_id=?",transfer)=="REJECTED")
+            b.stop()
+            b.start()
+            b.command("history "+a.node_id)
+            wait("attachment survives restart",lambda: caption in output(b)
+                 and "[FILE history sample.bin | 2048 bytes | REJECTED]" in output(b))
+            assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",transfer)==0
+            assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=? AND attachment_metadata IS NOT NULL",transfer)==1
+            print("SPARK attachment history, caption and reply checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- "+node.name+" ---\n"+node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                node.stop()
 
 
 def run_live_files(classpath):
@@ -1193,6 +1260,7 @@ def main():
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileOfferCheck"],
                        cwd=ROOT, check=True)
         run_file_offers(classpath)
+        run_attachment_history(classpath)
 
     if "file-transit" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transit.FileTransitCheck"],

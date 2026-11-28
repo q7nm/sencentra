@@ -10,7 +10,14 @@ public record ConversationMessage(
         boolean outgoing,
         boolean unread,
         String replyToMessageId,
-        long revision) {
+        long revision,
+        FileAttachment attachment) {
+
+    public ConversationMessage(String messageId, String peerId, String sourceId,
+            String text, long createdAt, String status, boolean outgoing, boolean unread,
+            String replyToMessageId, long revision) {
+        this(messageId, peerId, sourceId, text, createdAt, status, outgoing, unread, replyToMessageId, revision, null);
+    }
 
     public boolean edited() {
         return revision > 0;

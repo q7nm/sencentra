@@ -1,6 +1,8 @@
 package io.github.q7nm.spark.messaging;
 
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import io.github.q7nm.spark.messaging.model.FileAttachment;
+import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.messaging.model.MessageContent;
@@ -136,8 +138,13 @@ public class MessagingService {
     }
 
     public void queueFileOffer(FileManifest manifest, byte[] key) throws Exception {
+        queueFileOffer(manifest, key, "", null);
+    }
+
+    public void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId) throws Exception {
         if (!identity.nodeId().equals(manifest.sourceId())) throw new SecurityException("Wrong file author");
-        try (var control = FileControl.offer(manifest, key)) {
+        validateReplyTarget(manifest.destinationId(), replyToMessageId);
+        try (var control = FileControl.offer(new FileAttachmentMetadata(manifest, caption, replyToMessageId), key)) {
             queueFileControl(manifest.destinationId(), manifest.transferId(), control);
         }
     }
@@ -188,7 +195,8 @@ public class MessagingService {
                 return inserted;
             }
             if (control.type() == FileControl.Type.OFFER) {
-                messageStorage.recordFileOffer(queued, control.manifest().createdAt());
+                recordAttachmentOffer(queued, control);
+                notifyConversationsChanged();
             } else if (FileControl.isLifecycle(control.type())) {
                 messageStorage.recordFileLifecycle(queued, control.transferId(), control.type(), control.revision());
             } else {
@@ -199,6 +207,18 @@ public class MessagingService {
             return true;
         } finally {
             Arrays.fill(plain, (byte) 0);
+            if (sealed != null) Arrays.fill(sealed, (byte) 0);
+        }
+    }
+
+    private boolean recordAttachmentOffer(Message message, FileControl offer) throws Exception {
+        byte[] metadata = offer.attachment().encode();
+        byte[] sealed = null;
+        try {
+            sealed = historyEncryptionService.encrypt(metadata, message.messageId(), message.sourceId(), message.destinationId());
+            return messageStorage.recordFileOffer(message, offer.manifest().createdAt(), sealed);
+        } finally {
+            Arrays.fill(metadata, (byte) 0);
             if (sealed != null) Arrays.fill(sealed, (byte) 0);
         }
     }
@@ -261,17 +281,7 @@ public class MessagingService {
             throw new IllegalArgumentException("Invalid destination ID");
         }
         var content = new MessageContent(text, replyToMessageId);
-        if (replyToMessageId != null) {
-            var original = messageStorage.findMessageById(replyToMessageId)
-                    .orElseThrow(() -> new IllegalArgumentException("Reply target not found"));
-            boolean sameConversation = (identity.nodeId().equals(original.sourceId())
-                    && destinationId.equals(original.destinationId()))
-                    || (destinationId.equals(original.sourceId())
-                    && identity.nodeId().equals(original.destinationId()));
-            if (!sameConversation || original.control() || original.localPayload() == null) {
-                throw new IllegalArgumentException("Reply target is not in this conversation");
-            }
-        }
+        validateReplyTarget(destinationId, replyToMessageId);
 
         String messageId = UUID.randomUUID().toString();
         long createdAt = System.currentTimeMillis();
@@ -292,15 +302,30 @@ public class MessagingService {
         }
     }
 
+    private void validateReplyTarget(String destinationId, String replyToMessageId) throws SQLException {
+        if (replyToMessageId != null) {
+            var original = messageStorage.findMessageById(replyToMessageId)
+                    .orElseThrow(() -> new IllegalArgumentException("Reply target not found"));
+            boolean sameConversation = (identity.nodeId().equals(original.sourceId())
+                    && destinationId.equals(original.destinationId()))
+                    || (destinationId.equals(original.sourceId())
+                    && identity.nodeId().equals(original.destinationId()));
+            if (!sameConversation || !original.visible() || original.deleted() || original.localPayload() == null) {
+                throw new IllegalArgumentException("Reply target is not in this conversation");
+            }
+        }
+    }
+
     public synchronized long editMessage(String destinationId, String messageId, String text)
             throws Exception {
         var original = messageStorage.findMessageById(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Edit target not found"));
-        if (original.control() || !identity.nodeId().equals(original.sourceId())
+        if (!original.visible() || !identity.nodeId().equals(original.sourceId())
                 || !original.destinationId().equals(destinationId) || original.localPayload() == null) {
             throw new IllegalArgumentException("Only your own messages in this conversation can be edited");
         }
 
+        if (original.fileOffer()) FileAttachmentMetadata.validateCaption(text);
         long revision = Math.addExact(messageStorage.findEditRevision(messageId), 1);
         String controlId = UUID.randomUUID().toString();
         byte[] plaintext = MessageContent.edit(messageId, revision, text).encode();
@@ -325,6 +350,8 @@ public class MessagingService {
 
     public synchronized boolean deleteMessage(String peerId, String messageId, boolean forEveryone)
             throws Exception {
+        if (messageStorage.findMessageById(messageId).filter(Message::fileOffer).isPresent())
+            throw new IllegalStateException("File attachment deletion is not available yet");
         Message deletion = null;
         byte[] plaintext = null;
         byte[] local = null;
@@ -351,7 +378,7 @@ public class MessagingService {
             try (var file = FileControl.decode(plaintext)) {
                 file.validateFor(received.messageId(), received.sourceId(), received.destinationId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
-                        ? messageStorage.recordFileOffer(received, file.manifest().createdAt())
+                        ? recordAttachmentOffer(received, file)
                         : file.type() == FileControl.Type.COMPLETE
                         ? recordFileCompletion(received, file)
                         : FileControl.isLifecycle(file.type())
@@ -370,6 +397,8 @@ public class MessagingService {
         }
         if (!content.isEdit()) return messageStorage.importVisibleMessage(received);
 
+        if (messageStorage.findMessageById(content.editMessageId()).filter(Message::fileOffer).isPresent())
+            FileAttachmentMetadata.validateCaption(content.text());
         byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(),
                 received.sourceId(), received.destinationId());
         try {
@@ -688,6 +717,7 @@ public class MessagingService {
 
     private ConversationMessage toConversationMessage(Message message, String peerId)
             throws Exception {
+        if (message.fileOffer()) return toAttachmentMessage(message, peerId);
         byte[] localPayload = message.localPayload();
         byte[] plaintext = null;
         try {
@@ -722,6 +752,48 @@ public class MessagingService {
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
             if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+        }
+    }
+
+    private ConversationMessage toAttachmentMessage(Message message, String peerId) throws Exception {
+        var row = messageStorage.findAttachment(message.messageId()).orElseThrow();
+        byte[] local = row.metadata();
+        byte[] plain = null;
+        try {
+            plain = historyEncryptionService.decrypt(local, message.messageId(), message.sourceId(), message.destinationId());
+            var metadata = FileAttachmentMetadata.decode(plain);
+            var manifest = metadata.manifest();
+            if (!manifest.transferId().equals(message.messageId()) || !manifest.sourceId().equals(message.sourceId())
+                    || !manifest.destinationId().equals(message.destinationId()))
+                throw new GeneralSecurityException("Invalid attachment history context");
+            String caption = metadata.caption();
+            long revision = 0;
+            var edit = messageStorage.findEdit(message.messageId());
+            if (edit.isPresent()) {
+                byte[] encrypted = edit.get().localPayload();
+                byte[] decoded = null;
+                try {
+                    decoded = historyEncryptionService.decrypt(encrypted, message.messageId(), message.sourceId(), message.destinationId());
+                    var content = MessageContent.decode(decoded);
+                    if (!content.isEdit() || !message.messageId().equals(content.editMessageId())
+                            || content.revision() != edit.get().revision())
+                        throw new GeneralSecurityException("Invalid attachment caption edit");
+                    FileAttachmentMetadata.validateCaption(content.text());
+                    caption = content.text();
+                    revision = content.revision();
+                } finally {
+                    if (decoded != null) Arrays.fill(decoded, (byte) 0);
+                    Arrays.fill(encrypted, (byte) 0);
+                }
+            }
+            var attachment = new FileAttachment(message.messageId(), manifest.fileName(), manifest.mediaType(),
+                    manifest.size(), row.state(), row.delivered(), row.paused(), row.spoolState());
+            return new ConversationMessage(message.messageId(), peerId, message.sourceId(), caption,
+                    message.createdAt(), message.status(), identity.nodeId().equals(message.sourceId()), message.unread(),
+                    metadata.replyToMessageId(), revision, attachment);
+        } finally {
+            if (plain != null) Arrays.fill(plain, (byte) 0);
+            Arrays.fill(local, (byte) 0);
         }
     }
 

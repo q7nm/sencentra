@@ -98,6 +98,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "edit" -> editMessage(parts);
                 case "delete" -> deleteMessage(parts);
                 case "file-offer" -> offerFile(parts);
+                case "file-reply" -> offerFileReply(parts);
                 case "file-offers" -> listFileOffers(parts);
                 case "file-accept" -> decideFile(parts, true);
                 case "file-reject" -> decideFile(parts, false);
@@ -369,6 +370,14 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println("File offer queued: " + manifest.transferId());
     }
 
+    private void offerFileReply(String[] parts) throws Exception {
+        if (parts.length != 3) throw new IllegalArgumentException("Usage: file-reply <nodeId> <messageId> <path>");
+        String[] target = parts[2].split("\\s+", 2);
+        if (target.length != 2) throw new IllegalArgumentException("Usage: file-reply <nodeId> <messageId> <path>");
+        var manifest = runtime.getFileTransfers().offer(parts[1], java.nio.file.Path.of(target[1]), "", target[0]);
+        System.out.println("File offer queued: " + manifest.transferId());
+    }
+
     private void listFileOffers(String[] parts) throws Exception {
         int offset = parts.length >= 2 ? Integer.parseInt(parts[1]) : 0;
         if (parts.length > 2) throw new IllegalArgumentException("Usage: file-offers [offset]");
@@ -432,7 +441,7 @@ public final class ConsoleApplication implements AutoCloseable {
 
             System.out.println(ConsoleColors.gray(timestamp)
                     + " " + ConsoleColors.cyan(direction)
-                    + " " + message.text()
+                    + " " + historyText(message)
                     + (message.edited() ? " " + ConsoleColors.gray("(edited v" + message.revision() + ")") : "")
                     + " " + ConsoleColors.gray("[" + message.status() + "]"));
             System.out.println(ConsoleColors.gray("  ID: " + message.messageId()
@@ -445,6 +454,14 @@ public final class ConsoleApplication implements AutoCloseable {
                 .map(ConversationMessage::messageId).toList());
     }
 
+    private String historyText(ConversationMessage message) {
+        var file = message.attachment();
+        if (file == null) return message.text();
+        return "[FILE " + file.fileName() + " | " + file.size() + " bytes | "
+                + (file.delivered() ? "DELIVERED" : file.state()) + (file.paused() ? "/PAUSED" : "") + "]"
+                + (message.text().isEmpty() ? "" : " " + message.text());
+    }
+
     private void showChats(String[] parts) throws Exception {
         int limit = parts.length > 1 ? Integer.parseInt(parts[1]) : 50;
         int offset = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
@@ -453,7 +470,7 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println(ConsoleColors.bold("Conversations"));
         for (var chat : chats) {
             var last = chat.lastMessage();
-            String preview = last.text().replaceAll("\\p{Cntrl}", " ").strip();
+            String preview = historyText(last).replaceAll("\\p{Cntrl}", " ").strip();
             if (preview.length() > 80) {
                 int end = preview.offsetByCodePoints(0,
                         Math.min(80, preview.codePointCount(0, preview.length())));
@@ -756,6 +773,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("edit <nodeId> <messageId> <text>", "Edit your own message");
         printCommand("delete <nodeId> <messageId> [local|both]", "Delete locally or revoke your own message");
         printCommand("file-offer <nodeId> <path>", "Prepare and offer an encrypted file");
+        printCommand("file-reply <nodeId> <messageId> <path>", "Reply with an encrypted file");
         printCommand("file-offers [offset]", "List incoming and outgoing file offers");
         printCommand("file-accept <transferId>", "Reserve space and accept a file offer");
         printCommand("file-reject <transferId>", "Reject a file offer");

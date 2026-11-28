@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 11;
+    private static final int SCHEMA_VERSION = 12;
 
     private final Path databasePath;
 
@@ -133,6 +133,8 @@ public class DatabaseManager {
                             control INTEGER NOT NULL DEFAULT 0 CHECK (control IN (0, 1)),
                             read_receipt_pending INTEGER NOT NULL DEFAULT 0 CHECK (read_receipt_pending IN (0, 1)),
                             file_offer_record INTEGER NOT NULL DEFAULT 0 CHECK(file_offer_record IN (0,1)),
+                            attachment_metadata BLOB CHECK(attachment_metadata IS NULL OR length(attachment_metadata) BETWEEN 1 AND 8192),
+                            attachment_terminal TEXT CHECK(attachment_terminal IS NULL OR attachment_terminal IN ('REJECTED','CANCELLED','EXPIRED')),
                             depends_on TEXT REFERENCES messages(message_id) ON DELETE CASCADE,
                             CHECK (depends_on IS NULL OR control=1)
                         )
@@ -388,6 +390,16 @@ public class DatabaseManager {
                 statement.execute("""
                         CREATE INDEX idx_peer_addresses_node_id
                         ON peer_addresses(node_id)
+                        """);
+
+                statement.execute("""
+                        CREATE TRIGGER archive_file_attachment_state
+                        BEFORE DELETE ON file_offers
+                        WHEN OLD.state IN ('REJECTED','CANCELLED','EXPIRED')
+                        BEGIN
+                            UPDATE messages SET attachment_terminal=OLD.state
+                            WHERE message_id=OLD.transfer_id AND attachment_metadata IS NOT NULL;
+                        END
                         """);
 
                 statement.execute("""

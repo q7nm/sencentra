@@ -9,7 +9,14 @@ public record Message(
         long createdAt,
         String status,
         boolean unread,
-        boolean control) {
+        boolean control,
+        boolean fileOffer) {
+
+    public Message(String messageId, String sourceId, String destinationId,
+            byte[] encryptedPayload, byte[] localPayload, long createdAt, String status,
+            boolean unread, boolean control) {
+        this(messageId, sourceId, destinationId, encryptedPayload, localPayload, createdAt, status, unread, control, false);
+    }
 
     public Message(String messageId, String sourceId, String destinationId,
             byte[] encryptedPayload, byte[] localPayload, long createdAt, String status, boolean unread) {
@@ -50,10 +57,13 @@ public record Message(
             throw new IllegalArgumentException("Status must not be empty");
         }
 
-        if (control && unread) throw new IllegalArgumentException("Control message cannot be unread");
+        if (fileOffer && !control) throw new IllegalArgumentException("Invalid file offer marker");
+        if (control && unread && !fileOffer) throw new IllegalArgumentException("Control message cannot be unread");
         encryptedPayload = encryptedPayload.clone();
         localPayload = localPayload == null ? null : localPayload.clone();
     }
+
+    public boolean visible() { return !control || fileOffer; }
 
     public boolean deleted() {
         return "DELETED".equals(status);

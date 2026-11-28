@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.protocol.payload.files;
 
 import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -20,36 +21,40 @@ public final class FileControl implements AutoCloseable {
 
     private final Type type;
     private final String transferId;
-    private final FileManifest manifest;
+    private final FileAttachmentMetadata attachment;
     private byte[] key;
     private final long revision;
 
-    private FileControl(Type type, String transferId, FileManifest manifest, byte[] key, long revision) {
+    private FileControl(Type type, String transferId, FileAttachmentMetadata attachment, byte[] key, long revision) {
         this.type = Objects.requireNonNull(type);
         if (transferId == null || !UUID.fromString(transferId).toString().equals(transferId)) {
             throw new IllegalArgumentException("Invalid file transfer ID");
         }
         this.transferId = transferId;
-        this.manifest = manifest;
+        this.attachment = attachment;
         if (isLifecycle(type) ? revision <= 0 : revision != 0) throw new IllegalArgumentException("Invalid file control revision");
         this.revision = revision;
         if (type == Type.OFFER) {
-            if (manifest == null || !transferId.equals(manifest.transferId())
+            if (attachment == null || !transferId.equals(attachment.manifest().transferId())
                     || key == null || key.length != KEY_BYTES) {
                 throw new IllegalArgumentException("Invalid file offer");
             }
             this.key = key.clone();
         } else if (type == Type.COMPLETE) {
-            if (manifest != null || key == null || key.length != KEY_BYTES)
+            if (attachment != null || key == null || key.length != KEY_BYTES)
                 throw new IllegalArgumentException("Invalid file completion proof");
             this.key = key.clone();
-        } else if (manifest != null || key != null) {
+        } else if (attachment != null || key != null) {
             throw new IllegalArgumentException("Invalid file decision");
         }
     }
 
     public static FileControl offer(FileManifest manifest, byte[] key) {
-        return new FileControl(Type.OFFER, manifest.transferId(), manifest, key, 0);
+        return offer(new FileAttachmentMetadata(manifest, "", null), key);
+    }
+
+    public static FileControl offer(FileAttachmentMetadata attachment, byte[] key) {
+        return new FileControl(Type.OFFER, attachment.manifest().transferId(), attachment, key, 0);
     }
 
     public static FileControl decision(String id, boolean accepted) {
@@ -77,7 +82,8 @@ public final class FileControl implements AutoCloseable {
     public long revision() { return revision; }
     public Type type() { return type; }
     public String transferId() { return transferId; }
-    public FileManifest manifest() { return manifest; }
+    public FileManifest manifest() { return attachment == null ? null : attachment.manifest(); }
+    public FileAttachmentMetadata attachment() { return attachment; }
     public byte[] copyKey() {
         if (type != Type.OFFER || key == null) throw new IllegalStateException("File key unavailable");
         return key.clone();
@@ -85,8 +91,8 @@ public final class FileControl implements AutoCloseable {
 
     public void validateFor(String messageId, String sourceId, String destinationId) {
         if (type == Type.OFFER) {
-            if (!transferId.equals(messageId) || !manifest.sourceId().equals(sourceId)
-                    || !manifest.destinationId().equals(destinationId)) {
+            if (!transferId.equals(messageId) || !manifest().sourceId().equals(sourceId)
+                    || !manifest().destinationId().equals(destinationId)) {
                 throw new SecurityException("File offer context mismatch");
             }
         } else if (transferId.equals(messageId)) {
@@ -112,7 +118,7 @@ public final class FileControl implements AutoCloseable {
         };
         if (type == Type.OFFER) {
             if (key == null) throw new IllegalStateException("File offer is closed");
-            byte[] metadata = manifest.encode();
+            byte[] metadata = attachment.encode();
             return ByteBuffer.allocate(4 + KEY_BYTES + metadata.length)
                     .put((byte) 0xff).put((byte) 'S').put((byte) 'P').put(tag)
                     .put(key).put(metadata).array();
@@ -133,7 +139,7 @@ public final class FileControl implements AutoCloseable {
         buffer.position(4);
         if (data[3] == OFFER) {
             if (buffer.remaining() <= KEY_BYTES
-                    || buffer.remaining() > KEY_BYTES + FileManifest.MAX_MANIFEST_BYTES) {
+                    || buffer.remaining() > KEY_BYTES + FileAttachmentMetadata.MAX_ENCODED_BYTES) {
                 throw new IOException("Invalid file offer length");
             }
             byte[] key = new byte[KEY_BYTES];
@@ -141,7 +147,7 @@ public final class FileControl implements AutoCloseable {
             try {
                 byte[] metadata = new byte[buffer.remaining()];
                 buffer.get(metadata);
-                return offer(FileManifest.decode(metadata), key);
+                return offer(FileAttachmentMetadata.decode(metadata), key);
             } finally {
                 Arrays.fill(key, (byte) 0);
             }

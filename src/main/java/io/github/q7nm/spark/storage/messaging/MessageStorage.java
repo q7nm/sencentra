@@ -99,6 +99,12 @@ public class MessageStorage {
     }
 
     public boolean recordFileOffer(Message message, long manifestCreatedAt) throws SQLException {
+        return recordFileOffer(message, manifestCreatedAt, null);
+    }
+
+    public boolean recordFileOffer(Message message, long manifestCreatedAt, byte[] attachmentMetadata) throws SQLException {
+        if (attachmentMetadata != null && (attachmentMetadata.length == 0 || attachmentMetadata.length > 8192))
+            throw new IllegalArgumentException("Invalid encrypted attachment metadata");
         long now = message.createdAt();
         boolean expired = manifestCreatedAt <= now - FILE_OFFER_TTL;
         if (manifestCreatedAt <= 0 || manifestCreatedAt > now + java.util.concurrent.TimeUnit.MINUTES.toMillis(5)
@@ -117,8 +123,14 @@ public class MessageStorage {
                     connection.rollback();
                     return false;
                 }
-                try (var mark = connection.prepareStatement("UPDATE messages SET file_offer_record=1 WHERE message_id=?")) {
-                    mark.setString(1, message.messageId());
+                try (var mark = connection.prepareStatement("""
+                        UPDATE messages SET file_offer_record=1,attachment_metadata=?,attachment_terminal=?,
+                            unread=? WHERE message_id=?
+                        """)) {
+                    mark.setBytes(1, attachmentMetadata);
+                    mark.setString(2, expired && attachmentMetadata != null ? "EXPIRED" : null);
+                    mark.setInt(3, attachmentMetadata != null && "RECEIVED".equals(message.status()) ? 1 : 0);
+                    mark.setString(4, message.messageId());
                     mark.executeUpdate();
                 }
                 if (expired) {
@@ -468,12 +480,33 @@ public class MessageStorage {
                 result.getLong(5), result.getLong(6), result.getInt(7)!=0, result.getInt(8)!=0, result.getInt(9)!=0);
     }
 
+    public record AttachmentRow(byte[] metadata, String state, boolean delivered, boolean paused, String spoolState) {
+        public AttachmentRow { metadata = metadata.clone(); }
+        @Override public byte[] metadata() { return metadata.clone(); }
+    }
+
+    public Optional<AttachmentRow> findAttachment(String messageId) throws SQLException {
+        try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement("""
+                SELECT m.attachment_metadata, COALESCE(f.state,m.attachment_terminal,'EXPIRED') AS attachment_state,
+                    COALESCE(f.delivered,0),COALESCE(f.source_paused,0) OR COALESCE(f.destination_paused,0),s.state
+                FROM messages m LEFT JOIN file_offers f ON f.transfer_id=m.message_id
+                    LEFT JOIN file_spools s ON s.transfer_id=m.message_id
+                WHERE m.message_id=? AND m.attachment_metadata IS NOT NULL AND m.status<>'DELETED'
+                """)) {
+            query.setString(1, messageId);
+            try (var row = query.executeQuery()) {
+                return row.next() ? Optional.of(new AttachmentRow(row.getBytes(1),row.getString(2),
+                        row.getInt(3)!=0,row.getInt(4)!=0,row.getString(5))) : Optional.empty();
+            }
+        }
+    }
+
     public Optional<Message> findMessageById(String messageId)
             throws SQLException {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread, control
+                       encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
                 FROM messages
                 WHERE message_id = ?
                 """;
@@ -502,8 +535,8 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread, control
-                FROM messages WHERE control=0 AND status<>'DELETED'
+                       encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
+                FROM messages WHERE (control=0 OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
                 ORDER BY created_at DESC
                 LIMIT ?
                 """;
@@ -534,9 +567,9 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread, control
+                       encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
                 FROM messages
-                WHERE control=0 AND local_payload IS NOT NULL AND (
+                WHERE (control=0 OR attachment_metadata IS NOT NULL) AND local_payload IS NOT NULL AND (
                     (source_id = ? AND destination_id = ?)
                     OR (source_id = ? AND destination_id = ?))
                 ORDER BY created_at DESC, rowid DESC
@@ -578,11 +611,11 @@ public class MessageStorage {
                            ) AS unread_count,
                            m.rowid AS sequence
                     FROM messages m
-                    WHERE control=0 AND local_payload IS NOT NULL
+                    WHERE (control=0 OR attachment_metadata IS NOT NULL) AND local_payload IS NOT NULL
                       AND (source_id = ? OR destination_id = ?)
                 )
                 SELECT m.message_id, m.source_id, m.destination_id,
-                       m.encrypted_payload, m.local_payload, m.created_at, m.status, m.unread, m.control,
+                       m.encrypted_payload, m.local_payload, m.created_at, m.status, m.unread, m.control, (m.attachment_metadata IS NOT NULL) AS file_visible,
                        r.peer_id, r.unread_count,
                        COALESCE(NULLIF(c.nickname, ''),
                        NULLIF(p.display_name, ''), r.peer_id) AS label
@@ -621,7 +654,7 @@ public class MessageStorage {
         String sql = """
                 UPDATE messages SET unread = 0, read_receipt_pending = 1
                 WHERE source_id = ? AND destination_id = ?
-                  AND status = 'RECEIVED' AND control=0 AND unread = 1 AND message_id = ?
+                  AND status = 'RECEIVED' AND (control=0 OR attachment_metadata IS NOT NULL) AND unread = 1 AND message_id = ?
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -648,7 +681,7 @@ public class MessageStorage {
         String sql = """
                 UPDATE messages SET unread = 0, read_receipt_pending = 1
                 WHERE source_id = ? AND destination_id = ?
-                  AND status = 'RECEIVED' AND control=0 AND unread = 1
+                  AND status = 'RECEIVED' AND (control=0 OR attachment_metadata IS NOT NULL) AND unread = 1
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -666,7 +699,7 @@ public class MessageStorage {
         try (var connection = databaseManager.getConnection();
                 var query = connection.prepareStatement("""
                         SELECT message_id, source_id FROM messages
-                        WHERE destination_id=? AND control=0 AND status='RECEIVED'
+                        WHERE destination_id=? AND (control=0 OR attachment_metadata IS NOT NULL) AND status='RECEIVED'
                             AND read_receipt_pending=1
                         ORDER BY created_at, message_id LIMIT 1
                         """)) {
@@ -688,7 +721,7 @@ public class MessageStorage {
                 try (var update = connection.prepareStatement("""
                         UPDATE messages SET read_receipt_pending=0
                         WHERE message_id=? AND source_id=? AND destination_id=?
-                            AND control=0 AND status='RECEIVED' AND unread=0 AND read_receipt_pending=1
+                            AND (control=0 OR attachment_metadata IS NOT NULL) AND status='RECEIVED' AND unread=0 AND read_receipt_pending=1
                         """)) {
                     update.setString(1, originalId);
                     update.setString(2, receipt.destinationId());
@@ -721,7 +754,7 @@ public class MessageStorage {
                 }
                 try (var update = connection.prepareStatement("""
                         UPDATE messages SET status='READ', next_attempt_at=0
-                        WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                        WHERE message_id=? AND source_id=? AND destination_id=? AND (control=0 OR attachment_metadata IS NOT NULL)
                             AND status IN ('QUEUED','SENT','DELIVERED')
                             AND (status='DELIVERED' OR length(encrypted_payload)>0
                                 OR EXISTS (SELECT 1 FROM offline_placement_history h
@@ -781,7 +814,7 @@ public class MessageStorage {
                 try (var update = connection.prepareStatement("""
                         INSERT INTO message_edits(message_id,revision,local_payload)
                         SELECT message_id,?,? FROM messages
-                        WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                        WHERE message_id=? AND source_id=? AND destination_id=? AND (control=0 OR attachment_metadata IS NOT NULL)
                             AND status IN ('QUEUED','SENT','DELIVERED','READ')
                             AND COALESCE((SELECT revision FROM message_edits WHERE message_id=?),0)=?
                         ON CONFLICT(message_id) DO UPDATE SET revision=excluded.revision,
@@ -824,7 +857,7 @@ public class MessageStorage {
                 String originalStatus = null;
                 try (var original = connection.prepareStatement("""
                         SELECT status FROM messages WHERE message_id=? AND source_id=? AND destination_id=?
-                            AND control=0 AND status IN ('RECEIVED','DELETED')
+                            AND (control=0 OR attachment_metadata IS NOT NULL) AND status IN ('RECEIVED','DELETED')
                         """)) {
                     original.setString(1, originalId);
                     original.setString(2, control.sourceId());
@@ -882,7 +915,7 @@ public class MessageStorage {
             throws SQLException {
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread, control
+                       encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
                 FROM messages
                 WHERE source_id = ? AND local_payload IS NOT NULL
                   AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
@@ -1201,7 +1234,7 @@ public class MessageStorage {
                 resultSet.getBytes("local_payload"),
                 resultSet.getLong("created_at"),
                 resultSet.getString("status"),
-                resultSet.getInt("unread") != 0, resultSet.getInt("control") != 0);
+                resultSet.getInt("unread") != 0, resultSet.getInt("control") != 0, resultSet.getInt("file_visible") != 0);
     }
 
     public boolean saveMessageIfAbsent(Message message) throws SQLException {
