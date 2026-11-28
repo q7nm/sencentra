@@ -6,8 +6,8 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.3 main window + Enter реализованы, ждут сборки/ручной проверки.** Владелец принял 23.2 сообщением «Норм, давай дальше»; далее 23.4 отправка/прочтение/действия сообщений.
-- **CI:** 15ce0f5 / 46145232805 success; 65af412 / 46146665915 и 5341fcb / 46147505110 in_progress на момент проверки. Новый коммит требует своего CI.
+- **Точка продолжения: 23.4 text chat actions реализованы, ждут сборки/ручной проверки.** Владелец перешёл дальше после 23.3; далее 23.5 attachments.
+- **CI:** 65af412 / 46146665915 success; 5341fcb / 46147505110 и 9723cf3 / 46147814461 in_progress на момент проверки. Новый коммит требует своего CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
@@ -234,7 +234,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
 | 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.2 приняты владельцем; 23.3 main window + Enter реализованы, ожидают проверки |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.3 приняты по переходу владельца; 23.4 text chat actions реализованы, ожидают проверки |
 
 **Правила подсчёта:**
 
@@ -915,3 +915,9 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 - Владелец подтвердил 23.2 («Норм, давай дальше») и попросил Enter на unlock. Parent 5341fcb9b03b7264fdbd66e0a0ba669f1ad2923a, оба GUI CI in_progress. 22/23. PasswordEntry.onActivate: existing unlock, creation first field focuses confirmation, confirmation submits; same guarded handler as button. Focus first field initially/on failure.
 - GtkMainWindow: side navigation Chats/Contacts/Archive, 50-entry pages (lookahead one), local saved contact search, pinned/unread/preview, directly connected peer count, local ID, read-only chronological history with older/newer pages, attachment label/status. Existing ChatService/ContactService/NodeRuntime APIs, no business logic duplicated. Worker handles DB snapshots; one in-flight request plus dirty flag; idle invalidation coalesces events and stale request results discarded. Subscription removed on close; worker completes before runtime/vault close. No automatic markRead or notification focus suppression yet, composer deliberately disabled; directory picker/manual add next profile/contact stage. No wire/schema changes.
 - Verify locally: mvn compile exec:exec@gtk, Enter for existing/create, chats/contacts/archive/search, switch quickly, history pages, incoming refresh, close/restart. Agent did not compile/run GTK. Core --all CI on every push; no native GUI smoke test yet. Next 23.4 send/read/typing and message actions.
+
+
+### Журнал: 23.4 text chat actions (28.11.2026)
+
+- Владелец «Дальше» после 9723cf3; parent 9723cf36258581a155f0a744d5c46165c4060ada. CI 65af412 success; parent and 5341fcb pending. GtkMainWindow text composer TextView, Enter/Shift+Enter, reply, edit own text, retry expired, local/remote delete with inline confirmation, explicit Mark page read (only displayed unread IDs, core privacy), live typing indicator and throttled typing while active window/actual recent input. Asynchronous actions via core completion stages, GTK idle dispatch, one pending operation; preserve draft on failure and up to 64 inactive in-memory drafts; no draft persistence. Read receipt not automatic on selection, no notification focus suppression yet. File actions, forwarding and contact picker later. Schema/wire/core unchanged.
+- Verify locally mvn compile exec:exec@gtk on two existing contacts: multiline, send, reply, edit, delete/cancel, mark page read, typing expiry, offline send and switch draft. Native GTK compile/run not performed by agent; CI full core automatic. Next 23.5 attachments/progress; forwarding picker and conversation management still open. 

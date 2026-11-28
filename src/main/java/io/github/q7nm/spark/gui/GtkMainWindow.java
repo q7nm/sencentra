@@ -6,6 +6,17 @@ import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
+import org.gnome.gdk.ModifierType;
+import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.TextView;
+import org.gnome.gtk.TextIter;
+import org.gnome.gtk.WrapMode;
+import java.lang.foreign.Arena;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
@@ -56,6 +67,21 @@ final class GtkMainWindow {
     private final Button chats = Button.withLabel("Chats");
     private final Button contacts = Button.withLabel("Contacts");
     private final Button archive = Button.withLabel("Archive");
+    private final TextView composer = new TextView();
+    private final Button send = Button.withLabel("Send");
+    private final Button markRead = Button.withLabel("Mark page read");
+    private final Label typing = new Label("");
+    private final Label context = new Label("");
+    private final Label actionStatus = new Label("");
+    private final Button cancelContext = Button.withLabel("Cancel");
+    private final Button confirm = Button.withLabel("Confirm");
+    private final Map<String, Draft> drafts = new LinkedHashMap<>();
+    private record Draft(String text, String reply, String edit, String original, String description) {}
+    private String replyId, editId, originalDraft, description = "";
+    private Runnable confirmation;
+    private boolean actionPending, programmaticChange;
+    private long lastInput;
+    private String typingPeer;
     private Mode mode = Mode.CHATS;
     private int offset;
     private int historyOffset;
@@ -129,14 +155,65 @@ final class GtkMainWindow {
         Box historyPages = new Box(Orientation.HORIZONTAL, 4);
         historyPages.append(older);
         historyPages.append(newer);
+        historyPages.append(markRead);
         chat.append(historyPages);
         chat.append(scroll(messages));
         status.setWrap(true);
         chat.append(status);
-        Label composer = new Label("Message composition will be enabled in the next step.");
-        composer.setWrap(true);
-        composer.addCssClass("dim-label");
-        chat.append(composer);
+        chat.append(typing);
+        Box contextBar = new Box(Orientation.HORIZONTAL, 4);
+        context.setWrap(true);
+        context.setHexpand(true);
+        context.setHalign(Align.START);
+        contextBar.append(context);
+        contextBar.append(confirm);
+        contextBar.append(cancelContext);
+        chat.append(contextBar);
+        composer.setWrapMode(WrapMode.WORD_CHAR);
+        ScrolledWindow input = new ScrolledWindow();
+        input.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        input.setSizeRequest(-1, 84);
+        input.setChild(composer);
+        Box composeRow = new Box(Orientation.HORIZONTAL, 6);
+        input.setHexpand(true);
+        composeRow.append(input);
+        composeRow.append(send);
+        chat.append(composeRow);
+        actionStatus.setWrap(true);
+        chat.append(actionStatus);
+        send.onClicked(this::submit);
+        markRead.onClicked(this::markDisplayedRead);
+        confirm.onClicked(() -> {
+            Runnable action = confirmation;
+            if (action == null || actionPending) return;
+            confirmation = null;
+            updateComposer();
+            action.run();
+        });
+        cancelContext.onClicked(this::cancelAction);
+        composer.getBuffer().onChanged(() -> {
+            if (!programmaticChange) lastInput = System.nanoTime();
+            updateComposer();
+        });
+        EventControllerKey keys = new EventControllerKey();
+        keys.setPropagationPhase(PropagationPhase.CAPTURE);
+        keys.onKeyPressed((key, code, modifiers) -> {
+            if ((key == 0xff0d || key == 0xff8d)
+                    && !modifiers.contains(ModifierType.SHIFT_MASK)
+                    && !modifiers.contains(ModifierType.CONTROL_MASK)
+                    && !modifiers.contains(ModifierType.ALT_MASK)) {
+                submit();
+                return true;
+            }
+            return false;
+        });
+        composer.addController(keys);
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 500, () -> {
+            if (closed.get()) return false;
+            updateTyping();
+            return true;
+        });
+        updateComposer();
         root.append(chat);
         window.setChild(root);
 
@@ -149,6 +226,7 @@ final class GtkMainWindow {
         older.onClicked(() -> { historyOffset += PAGE_SIZE; refresh(); });
         newer.onClicked(() -> { historyOffset = Math.max(0, historyOffset - PAGE_SIZE); refresh(); });
         window.onCloseRequest(() -> {
+            stopTyping();
             closed.set(true);
             unsubscribe.run();
             return false;
@@ -182,8 +260,23 @@ final class GtkMainWindow {
     }
 
     private void select(Row row) {
+        if (actionPending) return;
         if (Objects.equals(selected, row.peerId()) && historyOffset == 0) return;
+        if (!Objects.equals(selected, row.peerId())) {
+            if (!saveDraft()) return;
+            stopTyping();
+            confirmation = null;
+            Draft draft = drafts.remove(row.peerId());
+            replyId = draft == null ? null : draft.reply();
+            editId = draft == null ? null : draft.edit();
+            originalDraft = draft == null ? null : draft.original();
+            description = draft == null ? "" : draft.description();
+            setComposer(draft == null ? "" : draft.text());
+        }
         selected = row.peerId();
+        lastInput = 0;
+        actionStatus.setText("");
+        updateComposer();
         selectedLabel = row.label();
         historyOffset = 0;
         header.setText(selectedLabel);
@@ -310,6 +403,7 @@ final class GtkMainWindow {
         }
         last = snapshot;
         lastRequest = request;
+        updateComposer();
     }
 
     private void addMessage(ConversationMessage message) {
@@ -332,7 +426,222 @@ final class GtkMainWindow {
                 + (message.edited() ? " · edited" : ""));
         meta.addCssClass("dim-label");
         bubble.append(meta);
+        if (message.replyToMessageId() != null) {
+            Label reply = new Label("Reply to " + shortText(message.replyToMessageId(), 12));
+            reply.addCssClass("dim-label");
+            bubble.prepend(reply);
+        }
+        if (message.forwarded()) bubble.prepend(new Label("Forwarded"));
+        if (message.attachment() == null) {
+            Box actions = new Box(Orientation.HORIZONTAL, 3);
+            addAction(actions, "Reply", () -> chooseReply(message));
+            if (message.outgoing()) {
+                addAction(actions, "Edit", () -> chooseEdit(message));
+                if ("EXPIRED".equals(message.status())) {
+                    addAction(actions, "Retry", () -> perform(() -> runtime.getChatService()
+                            .retryText(message.peerId(), message.messageId()), "Message queued for retry.", () -> {}));
+                }
+            }
+            addAction(actions, "Delete locally", () -> chooseDelete(message, false));
+            if (message.outgoing()) addAction(actions, "Delete for all", () -> chooseDelete(message, true));
+            bubble.append(actions);
+        } else {
+            Box actions = new Box(Orientation.HORIZONTAL, 3);
+            addAction(actions, "Reply", () -> chooseReply(message));
+            bubble.append(actions);
+        }
         messages.append(bubble);
+    }
+
+    private void addAction(Box box, String label, Runnable action) {
+        Button button = Button.withLabel(label);
+        button.onClicked(() -> {
+            if (!actionPending) action.run();
+        });
+        box.append(button);
+    }
+
+    private String composeText() {
+        try (Arena arena = Arena.ofConfined()) {
+            TextIter start = new TextIter(arena);
+            TextIter end = new TextIter(arena);
+            var buffer = composer.getBuffer();
+            buffer.getStartIter(start);
+            buffer.getEndIter(end);
+            return buffer.getText(start, end, true);
+        }
+    }
+
+    private void setComposer(String text) {
+        programmaticChange = true;
+        try {
+            composer.getBuffer().setText(text, -1);
+        } finally {
+            programmaticChange = false;
+        }
+    }
+
+    private boolean saveDraft() {
+        if (selected == null) return true;
+        String text = composeText();
+        if (text.isEmpty() && replyId == null && editId == null) {
+            drafts.remove(selected);
+            return true;
+        }
+        if (!drafts.containsKey(selected) && drafts.size() >= 64) {
+            actionStatus.setText("Too many open drafts. Send or clear this draft before switching.");
+            return false;
+        }
+        drafts.put(selected, new Draft(text, replyId, editId, originalDraft, description));
+        return true;
+    }
+
+    private void updateComposer() {
+        boolean enabled = selected != null && !actionPending;
+        composer.setSensitive(enabled);
+        send.setSensitive(enabled && !composeText().isBlank() && confirmation == null);
+        send.setLabel(editId == null ? "Send" : "Save edit");
+        confirm.setVisible(confirmation != null);
+        confirm.setSensitive(enabled);
+        cancelContext.setVisible(confirmation != null || editId != null || replyId != null);
+        cancelContext.setSensitive(enabled);
+        if (confirmation == null) context.setText(description);
+        markRead.setSensitive(enabled && last != null && lastRequest != null
+                && Objects.equals(lastRequest.peerId(), selected)
+                && lastRequest.historyOffset() == historyOffset
+                && last.history().stream().anyMatch(ConversationMessage::unread));
+    }
+
+    private boolean current(ConversationMessage message) {
+        return !actionPending && Objects.equals(selected, message.peerId());
+    }
+
+    private void chooseReply(ConversationMessage message) {
+        if (!current(message)) return;
+        cancelAction();
+        replyId = message.messageId();
+        description = "Reply: " + preview(message);
+        updateComposer();
+        composer.grabFocus();
+    }
+
+    private void chooseEdit(ConversationMessage message) {
+        if (!current(message) || !message.outgoing()) return;
+        cancelAction();
+        originalDraft = composeText();
+        editId = message.messageId();
+        description = "Editing: " + preview(message);
+        setComposer(message.text() == null ? "" : message.text());
+        updateComposer();
+        composer.grabFocus();
+    }
+
+    private void cancelAction() {
+        if (actionPending) return;
+        if (confirmation != null) {
+            confirmation = null;
+        } else {
+            if (editId != null) setComposer(originalDraft == null ? "" : originalDraft);
+            replyId = editId = originalDraft = null;
+            description = "";
+        }
+        updateComposer();
+    }
+
+    private void chooseDelete(ConversationMessage message, boolean everyone) {
+        if (!current(message)) return;
+        cancelAction();
+        context.setText(everyone ? "Delete this message for everyone? Remote deletion is best effort."
+                : "Delete this message from this device?");
+        confirmation = () -> perform(() -> runtime.getChatService().deleteMessage(
+                message.peerId(), message.messageId(), everyone), "Deletion requested.", () -> {});
+        updateComposer();
+    }
+
+    private void submit() {
+        if (selected == null || actionPending || confirmation != null) return;
+        String text = composeText();
+        if (text.isBlank()) return;
+        if (text.length() > 262144) {
+            actionStatus.setText("Message is too long.");
+            return;
+        }
+        String peer = selected, reply = replyId, edit = editId;
+        stopTyping();
+        perform(() -> edit == null ? runtime.getChatService().sendMessage(peer, text, reply)
+                        : runtime.getChatService().editMessage(peer, edit, text),
+                edit == null ? "Message queued." : "Edit queued.", () -> {
+                    setComposer(edit == null ? "" : originalDraft == null ? "" : originalDraft);
+                    replyId = editId = originalDraft = null;
+                    description = "";
+                    historyOffset = 0;
+                    lastInput = 0;
+                });
+    }
+
+    private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after) {
+        if (actionPending || closed.get()) return;
+        actionPending = true;
+        updateComposer();
+        actionStatus.setText("Working…");
+        worker.execute(() -> {
+            try {
+                action.get().whenComplete((value, error) -> finishAction(
+                        error == null && !Boolean.FALSE.equals(value), success, after));
+            } catch (Exception exception) {
+                finishAction(false, success, after);
+            }
+        });
+    }
+
+    private void finishAction(boolean success, String message, Runnable after) {
+        if (closed.get()) return;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+            if (closed.get()) return false;
+            actionPending = false;
+            if (success) after.run();
+            actionStatus.setText(success ? message : "Operation failed. Check message state and settings; retry if appropriate.");
+            updateComposer();
+            refresh();
+            return false;
+        });
+    }
+
+    private void markDisplayedRead() {
+        if (actionPending || last == null || lastRequest == null || !Objects.equals(selected, lastRequest.peerId())
+                || historyOffset != lastRequest.historyOffset()) return;
+        String peer = selected;
+        List<String> ids = last.history().stream().filter(ConversationMessage::unread)
+                .map(ConversationMessage::messageId).toList();
+        if (ids.isEmpty()) return;
+        perform(() -> {
+            try {
+                return java.util.concurrent.CompletableFuture.completedFuture(runtime.getChatService().markRead(peer, ids));
+            } catch (Exception e) {
+                return java.util.concurrent.CompletableFuture.failedFuture(e);
+            }
+        }, "Page marked read.", () -> {});
+    }
+
+    private void updateTyping() {
+        String peer = selected;
+        boolean active = peer != null && window.isActive() && !actionPending
+                && editId == null && lastInput != 0
+                && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
+        if (typingPeer != null && (!active || !typingPeer.equals(peer))) stopTyping();
+        if (active) {
+            runtime.getChatService().setTyping(peer, true);
+            typingPeer = peer;
+        }
+        typing.setText(peer != null && runtime.getChatService().getTypingPeers().contains(peer) ? "Typing…" : "");
+    }
+
+    private void stopTyping() {
+        if (typingPeer != null) {
+            runtime.getChatService().setTyping(typingPeer, false);
+            typingPeer = null;
+        }
+        lastInput = 0;
     }
 
     private static String preview(ConversationMessage message) {
