@@ -357,17 +357,23 @@ public class MessageStorage {
         }
     }
 
-    public boolean markOfflineDelivered(String messageId, String senderId, String recipientId)
-            throws SQLException {
+    public boolean markOfflineDelivered(String messageId, String senderId, String recipientId,
+            String relayId, String reservationId) throws SQLException {
         try (var connection = databaseManager.getConnection();
                 var statement = connection.prepareStatement("""
                         UPDATE messages SET status='DELIVERED', next_attempt_at=0
                         WHERE message_id=? AND source_id=? AND destination_id=?
                             AND local_payload IS NOT NULL AND status IN ('QUEUED','SENT')
+                            AND EXISTS (SELECT 1 FROM offline_placement_history h
+                                WHERE h.message_id=messages.message_id AND h.relay_id=?
+                                    AND h.reservation_id=? AND h.expires_at>?)
                         """)) {
             statement.setString(1, messageId);
             statement.setString(2, senderId);
             statement.setString(3, recipientId);
+            statement.setString(4, relayId);
+            statement.setString(5, reservationId);
+            statement.setLong(6, System.currentTimeMillis());
             return statement.executeUpdate() == 1;
         }
     }

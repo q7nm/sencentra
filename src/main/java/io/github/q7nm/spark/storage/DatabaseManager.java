@@ -125,6 +125,26 @@ public class DatabaseManager {
                     """);
 
             statement.execute("""
+                    CREATE TABLE IF NOT EXISTS offline_placement_history (
+                        reservation_id TEXT PRIMARY KEY,
+                        message_id TEXT NOT NULL REFERENCES messages(message_id) ON DELETE CASCADE,
+                        relay_id TEXT NOT NULL,
+                        expires_at INTEGER NOT NULL
+                    )
+                    """);
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_offline_placement_history_expiry
+                    ON offline_placement_history(expires_at)
+                    """);
+            statement.execute("""
+                    INSERT INTO offline_placement_history(reservation_id,message_id,relay_id,expires_at)
+                    SELECT reservation_id,message_id,relay_id,retry_after+604800000
+                    FROM offline_placements WHERE state IN ('COMMITTING','STORED')
+                        AND retry_after+604800000>CAST(strftime('%s','now') AS INTEGER)*1000
+                    ON CONFLICT(reservation_id) DO NOTHING
+                    """);
+
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS offline_imports (
                         relay_id TEXT NOT NULL,
                         reservation_id TEXT NOT NULL,

@@ -61,17 +61,45 @@ public final class OfflinePlacementStorage {
 
     public boolean transition(String messageId, String reservationId, State expected,
             State next, long retryAfter) throws SQLException {
-        try (var connection = database.getConnection();
-                var statement = connection.prepareStatement("""
+        try (var connection = database.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int updated;
+                try (var statement = connection.prepareStatement("""
                         UPDATE offline_placements SET state=?, retry_after=?
                         WHERE message_id=? AND reservation_id=? AND state=?
                         """)) {
-            statement.setString(1, next.name());
-            statement.setLong(2, retryAfter);
-            statement.setString(3, messageId);
-            statement.setString(4, reservationId);
-            statement.setString(5, expected.name());
-            return statement.executeUpdate() == 1;
+                    statement.setString(1, next.name());
+                    statement.setLong(2, retryAfter);
+                    statement.setString(3, messageId);
+                    statement.setString(4, reservationId);
+                    statement.setString(5, expected.name());
+                    updated = statement.executeUpdate();
+                }
+                if (updated == 1 && next == State.COMMITTING) {
+                    try (var insert = connection.prepareStatement("""
+                            INSERT INTO offline_placement_history(reservation_id,message_id,relay_id,expires_at)
+                            SELECT reservation_id,message_id,relay_id,?
+                            FROM offline_placements WHERE message_id=? AND reservation_id=?
+                            ON CONFLICT(reservation_id) DO NOTHING
+                            """)) {
+                        insert.setLong(1, retryAfter + RelayStorage.RECEIPT_RETENTION_MILLIS);
+                        insert.setString(2, messageId);
+                        insert.setString(3, reservationId);
+                        insert.executeUpdate();
+                    }
+                }
+                try (var cleanup = connection.prepareStatement(
+                        "DELETE FROM offline_placement_history WHERE expires_at<=?")) {
+                    cleanup.setLong(1, System.currentTimeMillis());
+                    cleanup.executeUpdate();
+                }
+                connection.commit();
+                return updated == 1;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
         }
     }
 

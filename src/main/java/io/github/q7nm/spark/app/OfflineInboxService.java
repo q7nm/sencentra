@@ -81,7 +81,14 @@ public final class OfflineInboxService implements AutoCloseable {
                 String relayId = connected.get((start + i) % connected.size());
                 lastPeerId = relayId;
                 try {
-                    pollReceipts(relayId);
+                    try {
+                        pollReceipts(relayId);
+                    } catch (InterruptedException exception) {
+                        throw exception;
+                    } catch (Exception exception) {
+                        System.err.println("[spark] Offline receipt poll failed: "
+                                + exception.getClass().getSimpleName());
+                    }
                     pollPeer(relayId);
                 } catch (InterruptedException exception) {
                     throw exception;

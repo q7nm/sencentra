@@ -464,7 +464,7 @@ public class MessagingService {
             throw new GeneralSecurityException("Receipt does not match original message");
         }
         if (messageStorage.markOfflineDelivered(receipt.messageId(), identity.nodeId(),
-                receipt.recipientId())) {
+                receipt.recipientId(), receipt.relayId(), receipt.reservationId())) {
             notifyConversationsChanged();
             try {
                 deliveryHandler.accept(receipt.messageId());
