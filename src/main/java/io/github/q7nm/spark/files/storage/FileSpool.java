@@ -8,6 +8,7 @@ import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.SettingsStorage;
 
+import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -111,10 +112,24 @@ public final class FileSpool implements AutoCloseable {
         if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Source must be a regular file");
         }
-        long size = Files.size(source);
-        if (size > FileManifest.MAX_FILE_BYTES) throw new IOException("File exceeds maximum size");
+        return prepareOutgoing(source.getFileName().toString(),Files.size(source),destinationId,mediaType,
+                () -> Files.newInputStream(source,LinkOption.NOFOLLOW_LINKS));
+    }
+
+    public synchronized FileManifest prepareOutgoing(byte[] source,String fileName,String destinationId,String mediaType)
+            throws IOException,GeneralSecurityException,SQLException {
+        ensureOpen();
+        Objects.requireNonNull(source);
+        return prepareOutgoing(fileName,source.length,destinationId,mediaType,() -> new ByteArrayInputStream(source));
+    }
+
+    @FunctionalInterface private interface SourceInput { InputStream open() throws IOException; }
+
+    private FileManifest prepareOutgoing(String fileName,long size,String destinationId,String mediaType,SourceInput source)
+            throws IOException,GeneralSecurityException,SQLException {
+        if (size < 0 || size > FileManifest.MAX_FILE_BYTES) throw new IOException("File exceeds maximum size");
         var hash = MessageDigest.getInstance("SHA-256");
-        try (InputStream input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
+        try (InputStream input = source.open()) {
             byte[] buffer = new byte[FileManifest.CHUNK_BYTES];
             try {
                 long count = 0;
@@ -129,7 +144,7 @@ public final class FileSpool implements AutoCloseable {
             }
         }
         FileManifest manifest = new FileManifest(UUID.randomUUID().toString(), localId, destinationId,
-                System.currentTimeMillis(), source.getFileName().toString(), mediaType, size,
+                System.currentTimeMillis(), fileName, mediaType, size,
                 HexFormat.of().formatHex(hash.digest()));
         byte[] key = FileChunkCipher.generateKey();
         boolean reserved = false;
@@ -137,7 +152,7 @@ public final class FileSpool implements AutoCloseable {
             reserve(manifest, key, Direction.OUT);
             reserved = true;
             try (var cipher = new FileChunkCipher(manifest, key);
-                    InputStream input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
+                    InputStream input = source.open()) {
                 for (int index = 0; index < manifest.chunkCount(); index++) {
                     byte[] plain = input.readNBytes(manifest.plaintextBytes(index));
                     try {

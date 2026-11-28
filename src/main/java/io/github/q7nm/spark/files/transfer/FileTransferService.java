@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.files.transfer;
 
 import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.files.model.FileOffer;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
@@ -79,15 +80,31 @@ public final class FileTransferService implements AutoCloseable {
     }
 
     public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId) throws Exception {
-        ensureOpen();
-        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId)) {
-            throw new IllegalArgumentException("Invalid file recipient");
-        }
+        validateRecipient(peerId);
         String mediaType = Files.probeContentType(source);
         if (mediaType == null || !mediaType.matches("[A-Za-z0-9!#$&^_.+\\-]{1,63}/[A-Za-z0-9!#$&^_.+\\-]{1,63}")) {
             mediaType = "application/octet-stream";
         }
-        FileManifest manifest = spool.prepareOutgoing(source, peerId, mediaType);
+        return publish(spool.prepareOutgoing(source, peerId, mediaType),caption,replyToMessageId);
+    }
+
+    public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode,
+            String caption, String replyToMessageId) throws Exception {
+        validateRecipient(peerId);
+        Objects.requireNonNull(mode);
+        if(mode==ImageCompression.Mode.ORIGINAL) return offer(peerId,source,caption,replyToMessageId);
+        try(var image=ImageCompression.compress(source)) {
+            return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType()),caption,replyToMessageId);
+        }
+    }
+
+    private void validateRecipient(String peerId) {
+        ensureOpen();
+        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId))
+            throw new IllegalArgumentException("Invalid file recipient");
+    }
+
+    private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId) throws Exception {
         byte[] key = null;
         try {
             key = spool.copyFileKey(manifest.transferId());

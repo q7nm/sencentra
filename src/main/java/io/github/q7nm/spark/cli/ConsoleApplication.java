@@ -98,6 +98,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "edit" -> editMessage(parts);
                 case "delete" -> deleteMessage(parts);
                 case "file-offer" -> offerFile(parts);
+                case "image-offer" -> offerImage(parts);
                 case "file-reply" -> offerFileReply(parts);
                 case "file-offers" -> listFileOffers(parts);
                 case "file-accept" -> decideFile(parts, true);
@@ -375,6 +376,19 @@ public final class ConsoleApplication implements AutoCloseable {
         if (parts.length != 3) throw new IllegalArgumentException("Usage: file-offer <nodeId> <path>");
         var manifest = runtime.getFileTransfers().offer(parts[1], java.nio.file.Path.of(parts[2]));
         System.out.println("File offer queued: " + manifest.transferId());
+    }
+
+    private void offerImage(String[] parts) throws Exception {
+        if(parts.length!=3) throw new IllegalArgumentException("Usage: image-offer <nodeId> <original|compressed> <path>");
+        String[] target=parts[2].split("\\s+",2);
+        if(target.length!=2) throw new IllegalArgumentException("Usage: image-offer <nodeId> <original|compressed> <path>");
+        var mode=switch(target[0]) {
+            case "original" -> io.github.q7nm.spark.files.image.ImageCompression.Mode.ORIGINAL;
+            case "compressed" -> io.github.q7nm.spark.files.image.ImageCompression.Mode.COMPRESSED;
+            default -> throw new IllegalArgumentException("Unknown image mode");
+        };
+        var manifest=runtime.getFileTransfers().offerImage(parts[1],java.nio.file.Path.of(target[1]),mode,"",null);
+        System.out.println("File offer queued: "+manifest.transferId());
     }
 
     private void offerFileReply(String[] parts) throws Exception {
@@ -781,6 +795,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("edit <nodeId> <messageId> <text>", "Edit your own message");
         printCommand("delete <nodeId> <messageId> [local|both]", "Delete locally or revoke your own message");
         printCommand("file-offer <nodeId> <path>", "Prepare and offer an encrypted file");
+        printCommand("image-offer <nodeId> <original|compressed> <path>", "Offer an original or explicitly compressed image");
         printCommand("file-reply <nodeId> <messageId> <path>", "Reply with an encrypted file");
         printCommand("file-offers [offset]", "List incoming and outgoing file offers");
         printCommand("file-accept <transferId>", "Reserve space and accept a file offer");

@@ -8,6 +8,7 @@ import struct
 import subprocess
 import tempfile
 import time
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PASSWORD = "spark-audit-test-password"
@@ -656,6 +657,63 @@ def run_attachment_history(classpath):
                 node.stop()
 
 
+def run_image_files(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-image-file-audit-") as path:
+        root=pathlib.Path(path)
+        a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
+        nodes=[a,b]
+        source=root/"transparent image.png"
+        width,height=2100,100
+
+        def chunk(kind,data):
+            return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
+
+        original=(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,6,0,0,0))
+                  +chunk(b"tEXt",b"Comment\x00private-metadata")
+                  +chunk(b"IDAT",zlib.compress((b"\x00"+bytes([40,100,200,128])*width)*height))
+                  +chunk(b"IEND",b""))
+        source.write_bytes(original)
+
+        def send(mode):
+            known={row[0] for row in a.rows("SELECT transfer_id FROM file_offers")}
+            a.command("image-offer "+b.node_id+" "+mode+" "+str(source))
+            transfer=wait("image offer queued",lambda: next(iter(
+                {row[0] for row in a.rows("SELECT transfer_id FROM file_offers")}-known),None))
+            wait("image offer received",lambda: b.scalar(
+                "SELECT state FROM file_offers WHERE transfer_id=?",transfer)=="PENDING")
+            b.command("file-accept "+transfer)
+            wait("image delivered",lambda: all(node.scalar(
+                "SELECT delivered FROM file_offers WHERE transfer_id=?",transfer)==1 for node in nodes))
+            output=root/(mode+".png")
+            b.command("file-save "+transfer+" "+str(output))
+            wait("image exported",lambda: b.scalar(
+                "SELECT exported_at FROM file_spools WHERE transfer_id=?",transfer))
+            return output.read_bytes()
+
+        try:
+            a.start()
+            b.start()
+            a.command("connect 127.0.0.1 "+str(b.port))
+            wait("image peer key",lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",b.node_id)==1)
+            assert send("original")==original
+            compressed=send("compressed")
+            assert compressed[:8]==b"\x89PNG\r\n\x1a\n"
+            assert struct.unpack_from(">II",compressed,16)==(2048,98)
+            assert compressed[25]==6
+            assert b"private-metadata" not in compressed and compressed!=original
+            assert source.read_bytes()==original
+            print("SPARK original and compressed image delivery checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- "+node.name+" ---\n"+node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                node.stop()
+
+
 def run_live_files(classpath):
     with tempfile.TemporaryDirectory(prefix="spark-live-file-audit-") as path:
         root = pathlib.Path(path)
@@ -1265,7 +1323,13 @@ def select_suites(base):
         "src/main/java/io/github/q7nm/spark/files/offline/FileShardReceiptCollector.java",
         "src/test/java/io/github/q7nm/spark/FileShardProgressCheck.java",
     }
+    file_image_only = {
+        "src/main/java/io/github/q7nm/spark/files/image/ImageCompression.java",
+        "src/test/java/io/github/q7nm/spark/ImageCompressionCheck.java",
+    }
     selected = set()
+    if relevant <= file_image_only:
+        return {"file-images"}
     if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only | file_refusal_only | file_failover_only | file_shard_only | file_placement_only | file_upload_only | file_receipt_only | file_import_only | file_progress_only:
         if relevant & typing_only:
             selected.add("typing")
@@ -1305,23 +1369,25 @@ def select_suites(base):
             selected.add("file-progress")
         if relevant & (file_shard_only | file_placement_only | file_upload_only | file_receipt_only | file_import_only | file_progress_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_failover_only | file_refusal_only | file_transit_only):
             selected.add("file-offline")
+        if relevant & (file_crypto_only | file_spool_only | file_offer_only | file_live_only):
+            selected.add("file-images")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -1340,6 +1406,11 @@ def main():
     if "file-crypto" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileCryptoCheck"],
                        cwd=ROOT, check=True)
+
+    if "file-images" in suites:
+        subprocess.run(["java", "-Djava.awt.headless=true", "-cp", classpath, "io.github.q7nm.spark.ImageCompressionCheck"],
+                       cwd=ROOT, check=True)
+        run_image_files(classpath)
 
     if "file-spool" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileSpoolCheck"],
