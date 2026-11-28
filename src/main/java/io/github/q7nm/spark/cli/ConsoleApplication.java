@@ -101,6 +101,9 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "file-offers" -> listFileOffers(parts);
                 case "file-accept" -> decideFile(parts, true);
                 case "file-reject" -> decideFile(parts, false);
+                case "file-pause" -> fileLifecycle(parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type.PAUSE);
+                case "file-resume" -> fileLifecycle(parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type.RESUME);
+                case "file-cancel" -> fileLifecycle(parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL);
                 case "file-progress" -> fileProgress(parts);
                 case "file-save" -> saveFile(parts);
                 case "typing" -> typing(parts);
@@ -351,7 +354,7 @@ public final class ConsoleApplication implements AutoCloseable {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-progress <transferId>");
         var progress = runtime.getLiveFiles().snapshot(parts[1]);
         System.out.println("File progress: " + progress.confirmedBytes() + "/" + progress.totalBytes()
-                + " bytes; " + (progress.delivered() ? "DELIVERED" : "TRANSFERRING"));
+                + " bytes; " + (progress.delivered() ? "DELIVERED" : progress.paused() ? "PAUSED" : "TRANSFERRING"));
     }
 
     private void saveFile(String[] parts) throws Exception {
@@ -372,7 +375,7 @@ public final class ConsoleApplication implements AutoCloseable {
         for (var offer : runtime.getFileTransfers().list(50, offset)) {
             var file = offer.manifest();
             System.out.println(file.transferId() + " " + (offer.outgoing() ? "OUT" : "IN")
-                    + " " + offer.state() + " " + file.size() + " bytes " + file.fileName());
+                    + " " + offer.state() + (offer.paused() && offer.state().name().equals("ACCEPTED") ? "/PAUSED" : "") + " " + file.size() + " bytes " + file.fileName());
         }
     }
 
@@ -380,6 +383,12 @@ public final class ConsoleApplication implements AutoCloseable {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-accept|file-reject <transferId>");
         boolean changed = runtime.getFileTransfers().decide(parts[1], accepted);
         System.out.println(changed ? "File decision queued." : "File offer already decided.");
+    }
+
+    private void fileLifecycle(String[] parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type type) throws Exception {
+        if (parts.length != 2) throw new IllegalArgumentException("Usage: file-pause|file-resume|file-cancel <transferId>");
+        System.out.println(runtime.getFileTransfers().lifecycle(parts[1], type)
+                ? "File lifecycle control queued." : "File lifecycle unchanged.");
     }
 
     private void typing(String[] parts) throws Exception {
@@ -750,6 +759,9 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("file-offers [offset]", "List incoming and outgoing file offers");
         printCommand("file-accept <transferId>", "Reserve space and accept a file offer");
         printCommand("file-reject <transferId>", "Reject a file offer");
+        printCommand("file-pause <transferId>", "Pause accepted file transfer");
+        printCommand("file-resume <transferId>", "Release your pause");
+        printCommand("file-cancel <transferId>", "Cancel unfinished file transfer");
         printCommand("file-progress <transferId>", "Show confirmed file progress");
         printCommand("file-save <transferId> <path>", "Export a received verified file");
         printCommand("typing <nodeId> <on|off>", "Send an ephemeral typing signal");

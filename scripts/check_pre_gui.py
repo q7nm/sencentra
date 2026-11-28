@@ -562,7 +562,23 @@ def run_live_files(classpath):
             assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", transfer) == 0
             assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer) == 0
             assert not delivered(a, transfer)
+            a.command("file-pause " + transfer)
+            wait("sender pause reaches recipient", lambda: b.scalar(
+                "SELECT source_paused FROM file_offers WHERE transfer_id=?", transfer) == 1)
+            b.command("file-pause " + transfer)
+            wait("recipient pause reaches sender", lambda: a.scalar(
+                "SELECT destination_paused FROM file_offers WHERE transfer_id=?", transfer) == 1)
+            a.stop()
+            a.start()
+            assert a.rows("SELECT source_paused,destination_paused FROM file_offers WHERE transfer_id=?", transfer) == [(1, 1)]
+            a.command("file-resume " + transfer)
+            wait("sender resumes its own pause", lambda: b.scalar(
+                "SELECT source_paused FROM file_offers WHERE transfer_id=?", transfer) == 0)
             set_relay_limit(100)
+            time.sleep(2)
+            assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer) == 0
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", transfer) == 0
+            b.command("file-resume " + transfer)
             wait("receiver verified entire file", lambda: delivered(b, transfer))
             wait("sender received final proof", lambda: delivered(a, transfer))
             assert_relay_only(a, b)
@@ -592,6 +608,15 @@ def run_live_files(classpath):
             wait("empty file delivered", lambda: delivered(a, empty_id))
             assert delivered(b, empty_id)
             assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", empty_id) == 0
+            cancelled = offer(source)
+            wait("cancellable offer", lambda: state(b, cancelled) == "PENDING")
+            a.command("file-cancel " + cancelled)
+            wait("cancel propagated", lambda: state(b, cancelled) == "CANCELLED")
+            wait("cancel releases outgoing spool", lambda: a.scalar(
+                "SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", cancelled) == 0)
+            assert state(a, cancelled) == "CANCELLED"
+            assert source.read_bytes() == original and export.read_bytes() == original
+            print("SPARK live file pause, resume and cancellation checks passed")
             print("SPARK live encrypted file transfer checks passed")
         except Exception:
             for node in nodes:
@@ -815,23 +840,25 @@ def select_suites(base):
             selected.add("file-failover")
         if relevant & file_failover_only:
             selected.add("file-live")
+        if relevant & (file_spool_only | file_offer_only | file_live_only | file_crypto_only):
+            selected.add("file-lifecycle")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -872,6 +899,10 @@ def main():
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileLiveCheck"],
                        cwd=ROOT, check=True)
         run_live_files(classpath)
+
+    if "file-lifecycle" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileLifecycleCheck"],
+                       cwd=ROOT, check=True)
 
     if "file-failover" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transfer.FileFailoverCheck"],

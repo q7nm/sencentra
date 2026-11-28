@@ -10,25 +10,29 @@ import java.util.UUID;
 
 public final class FileControl implements AutoCloseable {
 
-    public enum Type { OFFER, ACCEPT, REJECT }
+    public enum Type { OFFER, ACCEPT, REJECT, PAUSE, RESUME, CANCEL }
 
     private static final int KEY_BYTES = 32;
     private static final byte OFFER = 5;
     private static final byte ACCEPT = 6;
     private static final byte REJECT = 7;
+    private static final byte PAUSE = 8, RESUME = 9, CANCEL = 10;
 
     private final Type type;
     private final String transferId;
     private final FileManifest manifest;
     private byte[] key;
+    private final long revision;
 
-    private FileControl(Type type, String transferId, FileManifest manifest, byte[] key) {
+    private FileControl(Type type, String transferId, FileManifest manifest, byte[] key, long revision) {
         this.type = Objects.requireNonNull(type);
         if (transferId == null || !UUID.fromString(transferId).toString().equals(transferId)) {
             throw new IllegalArgumentException("Invalid file transfer ID");
         }
         this.transferId = transferId;
         this.manifest = manifest;
+        if (isLifecycle(type) ? revision <= 0 : revision != 0) throw new IllegalArgumentException("Invalid file control revision");
+        this.revision = revision;
         if (type == Type.OFFER) {
             if (manifest == null || !transferId.equals(manifest.transferId())
                     || key == null || key.length != KEY_BYTES) {
@@ -41,13 +45,23 @@ public final class FileControl implements AutoCloseable {
     }
 
     public static FileControl offer(FileManifest manifest, byte[] key) {
-        return new FileControl(Type.OFFER, manifest.transferId(), manifest, key);
+        return new FileControl(Type.OFFER, manifest.transferId(), manifest, key, 0);
     }
 
     public static FileControl decision(String id, boolean accepted) {
-        return new FileControl(accepted ? Type.ACCEPT : Type.REJECT, id, null, null);
+        return new FileControl(accepted ? Type.ACCEPT : Type.REJECT, id, null, null, 0);
     }
 
+    public static boolean isLifecycle(Type type) {
+        return type == Type.PAUSE || type == Type.RESUME || type == Type.CANCEL;
+    }
+
+    public static FileControl lifecycle(Type type, String id, long revision) {
+        if (!isLifecycle(type)) throw new IllegalArgumentException("Invalid lifecycle command");
+        return new FileControl(type, id, null, null, revision);
+    }
+
+    public long revision() { return revision; }
     public Type type() { return type; }
     public String transferId() { return transferId; }
     public FileManifest manifest() { return manifest; }
@@ -70,11 +84,18 @@ public final class FileControl implements AutoCloseable {
     public static boolean matches(byte[] data) {
         return data != null && data.length >= 4 && data[0] == (byte) 0xff
                 && data[1] == 'S' && data[2] == 'P'
-                && (data[3] == OFFER || data[3] == ACCEPT || data[3] == REJECT);
+                && (data[3] >= OFFER && data[3] <= CANCEL);
     }
 
     public byte[] encode() throws IOException {
-        byte tag = type == Type.OFFER ? OFFER : type == Type.ACCEPT ? ACCEPT : REJECT;
+        byte tag = switch (type) {
+            case OFFER -> OFFER;
+            case ACCEPT -> ACCEPT;
+            case REJECT -> REJECT;
+            case PAUSE -> PAUSE;
+            case RESUME -> RESUME;
+            case CANCEL -> CANCEL;
+        };
         if (type == Type.OFFER) {
             if (key == null) throw new IllegalStateException("File offer is closed");
             byte[] metadata = manifest.encode();
@@ -83,8 +104,11 @@ public final class FileControl implements AutoCloseable {
                     .put(key).put(metadata).array();
         }
         UUID id = UUID.fromString(transferId);
-        return ByteBuffer.allocate(20).put((byte) 0xff).put((byte) 'S').put((byte) 'P')
-                .put(tag).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+        ByteBuffer result = ByteBuffer.allocate(isLifecycle(type) ? 28 : 20)
+                .put((byte) 0xff).put((byte) 'S').put((byte) 'P')
+                .put(tag).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
+        if (isLifecycle(type)) result.putLong(revision);
+        return result.array();
     }
 
     public static FileControl decode(byte[] data) throws IOException {
@@ -105,6 +129,12 @@ public final class FileControl implements AutoCloseable {
             } finally {
                 Arrays.fill(key, (byte) 0);
             }
+        }
+        if (data[3] >= PAUSE) {
+            if (buffer.remaining() != 24) throw new IOException("Invalid file lifecycle length");
+            String id = new UUID(buffer.getLong(), buffer.getLong()).toString();
+            Type type = data[3] == PAUSE ? Type.PAUSE : data[3] == RESUME ? Type.RESUME : Type.CANCEL;
+            return lifecycle(type, id, buffer.getLong());
         }
         if (buffer.remaining() != 16) throw new IOException("Invalid file decision length");
         return decision(new UUID(buffer.getLong(), buffer.getLong()).toString(), data[3] == ACCEPT);

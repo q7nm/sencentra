@@ -10,7 +10,7 @@ public final class FileProgressStorage {
     private final DatabaseManager database;
 
     public record Progress(String transferId, String sourceId, String destinationId,
-            int nextChunk, boolean delivered) {}
+            int nextChunk, boolean delivered, boolean paused) {}
 
     public FileProgressStorage(DatabaseManager database) {
         this.database = Objects.requireNonNull(database);
@@ -19,8 +19,8 @@ public final class FileProgressStorage {
     public Optional<Progress> nextOutgoing(String localId, long now) throws SQLException {
         try (var connection = database.getConnection();
                 var query = connection.prepareStatement("""
-                        SELECT transfer_id,source_id,destination_id,next_chunk,delivered FROM file_offers
-                        WHERE source_id=? AND state='ACCEPTED' AND delivered=0 AND next_attempt_at<=?
+                        SELECT transfer_id,source_id,destination_id,next_chunk,delivered,(source_paused OR destination_paused) FROM file_offers
+                        WHERE source_id=? AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0 AND next_attempt_at<=?
                         ORDER BY next_attempt_at,created_at,transfer_id LIMIT 1
                         """)) {
             query.setString(1, localId);
@@ -34,7 +34,7 @@ public final class FileProgressStorage {
     public Optional<Progress> find(String transferId) throws SQLException {
         try (var connection = database.getConnection();
                 var query = connection.prepareStatement("""
-                        SELECT transfer_id,source_id,destination_id,next_chunk,delivered FROM file_offers
+                        SELECT transfer_id,source_id,destination_id,next_chunk,delivered,(source_paused OR destination_paused) FROM file_offers
                         WHERE transfer_id=? AND state='ACCEPTED'
                         """)) {
             query.setString(1, transferId);
@@ -49,7 +49,7 @@ public final class FileProgressStorage {
                 var update = connection.prepareStatement("""
                         UPDATE file_offers SET next_attempt_at=?
                         WHERE transfer_id=? AND source_id=? AND state='ACCEPTED' AND delivered=0
-                            AND next_chunk=? AND next_attempt_at<=?
+                            AND next_chunk=? AND next_attempt_at<=? AND source_paused=0 AND destination_paused=0
                         """)) {
             update.setLong(1, retryAt);
             update.setString(2, progress.transferId());
@@ -118,6 +118,6 @@ public final class FileProgressStorage {
 
     private Progress map(java.sql.ResultSet result) throws SQLException {
         return new Progress(result.getString(1), result.getString(2), result.getString(3),
-                result.getInt(4), result.getInt(5) != 0);
+                result.getInt(4), result.getInt(5) != 0, result.getInt(6) != 0);
     }
 }

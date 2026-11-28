@@ -492,6 +492,22 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
+    public synchronized int discardTerminalTransfers() throws SQLException {
+        ensureOpen();
+        try (var connection = database.getConnection();
+                var delete = connection.prepareStatement("""
+                        DELETE FROM file_spools WHERE exported_at IS NULL
+                            AND ((direction='OUT' AND source_id=?) OR (direction='IN' AND destination_id=?))
+                            AND EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
+                                AND f.source_id=file_spools.source_id AND f.destination_id=file_spools.destination_id
+                                AND f.state IN ('REJECTED','CANCELLED') AND f.delivered=0)
+                        """)) {
+            delete.setString(1, localId);
+            delete.setString(2, localId);
+            return delete.executeUpdate();
+        }
+    }
+
     public synchronized int cleanupExpired(long now) throws SQLException {
         ensureOpen();
         long retention = policy().retentionMillis();

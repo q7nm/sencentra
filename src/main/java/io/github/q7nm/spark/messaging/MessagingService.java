@@ -148,6 +148,12 @@ public class MessagingService {
         }
     }
 
+    public void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision) throws Exception {
+        try (var control = FileControl.lifecycle(type, transferId, revision)) {
+            queueFileControl(peerId, UUID.randomUUID().toString(), control);
+        }
+    }
+
     private void queueFileControl(String peerId, String id, FileControl control) throws Exception {
         control.validateFor(id, identity.nodeId(), peerId);
         byte[] plain = control.encode();
@@ -158,6 +164,8 @@ public class MessagingService {
                     System.currentTimeMillis(), "QUEUED", false, true);
             if (control.type() == FileControl.Type.OFFER) {
                 messageStorage.recordFileOffer(queued);
+            } else if (FileControl.isLifecycle(control.type())) {
+                messageStorage.recordFileLifecycle(queued, control.transferId(), control.type(), control.revision());
             } else {
                 messageStorage.recordFileDecision(queued, control.transferId(),
                         control.type() == FileControl.Type.ACCEPT);
@@ -298,6 +306,8 @@ public class MessagingService {
                 file.validateFor(received.messageId(), received.sourceId(), received.destinationId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
                         ? messageStorage.recordFileOffer(received)
+                        : FileControl.isLifecycle(file.type())
+                        ? messageStorage.recordFileLifecycle(received, file.transferId(), file.type(), file.revision())
                         : messageStorage.recordFileDecision(received, file.transferId(),
                                 file.type() == FileControl.Type.ACCEPT);
                 if (inserted) notifyFileOffersChanged();

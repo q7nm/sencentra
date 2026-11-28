@@ -5,6 +5,7 @@ import io.github.q7nm.spark.files.model.FileOffer;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.protocol.payload.files.FileControl;
 import io.github.q7nm.spark.storage.directory.ContactStorage;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 
@@ -53,6 +54,7 @@ public final class FileTransferService implements AutoCloseable {
         ensureOpen();
         spool.discardInterruptedPreparations();
         spool.discardUnpublishedOutgoing();
+        spool.discardTerminalTransfers();
     }
 
     public synchronized void start() {
@@ -91,7 +93,7 @@ public final class FileTransferService implements AutoCloseable {
         var result = new ArrayList<FileOffer>();
         for (var row : messages.findFileOffers(localId, false, limit, offset)) {
             try (var offer = messaging.readFileOffer(row.transferId())) {
-                result.add(new FileOffer(offer.manifest(), row.state(), localId.equals(row.sourceId())));
+                result.add(new FileOffer(offer.manifest(), row.state(), localId.equals(row.sourceId()), row.paused()));
             }
         }
         return List.copyOf(result);
@@ -121,6 +123,25 @@ public final class FileTransferService implements AutoCloseable {
         return true;
     }
 
+    public synchronized boolean lifecycle(String transferId, FileControl.Type type) throws Exception {
+        ensureOpen();
+        if (!FileControl.isLifecycle(type)) throw new IllegalArgumentException("Invalid lifecycle command");
+        var row = messages.findFileOffer(transferId).orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
+        boolean outgoing = localId.equals(row.sourceId());
+        if (!outgoing && !localId.equals(row.destinationId())) throw new SecurityException("Foreign file");
+        if (row.delivered() || row.state() == FileOffer.State.CANCELLED || row.state() == FileOffer.State.REJECTED)
+            return false;
+        if (type != FileControl.Type.CANCEL) {
+            if (row.state() != FileOffer.State.ACCEPTED) throw new IllegalStateException("File not accepted");
+            if ((outgoing ? row.sourcePaused() : row.destinationPaused()) == (type == FileControl.Type.PAUSE)) return false;
+        }
+        long revision = Math.incrementExact(outgoing ? row.sourceRevision() : row.destinationRevision());
+        messaging.queueFileLifecycle(outgoing ? row.destinationId() : row.sourceId(), transferId, type, revision);
+        if (type == FileControl.Type.CANCEL) spool.discardTerminalTransfers();
+        changed.run();
+        return true;
+    }
+
     public synchronized FileStoragePolicy policy() throws SQLException {
         ensureOpen();
         return spool.policy();
@@ -140,6 +161,7 @@ public final class FileTransferService implements AutoCloseable {
     private synchronized void process() {
         if (closed) return;
         try {
+            if (spool.discardTerminalTransfers() > 0) changed.run();
             var pending = messages.findFileOffers(localId, true, 64, scanOffset);
             scanOffset = pending.size() < 64 ? 0 : scanOffset + pending.size();
             for (var row : pending) {

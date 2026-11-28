@@ -85,7 +85,9 @@ public class MessageStorage {
     }
 
     public record FileOfferRow(String transferId, String sourceId, String destinationId,
-            io.github.q7nm.spark.files.model.FileOffer.State state) {
+            io.github.q7nm.spark.files.model.FileOffer.State state, long sourceRevision, long destinationRevision,
+            boolean sourcePaused, boolean destinationPaused, boolean delivered) {
+        public boolean paused() { return sourcePaused || destinationPaused; }
     }
 
     public boolean recordFileOffer(Message message) throws SQLException {
@@ -142,9 +144,9 @@ public class MessageStorage {
                     return false;
                 }
                 try (var update = connection.prepareStatement("""
-                        UPDATE file_offers SET state=?
+                        UPDATE file_offers SET state=CASE WHEN state='CANCELLED' THEN state ELSE ? END
                         WHERE transfer_id=? AND source_id=? AND destination_id=?
-                          AND (state='PENDING' OR (state=? AND ?=0))
+                          AND (state='PENDING' OR (state IN (?, 'CANCELLED') AND ?=0))
                         """)) {
                     update.setString(1, state);
                     update.setString(2, transferId);
@@ -163,10 +165,69 @@ public class MessageStorage {
         }
     }
 
+    public boolean recordFileLifecycle(Message message, String id,
+            io.github.q7nm.spark.protocol.payload.files.FileControl.Type type, long revision) throws SQLException {
+        if (!message.control() || !io.github.q7nm.spark.protocol.payload.files.FileControl.isLifecycle(type)
+                || revision <= 0 || !("QUEUED".equals(message.status()) || "RECEIVED".equals(message.status()))) {
+            throw new IllegalArgumentException("Invalid file lifecycle message");
+        }
+        boolean outgoing = "QUEUED".equals(message.status());
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if (outgoing) saveMessage(connection, message);
+                else if (!saveMessageIfAbsent(connection, message)) {
+                    connection.rollback();
+                    return false;
+                }
+                FileOfferRow row;
+                try (var query = connection.prepareStatement("""
+                        SELECT transfer_id,source_id,destination_id,state,source_revision,destination_revision,
+                               source_paused,destination_paused,delivered FROM file_offers WHERE transfer_id=?
+                        """)) {
+                    query.setString(1, id);
+                    try (var result = query.executeQuery()) {
+                        if (!result.next()) throw new SQLException("File offer not yet available");
+                        row = mapFileOffer(result);
+                    }
+                }
+                boolean source = row.sourceId().equals(message.sourceId()) && row.destinationId().equals(message.destinationId());
+                boolean destination = row.destinationId().equals(message.sourceId()) && row.sourceId().equals(message.destinationId());
+                if (!source && !destination) throw new SecurityException("Foreign file lifecycle");
+                long previous = source ? row.sourceRevision() : row.destinationRevision();
+                boolean cancel = type == io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL;
+                boolean pause = type == io.github.q7nm.spark.protocol.payload.files.FileControl.Type.PAUSE;
+                boolean terminal = row.delivered() || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.CANCELLED
+                        || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.REJECTED;
+                if (outgoing && (terminal || revision != previous + 1
+                        || (!cancel && row.state() != io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED))) {
+                    throw new IllegalStateException("File lifecycle no longer applicable");
+                }
+                if (!terminal && (cancel || revision > previous)) {
+                    String column = source ? "source" : "destination";
+                    try (var update = connection.prepareStatement("UPDATE file_offers SET " + column
+                            + "_revision=?, " + column + "_paused=?, state=CASE WHEN ?=1 THEN 'CANCELLED' ELSE state END,"
+                            + " next_attempt_at=0 WHERE transfer_id=? AND delivered=0 AND state IN ('PENDING','ACCEPTED')")) {
+                        update.setLong(1, Math.max(revision, previous));
+                        update.setInt(2, pause ? 1 : 0);
+                        update.setInt(3, cancel ? 1 : 0);
+                        update.setString(4, id);
+                        if (update.executeUpdate() != 1) throw new SQLException("File lifecycle changed concurrently");
+                    }
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
     public Optional<FileOfferRow> findFileOffer(String transferId) throws SQLException {
         try (var connection = databaseManager.getConnection();
                 var query = connection.prepareStatement("""
-                        SELECT transfer_id,source_id,destination_id,state
+                        SELECT transfer_id,source_id,destination_id,state,source_revision,destination_revision,source_paused,destination_paused,delivered
                         FROM file_offers WHERE transfer_id=?
                         """)) {
             query.setString(1, transferId);
@@ -180,8 +241,8 @@ public class MessageStorage {
             throws SQLException {
         if (limit < 1 || limit > 256 || offset < 0) throw new IllegalArgumentException("Invalid file offers page");
         String sql = pendingIncoming
-                ? "SELECT transfer_id,source_id,destination_id,state FROM file_offers WHERE destination_id=? AND state='PENDING' ORDER BY created_at,transfer_id LIMIT ? OFFSET ?"
-                : "SELECT transfer_id,source_id,destination_id,state FROM file_offers WHERE (source_id=? OR destination_id=?) ORDER BY created_at DESC,transfer_id LIMIT ? OFFSET ?";
+                ? "SELECT transfer_id,source_id,destination_id,state,source_revision,destination_revision,source_paused,destination_paused,delivered FROM file_offers WHERE destination_id=? AND state='PENDING' ORDER BY created_at,transfer_id LIMIT ? OFFSET ?"
+                : "SELECT transfer_id,source_id,destination_id,state,source_revision,destination_revision,source_paused,destination_paused,delivered FROM file_offers WHERE (source_id=? OR destination_id=?) ORDER BY created_at DESC,transfer_id LIMIT ? OFFSET ?";
         try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement(sql)) {
             int parameter = 1;
             query.setString(parameter++, localId);
@@ -198,7 +259,8 @@ public class MessageStorage {
 
     private FileOfferRow mapFileOffer(ResultSet result) throws SQLException {
         return new FileOfferRow(result.getString(1), result.getString(2), result.getString(3),
-                io.github.q7nm.spark.files.model.FileOffer.State.valueOf(result.getString(4)));
+                io.github.q7nm.spark.files.model.FileOffer.State.valueOf(result.getString(4)),
+                result.getLong(5), result.getLong(6), result.getInt(7)!=0, result.getInt(8)!=0, result.getInt(9)!=0);
     }
 
     public Optional<Message> findMessageById(String messageId)

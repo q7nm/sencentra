@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class LiveFileTransferService implements AutoCloseable {
 
     public record Snapshot(String transferId, long totalBytes, long confirmedBytes,
-            boolean outgoing, boolean delivered, boolean localCopyAvailable) {}
+            boolean outgoing, boolean delivered, boolean localCopyAvailable, boolean paused) {}
 
     private record Search(FileProgressStorage.Progress row, long retryAt, CompletableFuture<List<Route>> future) {}
     private static final int MAX_SEARCHES = 8;
@@ -232,6 +232,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     private void receiveChunk(Packet packet) throws Exception {
         var chunk = mapper.treeToValue(packet.payload(), FileChunkPayload.class);
         var row = authorize(packet, chunk.transferId(), false);
+        if (row.paused() && !row.delivered()) return;
         var snapshot = spool.snapshot(row.transferId()).orElseThrow();
         FileManifest manifest = snapshot.manifest();
         if (chunk.fileBytes() != manifest.size()) throw new SecurityException("File size mismatch");
@@ -247,6 +248,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     private void receiveFinish(Packet packet) throws Exception {
         var finish = mapper.treeToValue(packet.payload(), FileProofPayload.class);
         var row = authorize(packet, finish.transferId(), false);
+        if (row.paused() && !row.delivered()) return;
         if (finish.index() != -1) throw new SecurityException("Invalid finish proof");
         try (var offer = messaging.readFileOffer(row.transferId())) {
             FileManifest manifest = offer.manifest();
@@ -259,6 +261,7 @@ public final class LiveFileTransferService implements AutoCloseable {
                 if (!row.delivered()) {
                     spool.complete(row.transferId());
                     if (progress.completeIncoming(row.transferId(), localId, packet.sourceId(), manifest.chunkCount())) changed.run();
+                    else if (!progress.find(row.transferId()).filter(FileProgressStorage.Progress::delivered).isPresent()) return;
                 }
                 acknowledge(packet, manifest, key, -1);
             } finally {
@@ -311,7 +314,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             boolean outgoing = localId.equals(row.sourceId());
             long confirmed = outgoing ? Math.min(total, (long) row.nextChunk() * FileManifest.CHUNK_BYTES)
                     : row.delivered() ? total : local.map(FileSpool.Snapshot::confirmedPlaintextBytes).orElse(0L);
-            return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent());
+            return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
         }
     }
 

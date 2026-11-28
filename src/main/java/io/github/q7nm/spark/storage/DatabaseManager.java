@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 6;
+    private static final int SCHEMA_VERSION = 7;
 
     private final Path databasePath;
 
@@ -155,8 +155,12 @@ public class DatabaseManager {
                             transfer_id TEXT PRIMARY KEY REFERENCES messages(message_id),
                             source_id TEXT NOT NULL,
                             destination_id TEXT NOT NULL,
-                            state TEXT NOT NULL CHECK(state IN ('PENDING','ACCEPTED','REJECTED')),
+                            state TEXT NOT NULL CHECK(state IN ('PENDING','ACCEPTED','REJECTED','CANCELLED')),
                             created_at INTEGER NOT NULL,
+                            source_revision INTEGER NOT NULL DEFAULT 0 CHECK(source_revision>=0),
+                            destination_revision INTEGER NOT NULL DEFAULT 0 CHECK(destination_revision>=0),
+                            source_paused INTEGER NOT NULL DEFAULT 0 CHECK(source_paused IN (0,1)),
+                            destination_paused INTEGER NOT NULL DEFAULT 0 CHECK(destination_paused IN (0,1)),
                             next_chunk INTEGER NOT NULL DEFAULT 0 CHECK(next_chunk BETWEEN 0 AND 4370),
                             delivered INTEGER NOT NULL DEFAULT 0 CHECK(delivered IN (0,1)),
                             next_attempt_at INTEGER NOT NULL DEFAULT 0,
