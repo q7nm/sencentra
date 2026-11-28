@@ -75,11 +75,14 @@ public final class FileShardImportCheck {
                         var tail=store(relayStore,sender,relay,manifest,aSpool,2,1,false);
                         var head=store(relayStore,sender,relay,manifest,aSpool,0,2,false);
                         var bad=store(relayStore,sender,relay,manifest,aSpool,0,1,true);
+                        var partialBad=store(relayStore,sender,relay,manifest,aSpool,0,2,true);
                         var importStorage=new FileShardImportStorage(bDb);
                         var importer=new FileShardImporter(recipient,bSpool,importStorage,client);
                         var tailObject=object(relayStore,recipient,tail);
                         var headObject=object(relayStore,recipient,head);
                         var badObject=object(relayStore,recipient,bad);
+                        var partialBadObject=object(relayStore,recipient,partialBad);
+                        var changes=new java.util.concurrent.atomic.AtomicInteger();
                         long allocated=relayStore.capacity().allocated();
                         require(importer.importObject(relay.nodeId(),tailObject)==FileShardImporter.Outcome.DEFERRED,"unknown offer imported");
                         require(relayStore.capacity().allocated()==allocated,"unknown offer released data");
@@ -99,7 +102,8 @@ public final class FileShardImportCheck {
                         try(var connection=bDb.getConnection();var statement=connection.createStatement()){
                             statement.executeUpdate("UPDATE file_offers SET destination_paused=0");
                         }
-                        require(importer.importObject(relay.nodeId(),tailObject)==FileShardImporter.Outcome.IMPORTED,"tail import");
+                        require(importer.importObject(relay.nodeId(),tailObject,changes::incrementAndGet)==FileShardImporter.Outcome.IMPORTED,"tail import");
+                        require(changes.get()==1,"tail progress event missing");
                         require(bSpool.receivedChunks(manifest.transferId()).cardinality()==1 && bSpool.receivedChunks(manifest.transferId()).get(2),"out-of-order tail lost");
                         require(relayStore.capacity().allocated()==allocated-tail.range().objectBytes(),"tail quota not released");
                         require(bSpool.snapshot(manifest.transferId()).orElseThrow().state()==FileSpool.State.RECEIVING,"partial marked complete");
@@ -107,16 +111,28 @@ public final class FileShardImportCheck {
                         storedReceipt.verifyFor(tail);
                         var restartedImports=new FileShardImportStorage(bDb);
                         var restarted=new FileShardImporter(recipient,bSpool,restartedImports,client);
-                        require(restarted.importObject(relay.nodeId(),tailObject)==FileShardImporter.Outcome.IMPORTED,"durable receipt replay");
+                        require(restarted.importObject(relay.nodeId(),tailObject,changes::incrementAndGet)==FileShardImporter.Outcome.IMPORTED,"durable receipt replay");
+                        require(changes.get()==1,"receipt replay reported new bytes");
                         require(bSpool.receivedChunks(manifest.transferId()).cardinality()==1,"duplicate data added");
                         try {
-                            restarted.importObject(relay.nodeId(),badObject);
+                            restarted.importObject(relay.nodeId(),badObject,changes::incrementAndGet);
                             throw new AssertionError("Invalid AEAD accepted");
                         } catch(GeneralSecurityException expected){}
                         require(restartedImports.find(bad.reservationId(),System.currentTimeMillis()).isEmpty(),"invalid receipt created");
                         require(relayStore.readChunk(recipient.nodeId(),bad.reservationId(),0).isPresent(),"invalid object released");
                         require(bSpool.receivedChunks(manifest.transferId()).cardinality()==1,"invalid bytes stored");
-                        require(restarted.importObject(relay.nodeId(),headObject)==FileShardImporter.Outcome.IMPORTED,"head import");
+                        require(changes.get()==1,"invalid chunk reported progress");
+                        try {
+                            restarted.importObject(relay.nodeId(),partialBadObject,changes::incrementAndGet);
+                            throw new AssertionError("Invalid second chunk accepted");
+                        } catch(GeneralSecurityException expected){}
+                        require(changes.get()==2,"durable partial import did not report progress");
+                        require(bSpool.receivedChunks(manifest.transferId()).cardinality()==2
+                                && bSpool.receivedChunks(manifest.transferId()).get(0),"partial valid bytes lost");
+                        require(restartedImports.find(partialBad.reservationId(),System.currentTimeMillis()).isEmpty(),
+                                "partial invalid object acknowledged");
+                        require(restarted.importObject(relay.nodeId(),headObject,changes::incrementAndGet)==FileShardImporter.Outcome.IMPORTED,"head import");
+                        require(changes.get()==3,"duplicate head chunk counted again or final chunk missed");
                         require(bSpool.snapshot(manifest.transferId()).orElseThrow().state()==FileSpool.State.COMPLETE,"whole file not verified");
                         require(!messages.findFileOffer(manifest.transferId()).orElseThrow().delivered(),"shard receipt marked final delivery");
                         var policy=bSpool.policy();
@@ -135,7 +151,7 @@ public final class FileShardImportCheck {
                                 "final proof outbox missing");
                         require(!messages.recordFileCompletion(finalControl,manifest.transferId(),manifest.chunkCount()),
                                 "duplicate final proof queued");
-                        require(relayStore.capacity().allocated()==bad.range().objectBytes(),"unexpected release");
+                        require(relayStore.capacity().allocated()==bad.range().objectBytes()+partialBad.range().objectBytes(),"unexpected release");
                         require(relayStore.listFileReceipts(sender.nodeId(),null).size()==2,"missing receipts");
                         require(errors.get()==null,"network failed: "+errors.get());
                         bSpool.discard(manifest.transferId());
@@ -150,6 +166,7 @@ public final class FileShardImportCheck {
             }
         }
         System.out.println("SPARK authenticated offline file shard import and durable receipt checks passed");
+        System.out.println("SPARK durable partial offline import progress checks passed");
     }
 
     private static FileShardHeader store(RelayStorage storage,NodeIdentity sender,NodeIdentity relay,
@@ -159,7 +176,7 @@ public final class FileShardImportCheck {
         byte[][] data=new byte[count][];
         for(int i=0;i<count;i++){
             data[i]=spool.readCiphertext(manifest.transferId(),first+i);
-            if(corrupt) data[i][data[i].length-1]^=1;
+            if(corrupt && i==count-1) data[i][data[i].length-1]^=1;
             digest.add(first+i,data[i]);
         }
         long now=System.currentTimeMillis();

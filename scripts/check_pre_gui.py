@@ -1461,6 +1461,8 @@ def select_suites(base):
     }
     file_placement_only = {
         "src/main/java/io/github/q7nm/spark/files/offline/FileShardPlanner.java",
+        "src/main/java/io/github/q7nm/spark/files/offline/FilePlacementRetry.java",
+        "src/test/java/io/github/q7nm/spark/files/offline/FilePlacementRetryCheck.java",
         "src/main/java/io/github/q7nm/spark/files/offline/FileShardPlacementStorage.java",
         "src/test/java/io/github/q7nm/spark/FileShardPlacementCheck.java",
     }
@@ -1607,6 +1609,8 @@ def main():
 
     if "file-placement" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardPlacementCheck"],
+                       cwd=ROOT, check=True)
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.offline.FilePlacementRetryCheck"],
                        cwd=ROOT, check=True)
 
     if "file-upload" in suites:

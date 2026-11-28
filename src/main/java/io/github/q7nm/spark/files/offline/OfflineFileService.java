@@ -32,14 +32,15 @@ public final class OfflineFileService implements AutoCloseable {
     private final FileShardReceiptCollector collector;
     private final StorageCapacityService capacity;
     private final Runnable changed;
-    private final ScheduledExecutorService workers = Executors.newScheduledThreadPool(3, task -> {
+    private final ScheduledExecutorService workers = Executors.newScheduledThreadPool(4, task -> {
         Thread thread = new Thread(task, "spark-offline-file");
         thread.setDaemon(true);
         return thread;
     });
     private final AtomicBoolean started = new AtomicBoolean();
     private volatile boolean closed;
-    private String outgoingCursor, incomingCursor, lastPeer = "";
+    private String outgoingCursor, incomingCursor, lastObjectPeer = "", lastReceiptPeer = "";
+    private final FilePlacementRetry placementRetry=new FilePlacementRetry();
     private final Map<String, String> objectCursors = new HashMap<>();
     private final Map<String, String> receiptCursors = new HashMap<>();
 
@@ -65,7 +66,8 @@ public final class OfflineFileService implements AutoCloseable {
         if (closed) throw new IllegalStateException("Offline file service closed");
         if (started.compareAndSet(false, true)) {
             workers.scheduleWithFixedDelay(() -> run(this::uploadNext), 2, 2, TimeUnit.SECONDS);
-            workers.scheduleWithFixedDelay(() -> run(this::pollPeer), 2, 3, TimeUnit.SECONDS);
+            workers.scheduleWithFixedDelay(() -> run(this::pollObjects), 2, 3, TimeUnit.SECONDS);
+            workers.scheduleWithFixedDelay(() -> run(this::pollReceipts), 2, 3, TimeUnit.SECONDS);
             workers.scheduleWithFixedDelay(() -> run(this::completeIncoming), 2, 2, TimeUnit.SECONDS);
         }
     }
@@ -73,45 +75,56 @@ public final class OfflineFileService implements AutoCloseable {
     private void uploadNext() throws Exception {
         placements.cleanup(System.currentTimeMillis());
         if (peers.getConnectedPeerCount() == 0) return;
+        placementRetry.cleanup(System.nanoTime());
         var ids = progress.offlineCandidates(localId, outgoingCursor, false);
         for (String id : ids) {
             if (stopping()) return;
             outgoingCursor = id;
-            if (!live.offlineAllowed(id)) continue;
-            var outcome = uploader.placeNext(id, () -> !stopping() && live.offlineAllowed(id));
-            if (outcome == FileShardUploader.Outcome.STORED) changed.run();
+            if (!live.offlineAllowed(id) || !placementRetry.ready(id,System.nanoTime())) continue;
+            try {
+                var outcome = uploader.placeNext(id, () -> !stopping() && live.offlineAllowed(id));
+                placementRetry.record(id,outcome,System.nanoTime());
+                if (outcome == FileShardUploader.Outcome.STORED) changed.run();
+            } catch(InterruptedException exception) {
+                throw exception;
+            } catch(Exception exception) {
+                placementRetry.record(id,FileShardUploader.Outcome.UNCERTAIN,System.nanoTime());
+                throw exception;
+            }
             return;
         }
         outgoingCursor = null;
     }
 
-    private void pollPeer() throws Exception {
-        imports.cleanup(System.currentTimeMillis());
-        var connected = peers.getConnectedPeerIds().stream().sorted().toList();
-        objectCursors.keySet().retainAll(connected);
+    private void pollReceipts() throws Exception {
+        var connected=peers.getConnectedPeerIds().stream().sorted().toList();
         receiptCursors.keySet().retainAll(connected);
-        if (connected.isEmpty()) return;
-        String relay = connected.stream().filter(id -> id.compareTo(lastPeer) > 0)
+        if(connected.isEmpty()) return;
+        String relay=connected.stream().filter(id->id.compareTo(lastReceiptPeer)>0)
                 .findFirst().orElse(connected.getFirst());
-        lastPeer = relay;
-        try {
-            var page = collector.collect(relay, receiptCursors.get(relay));
-            if (page.nextCursor() == null) receiptCursors.remove(relay);
-            else receiptCursors.put(relay, page.nextCursor());
-            if (page.changed() > 0) changed.run();
-        } catch (InterruptedException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            report("receipt", exception);
-        }
-        if (stopping()) return;
+        lastReceiptPeer=relay;
+        var page=collector.collect(relay,receiptCursors.get(relay));
+        if(page.nextCursor()==null) receiptCursors.remove(relay);
+        else receiptCursors.put(relay,page.nextCursor());
+        if(page.changed()>0) changed.run();
+    }
+
+    private void pollObjects() throws Exception {
+        imports.cleanup(System.currentTimeMillis());
+        var connected=peers.getConnectedPeerIds().stream().sorted().toList();
+        objectCursors.keySet().retainAll(connected);
+        if(connected.isEmpty()) return;
+        String relay=connected.stream().filter(id->id.compareTo(lastObjectPeer)>0)
+                .findFirst().orElse(connected.getFirst());
+        lastObjectPeer=relay;
+        if(stopping()) return;
         var objects = capacity.downloads().list(relay, objectCursors.get(relay)).get(12, TimeUnit.SECONDS);
         for (var object : objects) {
             if (stopping()) return;
             objectCursors.put(relay, object.id());
             if (object.kind() != RelayStorage.Kind.FILE) continue;
             try {
-                var outcome = importer.importObject(relay, object);
+                var outcome = importer.importObject(relay, object, changed);
                 if (outcome != FileShardImporter.Outcome.DEFERRED) changed.run();
             } catch (InterruptedException exception) {
                 throw exception;

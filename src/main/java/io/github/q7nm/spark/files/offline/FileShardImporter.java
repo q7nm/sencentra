@@ -36,6 +36,11 @@ public final class FileShardImporter {
     }
 
     public synchronized Outcome importObject(String relayId, RelayStorage.StoredObject object) throws Exception {
+        return importObject(relayId,object,()->{});
+    }
+
+    public synchronized Outcome importObject(String relayId,RelayStorage.StoredObject object,Runnable changed) throws Exception {
+        Objects.requireNonNull(changed);
         long now = System.currentTimeMillis();
         imports.cleanup(now);
         if (object.kind() != RelayStorage.Kind.FILE || object.bytes() > MAX_OBJECT_BYTES
@@ -66,7 +71,7 @@ public final class FileShardImporter {
             byte[] data = fetch(relayId, object.id(), i - header.range().firstChunk() + 1);
             digest.add(i, data);
             if (!active(header)) return Outcome.DEFERRED;
-            spool.appendIncoming(header.transferId(), i, data);
+            if(spool.appendIncoming(header.transferId(),i,data)) changed.run();
         }
         if (!digest.verifies(header)) throw new GeneralSecurityException("Offline shard hash mismatch");
         if (!active(header)) return Outcome.DEFERRED;
