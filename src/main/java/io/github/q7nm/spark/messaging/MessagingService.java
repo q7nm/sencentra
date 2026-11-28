@@ -18,7 +18,6 @@ import io.github.q7nm.spark.security.SessionKeys;
 import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
 
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
@@ -116,23 +115,34 @@ public class MessagingService {
     }
 
     public String enqueueMessage(String destinationId, String text) throws Exception {
+        return enqueueMessage(destinationId, text, null);
+    }
+
+    public String enqueueMessage(String destinationId, String text, String replyToMessageId)
+            throws Exception {
         if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
                 || identity.nodeId().equals(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }
-        if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("Message must not be empty");
+        var content = new MessageContent(text, replyToMessageId);
+        if (replyToMessageId != null) {
+            var original = messageStorage.findMessageById(replyToMessageId)
+                    .orElseThrow(() -> new IllegalArgumentException("Reply target not found"));
+            boolean sameConversation = (identity.nodeId().equals(original.sourceId())
+                    && destinationId.equals(original.destinationId()))
+                    || (destinationId.equals(original.sourceId())
+                    && identity.nodeId().equals(original.destinationId()));
+            if (!sameConversation || original.localPayload() == null) {
+                throw new IllegalArgumentException("Reply target is not in this conversation");
+            }
         }
 
         String messageId = UUID.randomUUID().toString();
         long createdAt = System.currentTimeMillis();
-        byte[] plaintext = text.getBytes(StandardCharsets.UTF_8);
+        byte[] plaintext = content.encode();
         byte[] localPayload = null;
 
         try {
-            if (plaintext.length > 512 * 1024 - 29) {
-                throw new IllegalArgumentException("Message is too large");
-            }
             localPayload = historyEncryptionService.encrypt(
                     plaintext, messageId, identity.nodeId(), destinationId);
             messageStorage.saveMessage(new Message(
@@ -262,7 +272,7 @@ public class MessagingService {
         long receivedAt = System.currentTimeMillis();
 
         try {
-            String text = new String(plaintext, StandardCharsets.UTF_8);
+            var content = MessageContent.decode(plaintext).validateFor(payload.messageId());
             byte[] localPayload = historyEncryptionService.encrypt(
                     plaintext,
                     payload.messageId(),
@@ -288,7 +298,8 @@ public class MessagingService {
                 notifyConversationsChanged();
                 try {
                     messageHandler.accept(new ReceivedMessage(
-                            payload.messageId(), packet.sourceId(), text, receivedAt));
+                            payload.messageId(), packet.sourceId(), content.text(), receivedAt,
+                            content.replyToMessageId()));
                 } catch (RuntimeException exception) {
                     System.err.println("[spark] Message listener failed: " + exception.getMessage());
                 }
@@ -323,9 +334,7 @@ public class MessagingService {
             throw new GeneralSecurityException("Invalid offline message");
         }
 
-        String text = StandardCharsets.UTF_8.newDecoder()
-                .decode(java.nio.ByteBuffer.wrap(plaintext)).toString();
-        if (text.isBlank()) throw new GeneralSecurityException("Empty offline message");
+        var content = MessageContent.decode(plaintext).validateFor(envelope.messageId());
 
         var existing = messageStorage.findMessageById(envelope.messageId());
         if (existing.isPresent()) {
@@ -362,7 +371,7 @@ public class MessagingService {
         notifyConversationsChanged();
         try {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
-                    text, receivedAt));
+                    content.text(), receivedAt, content.replyToMessageId()));
         } catch (RuntimeException exception) {
             System.err.println("[spark] Message listener failed: " + exception.getMessage());
         }
@@ -441,9 +450,11 @@ public class MessagingService {
         try {
             plaintext = historyEncryptionService.decrypt(localPayload,
                     message.messageId(), message.sourceId(), message.destinationId());
+            var content = MessageContent.decode(plaintext).validateFor(message.messageId());
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(),
-                    new String(plaintext, StandardCharsets.UTF_8), message.createdAt(),
-                    message.status(), identity.nodeId().equals(message.sourceId()), message.unread());
+                    content.text(), message.createdAt(), message.status(),
+                    identity.nodeId().equals(message.sourceId()), message.unread(),
+                    content.replyToMessageId());
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
             if (localPayload != null) Arrays.fill(localPayload, (byte) 0);

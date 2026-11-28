@@ -94,6 +94,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "probe" -> probe(parts);
                 case "session" -> establishSession(parts);
                 case "send" -> sendMessage(parts);
+                case "reply" -> replyMessage(parts);
                 case "history" -> showHistory(parts);
                 case "chats" -> showChats(parts);
                 case "read" -> markRead(parts);
@@ -294,6 +295,21 @@ public final class ConsoleApplication implements AutoCloseable {
                 + " Waiting for delivery. ID: " + ConsoleColors.gray(messageId));
     }
 
+    private void replyMessage(String[] parts) throws Exception {
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Usage: reply <nodeId> <messageId> <text>");
+        }
+        String[] reply = parts[2].split("\\s+", 2);
+        if (reply.length != 2 || reply[1].isBlank()) {
+            throw new IllegalArgumentException("Usage: reply <nodeId> <messageId> <text>");
+        }
+        String messageId = runtime.getChatService()
+                .sendMessage(parts[1], reply[1], reply[0])
+                .get(30, TimeUnit.SECONDS);
+        System.out.println(ConsoleColors.green("Reply saved to outbox.")
+                + " ID: " + ConsoleColors.gray(messageId));
+    }
+
     private void showHistory(String[] parts) throws Exception {
         if (parts.length < 2) {
             throw new IllegalArgumentException("Usage: history <nodeId> [limit] [offset]");
@@ -322,6 +338,9 @@ public final class ConsoleApplication implements AutoCloseable {
                     + " " + ConsoleColors.cyan(direction)
                     + " " + message.text()
                     + " " + ConsoleColors.gray("[" + message.status() + "]"));
+            System.out.println(ConsoleColors.gray("  ID: " + message.messageId()
+                    + (message.replyToMessageId() == null ? ""
+                            : " | Reply to: " + message.replyToMessageId())));
         }
 
         runtime.getChatService().markRead(parts[1], messages.stream()
@@ -586,6 +605,10 @@ public final class ConsoleApplication implements AutoCloseable {
             System.out.println(ConsoleColors.magenta("[NEW MESSAGE]")
                     + " from " + ConsoleColors.bold(label));
             System.out.println(ConsoleColors.gray(message.sourceId()));
+            System.out.println(ConsoleColors.gray("ID: " + message.messageId()));
+            if (message.replyToMessageId() != null) {
+                System.out.println(ConsoleColors.gray("Reply to: " + message.replyToMessageId()));
+            }
             System.out.println(ConsoleColors.bold(message.text()));
             printPrompt();
         }
@@ -632,6 +655,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("probe <nodeId> [rank]", "Check a specific route (1 = primary)");
         printCommand("session <nodeId>", "Find a route and establish a secure session");
         printCommand("send <nodeId> <message>", "Save an encrypted message for delivery");
+        printCommand("reply <nodeId> <messageId> <text>", "Reply to a message in this conversation");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
         printCommand("read <nodeId>", "Mark the whole conversation as read");

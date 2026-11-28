@@ -52,6 +52,19 @@ public final class PreGuiCheck {
             var peers = new PeerStorage(database);
             var keys = new OfflineKeyStorage(database);
             String messageId = UUID.randomUUID().toString();
+            var plain = new io.github.q7nm.spark.messaging.MessageContent("plain text", null);
+            check(Arrays.equals(plain.encode(), "plain text".getBytes(StandardCharsets.UTF_8)),
+                    "legacy text format changed");
+            check(plain.equals(io.github.q7nm.spark.messaging.MessageContent.decode(plain.encode())),
+                    "plain content round trip");
+            var reply = new io.github.q7nm.spark.messaging.MessageContent("Ответ 📨", messageId);
+            check(reply.equals(io.github.q7nm.spark.messaging.MessageContent.decode(reply.encode())),
+                    "reply content round trip");
+            reject(IllegalArgumentException.class, () -> reply.validateFor(messageId));
+            reject(IllegalArgumentException.class,
+                    () -> io.github.q7nm.spark.messaging.MessageContent.decode(new byte[]{(byte) 0xff}));
+            reject(IllegalArgumentException.class,
+                    () -> new io.github.q7nm.spark.messaging.MessageContent("text", "invalid"));
             byte[] plaintext = "offline regression check".getBytes(StandardCharsets.UTF_8);
 
             try (var senderVault = new VaultManager(directory.resolve("sender.vault"));

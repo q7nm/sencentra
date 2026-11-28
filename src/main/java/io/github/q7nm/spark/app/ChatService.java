@@ -125,6 +125,11 @@ public final class ChatService implements AutoCloseable {
     public CompletableFuture<String> sendMessage(
             String destinationId,
             String text) {
+        return sendMessage(destinationId, text, null);
+    }
+
+    public CompletableFuture<String> sendMessage(String destinationId, String text,
+            String replyToMessageId) {
 
         validateNodeId(destinationId);
 
@@ -138,7 +143,7 @@ public final class ChatService implements AutoCloseable {
 
         return CompletableFuture.supplyAsync(() -> {
             try {
-                return messagingService.enqueueMessage(destinationId, text);
+                return messagingService.enqueueMessage(destinationId, text, replyToMessageId);
             } catch (Exception exception) {
                 throw new CompletionException(exception);
             }

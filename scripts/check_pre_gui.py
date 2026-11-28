@@ -184,7 +184,37 @@ def run_network(classpath):
             wait("live message received", lambda: message_status(b, direct_id) == "RECEIVED")
             wait("live message acknowledged", lambda: message_status(a, direct_id) == "DELIVERED")
             assert r.scalar("SELECT COUNT(*) FROM relay_reservations") == 0
+            live_reply = "live-reply-" + os.urandom(8).hex()
+            b.command("reply " + a.node_id + " " + direct_id + " " + live_reply)
+            live_reply_id = wait("reply queued", lambda: b.scalar(
+                "SELECT message_id FROM messages WHERE source_id=? AND destination_id=?", b.node_id, a.node_id))
+            wait("live reply received", lambda: message_status(a, live_reply_id) == "RECEIVED")
+            wait("live reply acknowledged", lambda: message_status(b, live_reply_id) == "DELIVERED")
+            a.command("history " + b.node_id)
+            wait("live reply reference visible", lambda: live_reply in a.log.read_text(encoding="utf-8")
+                 and "Reply to: " + direct_id in a.log.read_text(encoding="utf-8"))
+
+            r.command("storage-limit 16 0")
+            wait("relay storage enabled", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "16777216:0")
+            a.stop()
+            offline_reply = "offline-reply-" + os.urandom(8).hex()
+            b.command("reply " + a.node_id + " " + message_id + " " + offline_reply)
+            offline_reply_id = wait("offline reply queued", lambda: b.scalar(
+                "SELECT message_id FROM messages WHERE source_id=? AND destination_id=? AND message_id<>?",
+                b.node_id, a.node_id, live_reply_id))
+            wait("offline reply placed", lambda: b.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?", offline_reply_id) == "STORED")
+            b.stop()
+            a.start()
+            wait("offline reply received", lambda: message_status(a, offline_reply_id) == "RECEIVED")
+            a.command("history " + b.node_id)
+            wait("offline reply reference visible", lambda: offline_reply in a.log.read_text(encoding="utf-8")
+                 and "Reply to: " + message_id in a.log.read_text(encoding="utf-8"))
+            b.start()
+            wait("offline reply acknowledged", lambda: message_status(b, offline_reply_id) == "DELIVERED")
             print("SPARK three-node offline and live checks passed")
+            print("SPARK live and offline reply checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
