@@ -90,7 +90,8 @@ public class DatabaseManager {
                         encrypted_payload BLOB NOT NULL,
                         local_payload BLOB,
                         created_at INTEGER NOT NULL,
-                        status TEXT NOT NULL
+                        status TEXT NOT NULL,
+                        next_attempt_at INTEGER NOT NULL DEFAULT 0
                     )
                     """);
 
@@ -117,6 +118,15 @@ public class DatabaseManager {
             if (!hasColumn(connection, "messages", "local_payload")) {
                 statement.execute("ALTER TABLE messages ADD COLUMN local_payload BLOB");
             }
+
+            if (!hasColumn(connection, "messages", "next_attempt_at")) {
+                statement.execute("ALTER TABLE messages ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0");
+            }
+
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_messages_outbox
+                    ON messages(source_id, status, next_attempt_at)
+                    """);
 
             statement.execute("""
                     CREATE INDEX IF NOT EXISTS idx_messages_created_at

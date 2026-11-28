@@ -220,6 +220,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         tcpServer.start();
+        chatService.start();
     }
 
     public void connect(String host, int port) throws IOException {
@@ -458,6 +459,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         closed = true;
+        chatService.close();
         tcpServer.close();
         peerManager.closeAll();
         connectionManager.closeAll();

@@ -19,7 +19,8 @@ public record Message(
         if (destinationId == null || destinationId.isBlank()) {
             throw new IllegalArgumentException("Destination ID must not be empty");
         }
-        if (encryptedPayload == null || encryptedPayload.length == 0) {
+        if (encryptedPayload == null || (encryptedPayload.length == 0
+                && (!"QUEUED".equals(status) || localPayload == null || localPayload.length == 0))) {
             throw new IllegalArgumentException("Payload must not be empty");
         }
         if (status == null || status.isBlank()) {

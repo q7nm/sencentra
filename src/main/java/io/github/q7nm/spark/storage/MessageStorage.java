@@ -148,6 +148,100 @@ public class MessageStorage {
         return messages;
     }
 
+    public Optional<Message> findNextPending(String sourceId, long now)
+            throws SQLException {
+        String sql = """
+                SELECT message_id, source_id, destination_id,
+                       encrypted_payload, local_payload, created_at, status
+                FROM messages
+                WHERE source_id = ? AND local_payload IS NOT NULL
+                  AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
+                  AND next_attempt_at <= ?
+                ORDER BY CASE WHEN next_attempt_at = 0 THEN created_at ELSE next_attempt_at END,
+                         created_at, message_id
+                LIMIT 1
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, sourceId);
+            statement.setLong(2, now);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? Optional.of(mapMessage(result)) : Optional.empty();
+            }
+        }
+    }
+
+    public boolean reserveAttempt(String messageId, long now, long retryAt)
+            throws SQLException {
+        String sql = """
+                UPDATE messages SET next_attempt_at = ?
+                WHERE message_id = ? AND next_attempt_at <= ?
+                  AND status IN ('QUEUED', 'SENT')
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, retryAt);
+            statement.setString(2, messageId);
+            statement.setLong(3, now);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    public boolean recordTransmission(String messageId, byte[] ciphertext, long retryAt)
+            throws SQLException {
+        String sql = """
+                UPDATE messages
+                SET encrypted_payload = ?, next_attempt_at = ?
+                WHERE message_id = ? AND status IN ('QUEUED', 'SENT')
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setBytes(1, ciphertext);
+            statement.setLong(2, retryAt);
+            statement.setString(3, messageId);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    public void markSent(String messageId) throws SQLException {
+        String sql = """
+                UPDATE messages SET status = 'SENT'
+                WHERE message_id = ? AND status = 'QUEUED'
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, messageId);
+            statement.executeUpdate();
+        }
+    }
+
+    public void deferAttempt(String messageId, long retryAt) throws SQLException {
+        String sql = """
+                UPDATE messages SET next_attempt_at = ?
+                WHERE message_id = ? AND status IN ('QUEUED', 'SENT')
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, retryAt);
+            statement.setString(2, messageId);
+            statement.executeUpdate();
+        }
+    }
+
+    public boolean markDelivered(String messageId) throws SQLException {
+        String sql = """
+                UPDATE messages SET status = 'DELIVERED', next_attempt_at = 0
+                WHERE message_id = ? AND status IN ('QUEUED', 'SENT')
+                  AND length(encrypted_payload) > 0
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, messageId);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
     public void updateStatus(String messageId, String status)
             throws SQLException {
 

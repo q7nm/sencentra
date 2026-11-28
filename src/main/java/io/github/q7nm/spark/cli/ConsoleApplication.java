@@ -159,9 +159,8 @@ public final class ConsoleApplication {
                 .sendMessage(parts[1], parts[2])
                 .get(30, TimeUnit.SECONDS);
 
-        System.out.println(ConsoleColors.green("Message sent to network.")
-                + " Waiting for delivery confirmation. ID: "
-                + ConsoleColors.gray(messageId));
+        System.out.println(ConsoleColors.green("Message saved to outbox.")
+                + " Waiting for delivery. ID: " + ConsoleColors.gray(messageId));
     }
 
     private void showHistory(String[] parts) throws Exception {

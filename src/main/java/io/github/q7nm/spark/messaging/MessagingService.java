@@ -94,90 +94,85 @@ public class MessagingService {
         this.deliveryHandler = handler;
     }
 
-    public String sendMessage(String destinationId, String text) throws Exception {
-        if (destinationId == null || destinationId.isBlank()) {
-            throw new IllegalArgumentException("Destination ID must not be empty");
+    public String enqueueMessage(String destinationId, String text) throws Exception {
+        if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
+                || identity.nodeId().equals(destinationId)) {
+            throw new IllegalArgumentException("Invalid destination ID");
         }
-
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("Message must not be empty");
         }
 
-        if (identity.nodeId().equals(destinationId)) {
-            throw new IllegalArgumentException("Cannot send a message to self");
-        }
-
-        SessionKeys keys = sessionAccess.findSession(destinationId)
-                .orElseThrow(() -> new IllegalStateException(
-                        "No secure session. Run 'session <nodeId>' first"));
-
         String messageId = UUID.randomUUID().toString();
         long createdAt = System.currentTimeMillis();
-
         byte[] plaintext = text.getBytes(StandardCharsets.UTF_8);
-        byte[] encryptedPayload;
-        byte[] localPayload;
+        byte[] localPayload = null;
 
         try {
-            encryptedPayload = encryptionService.encrypt(
-                    keys,
-                    messageId,
-                    identity.nodeId(),
-                    destinationId,
-                    plaintext);
-
+            if (plaintext.length > 512 * 1024 - 29) {
+                throw new IllegalArgumentException("Message is too large");
+            }
             localPayload = historyEncryptionService.encrypt(
-                    plaintext,
-                    messageId,
-                    identity.nodeId(),
-                    destinationId);
+                    plaintext, messageId, identity.nodeId(), destinationId);
+            messageStorage.saveMessage(new Message(
+                    messageId, identity.nodeId(), destinationId,
+                    new byte[0], localPayload, createdAt, "QUEUED"));
+            return messageId;
         } finally {
             Arrays.fill(plaintext, (byte) 0);
+            if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+        }
+    }
+
+    public java.util.Optional<Message> findNextPending(long now) throws SQLException {
+        return messageStorage.findNextPending(identity.nodeId(), now);
+    }
+
+    public boolean reserveAttempt(String messageId, long now, long retryAt)
+            throws SQLException {
+        return messageStorage.reserveAttempt(messageId, now, retryAt);
+    }
+
+    public void deferAttempt(String messageId, long retryAt) throws SQLException {
+        messageStorage.deferAttempt(messageId, retryAt);
+    }
+
+    public void sendQueuedMessage(Message message) throws Exception {
+        if (!identity.nodeId().equals(message.sourceId())
+                || !("QUEUED".equals(message.status()) || "SENT".equals(message.status()))) {
+            throw new IllegalArgumentException("Message is not pending");
+        }
+
+        SessionKeys keys = sessionAccess.findSession(message.destinationId())
+                .orElseThrow(() -> new IllegalStateException("No secure session"));
+        byte[] localPayload = message.localPayload();
+        byte[] plaintext = null;
+        byte[] encryptedPayload;
+
+        try {
+            plaintext = historyEncryptionService.decrypt(localPayload,
+                    message.messageId(), message.sourceId(), message.destinationId());
+            encryptedPayload = encryptionService.encrypt(keys,
+                    message.messageId(), message.sourceId(), message.destinationId(), plaintext);
+        } finally {
+            if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
+            if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
         }
 
         byte[] signature = signatureService.sign(
-                identity.keyPair().getPrivate(),
-                messageId,
-                identity.nodeId(),
-                destinationId,
-                encryptedPayload);
+                identity.keyPair().getPrivate(), message.messageId(),
+                message.sourceId(), message.destinationId(), encryptedPayload);
 
-        DataPayload payload = new DataPayload(
-                messageId,
-                encryptedPayload,
-                signature);
-
-        try {
-            messageStorage.saveMessage(new Message(
-                    messageId,
-                    identity.nodeId(),
-                    destinationId,
-                    encryptedPayload,
-                    localPayload,
-                    createdAt,
-                    "SENT"));
-        } finally {
-            Arrays.fill(localPayload, (byte) 0);
-        }
-
-        Packet packet = new Packet(
-                PacketType.DATA,
-                identity.nodeId(),
-                destinationId,
-                messageId,
-                0,
-                List.of(),
-                0,
+        DataPayload payload = new DataPayload(message.messageId(), encryptedPayload, signature);
+        Packet packet = new Packet(PacketType.DATA, message.sourceId(),
+                message.destinationId(), message.messageId(), 0, List.of(), 0,
                 objectMapper.valueToTree(payload));
 
-        try {
+        if (messageStorage.recordTransmission(message.messageId(), encryptedPayload,
+                System.currentTimeMillis() + 30_000)) {
             dataRoutingService.sendRoutedPacket(packet);
-        } catch (Exception exception) {
-            messageStorage.updateStatus(messageId, "FAILED");
-            throw exception;
+            messageStorage.markSent(message.messageId());
         }
-
-        return messageId;
     }
 
     public void handleDelivered(Packet packet) {
@@ -222,6 +217,13 @@ public class MessagingService {
             throw new GeneralSecurityException("Invalid message signature");
         }
 
+        var existing = messageStorage.findMessageById(payload.messageId());
+        if (existing.isPresent()) {
+            verifyDuplicate(existing.get(), packet);
+            sendDeliveryAck(packet, payload.messageId());
+            return;
+        }
+
         SessionKeys keys = sessionAccess.findSession(packet.sourceId())
                 .orElseThrow(() -> new GeneralSecurityException(
                         "No secure session for message sender"));
@@ -259,17 +261,29 @@ public class MessagingService {
             }
 
             if (newMessage) {
-                messageHandler.accept(new ReceivedMessage(
-                        payload.messageId(),
-                        packet.sourceId(),
-                        text,
-                        receivedAt));
+                try {
+                    messageHandler.accept(new ReceivedMessage(
+                            payload.messageId(), packet.sourceId(), text, receivedAt));
+                } catch (RuntimeException exception) {
+                    System.err.println("[spark] Message listener failed: " + exception.getMessage());
+                }
+            } else {
+                verifyDuplicate(messageStorage.findMessageById(payload.messageId())
+                        .orElseThrow(), packet);
             }
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }
 
         sendDeliveryAck(packet, payload.messageId());
+    }
+
+    private void verifyDuplicate(Message stored, Packet packet) throws GeneralSecurityException {
+        if (!"RECEIVED".equals(stored.status())
+                || !packet.sourceId().equals(stored.sourceId())
+                || !identity.nodeId().equals(stored.destinationId())) {
+            throw new GeneralSecurityException("Message ID collision");
+        }
     }
 
     public List<ConversationMessage> getConversationHistory(
@@ -350,8 +364,13 @@ public class MessagingService {
                     "Delivery acknowledgement does not match the message");
         }
 
-        messageStorage.updateStatus(payload.messageId(), "DELIVERED");
-        deliveryHandler.accept(payload.messageId());
+        if (messageStorage.markDelivered(payload.messageId())) {
+            try {
+                deliveryHandler.accept(payload.messageId());
+            } catch (RuntimeException exception) {
+                System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
+            }
+        }
     }
 
     private void sendDeliveryAck(Packet request, String messageId) throws Exception {

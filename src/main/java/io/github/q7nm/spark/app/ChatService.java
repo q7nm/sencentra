@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.messaging.Message;
 import io.github.q7nm.spark.messaging.ReceivedMessage;
 import io.github.q7nm.spark.messaging.ConversationMessage;
 import io.github.q7nm.spark.routing.Route;
@@ -16,11 +17,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
-public final class ChatService {
+public final class ChatService implements AutoCloseable {
 
     private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
@@ -30,6 +35,14 @@ public final class ChatService {
     private final E2ESessionCoordinator sessionCoordinator;
     private final MessagingService messagingService;
     private final Function<String, CompletableFuture<Boolean>> directConnectionAttempt;
+
+    private final ScheduledExecutorService outbox = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "spark-outbox");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final AtomicBoolean started = new AtomicBoolean();
+    private volatile boolean closed;
 
     private final ConcurrentMap<String, CompletableFuture<Void>> pendingPreparations =
             new ConcurrentHashMap<>();
@@ -56,8 +69,21 @@ public final class ChatService {
         this.directConnectionAttempt = directConnectionAttempt;
     }
 
+    public void start() {
+        if (closed) throw new IllegalStateException("Chat service is closed");
+        if (started.compareAndSet(false, true)) {
+            outbox.scheduleWithFixedDelay(this::processOutbox, 0, 1, TimeUnit.SECONDS);
+        }
+    }
+
     public CompletableFuture<Void> prepareConversation(String destinationId) {
+        return prepareConversation(destinationId, false);
+    }
+
+    private CompletableFuture<Void> prepareConversation(String destinationId, boolean refreshSession) {
         validateNodeId(destinationId);
+        if (closed) return CompletableFuture.failedFuture(
+                new IllegalStateException("Chat service is closed"));
 
         CompletableFuture<Void> preparation = new CompletableFuture<>();
         CompletableFuture<Void> existing = pendingPreparations.putIfAbsent(
@@ -70,7 +96,7 @@ public final class ChatService {
 
         ensureRoute(destinationId)
                 .thenCompose(route -> {
-                    if (sessionCoordinator.findSession(destinationId).isPresent()) {
+                    if (!refreshSession && sessionCoordinator.findSession(destinationId).isPresent()) {
                         return CompletableFuture.completedFuture(null);
                     }
 
@@ -103,13 +129,57 @@ public final class ChatService {
             throw new IllegalArgumentException("Message must not be empty");
         }
 
-        return prepareConversation(destinationId).thenApplyAsync(ignored -> {
+        if (closed) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
+        }
+
+        return CompletableFuture.supplyAsync(() -> {
             try {
-                return messagingService.sendMessage(destinationId, text);
+                return messagingService.enqueueMessage(destinationId, text);
             } catch (Exception exception) {
                 throw new CompletionException(exception);
             }
         });
+    }
+
+    private void processOutbox() {
+        if (closed) return;
+
+        Message message = null;
+        try {
+            long now = System.currentTimeMillis();
+            message = messagingService.findNextPending(now).orElse(null);
+            if (message == null || !messagingService.reserveAttempt(
+                    message.messageId(), now, now + 60_000)) {
+                return;
+            }
+
+            prepareConversation(message.destinationId(), message.encryptedPayload().length > 0)
+                    .get(45, TimeUnit.SECONDS);
+
+            if (!closed && !Thread.currentThread().isInterrupted()) {
+                messagingService.sendQueuedMessage(message);
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        } catch (Exception exception) {
+            if (message != null && !closed) {
+                try {
+                    messagingService.deferAttempt(message.messageId(),
+                            System.currentTimeMillis() + 15_000);
+                } catch (Exception storageError) {
+                    System.err.println("[spark] Outbox storage error: " + storageError.getMessage());
+                }
+            } else if (!closed) {
+                System.err.println("[spark] Outbox error: " + exception.getMessage());
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        outbox.shutdownNow();
     }
 
     public Optional<Route> findRoute(String destinationId) {

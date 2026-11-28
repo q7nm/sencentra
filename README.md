@@ -77,7 +77,17 @@ Send a message:
 send <nodeId-of-B> Hello from SPARK!
 ```
 
-The receiver displays the decrypted message. The sender receives a signed delivery acknowledgement and changes the stored message status to `DELIVERED`.
+The send command immediately saves the message to the encrypted local outbox and returns its stable message ID. The background sender prepares a route and secure session, then transmits the message. The receiver displays the decrypted message. A signed delivery acknowledgement changes the sender's stored status to `DELIVERED`.
+
+## Offline messages
+
+New outgoing messages are saved to SQLite before any network attempt. The locally encrypted text is used to prepare a fresh network ciphertext when sending or retrying. The outbox survives restart and runs only while SPARK is open and unlocked.
+
+- `QUEUED`: saved locally, no successful write to the network has been recorded.
+- `SENT`: written to the network, awaiting a signed delivery acknowledgement.
+- `DELIVERED`: authenticated acknowledgement received from the intended recipient.
+
+The outbox uses a single worker. Failed attempts are deferred by 15 seconds; missing acknowledgements trigger a retry after 30 seconds. An interrupted attempt may remain reserved for up to 60 seconds. Actual delivery time depends on route discovery and other queued messages. Retries reuse the same message ID, refresh the secure session when a prior ciphertext exists, and use fresh encryption nonces. The receiver checks the signed message identity and acknowledges already stored messages without displaying them again. Relay nodes do not store offline messages. Old SENT/FAILED records from builds before the outbox are not automatically reactivated.
 
 ## Contacts and peer addresses
 
@@ -130,7 +140,7 @@ The directory distinguishes DIRECT (directly connected), KNOWN (identity discove
 | `discover <nodeId>` | Start route discovery |
 | `probe <nodeId>` | Check an existing route |
 | `session <nodeId>` | Try a direct connection, select the best route and establish a secure session |
-| `send <nodeId> <message>` | Prepare the route/session and send an encrypted message |
+| `send <nodeId> <message>` | Save an encrypted outgoing message for delivery |
 | `history <nodeId> [limit]` | Show locally saved conversation history |
 | `quit` | Stop SPARK |
 
