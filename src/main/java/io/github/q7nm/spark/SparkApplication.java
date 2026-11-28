@@ -5,7 +5,7 @@ import io.github.q7nm.spark.cli.ConsoleApplication;
 import io.github.q7nm.spark.identity.IdentityManager;
 import io.github.q7nm.spark.identity.IdentityStorage;
 import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.security.VaultManager;
+import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.cli.ConsoleColors;

@@ -2,8 +2,8 @@ package io.github.q7nm.spark.peer;
 
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.config.NetworkLimits;
-import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
-import io.github.q7nm.spark.storage.PeerStorage;
+import io.github.q7nm.spark.protocol.payload.peer.PeerAnnouncePayload;
+import io.github.q7nm.spark.storage.directory.PeerStorage;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;

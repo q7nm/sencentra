@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.routing;
 
-import io.github.q7nm.spark.network.NetworkStatistics.RouteMetrics;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics.RouteMetrics;
 
 public final class RouteQuality {
 

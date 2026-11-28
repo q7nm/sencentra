@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.peer;
 
-import io.github.q7nm.spark.network.ConnectionManager;
-import io.github.q7nm.spark.network.PeerConnection;
+import io.github.q7nm.spark.network.transport.ConnectionManager;
+import io.github.q7nm.spark.network.transport.PeerConnection;
 
 import java.util.Map;
 import java.util.Optional;

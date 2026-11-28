@@ -1,7 +1,7 @@
 package io.github.q7nm.spark;
 
-import io.github.q7nm.spark.files.FileManifest;
-import io.github.q7nm.spark.files.FileChunkCipher;
+import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.crypto.FileChunkCipher;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;

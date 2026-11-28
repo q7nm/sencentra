@@ -409,21 +409,21 @@ def select_suites(base):
     if not relevant:
         return set()
     typing_only = {
-        "src/main/java/io/github/q7nm/spark/messaging/TypingService.java",
-        "src/main/java/io/github/q7nm/spark/messaging/TypingState.java",
-        "src/main/java/io/github/q7nm/spark/protocol/TypingPayload.java",
+        "src/main/java/io/github/q7nm/spark/messaging/typing/TypingService.java",
+        "src/main/java/io/github/q7nm/spark/messaging/typing/TypingState.java",
+        "src/main/java/io/github/q7nm/spark/protocol/payload/messaging/TypingPayload.java",
         "src/test/java/io/github/q7nm/spark/TypingCheck.java",
     }
     if relevant <= typing_only:
         return {"typing"}
     file_crypto_only = {
-        "src/main/java/io/github/q7nm/spark/files/FileManifest.java",
-        "src/main/java/io/github/q7nm/spark/files/FileChunkCipher.java",
+        "src/main/java/io/github/q7nm/spark/files/crypto/FileManifest.java",
+        "src/main/java/io/github/q7nm/spark/files/crypto/FileChunkCipher.java",
         "src/test/java/io/github/q7nm/spark/FileCryptoCheck.java",
     }
     file_spool_only = {
-        "src/main/java/io/github/q7nm/spark/files/FileSpool.java",
-        "src/main/java/io/github/q7nm/spark/files/FileStoragePolicy.java",
+        "src/main/java/io/github/q7nm/spark/files/storage/FileSpool.java",
+        "src/main/java/io/github/q7nm/spark/files/storage/FileStoragePolicy.java",
         "src/test/java/io/github/q7nm/spark/FileSpoolCheck.java",
     }
     selected = set()

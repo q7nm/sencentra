@@ -1,10 +1,10 @@
 package io.github.q7nm.spark;
 
-import io.github.q7nm.spark.files.FileManifest;
-import io.github.q7nm.spark.files.FileChunkCipher;
-import io.github.q7nm.spark.files.FileSpool;
-import io.github.q7nm.spark.files.FileStoragePolicy;
-import io.github.q7nm.spark.security.VaultManager;
+import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.crypto.FileChunkCipher;
+import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.storage.FileStoragePolicy;
+import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
 
 import java.io.IOException;

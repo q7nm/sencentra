@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.identity;
 
 import io.github.q7nm.spark.config.AppPaths;
-import io.github.q7nm.spark.security.VaultManager;
+import io.github.q7nm.spark.security.vault.VaultManager;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;

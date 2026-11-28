@@ -1,21 +1,24 @@
 package io.github.q7nm.spark.app;
 
+import io.github.q7nm.spark.app.offline.OfflineDeliveryService;
+import io.github.q7nm.spark.app.offline.OfflineInboxService;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService;
-import io.github.q7nm.spark.messaging.TypingService;
-import io.github.q7nm.spark.network.ConnectionManager;
-import io.github.q7nm.spark.network.NetworkStatistics;
-import io.github.q7nm.spark.network.LanDiscoveryService;
-import io.github.q7nm.spark.network.LanPeer;
-import io.github.q7nm.spark.network.NetworkAddresses;
+import io.github.q7nm.spark.messaging.typing.TypingService;
+import io.github.q7nm.spark.network.transport.ConnectionManager;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
+import io.github.q7nm.spark.network.discovery.LanDiscoveryService;
+import io.github.q7nm.spark.network.discovery.LanPeer;
+import io.github.q7nm.spark.network.discovery.NetworkAddresses;
 import java.net.InetAddress;
-import io.github.q7nm.spark.network.PeerConnection;
-import io.github.q7nm.spark.network.TcpClient;
-import io.github.q7nm.spark.network.ReconnectService;
+import io.github.q7nm.spark.network.transport.PeerConnection;
+import io.github.q7nm.spark.network.transport.TcpClient;
+import io.github.q7nm.spark.network.transport.ReconnectService;
 import io.github.q7nm.spark.peer.Neighbor;
-import io.github.q7nm.spark.storage.NeighborStorage;
-import io.github.q7nm.spark.network.TcpServer;
+import io.github.q7nm.spark.storage.directory.NeighborStorage;
+import io.github.q7nm.spark.network.transport.TcpServer;
 import io.github.q7nm.spark.peer.PeerAnnouncementService;
 import io.github.q7nm.spark.peer.PeerExchangeService;
 import io.github.q7nm.spark.peer.PeerManager;
@@ -29,28 +32,28 @@ import io.github.q7nm.spark.routing.FileRouteService;
 import io.github.q7nm.spark.routing.RelayPolicy;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
-import io.github.q7nm.spark.security.AuthService;
-import io.github.q7nm.spark.security.E2ESessionCoordinator;
-import io.github.q7nm.spark.security.EncryptionService;
-import io.github.q7nm.spark.security.EndToEndHandshakeService;
-import io.github.q7nm.spark.security.HelloService;
-import io.github.q7nm.spark.security.HistoryEncryptionService;
-import io.github.q7nm.spark.security.OfflineEncryptionService;
-import io.github.q7nm.spark.security.VaultManager;
-import io.github.q7nm.spark.security.KeyAgreementService;
-import io.github.q7nm.spark.security.KeyConfirmationService;
+import io.github.q7nm.spark.security.session.AuthService;
+import io.github.q7nm.spark.security.session.E2ESessionCoordinator;
+import io.github.q7nm.spark.security.session.EncryptionService;
+import io.github.q7nm.spark.security.session.EndToEndHandshakeService;
+import io.github.q7nm.spark.security.session.HelloService;
+import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
+import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
+import io.github.q7nm.spark.security.vault.VaultManager;
+import io.github.q7nm.spark.security.session.KeyAgreementService;
+import io.github.q7nm.spark.security.session.KeyConfirmationService;
 import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.storage.DatabaseManager;
-import io.github.q7nm.spark.storage.ContactStorage;
-import io.github.q7nm.spark.storage.MessageStorage;
-import io.github.q7nm.spark.storage.PeerStorage;
+import io.github.q7nm.spark.storage.directory.ContactStorage;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import io.github.q7nm.spark.storage.directory.PeerStorage;
 import io.github.q7nm.spark.storage.SettingsStorage;
-import io.github.q7nm.spark.storage.RelayStorage;
-import io.github.q7nm.spark.storage.OfflineKeyStorage;
-import io.github.q7nm.spark.storage.OfflinePlacementStorage;
-import io.github.q7nm.spark.storage.OfflineImportStorage;
-import io.github.q7nm.spark.network.StorageCapacityService;
-import io.github.q7nm.spark.protocol.StorageCapacityPayload;
+import io.github.q7nm.spark.storage.relay.RelayStorage;
+import io.github.q7nm.spark.storage.offline.OfflineKeyStorage;
+import io.github.q7nm.spark.storage.offline.OfflinePlacementStorage;
+import io.github.q7nm.spark.storage.offline.OfflineImportStorage;
+import io.github.q7nm.spark.network.relay.StorageCapacityService;
+import io.github.q7nm.spark.protocol.payload.storage.StorageCapacityPayload;
 import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.config.NetworkLimits;
 
@@ -477,11 +480,11 @@ public final class NodeRuntime implements AutoCloseable {
         return offlineEncryption;
     }
 
-    public io.github.q7nm.spark.network.RelayUploadService relayUploads() {
+    public io.github.q7nm.spark.network.relay.RelayUploadService relayUploads() {
         return storageCapacity.uploads();
     }
 
-    public io.github.q7nm.spark.network.RelayDownloadService relayDownloads() {
+    public io.github.q7nm.spark.network.relay.RelayDownloadService relayDownloads() {
         return storageCapacity.downloads();
     }
 

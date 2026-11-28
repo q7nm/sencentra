@@ -3,8 +3,8 @@ package io.github.q7nm.spark.app;
 import io.github.q7nm.spark.peer.Contact;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.peer.PeerInfo;
-import io.github.q7nm.spark.storage.ContactStorage;
-import io.github.q7nm.spark.storage.PeerStorage;
+import io.github.q7nm.spark.storage.directory.ContactStorage;
+import io.github.q7nm.spark.storage.directory.PeerStorage;
 
 import java.sql.SQLException;
 import java.util.ArrayList;

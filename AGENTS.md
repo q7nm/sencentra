@@ -4,13 +4,12 @@
 
 ## 1. Точка продолжения
 
-Состояние на 28.11.2026, исходный код на коммите `4c6b6b455781923342cd050af1bb4444a9ad3147` в `work/console-bootstrap` (до текущего документационного обновления).
-
+Состояние на 28.11.2026: владелец подтвердил 6.2 на `ecbd8e2`; перед 6.3 выполнен отдельный структурный рефакторинг пакетов в `work/console-bootstrap` (точный HEAD см. Git).
 - Последний подтверждённый владельцем полный core-прогон: №5 (удаление), исходный коммит `b7232984dc8c59e0c543eecb48185180ff387746`; все шесть строк passed.
 - №2 (индикатор набора текста) реализован коммитами `55719b0` и `d5d99d4`. Владелец подтвердил обе строки целевого typing-прогона после `87735fe`. №2 закрыт. Core повторно не запускался.
 - Текущая версия схемы SQLite: **4**, добавлены file_spools и file_spool_chunks. Никаких миграций старых схем.
-- №6 (файлы и изображения): 6.1 закрыт, владелец подтвердил `SPARK file manifest and chunk crypto checks passed`. Политика локального хранилища и ручного согласия согласована владельцем. 6.2 реализован в `a168cdd`, `c414522`, `4c6b6b4`: encrypted spool, quota, restart, export, retention, local progress snapshot. Изолированная проверка SQL на Python SQLite прошла; полный новый Java/JDBC тест ещё не запускался. Следующий шаг: `git pull`, `python3 scripts/check_pre_gui.py --only file-spool`. После успешного результата закрыть 6.2 и начать 6.3 (защищённое предложение, принятие/отказ, live chunks/ACK); задавать только существенные новые вопросы, не повторять согласованные.
-- Прогресс: 14 из 21 задач исходного плана закрыты; №6 в работе, 6.1 закрыт, 6.2 ожидает Java/JDBC проверки. Владелец добавил настройки профиля и автоматическое резервное копирование необходимых данных, а также обязательный progress bar файловой передачи. Новые требования и место в плане зафиксированы ниже. Не переходить самовольно к GTK.
+- №6 (файлы и изображения): 6.1 и 6.2 закрыты по подтверждённым владельцем тестам. Последний вывод: `SPARK encrypted file spool checks passed`. По просьбе владельца перед 6.3 выполнена реорганизация Java-пакетов по ответственности, без изменения форматов пакетов, схемы SQLite (4), криптографических алгоритмов и логики сервисов. Новый полный compile/regression после перемещения ещё не подтверждён. Следующий шаг: `git pull`, `mvn -B test-compile` (быстрая проверка всех импортов и доступа); после успеха начать 6.3. Общий прогон `python3 scripts/check_pre_gui.py --all` рекомендован для проверки широкого рефакторинга до интеграции новых сетевых функций; при ошибке сначала исправить рефакторинг. Не считать старые проверки проверками нового дерева.
+- Прогресс: 14 из 21 задач исходного плана закрыты; №6 в работе, 6.1 закрыт, 6.2 закрыт, структурный рефакторинг ожидает компиляции. Владелец добавил настройки профиля и автоматическое резервное копирование необходимых данных, а также обязательный progress bar файловой передачи. Новые требования и место в плане зафиксированы ниже. Не переходить самовольно к GTK.
 
 ## 2. Правила работы с репозиторием
 
@@ -71,14 +70,14 @@ SPARK (Secure Peer-to-peer Adaptive Routing Kernel) — учебный прое�
 | cli/ConsoleApplication | команды и вывод, не источник бизнес-логики |
 | config/AppPaths, NetworkLimits | платформенные пути, централизованные сетевые ограничения |
 | identity | NodeIdentity, IdentityManager, IdentityStorage: стабильная Ed25519-идентичность, закрытый ключ под vault |
-| security | аутентификация, согласование ключей, интерактивные E2E-сеансы, подписи, vault, шифрование истории и HPKE |
-| network | TCP, PeerConnection, ConnectionManager, восстановление соединений, LAN discovery, статистика, token buckets, подписанные storage RPC |
+| security.session / vault / offline | рукопожатия и E2E-сеансы; vault и локальное шифрование; HPKE и подписанные офлайн-квитанции |
+| network.transport / discovery / metrics / relay | TCP/соединения/reconnect; LAN и адреса; статистика/rate limits; RPC хранилищ посредников |
 | peer | PeerManager, PeerAnnouncementService, PeerExchangeService, известные узлы и многоадресные объявления |
-| protocol | Packet/PacketType, payload records, FrameCodec, PacketDispatcher и RouteRequirements |
+| protocol / protocol.payload.{handshake,messaging,peer,routing,storage} | кадры, Packet/PacketType, PacketDispatcher, RouteRequirements; DTO по типам обмена |
 | routing | RoutingTable, RouteDiscoveryService, RouteProbeService, DataRoutingService, FileRouteService, RelayPolicy |
-| messaging | MessagingService, Message, MessageContent, ConversationMessage, ReceivedMessage, ConversationSummary, TypingService |
-| files | FileManifest, FileChunkCipher, FileStoragePolicy, FileSpool: криптография и локальное хранилище файлов, пока не подключены к runtime |
-| storage | DatabaseManager, SQLite-хранилища сообщений, контактов, ключей, размещений, импорта, квитанций и настроек |
+| messaging / messaging.model / messaging.typing | MessagingService; модели сообщений/диалогов; краткоживущие typing-сигналы |
+| files.crypto / files.storage | FileManifest/FileChunkCipher; FileStoragePolicy/FileSpool |
+| storage / storage.{directory,messaging,offline,relay} | общая БД/настройки; контакты/узлы; история; offline keys/placements/imports; relay storage |
 
 ## 5. Сеть и маршрутизация
 
@@ -197,6 +196,10 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 - AppEventBus dispatch на отдельном daemon thread. GTK обязан выполнять изменения widgets на главном потоке GTK, а SQL, decryption, route preparation и network I/O — вне его. Не блокировать GUI вызовом future.get()/join(). Не выполнять медленные операции внутри listener или packet reader. Закрытие UI отписывает listener; NodeRuntime управляет остановкой worker и закрытием vault.
 - GUI должен использовать сервисы, не обращаться напрямую к TCP, SQL, криптографии. Разделить интерфейс и ядро. Нужны список чатов/контактов, история/отправка, статусы, ответы, правки, удаление, будущие typing/file элементы, управление сетью и квотами, настройки, разблокировка vault. Точные дизайн и binding GTK пока не выбраны; не выдумывать существующую реализацию.
 
+### Структура пакетов после рефакторинга перед 6.3
+
+Владелец попросил убрать перегруженные общие каталоги. Перенесено 67 классов; прежние файлы удалены из старых пакетов, импорт и ссылки обновлены. Это организационный рефакторинг, без новых зависимостей, legacy-адаптеров, изменения схемы или wire format. Базовый пакет `io.github.q7nm.spark` сохранён. Основные подкаталоги: `network.transport`, `network.discovery`, `network.metrics`, `network.relay`; `protocol.payload.handshake`, `.messaging`, `.peer`, `.routing`, `.storage`; `security.session`, `security.vault`, `security.offline`; `storage.directory`, `storage.messaging`, `storage.offline`, `storage.relay`; `app.offline`, `messaging.model`, `messaging.typing`, `files.crypto`, `files.storage`. Связанные package-private классы оставлять вместе. Новые файлы 6.3 размещать в `files.transfer`/ `protocol.payload.files` по ответственности, не смешивать runtime, DTO и модели. Не вводить подкаталог ради каждого класса; разделять по устойчивым подсистемам. Скрипт выборочных тестов обновлён под новые пути. Повторный запуск полного набора после этого широкого изменения обоснован; для следующих узких изменений вернуться к выборочным наборам.
+
 ## 10. Согласованная дорожная карта (порядок не менять)
 
 | Порядок | Задача | Состояние |
@@ -215,7 +218,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 12 | №4. Редактирование сообщений | Проверено владельцем, закрыто |
 | 13 | №5. Удаление сообщений | Проверено владельцем, закрыто |
 | 14 | №2. Индикатор набора текста | Проверено владельцем, закрыто |
-| 15 | №6. Передача файлов и изображений | В работе: 6.1 закрыт; 6.2 реализован, целевая проверка ожидается |
+| 15 | №6. Передача файлов и изображений | В работе: 6.1 закрыт; 6.2 закрыт, рефакторинг перед 6.3 |
 | 16 | №13. Смена мастер-пароля | Частичная основа VaultManager уже есть, полноценный этап предстоит |
 | 17 | №14. Резервная копия идентичности и автоматический backup важных данных | Предстоит; расширено владельцем |
 | 18 | №7. Поиск по истории | Предстоит |
@@ -253,7 +256,7 @@ GTK — после выполнения этой карты и проверки 
 | Подэтап | Содержание | Состояние |
 | --- | --- | --- |
 | 6.1 | Формат метаданных и независимая аутентифицированная криптография частей | Проверено отдельно и подтверждено владельцем, закрыто |
-| 6.2 | Временное encrypted spool, локальные квоты, хранение file key и безопасный экспорт | Реализован, SQL проверен, Java/JDBC проверка ожидается |
+| 6.2 | Временное encrypted spool, локальные квоты, хранение file key и безопасный экспорт | Проверено владельцем, закрыто |
 | 6.3 | File offer/accept/reject, живые transfer packets, подтверждения частей, snapshots прогресса | Предстоит |
 | 6.4 | Actual relay byte accounting, смена маршрута, resume, пауза/отмена | Предстоит |
 | 6.5 | Distributed offline shards, импорт, durable per-shard receipts и освобождение квот | Предстоит |
@@ -278,7 +281,7 @@ GTK — после выполнения этой карты и проверки 
 - acceptIncoming: только локальный recipient, повтор идентичного manifest/key не резервирует второй раз, конфликт отвергается. Вызывать только после проверки подписи, согласия и политики. append проверяет AEAD/индекс/размер перед durable INSERT, duplicate сравнивает plaintext и не увеличивает счётчик, конфликт отвергает; update byte accounting + insert chunk в одной транзакции. receivedChunks возвращает bitmap, snapshot включает unique confirmedPlaintextBytes (stored minus sealed metadata and per-chunk overhead), count, состояние, reserved/stored, даты. Это локальный прогресс подготовки/приёма, НЕ подтверждение сетевой доставки. complete проверяет все части, длины и полный SHA-256, включая empty files, только после этого COMPLETE.
 - export только COMPLETE, user-selected destination CREATE_NEW, без тихой перезаписи; расшифровка потоком и повторный SHA-256. При ошибке удаляет созданный неполный выходной файл. Успешный export ставит exported_at, но НЕ удаляет временную копию. cleanupExpired применяется только к IN/COMPLETE с exported_at IS NULL по completed_at; сохраняет экспортированные, незавершённые и исходящие даже при включённом TTL. Настраиваемое удаление старых несохранённых входящих — согласовано владельцем. discard очищает локальную spool запись и chunks, не трогает внешние файлы. Сохранение метаданных сообщения, tombstones, удаление вложений у собеседника и защита от повторного accept после discard реализуются на 6.6; на этом подэтапе нет message integration. Экспорт/SQL не образуют одну файловую транзакцию; при аварии между записью и exported_at возможна неотмеченная копия.
 - Хранилище пока не подключено к NodeRuntime, scheduler, CLI или сети. setPolicy, cleanupExpired, discardInterruptedPreparations доступны как API; периодическое исполнение и пользовательские настройки подключить при интеграции. Синхронизация экземпляра FileSpool сериализует операции, в том числе длительную подготовку/проверку/экспорт: использовать вне GTK и packet reader, при 6.3 предусмотреть bounded workers и не блокировать параллельный обмен. Не открывать несколько writers одного local spool. Не сохранять зашифрованные temporary attachments в автоматическом backup по умолчанию, согласованный snapshot backup должен явно исключать их, несмотря на общую БД.
-- Проверки: добавлен `FileSpoolCheck`, отдельный suite `--only file-spool`. Сценарий проверяет default policy/contacts, резервирование и повтор offer, отказ с малой квотой, partial/out-of-order chunks, duplicate progress, tampering, restart vault/SQLite, quota reduction без eviction, полную проверку, экспорт без overwrite, default no-expiry, настроенную очистку только несохранённых (включая пустой файл), ручное удаление и сохранность внешней копии. В среде агента Java 21, Maven/SQLite JDBC отсутствуют, поэтому Java/JDBC тест не был запущен. Фактически отдельная Python SQLite проверка DDL и SQL statements: `SQLite spool schema and storage SQL: reservation accounting, completion, saved/unsaved expiry, cascade deletion passed`. Не считать это прохождением FileSpoolCheck. Ожидаемый вывод владельца: `SPARK encrypted file spool checks passed`. При изменении только новых таблиц и изолированных классов сейчас выбран file-spool; core/typing/file-crypto уже подтверждены и не повторяются, автоматический консервативный выбор при изменении общей схемы остаётся широким.
+- Проверки: добавлен `FileSpoolCheck`, отдельный suite `--only file-spool`. Сценарий проверяет default policy/contacts, резервирование и повтор offer, отказ с малой квотой, partial/out-of-order chunks, duplicate progress, tampering, restart vault/SQLite, quota reduction без eviction, полную проверку, экспорт без overwrite, default no-expiry, настроенную очистку только несохранённых (включая пустой файл), ручное удаление и сохранность внешней копии. В среде агента Java 21, Maven/SQLite JDBC отсутствуют, поэтому Java/JDBC тест не был запущен. Фактически отдельная Python SQLite проверка DDL и SQL statements: `SQLite spool schema and storage SQL: reservation accounting, completion, saved/unsaved expiry, cascade deletion passed`. Не считать это прохождением FileSpoolCheck. Владелец подтвердил вывод `SPARK encrypted file spool checks passed` после ecbd8e2; 6.2 закрыт. При изменении только новых таблиц и изолированных классов сейчас выбран file-spool; core/typing/file-crypto уже подтверждены и не повторяются, автоматический консервативный выбор при изменении общей схемы остаётся широким.
 
 **Следующий подэтап 6.3:** authenticated file offer/accept/reject. Маленький файл от контакта можно auto-accept при достаточной квоте, крупный/неизвестный — только вручную; при недостаточной квоте не принимать ни автоматически, ни вручную без изменения условий. До accept не отправлять chunks крупного файла и не размещать их у relay; предложение и согласие должны быть доступны через существующую защищённую offline delivery, чтобы отправитель мог продолжить после возвращения в сеть. Зафиксировать durable transfer state и idempotent authorization, не выдавать file key посреднику. Определить срок жизни offer и отказа/отмены, учёт unique ACK и bounded transfer concurrency. Если существенно неоднозначно — согласовать с владельцем. Распределение частей, signed shard manifests и receipt semantics подробно решить на 6.5; завершение всей доставки только после проверки полного файла.
 
@@ -367,7 +370,7 @@ SPARK live typing and expiry checks passed
 | 80b6541 | Фиксация завершения №2, проектирование №6 |
 | 84488e9 | №6.1: FileManifest, FileChunkCipher, FileCryptoCheck, suite file-crypto. Согласованные решения зафиксированы выше; отдельная проверка точного кода на Java 21 прошла, владелец подтвердил `SPARK file manifest and chunk crypto checks passed`; без сетевых изменений, schema 3. Следующий 6.2 после уточнения политик хранилища. |
 | 93f3e14, 0384981 | Документирование согласованных решений по файлам, профиль, автоматический backup ключевых данных и обязательный индикатор прогресса. Владелец подтвердил 6.1 и согласовал политику 6.2. |
-| a168cdd, c414522, 4c6b6b4 | №6.2: FileStoragePolicy и persistent encrypted FileSpool, schema 4, quota, idempotent reserve/chunk, restart, local progress, export, auto-cleanup only unsaved. SQL проверен локально, Java/JDBC проверка ожидается. |
+| a168cdd, c414522, 4c6b6b4 | №6.2: FileStoragePolicy и persistent encrypted FileSpool, schema 4, quota, idempotent reserve/chunk, restart, local progress, export, auto-cleanup only unsaved. SQL проверен локально, Java/JDBC проверка подтверждена владельцем. |
 
 ## 13. Открытые риски и вопросы для итоговой ревизии
 
@@ -395,3 +398,7 @@ SPARK live typing and expiry checks passed
 - Следующий конкретный шаг:
 
 Обновляй «Точку продолжения», дорожную карту и актуальные разделы вместе с этим журналом. Новый чат должен начинаться с чтения AGENTS.md, актуального HEAD и соответствующих классов, а не с повторного проектирования SPARK.
+
+### Журнал: рефакторинг перед 6.3
+
+- 28.11.2026: владелец подтвердил FileSpoolCheck, 6.2 закрыт. После ecbd8e2 реорганизованы пакеты; исходное количество Java-файлов сохранено, структура проверена по Git tree. Компиляция и тесты нового расположения ещё не подтверждены. Следующая реализация — 6.3 после проверки структуры.

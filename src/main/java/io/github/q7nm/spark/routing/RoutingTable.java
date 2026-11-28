@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.routing;
 
 import io.github.q7nm.spark.config.NetworkLimits;
-import io.github.q7nm.spark.network.NetworkStatistics;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 
 import java.util.ArrayList;
 import java.util.Comparator;

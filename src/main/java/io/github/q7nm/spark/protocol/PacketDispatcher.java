@@ -1,12 +1,15 @@
 package io.github.q7nm.spark.protocol;
 
+import io.github.q7nm.spark.protocol.payload.handshake.AuthPayload;
+import io.github.q7nm.spark.protocol.payload.handshake.HelloPayload;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.network.PeerConnection;
-import io.github.q7nm.spark.network.TokenBucket;
-import io.github.q7nm.spark.network.NetworkStatistics;
-import io.github.q7nm.spark.network.StorageCapacityService;
+import io.github.q7nm.spark.network.transport.PeerConnection;
+import io.github.q7nm.spark.network.metrics.TokenBucket;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
+import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.config.NetworkLimits;
 import java.util.concurrent.atomic.AtomicBoolean;
 import io.github.q7nm.spark.peer.PeerExchangeService;
@@ -15,11 +18,11 @@ import io.github.q7nm.spark.routing.DataRoutingService;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
-import io.github.q7nm.spark.security.AuthService;
-import io.github.q7nm.spark.security.HelloService;
-import io.github.q7nm.spark.security.HelloSession;
-import io.github.q7nm.spark.security.VerifiedHello;
-import io.github.q7nm.spark.storage.PeerStorage;
+import io.github.q7nm.spark.security.session.AuthService;
+import io.github.q7nm.spark.security.session.HelloService;
+import io.github.q7nm.spark.security.session.HelloSession;
+import io.github.q7nm.spark.security.session.VerifiedHello;
+import io.github.q7nm.spark.storage.directory.PeerStorage;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;

@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.app;
 
-import io.github.q7nm.spark.messaging.ReceivedMessage;
+import io.github.q7nm.spark.messaging.model.ReceivedMessage;
 
 public sealed interface AppEvent {
 

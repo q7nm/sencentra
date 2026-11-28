@@ -1,9 +1,9 @@
 package io.github.q7nm.spark;
 
-import io.github.q7nm.spark.messaging.TypingState;
-import io.github.q7nm.spark.protocol.TypingPayload;
-import io.github.q7nm.spark.security.EncryptionService;
-import io.github.q7nm.spark.security.SessionKeys;
+import io.github.q7nm.spark.messaging.typing.TypingState;
+import io.github.q7nm.spark.protocol.payload.messaging.TypingPayload;
+import io.github.q7nm.spark.security.session.EncryptionService;
+import io.github.q7nm.spark.security.session.SessionKeys;
 
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;

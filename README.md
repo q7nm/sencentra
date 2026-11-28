@@ -351,3 +351,7 @@ File transfer is not yet available in the console or runtime. The first implemen
 ### Local file spool (development)
 
 FileSpool now provides persistent encrypted chunk storage, separate vault-derived metadata sealing, an atomic logical quota and local progress snapshots. The agreed defaults are 25 MiB auto-accept threshold (saved contacts only), 2 GiB local quota and disabled expiry. Optional expiry applies only to completed, received, not-yet-exported files; successful export retains the encrypted copy until manual removal. New reservations are refused when capacity is exhausted; reducing the quota does not evict accepted files. Export requires an explicit new destination and verifies the entire file hash. Schema version 4 requires a fresh database; no migration is supported. Runtime wiring, periodic cleanup, file offers/acceptance, network transfer, image compression and message integration are later stages. Large-file chunks must not be placed at relays before acceptance. Run `python3 scripts/check_pre_gui.py --only file-spool` for the focused storage check.
+
+### Source layout
+
+Packages are grouped by responsibility: network transport/discovery/metrics/relay RPC, protocol payload domains, session/vault/offline security, domain-specific SQLite storage, message models and typing, offline application services, and file crypto/storage. See AGENTS.md for the current package map. Entry point, protocol formats and database schema are unchanged by this refactoring.

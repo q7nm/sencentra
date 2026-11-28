@@ -1,22 +1,28 @@
 package io.github.q7nm.spark.messaging;
 
+import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import io.github.q7nm.spark.messaging.model.ConversationSummary;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.messaging.model.MessageContent;
+import io.github.q7nm.spark.messaging.model.ReceivedMessage;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.peer.PeerInfo;
-import io.github.q7nm.spark.protocol.DataPayload;
-import io.github.q7nm.spark.protocol.DeliveryAckPayload;
+import io.github.q7nm.spark.protocol.payload.messaging.DataPayload;
+import io.github.q7nm.spark.protocol.payload.messaging.DeliveryAckPayload;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.routing.DataRoutingService;
-import io.github.q7nm.spark.security.EncryptionService;
-import io.github.q7nm.spark.security.HistoryEncryptionService;
+import io.github.q7nm.spark.security.session.EncryptionService;
+import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
 import io.github.q7nm.spark.security.MessageSignatureService;
-import io.github.q7nm.spark.security.OfflineEncryptionService;
-import io.github.q7nm.spark.security.OfflineReceipt;
+import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
+import io.github.q7nm.spark.security.offline.OfflineReceipt;
 import io.github.q7nm.spark.config.NetworkLimits;
-import io.github.q7nm.spark.security.SessionKeys;
-import io.github.q7nm.spark.storage.MessageStorage;
-import io.github.q7nm.spark.storage.PeerStorage;
+import io.github.q7nm.spark.security.session.SessionKeys;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import io.github.q7nm.spark.storage.directory.PeerStorage;
 
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;

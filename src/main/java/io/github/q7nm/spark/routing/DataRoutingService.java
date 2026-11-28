@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.routing;
 
-import io.github.q7nm.spark.network.PeerConnection;
-import io.github.q7nm.spark.network.NetworkStatistics;
+import io.github.q7nm.spark.network.transport.PeerConnection;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;

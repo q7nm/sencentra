@@ -3,13 +3,13 @@ package io.github.q7nm.spark.routing;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.peer.PeerManager;
-import io.github.q7nm.spark.network.PeerConnection;
-import io.github.q7nm.spark.network.NetworkStatistics;
+import io.github.q7nm.spark.network.transport.PeerConnection;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
-import io.github.q7nm.spark.protocol.ProbePayload;
+import io.github.q7nm.spark.protocol.payload.routing.ProbePayload;
 import io.github.q7nm.spark.protocol.RouteRequirements;
-import io.github.q7nm.spark.protocol.ProbeAckPayload;
+import io.github.q7nm.spark.protocol.payload.routing.ProbeAckPayload;
 
 import java.io.IOException;
 import java.util.List;

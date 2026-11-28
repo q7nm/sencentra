@@ -1,16 +1,18 @@
 package io.github.q7nm.spark.app;
 
+import io.github.q7nm.spark.app.offline.OfflineDeliveryService;
+
 import io.github.q7nm.spark.messaging.MessagingService;
-import io.github.q7nm.spark.messaging.TypingService;
-import io.github.q7nm.spark.messaging.Message;
-import io.github.q7nm.spark.messaging.ConversationMessage;
-import io.github.q7nm.spark.messaging.ConversationSummary;
+import io.github.q7nm.spark.messaging.typing.TypingService;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import java.sql.SQLException;
 import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
-import io.github.q7nm.spark.security.E2ESessionCoordinator;
+import io.github.q7nm.spark.security.session.E2ESessionCoordinator;
 
 import java.io.IOException;
 import java.util.Optional;

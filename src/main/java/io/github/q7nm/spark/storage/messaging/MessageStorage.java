@@ -1,0 +1,859 @@
+package io.github.q7nm.spark.storage.messaging;
+
+import io.github.q7nm.spark.storage.DatabaseManager;
+
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.config.NetworkLimits;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public class MessageStorage {
+
+    private static final int MAX_PENDING_DELETIONS = 4096;
+    private static final int MAX_PENDING_DELETIONS_PER_PEER = 256;
+    private final DatabaseManager databaseManager;
+
+    public MessageStorage(DatabaseManager databaseManager) {
+        this.databaseManager = databaseManager;
+    }
+
+    public void saveMessage(Message message) throws SQLException {
+        try (Connection connection = databaseManager.getConnection()) {
+            saveMessage(connection, message);
+        }
+    }
+
+    private void saveMessage(Connection connection, Message message) throws SQLException {
+        saveMessage(connection, message, null);
+    }
+
+    private void saveMessage(Connection connection, Message message, String dependsOn) throws SQLException {
+        String sql = """
+                INSERT INTO messages (
+                    message_id,
+                    source_id,
+                    destination_id,
+                    encrypted_payload,
+                    local_payload,
+                    created_at,
+                    status,
+                    unread,
+                    control,
+                    depends_on
+                )
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                WHERE ? = 0 OR (
+                    SELECT COUNT(*) < ?
+                       AND COALESCE(SUM(length(local_payload)), 0) + ? <= ?
+                    FROM messages
+                    WHERE source_id = ?
+                      AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
+                )
+                """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, message.messageId());
+            statement.setString(2, message.sourceId());
+            statement.setString(3, message.destinationId());
+            statement.setBytes(4, message.encryptedPayload());
+            statement.setBytes(5, message.localPayload());
+            statement.setLong(6, message.createdAt());
+            statement.setString(7, message.status());
+            statement.setInt(8, message.unread() ? 1 : 0);
+            statement.setInt(9, message.control() ? 1 : 0);
+            statement.setString(10, dependsOn);
+            statement.setInt(11, "QUEUED".equals(message.status()) ? 1 : 0);
+            statement.setInt(12, NetworkLimits.MAX_QUEUED_MESSAGES);
+            byte[] localPayload = message.localPayload();
+            long localBytes = localPayload == null ? 0 : localPayload.length;
+            statement.setLong(13, localBytes);
+            statement.setLong(14, NetworkLimits.MAX_QUEUED_BYTES);
+            statement.setString(15, message.sourceId());
+
+            if (statement.executeUpdate() == 0) {
+                throw new SQLException("Outgoing message queue is full");
+            }
+        }
+    }
+
+    public Optional<Message> findMessageById(String messageId)
+            throws SQLException {
+
+        String sql = """
+                SELECT message_id, source_id, destination_id,
+                       encrypted_payload, local_payload, created_at, status, unread, control
+                FROM messages
+                WHERE message_id = ?
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, messageId);
+
+            try (ResultSet resultSet = statement.executeQuery()) {
+
+                if (resultSet.next()) {
+                    return Optional.of(mapMessage(resultSet));
+                }
+
+                return Optional.empty();
+            }
+        }
+    }
+
+    public List<Message> findAllMessages(int limit) throws SQLException {
+
+        if (limit < 1) {
+            throw new IllegalArgumentException("Limit must be positive");
+        }
+
+        String sql = """
+                SELECT message_id, source_id, destination_id,
+                       encrypted_payload, local_payload, created_at, status, unread, control
+                FROM messages WHERE control=0 AND status<>'DELETED'
+                ORDER BY created_at DESC
+                LIMIT ?
+                """;
+
+        List<Message> messages = new ArrayList<>();
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setInt(1, limit);
+
+            try (ResultSet resultSet = statement.executeQuery()) {
+
+                while (resultSet.next()) {
+                    messages.add(mapMessage(resultSet));
+                }
+            }
+        }
+
+        return messages;
+    }
+
+    public List<Message> findMessagesWithPeer(String localId, String peerId,
+            int limit, int offset) throws SQLException {
+        if (limit < 1 || limit > 500 || offset < 0) {
+            throw new IllegalArgumentException("Invalid history page");
+        }
+
+        String sql = """
+                SELECT message_id, source_id, destination_id,
+                       encrypted_payload, local_payload, created_at, status, unread, control
+                FROM messages
+                WHERE control=0 AND local_payload IS NOT NULL AND (
+                    (source_id = ? AND destination_id = ?)
+                    OR (source_id = ? AND destination_id = ?))
+                ORDER BY created_at DESC, rowid DESC
+                LIMIT ? OFFSET ?
+                """;
+
+        List<Message> messages = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, localId);
+            statement.setString(2, peerId);
+            statement.setString(3, peerId);
+            statement.setString(4, localId);
+            statement.setInt(5, limit);
+            statement.setInt(6, offset);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) messages.add(mapMessage(result));
+            }
+        }
+        return messages;
+    }
+
+    public List<ConversationRow> findConversations(String localId, int limit, int offset)
+            throws SQLException {
+        if (limit < 1 || limit > 500 || offset < 0) {
+            throw new IllegalArgumentException("Invalid conversation page");
+        }
+
+        String sql = """
+                WITH ranked AS (
+                    SELECT m.created_at,
+                           CASE WHEN source_id = ? THEN destination_id ELSE source_id END AS peer_id,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
+                               ORDER BY created_at DESC, m.rowid DESC
+                           ) AS position,
+                           SUM(unread) OVER (
+                               PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
+                           ) AS unread_count,
+                           m.rowid AS sequence
+                    FROM messages m
+                    WHERE control=0 AND local_payload IS NOT NULL
+                      AND (source_id = ? OR destination_id = ?)
+                )
+                SELECT m.message_id, m.source_id, m.destination_id,
+                       m.encrypted_payload, m.local_payload, m.created_at, m.status, m.unread, m.control,
+                       r.peer_id, r.unread_count,
+                       COALESCE(NULLIF(c.nickname, ''),
+                       NULLIF(p.display_name, ''), r.peer_id) AS label
+                FROM ranked r
+                JOIN messages m ON m.rowid = r.sequence
+                LEFT JOIN contacts c ON c.node_id = r.peer_id
+                LEFT JOIN peers p ON p.node_id = r.peer_id
+                WHERE r.position = 1
+                ORDER BY r.created_at DESC, r.sequence DESC
+                LIMIT ? OFFSET ?
+                """;
+
+        List<ConversationRow> conversations = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int parameter = 1; parameter <= 5; parameter++) {
+                statement.setString(parameter, localId);
+            }
+            statement.setInt(6, limit);
+            statement.setInt(7, offset);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    conversations.add(new ConversationRow(result.getString("peer_id"),
+                            result.getString("label"), mapMessage(result),
+                            result.getLong("unread_count")));
+                }
+            }
+        }
+        return List.copyOf(conversations);
+    }
+
+    public int markRead(String localId, String peerId, List<String> messageIds)
+            throws SQLException {
+        if (messageIds.isEmpty()) return 0;
+
+        String sql = """
+                UPDATE messages SET unread = 0, read_receipt_pending = 1
+                WHERE source_id = ? AND destination_id = ?
+                  AND status = 'RECEIVED' AND control=0 AND unread = 1 AND message_id = ?
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            connection.setAutoCommit(false);
+            try {
+                statement.setString(1, peerId);
+                statement.setString(2, localId);
+                int changed = 0;
+                for (String id : messageIds) {
+                    statement.setString(3, id);
+                    changed += statement.executeUpdate();
+                }
+                connection.commit();
+                return changed;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public int markConversationRead(String localId, String peerId) throws SQLException {
+        String sql = """
+                UPDATE messages SET unread = 0, read_receipt_pending = 1
+                WHERE source_id = ? AND destination_id = ?
+                  AND status = 'RECEIVED' AND control=0 AND unread = 1
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, peerId);
+            statement.setString(2, localId);
+            return statement.executeUpdate();
+        }
+    }
+
+    public record PendingRead(String messageId, String peerId) {
+    }
+
+    public Optional<PendingRead> findPendingRead(String localId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT message_id, source_id FROM messages
+                        WHERE destination_id=? AND control=0 AND status='RECEIVED'
+                            AND read_receipt_pending=1
+                        ORDER BY created_at, message_id LIMIT 1
+                        """)) {
+            query.setString(1, localId);
+            try (var result = query.executeQuery()) {
+                return result.next() ? Optional.of(new PendingRead(result.getString(1), result.getString(2)))
+                        : Optional.empty();
+            }
+        }
+    }
+
+    public boolean queueReadReceipt(String originalId, Message receipt) throws SQLException {
+        if (!receipt.control() || !"QUEUED".equals(receipt.status())) {
+            throw new IllegalArgumentException("Invalid queued read receipt");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var update = connection.prepareStatement("""
+                        UPDATE messages SET read_receipt_pending=0
+                        WHERE message_id=? AND source_id=? AND destination_id=?
+                            AND control=0 AND status='RECEIVED' AND unread=0 AND read_receipt_pending=1
+                        """)) {
+                    update.setString(1, originalId);
+                    update.setString(2, receipt.destinationId());
+                    update.setString(3, receipt.sourceId());
+                    if (update.executeUpdate() != 1) {
+                        connection.rollback();
+                        return false;
+                    }
+                }
+                saveMessage(connection, receipt);
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public boolean importReadReceipt(Message receipt, String originalId) throws SQLException {
+        if (!receipt.control() || !"RECEIVED".equals(receipt.status())) {
+            throw new IllegalArgumentException("Invalid received read receipt");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if (!saveMessageIfAbsent(connection, receipt)) {
+                    connection.rollback();
+                    return false;
+                }
+                try (var update = connection.prepareStatement("""
+                        UPDATE messages SET status='READ', next_attempt_at=0
+                        WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                            AND status IN ('QUEUED','SENT','DELIVERED')
+                            AND (status='DELIVERED' OR length(encrypted_payload)>0
+                                OR EXISTS (SELECT 1 FROM offline_placement_history h
+                                    WHERE h.message_id=messages.message_id))
+                        """)) {
+                    update.setString(1, originalId);
+                    update.setString(2, receipt.destinationId());
+                    update.setString(3, receipt.sourceId());
+                    update.executeUpdate();
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public record Edit(long revision, byte[] localPayload) {
+        public Edit {
+            localPayload = localPayload.clone();
+        }
+        @Override public byte[] localPayload() { return localPayload.clone(); }
+    }
+
+    public long findEditRevision(String messageId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement("SELECT revision FROM message_edits WHERE message_id=?")) {
+            query.setString(1, messageId);
+            try (var result = query.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0;
+            }
+        }
+    }
+
+    public Optional<Edit> findEdit(String messageId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement(
+                        "SELECT revision, local_payload FROM message_edits WHERE message_id=?")) {
+            query.setString(1, messageId);
+            try (var result = query.executeQuery()) {
+                return result.next() ? Optional.of(new Edit(result.getLong(1), result.getBytes(2)))
+                        : Optional.empty();
+            }
+        }
+    }
+
+    public boolean queueEdit(String originalId, long revision, byte[] localEdit, Message control)
+            throws SQLException {
+        if (!control.control() || !"QUEUED".equals(control.status()) || revision <= 0) {
+            throw new IllegalArgumentException("Invalid queued edit");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var update = connection.prepareStatement("""
+                        INSERT INTO message_edits(message_id,revision,local_payload)
+                        SELECT message_id,?,? FROM messages
+                        WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                            AND status IN ('QUEUED','SENT','DELIVERED','READ')
+                            AND COALESCE((SELECT revision FROM message_edits WHERE message_id=?),0)=?
+                        ON CONFLICT(message_id) DO UPDATE SET revision=excluded.revision,
+                            local_payload=excluded.local_payload
+                        """)) {
+                    update.setLong(1, revision);
+                    update.setBytes(2, localEdit);
+                    update.setString(3, originalId);
+                    update.setString(4, control.sourceId());
+                    update.setString(5, control.destinationId());
+                    update.setString(6, originalId);
+                    update.setLong(7, revision - 1);
+                    if (update.executeUpdate() != 1) {
+                        connection.rollback();
+                        return false;
+                    }
+                }
+                saveMessage(connection, control, originalId);
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public boolean importEdit(Message control, String originalId, long revision, byte[] localEdit)
+            throws SQLException {
+        if (!control.control() || !"RECEIVED".equals(control.status()) || revision <= 0) {
+            throw new IllegalArgumentException("Invalid received edit");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if (!saveMessageIfAbsent(connection, control)) {
+                    connection.rollback();
+                    return false;
+                }
+                String originalStatus = null;
+                try (var original = connection.prepareStatement("""
+                        SELECT status FROM messages WHERE message_id=? AND source_id=? AND destination_id=?
+                            AND control=0 AND status IN ('RECEIVED','DELETED')
+                        """)) {
+                    original.setString(1, originalId);
+                    original.setString(2, control.sourceId());
+                    original.setString(3, control.destinationId());
+                    try (var result = original.executeQuery()) {
+                        if (result.next()) originalStatus = result.getString(1);
+                    }
+                }
+                if ("DELETED".equals(originalStatus)
+                        || (originalStatus == null && hasPendingDeletion(connection, originalId,
+                                control.sourceId(), control.destinationId()))) {
+                    try (var erase = connection.prepareStatement("""
+                            UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL
+                            WHERE message_id=? AND control=1
+                            """)) {
+                        erase.setString(1, control.messageId());
+                        erase.executeUpdate();
+                    }
+                    connection.commit();
+                    return true;
+                }
+                if (originalStatus == null) {
+                    throw new SecurityException("Edit target is not an incoming message from this sender");
+                }
+                try (var link = connection.prepareStatement("UPDATE messages SET depends_on=? WHERE message_id=?")) {
+                    link.setString(1, originalId);
+                    link.setString(2, control.messageId());
+                    link.executeUpdate();
+                }
+                try (var update = connection.prepareStatement("""
+                        INSERT INTO message_edits(message_id,revision,local_payload) VALUES(?,?,?)
+                        ON CONFLICT(message_id) DO UPDATE SET revision=excluded.revision,
+                            local_payload=excluded.local_payload
+                        WHERE excluded.revision>message_edits.revision
+                        """)) {
+                    update.setString(1, originalId);
+                    update.setLong(2, revision);
+                    update.setBytes(3, localEdit);
+                    update.executeUpdate();
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public record ConversationRow(String peerId, String label, Message lastMessage,
+            long unreadCount) {
+    }
+
+    public Optional<Message> findNextPending(String sourceId, long now)
+            throws SQLException {
+        String sql = """
+                SELECT message_id, source_id, destination_id,
+                       encrypted_payload, local_payload, created_at, status, unread, control
+                FROM messages
+                WHERE source_id = ? AND local_payload IS NOT NULL
+                  AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
+                  AND next_attempt_at <= ?
+                  AND (depends_on IS NULL OR EXISTS (SELECT 1 FROM messages original
+                    WHERE original.message_id=messages.depends_on AND original.status IN ('DELIVERED','READ')))
+                ORDER BY CASE WHEN next_attempt_at = 0 THEN created_at ELSE next_attempt_at END,
+                         created_at, message_id
+                LIMIT 1
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, sourceId);
+            statement.setLong(2, now);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? Optional.of(mapMessage(result)) : Optional.empty();
+            }
+        }
+    }
+
+    public boolean reserveAttempt(String messageId, long now, long retryAt)
+            throws SQLException {
+        String sql = """
+                UPDATE messages SET next_attempt_at = ?
+                WHERE message_id = ? AND next_attempt_at <= ?
+                  AND status IN ('QUEUED', 'SENT')
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, retryAt);
+            statement.setString(2, messageId);
+            statement.setLong(3, now);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    public boolean recordTransmission(String messageId, byte[] ciphertext, long retryAt)
+            throws SQLException {
+        String sql = """
+                UPDATE messages
+                SET encrypted_payload = ?, next_attempt_at = ?
+                WHERE message_id = ? AND status IN ('QUEUED', 'SENT')
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setBytes(1, ciphertext);
+            statement.setLong(2, retryAt);
+            statement.setString(3, messageId);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    public boolean markSent(String messageId) throws SQLException {
+        String sql = """
+                UPDATE messages SET status = 'SENT'
+                WHERE message_id = ? AND status = 'QUEUED'
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, messageId);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    public void deferAttempt(String messageId, long retryAt) throws SQLException {
+        String sql = """
+                UPDATE messages SET next_attempt_at = ?
+                WHERE message_id = ? AND status IN ('QUEUED', 'SENT')
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, retryAt);
+            statement.setString(2, messageId);
+            statement.executeUpdate();
+        }
+    }
+
+    public boolean markDelivered(String messageId) throws SQLException {
+        String sql = """
+                UPDATE messages SET status = 'DELIVERED', next_attempt_at = 0
+                WHERE message_id = ? AND status IN ('QUEUED', 'SENT')
+                  AND length(encrypted_payload) > 0
+                """;
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, messageId);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    public boolean markOfflineDelivered(String messageId, String senderId, String recipientId,
+            String relayId, String reservationId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var statement = connection.prepareStatement("""
+                        UPDATE messages SET status='DELIVERED', next_attempt_at=0
+                        WHERE message_id=? AND source_id=? AND destination_id=?
+                            AND local_payload IS NOT NULL AND status IN ('QUEUED','SENT')
+                            AND EXISTS (SELECT 1 FROM offline_placement_history h
+                                WHERE h.message_id=messages.message_id AND h.relay_id=?
+                                    AND h.reservation_id=? AND h.expires_at>?)
+                        """)) {
+            statement.setString(1, messageId);
+            statement.setString(2, senderId);
+            statement.setString(3, recipientId);
+            statement.setString(4, relayId);
+            statement.setString(5, reservationId);
+            statement.setLong(6, System.currentTimeMillis());
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    public void updateStatus(String messageId, String status)
+            throws SQLException {
+
+        if (messageId == null || messageId.isBlank()) {
+            throw new IllegalArgumentException("Message ID must not be empty");
+        }
+
+        if (status == null || status.isBlank()) {
+            throw new IllegalArgumentException("Status must not be empty");
+        }
+
+        String sql = """
+                UPDATE messages
+                SET status = ?
+                WHERE message_id = ?
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, status);
+            statement.setString(2, messageId);
+
+            statement.executeUpdate();
+        }
+    }
+
+    public boolean deleteLocal(String localId, String peerId, String messageId, Message deletion)
+            throws SQLException {
+        if (deletion != null && (!deletion.control() || !"QUEUED".equals(deletion.status())
+                || !localId.equals(deletion.sourceId()) || !peerId.equals(deletion.destinationId()))) {
+            throw new IllegalArgumentException("Invalid queued deletion");
+        }
+
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int changed;
+                try (var update = connection.prepareStatement("""
+                        UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
+                            next_attempt_at=0, unread=0, read_receipt_pending=0
+                        WHERE message_id=? AND control=0 AND status<>'DELETED'
+                            AND ((source_id=? AND destination_id=?)
+                                OR (?=0 AND source_id=? AND destination_id=?))
+                        """)) {
+                    update.setString(1, messageId);
+                    update.setString(2, localId);
+                    update.setString(3, peerId);
+                    update.setInt(4, deletion == null ? 0 : 1);
+                    update.setString(5, peerId);
+                    update.setString(6, localId);
+                    changed = update.executeUpdate();
+                }
+                if (changed != 1) {
+                    connection.rollback();
+                    return false;
+                }
+                eraseRelatedEdits(connection, messageId);
+                if (deletion != null) saveMessage(connection, deletion);
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    private void eraseRelatedEdits(Connection connection, String originalId) throws SQLException {
+        try (var edits = connection.prepareStatement("DELETE FROM message_edits WHERE message_id=?");
+                var controls = connection.prepareStatement("""
+                        UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
+                            next_attempt_at=0, unread=0, read_receipt_pending=0
+                        WHERE control=1 AND depends_on=?
+                        """)) {
+            edits.setString(1, originalId);
+            edits.executeUpdate();
+            controls.setString(1, originalId);
+            controls.executeUpdate();
+        }
+    }
+
+    private boolean hasPendingDeletion(Connection connection, String id, String source, String destination)
+            throws SQLException {
+        try (var query = connection.prepareStatement("""
+                SELECT 1 FROM pending_message_deletions
+                WHERE message_id=? AND source_id=? AND destination_id=?
+                """)) {
+            query.setString(1, id);
+            query.setString(2, source);
+            query.setString(3, destination);
+            try (var result = query.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
+
+    public boolean importVisibleMessage(Message incoming) throws SQLException {
+        if (incoming.control() || !"RECEIVED".equals(incoming.status())) {
+            throw new IllegalArgumentException("Invalid incoming visible message");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                boolean deleted = hasPendingDeletion(connection, incoming.messageId(),
+                        incoming.sourceId(), incoming.destinationId());
+                Message stored = deleted
+                        ? new Message(incoming.messageId(), incoming.sourceId(), incoming.destinationId(),
+                                new byte[0], null, incoming.createdAt(), "DELETED", false, false)
+                        : incoming;
+                boolean inserted = saveMessageIfAbsent(connection, stored);
+                if (deleted && inserted) {
+                    try (var remove = connection.prepareStatement("""
+                            DELETE FROM pending_message_deletions
+                            WHERE message_id=? AND source_id=? AND destination_id=?
+                            """)) {
+                        remove.setString(1, incoming.messageId());
+                        remove.setString(2, incoming.sourceId());
+                        remove.setString(3, incoming.destinationId());
+                        remove.executeUpdate();
+                    }
+                }
+                connection.commit();
+                return inserted && !deleted;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public boolean importDeletion(Message deletion, String originalId) throws SQLException {
+        if (!deletion.control() || !"RECEIVED".equals(deletion.status())) {
+            throw new IllegalArgumentException("Invalid received deletion");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if (!saveMessageIfAbsent(connection, deletion)) {
+                    connection.rollback();
+                    return false;
+                }
+                boolean known;
+                try (var query = connection.prepareStatement("""
+                        SELECT source_id,destination_id,control,status FROM messages WHERE message_id=?
+                        """)) {
+                    query.setString(1, originalId);
+                    try (var result = query.executeQuery()) {
+                        known = result.next();
+                        if (known && (!deletion.sourceId().equals(result.getString(1))
+                                || !deletion.destinationId().equals(result.getString(2))
+                                || result.getInt(3)!=0
+                                || !("RECEIVED".equals(result.getString(4))
+                                        || "DELETED".equals(result.getString(4))))) {
+                            throw new SecurityException("Deletion target does not belong to sender");
+                        }
+                    }
+                }
+                if (known) {
+                    try (var erase = connection.prepareStatement("""
+                            UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
+                                next_attempt_at=0, unread=0, read_receipt_pending=0
+                            WHERE message_id=? AND source_id=? AND destination_id=? AND control=0
+                            """)) {
+                        erase.setString(1, originalId);
+                        erase.setString(2, deletion.sourceId());
+                        erase.setString(3, deletion.destinationId());
+                        erase.executeUpdate();
+                    }
+                    eraseRelatedEdits(connection, originalId);
+                } else if (!hasPendingDeletion(connection, originalId, deletion.sourceId(),
+                        deletion.destinationId())) {
+                    try (var insert = connection.prepareStatement("""
+                            INSERT INTO pending_message_deletions(message_id,source_id,destination_id)
+                            SELECT ?,?,? WHERE
+                                (SELECT COUNT(*) FROM pending_message_deletions)<?
+                                AND (SELECT COUNT(*) FROM pending_message_deletions WHERE source_id=?)<?
+                            """)) {
+                        insert.setString(1, originalId);
+                        insert.setString(2, deletion.sourceId());
+                        insert.setString(3, deletion.destinationId());
+                        insert.setInt(4, MAX_PENDING_DELETIONS);
+                        insert.setString(5, deletion.sourceId());
+                        insert.setInt(6, MAX_PENDING_DELETIONS_PER_PEER);
+                        if (insert.executeUpdate()!=1) throw new SQLException("Pending deletion limit reached");
+                    }
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    private Message mapMessage(ResultSet resultSet) throws SQLException {
+
+        return new Message(
+                resultSet.getString("message_id"),
+                resultSet.getString("source_id"),
+                resultSet.getString("destination_id"),
+                resultSet.getBytes("encrypted_payload"),
+                resultSet.getBytes("local_payload"),
+                resultSet.getLong("created_at"),
+                resultSet.getString("status"),
+                resultSet.getInt("unread") != 0, resultSet.getInt("control") != 0);
+    }
+
+    public boolean saveMessageIfAbsent(Message message) throws SQLException {
+        try (Connection connection = databaseManager.getConnection()) {
+            return saveMessageIfAbsent(connection, message);
+        }
+    }
+
+    private boolean saveMessageIfAbsent(Connection connection, Message message) throws SQLException {
+        String sql = """
+                INSERT OR IGNORE INTO messages (
+                    message_id,
+                    source_id,
+                    destination_id,
+                    encrypted_payload,
+                    local_payload,
+                    created_at,
+                    status,
+                    unread,
+                    control
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, message.messageId());
+            statement.setString(2, message.sourceId());
+            statement.setString(3, message.destinationId());
+            statement.setBytes(4, message.encryptedPayload());
+            statement.setBytes(5, message.localPayload());
+            statement.setLong(6, message.createdAt());
+            statement.setString(7, message.status());
+            statement.setInt(8, message.unread() ? 1 : 0);
+            statement.setInt(9, message.control() ? 1 : 0);
+
+            return statement.executeUpdate() == 1;
+        }
+    }
+}

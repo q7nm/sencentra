@@ -4,10 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
-import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
-import io.github.q7nm.spark.protocol.PeerListPayload;
-import io.github.q7nm.spark.security.OfflineEncryptionService.PublicBundle;
-import io.github.q7nm.spark.storage.OfflineKeyStorage;
+import io.github.q7nm.spark.protocol.payload.peer.PeerAnnouncePayload;
+import io.github.q7nm.spark.protocol.payload.peer.PeerListPayload;
+import io.github.q7nm.spark.security.offline.OfflineEncryptionService.PublicBundle;
+import io.github.q7nm.spark.storage.offline.OfflineKeyStorage;
 
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;

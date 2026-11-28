@@ -1,22 +1,22 @@
 package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.messaging.Message;
-import io.github.q7nm.spark.network.NetworkStatistics;
-import io.github.q7nm.spark.network.TokenBucket;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
+import io.github.q7nm.spark.network.metrics.TokenBucket;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
-import io.github.q7nm.spark.security.HistoryEncryptionService;
-import io.github.q7nm.spark.security.OfflineEncryptionService;
-import io.github.q7nm.spark.security.OfflineReceipt;
-import io.github.q7nm.spark.security.VaultManager;
+import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
+import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
+import io.github.q7nm.spark.security.offline.OfflineReceipt;
+import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
-import io.github.q7nm.spark.storage.MessageStorage;
-import io.github.q7nm.spark.storage.OfflinePlacementStorage;
-import io.github.q7nm.spark.storage.PeerStorage;
-import io.github.q7nm.spark.storage.OfflineKeyStorage;
-import io.github.q7nm.spark.storage.RelayStorage;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import io.github.q7nm.spark.storage.offline.OfflinePlacementStorage;
+import io.github.q7nm.spark.storage.directory.PeerStorage;
+import io.github.q7nm.spark.storage.offline.OfflineKeyStorage;
+import io.github.q7nm.spark.storage.relay.RelayStorage;
 import io.github.q7nm.spark.storage.SettingsStorage;
 
 import java.io.ByteArrayInputStream;
@@ -52,19 +52,19 @@ public final class PreGuiCheck {
             var peers = new PeerStorage(database);
             var keys = new OfflineKeyStorage(database);
             String messageId = UUID.randomUUID().toString();
-            var plain = new io.github.q7nm.spark.messaging.MessageContent("plain text", null);
+            var plain = new io.github.q7nm.spark.messaging.model.MessageContent("plain text", null);
             reject(IllegalArgumentException.class,
-                    () -> io.github.q7nm.spark.messaging.MessageContent.decode("plain text".getBytes(StandardCharsets.UTF_8)));
-            check(plain.equals(io.github.q7nm.spark.messaging.MessageContent.decode(plain.encode())),
+                    () -> io.github.q7nm.spark.messaging.model.MessageContent.decode("plain text".getBytes(StandardCharsets.UTF_8)));
+            check(plain.equals(io.github.q7nm.spark.messaging.model.MessageContent.decode(plain.encode())),
                     "plain content round trip");
-            var reply = new io.github.q7nm.spark.messaging.MessageContent("Ответ 📨", messageId);
-            check(reply.equals(io.github.q7nm.spark.messaging.MessageContent.decode(reply.encode())),
+            var reply = new io.github.q7nm.spark.messaging.model.MessageContent("Ответ 📨", messageId);
+            check(reply.equals(io.github.q7nm.spark.messaging.model.MessageContent.decode(reply.encode())),
                     "reply content round trip");
             reject(IllegalArgumentException.class, () -> reply.validateFor(messageId));
             reject(IllegalArgumentException.class,
-                    () -> io.github.q7nm.spark.messaging.MessageContent.decode(new byte[]{(byte) 0xff}));
+                    () -> io.github.q7nm.spark.messaging.model.MessageContent.decode(new byte[]{(byte) 0xff}));
             reject(IllegalArgumentException.class,
-                    () -> new io.github.q7nm.spark.messaging.MessageContent("text", "invalid"));
+                    () -> new io.github.q7nm.spark.messaging.model.MessageContent("text", "invalid"));
             byte[] plaintext = "offline regression check".getBytes(StandardCharsets.UTF_8);
 
             try (var senderVault = new VaultManager(directory.resolve("sender.vault"));
@@ -166,8 +166,8 @@ public final class PreGuiCheck {
             check("DELIVERED".equals(messages.findMessageById(messageId).orElseThrow().status()),
                     "offline-only message not marked delivered");
 
-            var readContent = io.github.q7nm.spark.messaging.MessageContent.readReceipt(messageId);
-            check(readContent.equals(io.github.q7nm.spark.messaging.MessageContent.decode(readContent.encode())),
+            var readContent = io.github.q7nm.spark.messaging.model.MessageContent.readReceipt(messageId);
+            check(readContent.equals(io.github.q7nm.spark.messaging.model.MessageContent.decode(readContent.encode())),
                     "read receipt round trip");
             check(readContent.encode().length == 20, "unexpected read receipt content length");
             reject(IllegalArgumentException.class, () -> readContent.validateFor(messageId));
@@ -201,12 +201,12 @@ public final class PreGuiCheck {
                     "read status not updated");
             check(!messages.markDelivered(messageId), "read status downgraded");
 
-            var editContent = io.github.q7nm.spark.messaging.MessageContent.edit(messageId, 2, "Исправлено 📨");
-            check(editContent.equals(io.github.q7nm.spark.messaging.MessageContent.decode(editContent.encode())),
+            var editContent = io.github.q7nm.spark.messaging.model.MessageContent.edit(messageId, 2, "Исправлено 📨");
+            check(editContent.equals(io.github.q7nm.spark.messaging.model.MessageContent.decode(editContent.encode())),
                     "edit content round trip");
             reject(IllegalArgumentException.class, () -> editContent.validateFor(messageId));
             reject(IllegalArgumentException.class,
-                    () -> io.github.q7nm.spark.messaging.MessageContent.edit(messageId, 0, "invalid"));
+                    () -> io.github.q7nm.spark.messaging.model.MessageContent.edit(messageId, 0, "invalid"));
             String pendingOriginal = UUID.randomUUID().toString();
             messages.saveMessage(new Message(pendingOriginal, sender.nodeId(), recipient.nodeId(),
                     new byte[0], new byte[]{2}, now + 1, "QUEUED"));
@@ -241,8 +241,8 @@ public final class PreGuiCheck {
             check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
                     .noneMatch(Message::control), "edit visible as separate message");
 
-            var deletionContent = io.github.q7nm.spark.messaging.MessageContent.delete(messageId);
-            check(deletionContent.equals(io.github.q7nm.spark.messaging.MessageContent.decode(deletionContent.encode())),
+            var deletionContent = io.github.q7nm.spark.messaging.model.MessageContent.delete(messageId);
+            check(deletionContent.equals(io.github.q7nm.spark.messaging.model.MessageContent.decode(deletionContent.encode())),
                     "deletion content round trip");
             reject(IllegalArgumentException.class, () -> deletionContent.validateFor(messageId));
             var foreignDelete = new Message(UUID.randomUUID().toString(), stranger.nodeId(), sender.nodeId(),

@@ -3,7 +3,7 @@ package io.github.q7nm.spark.protocol;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import io.github.q7nm.spark.config.NetworkLimits;
-import io.github.q7nm.spark.network.NetworkStatistics;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;

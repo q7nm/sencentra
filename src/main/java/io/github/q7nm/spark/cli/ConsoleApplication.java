@@ -3,11 +3,11 @@ package io.github.q7nm.spark.cli;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.AppEvent;
 import io.github.q7nm.spark.config.NetworkLimits;
-import io.github.q7nm.spark.network.NetworkAddresses;
+import io.github.q7nm.spark.network.discovery.NetworkAddresses;
 import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.peer.DirectoryEntry;
-import io.github.q7nm.spark.messaging.ReceivedMessage;
-import io.github.q7nm.spark.messaging.ConversationMessage;
+import io.github.q7nm.spark.messaging.model.ReceivedMessage;
+import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.routing.Route;
 
 import java.io.BufferedReader;
