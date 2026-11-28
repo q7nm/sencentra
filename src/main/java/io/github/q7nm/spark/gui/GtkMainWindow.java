@@ -34,6 +34,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.Set;
 
 final class GtkMainWindow {
     private static final int PAGE_SIZE = 50;
@@ -88,7 +90,12 @@ final class GtkMainWindow {
     private Runnable confirmation;
     private boolean actionPending, programmaticChange;
     private long lastInput;
+    private final AtomicReference<String> typingIntent = new AtomicReference<>();
+    private final AtomicBoolean typingWork = new AtomicBoolean();
     private String typingPeer;
+    private String preparationPeer;
+    private long preparationAt;
+    private java.util.concurrent.CompletableFuture<Void> typingPreparation;
     private Mode mode = Mode.CHATS;
     private int offset;
     private int historyOffset;
@@ -178,6 +185,10 @@ final class GtkMainWindow {
         header.setWrap(true);
         header.setHalign(Align.START);
         chat.append(header);
+        typing.setHalign(Align.START);
+        typing.addCssClass("accent");
+        typing.setVisible(false);
+        chat.append(typing);
         Box historyPages = new Box(Orientation.HORIZONTAL, 4);
         historyPages.append(older);
         historyPages.append(newer);
@@ -186,7 +197,6 @@ final class GtkMainWindow {
         chat.append(scroll(messages));
         status.setWrap(true);
         chat.append(status);
-        chat.append(typing);
         Box contextBar = new Box(Orientation.HORIZONTAL, 4);
         context.setWrap(true);
         context.setHexpand(true);
@@ -218,7 +228,10 @@ final class GtkMainWindow {
         });
         cancelContext.onClicked(this::cancelAction);
         composer.getBuffer().onChanged(() -> {
-            if (!programmaticChange) lastInput = System.nanoTime();
+            if (!programmaticChange) {
+                lastInput = System.nanoTime();
+                updateTyping();
+            }
             updateComposer();
         });
         EventControllerKey keys = new EventControllerKey();
@@ -258,9 +271,13 @@ final class GtkMainWindow {
             stopTyping();
             closed.set(true);
             unsubscribe.run();
+            worker.execute(this::stopTypingOnWorker);
             return false;
         });
         unsubscribe = runtime.subscribe(event -> {
+            if (event instanceof AppEvent.TypingChanged) {
+                requestTypingWork();
+            }
             if (event instanceof AppEvent.ConversationsChanged || event instanceof AppEvent.DirectoryChanged
                     || event instanceof AppEvent.NetworkChanged || event instanceof AppEvent.FileTransfersChanged) {
                 invalidate();
@@ -374,6 +391,8 @@ final class GtkMainWindow {
         selectedLabel = row.label();
         historyOffset = 0;
         header.setText(selectedLabel);
+        typing.setVisible(false);
+        requestTypingWork();
         clear(messages);
         refresh();
     }
@@ -728,20 +747,73 @@ final class GtkMainWindow {
         boolean active = peer != null && window.isActive() && !actionPending
                 && editId == null && lastInput != 0
                 && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
-        if (typingPeer != null && (!active || !typingPeer.equals(peer))) stopTyping();
-        if (active) {
-            runtime.getChatService().setTyping(peer, true);
-            typingPeer = peer;
-        }
-        typing.setText(peer != null && runtime.getChatService().getTypingPeers().contains(peer) ? "Typing…" : "");
+        typingIntent.set(active ? peer : null);
+        requestTypingWork();
     }
 
-    private void stopTyping() {
+    private void requestTypingWork() {
+        if (closed.get() || !typingWork.compareAndSet(false, true)) return;
+        try {
+            worker.execute(() -> {
+                try {
+                    processTyping();
+                } finally {
+                    typingWork.set(false);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException exception) {
+            typingWork.set(false);
+        }
+    }
+
+    private void processTyping() {
+        if (closed.get()) return;
+        String peer = typingIntent.get();
+        var chat = runtime.getChatService();
+        if (peer != null && (!runtime.getPrivacyPreferences().typing()
+                || runtime.getBlockedPeers().contains(peer))) {
+            peer = null;
+        }
+        if (typingPeer != null && !typingPeer.equals(peer)) stopTypingOnWorker();
+
+        if (peer != null) {
+            if (!chat.hasSecureSession(peer) || chat.findRoute(peer).isEmpty()) {
+                long now = System.nanoTime();
+                if ((typingPreparation == null || typingPreparation.isDone())
+                        && (!peer.equals(preparationPeer) || now - preparationAt >= 5_000_000_000L)) {
+                    preparationPeer = peer;
+                    preparationAt = now;
+                    typingPreparation = chat.prepareConversation(peer);
+                }
+            } else if (peer.equals(typingIntent.get()) && !closed.get()) {
+                typingPeer = peer;
+                chat.setTyping(peer, true);
+            }
+        }
+
+        Set<String> incoming = chat.getTypingPeers();
+        if (closed.get()) return;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+            if (!closed.get()) {
+                boolean visible = selected != null && incoming.contains(selected);
+                typing.setText(visible ? "Typing…" : "");
+                typing.setVisible(visible);
+            }
+            return false;
+        });
+    }
+
+    private void stopTypingOnWorker() {
         if (typingPeer != null) {
             runtime.getChatService().setTyping(typingPeer, false);
             typingPeer = null;
         }
+    }
+
+    private void stopTyping() {
         lastInput = 0;
+        typingIntent.set(null);
+        requestTypingWork();
     }
 
     private static String preview(ConversationMessage message) {
