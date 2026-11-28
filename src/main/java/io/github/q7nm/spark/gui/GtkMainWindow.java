@@ -33,6 +33,8 @@ import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Paned;
+import org.gnome.pango.EllipsizeMode;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -108,6 +110,8 @@ final class GtkMainWindow {
     private long nextReadAt;
     private final AtomicBoolean conversationWork = new AtomicBoolean();
     private final AtomicReference<String> conversationIntent = new AtomicReference<>();
+    private final AtomicReference<String> profileIntent = new AtomicReference<>();
+    private long nextProfilePoll;
     private final LinkedHashMap<String, Long> conversationAttempts = new LinkedHashMap<>();
     private CompletionStage<?> conversationPreparation;
     private final Label typing = new Label("");
@@ -148,14 +152,17 @@ final class GtkMainWindow {
 
     void show() {
         window.setDefaultSize(1080, 720);
-        Box root = new Box(Orientation.HORIZONTAL, 12);
+        Paned root = new Paned(Orientation.HORIZONTAL);
         root.setMarginTop(12);
         root.setMarginBottom(12);
         root.setMarginStart(12);
         root.setMarginEnd(12);
 
         Box sidebar = new Box(Orientation.VERTICAL, 8);
-        sidebar.setSizeRequest(300, -1);
+        sidebar.setSizeRequest(180, -1);
+        sidebar.setMarginEnd(6);
+        compactLabel(connection);
+        compactLabel(self);
         Label brand = new Label("SPARK");
         brand.addCssClass("title-1");
         brand.setHalign(Align.START);
@@ -169,6 +176,8 @@ final class GtkMainWindow {
         sidebar.append(addContact);
         search.setPlaceholderText("Search contacts");
         search.setMaxLength(256);
+        search.setWidthChars(8);
+        search.setMaxWidthChars(18);
         search.setVisible(false);
         sidebar.append(search);
         sidebar.append(scroll(rows));
@@ -188,6 +197,10 @@ final class GtkMainWindow {
         contactPort.setMaxLength(5);
         manualContact.append(contactPort);
         manualContact.append(saveContact);
+        for (Entry entry : List.of(contactId,contactName,contactHost,contactPort)) {
+            entry.setWidthChars(8);
+            entry.setMaxWidthChars(18);
+        }
         manualContact.setVisible(false);
         sidebar.append(manualContact);
         Box pagination = new Box(Orientation.HORIZONTAL, 4);
@@ -197,7 +210,7 @@ final class GtkMainWindow {
         sidebar.append(pagination);
         String profile = session.profileName();
         self.setText(profile == null || profile.isBlank() ? "Local profile" : profile);
-        self.setWrap(true);
+        self.setWrap(false);
         self.setHalign(Align.START);
         sidebar.append(self);
         Button profileButton = Button.withLabel("My profile");
@@ -206,19 +219,19 @@ final class GtkMainWindow {
         Button searchAll = Button.withLabel("Search history");
         searchAll.onClicked(() -> { if (!actionPending && !choosingFile) panels.search(null, this::jumpTo); });
         sidebar.append(searchAll);
-        Label identity = new Label(session.nodeId());
-        identity.setSelectable(true);
-        identity.setWrap(true);
-        identity.setMaxWidthChars(28);
+        Label identity = new Label(session.nodeId().substring(0, 12) + "…");
+        identity.setTooltipText(session.nodeId());
+        compactLabel(identity);
         identity.setHalign(Align.START);
         sidebar.append(identity);
         Button quit = Button.withLabel("Quit SPARK");
         quit.onClicked(window::close);
         sidebar.append(quit);
-        root.append(sidebar);
+        root.setStartChild(sidebar);
 
         Box chat = new Box(Orientation.VERTICAL, 8);
         chat.setHexpand(true);
+        chat.setMarginStart(6);
         header.addCssClass("title-2");
         header.setWrap(true);
         header.setHalign(Align.START);
@@ -313,7 +326,13 @@ final class GtkMainWindow {
             return true;
         });
         updateComposer();
-        root.append(chat);
+        root.setEndChild(chat);
+        root.setResizeStartChild(false);
+        root.setResizeEndChild(true);
+        root.setShrinkStartChild(false);
+        root.setShrinkEndChild(false);
+        root.setWideHandle(true);
+        root.setPosition(260);
         window.setChild(root);
 
         chats.onClicked(() -> switchMode(Mode.CHATS));
@@ -330,6 +349,7 @@ final class GtkMainWindow {
         window.onCloseRequest(() -> {
             stopTyping();
             conversationIntent.set(null);
+            profileIntent.set(null);
             runtime.getNotificationService().setFocusedPeer(null);
             closed.set(true);
             unsubscribe.run();
@@ -349,6 +369,13 @@ final class GtkMainWindow {
             }
         });
         switchMode(Mode.CHATS);
+    }
+
+    private static void compactLabel(Label label) {
+        label.setEllipsize(EllipsizeMode.END);
+        label.setWidthChars(1);
+        label.setMaxWidthChars(24);
+        label.setHalign(Align.START);
     }
 
     private static ScrolledWindow scroll(Box child) {
@@ -455,6 +482,8 @@ final class GtkMainWindow {
         previouslyVisibleUnread = Set.of();
         peerProfileStatus.setVisible(false);
         conversationIntent.set(window.isActive() && !panels.isOpen() ? selected : null);
+        profileIntent.set(selected);
+        nextProfilePoll = 0;
         requestConversationWork();
         lastInput = 0;
         actionStatus.setText("");
@@ -590,8 +619,17 @@ final class GtkMainWindow {
                 || !last.rows().equals(snapshot.rows()) || !Objects.equals(lastRequest.peerId(), request.peerId())) {
             clear(rows);
             for (Row row : snapshot.rows()) {
-                Button button = Button.withLabel((request.mode() == Mode.DISCOVERED ? "+ " : "") + shortText(row.label(), 48) + "\n" + row.detail());
-                button.setTooltipText(row.peerId());
+                Button button = new Button();
+                Box contents = new Box(Orientation.VERTICAL, 2);
+                Label title = new Label((request.mode() == Mode.DISCOVERED ? "+ " : "") + shortText(row.label(), 48));
+                Label detail = new Label(row.detail().replace('\n', ' '));
+                compactLabel(title);
+                compactLabel(detail);
+                detail.addCssClass("dim-label");
+                contents.append(title);
+                contents.append(detail);
+                button.setChild(contents);
+                button.setTooltipText(row.label() + "\n" + row.peerId());
                 button.setHexpand(true);
                 if (row.peerId().equals(selected)) button.addCssClass("suggested-action");
                 button.onClicked(() -> {
@@ -1099,7 +1137,10 @@ final class GtkMainWindow {
         boolean active = !closed.get() && window.isActive() && !panels.isOpen()
                 && !choosingFile && selected != null;
         conversationIntent.set(active ? selected : null);
-        if (active) requestConversationWork();
+        if (selected != null && System.nanoTime() - nextProfilePoll >= 0) {
+            nextProfilePoll = System.nanoTime() + 5_000_000_000L;
+            requestConversationWork();
+        }
 
         boolean currentPage = active && last != null && lastRequest != null
                 && Objects.equals(lastRequest.peerId(), selected)
@@ -1160,7 +1201,7 @@ final class GtkMainWindow {
         try {
             worker.execute(() -> {
                 try {
-                    String peer = conversationIntent.get();
+                    String peer = profileIntent.get();
                     if (closed.get() || peer == null || runtime.getBlockedPeers().contains(peer)) return;
                     if (conversationPreparation != null && !conversationPreparation.toCompletableFuture().isDone()) return;
                     long now = System.nanoTime();
@@ -1169,13 +1210,7 @@ final class GtkMainWindow {
                     if (conversationAttempts.size() >= 128 && !conversationAttempts.containsKey(peer))
                         conversationAttempts.remove(conversationAttempts.keySet().iterator().next());
                     conversationAttempts.put(peer, now);
-                    if (runtime.getCachedPeerProfile(peer).isEmpty()) {
-                        conversationPreparation = runtime.requestPeerProfile(peer);
-                    } else {
-                        var chat = runtime.getChatService();
-                        if (!chat.hasSecureSession(peer) || chat.findRoute(peer).isEmpty())
-                            conversationPreparation = chat.prepareConversation(peer);
-                    }
+                    conversationPreparation = runtime.requestPeerProfile(peer);
                 } catch (RuntimeException ignored) {
                 } finally { conversationWork.set(false); }
             });

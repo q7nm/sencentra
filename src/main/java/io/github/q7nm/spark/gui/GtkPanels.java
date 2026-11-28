@@ -250,9 +250,19 @@ final class GtkPanels {
             panel.body.append(label(entry.directlyConnected() ? "Directly connected" : "Not directly connected"));
             Box remote = new Box(Orientation.VERTICAL,4);
             panel.body.append(remote);
-            showRemote(remote,view.profile());
-            button(panel.body,"Refresh profile",() -> refreshRemoteProfile(panel,remote,peer));
-            if (!view.blocked()) refreshRemoteProfile(panel,remote,peer);
+            final ProfileDetails[] shown = {view.profile()};
+            showRemote(remote,shown[0]);
+            button(panel.body,"Refresh profile",() -> refreshRemoteProfile(panel,remote,peer,shown));
+            if (!view.blocked()) refreshRemoteProfile(panel,remote,peer,shown);
+            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 3000, () -> {
+                if (panel.closed) return false;
+                var cached = runtime.getCachedPeerProfile(peer).orElse(null);
+                if (cached != shown[0]) {
+                    shown[0] = cached;
+                    showRemote(remote,cached);
+                }
+                return true;
+            });
             Entry nickname = entry(panel.body,"Local nickname",entry.nickname(),64);
             Entry host = entry(panel.body,"Manual address (empty clears)",entry.manualHost(),255);
             Entry port = entry(panel.body,"Peer TCP port",entry.manualPort() == null ? "" : entry.manualPort().toString(),5);
@@ -297,7 +307,7 @@ final class GtkPanels {
         });
     }
 
-    private void refreshRemoteProfile(Panel panel, Box remote, String peer) {
+    private void refreshRemoteProfile(Panel panel, Box remote, String peer, ProfileDetails[] shown) {
         if (panel.closed || panel.profilePending) return;
         panel.profilePending = true;
         try {
@@ -305,8 +315,10 @@ final class GtkPanels {
                 try {
                     runtime.requestPeerProfile(peer).whenComplete((result,error) -> GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                         panel.profilePending = false;
-                        if (!panel.closed && error == null)
-                            showRemote(remote,result.orElse(null));
+                        if (!panel.closed && error == null) {
+                            shown[0] = result.orElse(null);
+                            showRemote(remote,shown[0]);
+                        }
                         return false;
                     }));
                 } catch (RuntimeException exception) {

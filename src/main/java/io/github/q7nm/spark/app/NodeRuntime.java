@@ -114,6 +114,8 @@ public final class NodeRuntime implements AutoCloseable {
     private final ChatService chatService;
     private final TypingService typingService;
     private final io.github.q7nm.spark.app.profile.ProfileExchange profileExchange;
+    private int profileRefreshOffset;
+    private java.util.concurrent.CompletionStage<?> contactProfileRefresh;
     private final FileTransferService fileTransfers;
     private final FileOperations fileOperations;
     private final LiveFileTransferService liveFiles;
@@ -446,6 +448,7 @@ public final class NodeRuntime implements AutoCloseable {
                 TimeUnit.MILLISECONDS);
         heartbeat.scheduleWithFixedDelay(typingService::expire, 1, 1, TimeUnit.SECONDS);
         heartbeat.scheduleWithFixedDelay(profileExchange::expire, 1, 1, TimeUnit.SECONDS);
+        heartbeat.scheduleWithFixedDelay(this::refreshContactProfiles, 15, 10, TimeUnit.SECONDS);
         chatService.start();
         offlineInbox.start();
         fileTransfers.start();
@@ -453,6 +456,28 @@ public final class NodeRuntime implements AutoCloseable {
         offlineFiles.start();
         backupService.start();
         events.publish(new AppEvent.NetworkChanged());
+    }
+
+    private void refreshContactProfiles() {
+        if (closed || (contactProfileRefresh != null && !contactProfileRefresh.toCompletableFuture().isDone())) return;
+        try {
+            var page = contactService.getContacts("", 16, profileRefreshOffset);
+            if (page.isEmpty()) {
+                profileRefreshOffset = 0;
+                return;
+            }
+            for (var contact : page) {
+                profileRefreshOffset++;
+                String peer = contact.nodeId();
+                if (privacy.isBlocked(peer)) continue;
+                if (!contact.directlyConnected() && chatService.findRoute(peer).isEmpty()) continue;
+                contactProfileRefresh = requestPeerProfile(peer);
+                return;
+            }
+            if (page.size() < 16) profileRefreshOffset = 0;
+        } catch (Exception ignored) {
+            profileRefreshOffset = 0;
+        }
     }
 
     public io.github.q7nm.spark.backup.BackupService getBackupService() {
