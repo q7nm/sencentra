@@ -33,7 +33,7 @@ public class FrameCodec {
                         .build());
     }
 
-    public void write(OutputStream output, Packet packet)
+    public int write(OutputStream output, Packet packet)
             throws IOException {
 
         if (packet == null) {
@@ -54,6 +54,7 @@ public class FrameCodec {
             out.flush();
             statistics.frameSent(data.length + HEADER_SIZE);
         }
+        return data.length + HEADER_SIZE;
     }
 
     public Packet read(InputStream input) throws IOException {

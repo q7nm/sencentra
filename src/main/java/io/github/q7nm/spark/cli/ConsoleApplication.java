@@ -444,8 +444,10 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println("Rejected frames: " + stats.rejectedFrames());
         System.out.println("Rate-limited control packets: " + stats.rejectedControlPackets());
         System.out.println("Invalid decoded packets: " + stats.invalidPackets());
-        System.out.println("Originated routed packets: " + stats.originatedPackets());
-        System.out.println("Relayed routed packets: " + stats.relayedPackets());
+        System.out.println("Originated routed packets: " + stats.originatedPackets()
+                + ", " + stats.originatedBytes() + " bytes");
+        System.out.println("Relayed routed packets: " + stats.relayedPackets()
+                + ", " + stats.relayedBytes() + " bytes");
         System.out.println("Locally processed routed packets: " + stats.deliveredPackets());
         System.out.println("Failed forwarding attempts: " + stats.failedForwardings());
         System.out.println("Route probes: " + stats.successfulProbes() + " successful, "

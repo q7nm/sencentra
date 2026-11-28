@@ -105,8 +105,7 @@ public class DataRoutingService {
                 1,
                 packet.payload());
 
-        sendToPeer(path.get(1), routedPacket);
-        statistics.originatePacket();
+        statistics.originatePacket(sendToPeer(path.get(1), routedPacket));
     }
 
     public void processRoutedPacket(
@@ -166,8 +165,7 @@ public class DataRoutingService {
                 packet.payload());
 
         try {
-            sendToPeer(nextHopId, forwardedPacket);
-            statistics.relayPacket();
+            statistics.relayPacket(sendToPeer(nextHopId, forwardedPacket));
         } catch (IOException | RuntimeException exception) {
             statistics.forwardingFailed();
             throw exception;
@@ -229,7 +227,7 @@ public class DataRoutingService {
         }
     }
 
-    private void sendToPeer(
+    private int sendToPeer(
             String peerId,
             Packet packet) throws IOException {
 
@@ -239,6 +237,6 @@ public class DataRoutingService {
             throw new IOException("Peer is not connected: " + peerId);
         }
 
-        connection.get().send(packet);
+        return connection.get().send(packet);
     }
 }

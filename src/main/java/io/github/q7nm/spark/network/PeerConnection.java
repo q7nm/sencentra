@@ -89,12 +89,12 @@ public class PeerConnection implements AutoCloseable {
         readerThread.start();
     }
 
-    public synchronized void send(Packet packet) throws IOException {
+    public synchronized int send(Packet packet) throws IOException {
         if (this.isClosed()) {
             throw new IOException("Connection is closed");
         }
 
-        codec.write(socket.getOutputStream(), packet);
+        return codec.write(socket.getOutputStream(), packet);
     }
 
     private void readLoop() {

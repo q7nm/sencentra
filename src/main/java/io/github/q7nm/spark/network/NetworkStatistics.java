@@ -20,6 +20,8 @@ public final class NetworkStatistics {
     private final LongAdder rejectedControlPackets = new LongAdder();
     private final LongAdder invalidPackets = new LongAdder();
     private final LongAdder relayedPackets = new LongAdder();
+    private final LongAdder relayedBytes = new LongAdder();
+    private final LongAdder originatedBytes = new LongAdder();
     private final LongAdder originatedPackets = new LongAdder();
     private final LongAdder deliveredPackets = new LongAdder();
     private final LongAdder failedForwardings = new LongAdder();
@@ -42,8 +44,15 @@ public final class NetworkStatistics {
     public void rejectFrame() { rejectedFrames.increment(); }
     public void rejectControlPacket() { rejectedControlPackets.increment(); }
     public void invalidPacket() { invalidPackets.increment(); }
-    public void relayPacket() { relayedPackets.increment(); }
-    public void originatePacket() { originatedPackets.increment(); }
+    public void relayPacket(int bytes) {
+        relayedPackets.increment();
+        relayedBytes.add(bytes);
+    }
+
+    public void originatePacket(int bytes) {
+        originatedPackets.increment();
+        originatedBytes.add(bytes);
+    }
     public void deliverPacket() { deliveredPackets.increment(); }
     public void forwardingFailed() { failedForwardings.increment(); }
 
@@ -86,14 +95,16 @@ public final class NetworkStatistics {
                 sentFrames.sum(), receivedFrames.sum(), sentBytes.sum(), receivedBytes.sum(),
                 rejectedFrames.sum(), rejectedControlPackets.sum(), invalidPackets.sum(),
                 originatedPackets.sum(), relayedPackets.sum(), deliveredPackets.sum(),
-                failedForwardings.sum(), successfulProbes.sum(), failedProbes.sum());
+                failedForwardings.sum(), successfulProbes.sum(), failedProbes.sum(),
+                originatedBytes.sum(), relayedBytes.sum());
     }
 
     public record Snapshot(long uptimeSeconds, long sentFrames, long receivedFrames,
             long sentBytes, long receivedBytes, long rejectedFrames,
             long rejectedControlPackets, long invalidPackets, long originatedPackets,
             long relayedPackets, long deliveredPackets, long failedForwardings,
-            long successfulProbes, long failedProbes) {
+            long successfulProbes, long failedProbes,
+            long originatedBytes, long relayedBytes) {
     }
 
     public record RouteMetrics(List<String> path, long successes, long failures,
