@@ -3,7 +3,6 @@ package io.github.q7nm.spark.gui;
 import io.github.q7nm.spark.app.NodeRuntime;
 import org.gnome.gio.ApplicationFlags;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.Align;
 import org.gnome.gtk.Application;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
@@ -95,7 +94,7 @@ public final class GtkApplication {
         refresh.run();
         window.onCloseRequest(() -> busy[0]);
         quit.onClicked(window::close);
-        submit.onClicked(() -> {
+        Runnable unlock = () -> {
             if (busy[0]) return;
             char[] secret = password.getText().toCharArray();
             char[] repeated = create[0] ? confirmation.getText().toCharArray() : null;
@@ -133,7 +132,7 @@ public final class GtkApplication {
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                     busy[0] = false;
                     if (result != null) {
-                        showMain(window, result);
+                        new GtkMainWindow(window, result, worker).show();
                     } else {
                         create[0] = needsCreation;
                         refresh.run();
@@ -142,12 +141,21 @@ public final class GtkApplication {
                         confirmation.setSensitive(true);
                         submit.setSensitive(true);
                         quit.setSensitive(true);
+                        password.grabFocus();
                     }
                     return false;
                 });
             });
+        };
+        submit.onClicked(unlock::run);
+        password.onActivate(() -> {
+            if (busy[0]) return;
+            if (create[0]) confirmation.grabFocus();
+            else unlock.run();
         });
+        confirmation.onActivate(unlock::run);
         window.setChild(content);
+        password.grabFocus();
     }
 
     private static Box panel() {
@@ -159,33 +167,4 @@ public final class GtkApplication {
         return content;
     }
 
-    private static void showMain(ApplicationWindow window, Session session) {
-        window.setDefaultSize(960, 640);
-        Box content = panel();
-        Label title = new Label("SPARK");
-        title.addCssClass("title-1");
-        title.setHalign(Align.START);
-        content.append(title);
-        Label status = new Label("Node running · TCP port " + session.port());
-        status.setHalign(Align.START);
-        content.append(status);
-        String profileName = session.profileName();
-        Label profile = new Label(profileName == null || profileName.isBlank() ? "Local profile" : profileName);
-        profile.setHalign(Align.START);
-        profile.setWrap(true);
-        content.append(profile);
-        Label identity = new Label(session.nodeId());
-        identity.setSelectable(true);
-        identity.setWrap(true);
-        identity.setHalign(Align.START);
-        content.append(identity);
-        Label placeholder = new Label("Messaging interface is under development.");
-        placeholder.setVexpand(true);
-        content.append(placeholder);
-        Button quit = Button.withLabel("Quit SPARK");
-        quit.setHalign(Align.END);
-        quit.onClicked(window::close);
-        content.append(quit);
-        window.setChild(content);
-    }
 }

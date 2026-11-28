@@ -6,8 +6,8 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.2 графическая разблокировка и платформенный Maven launcher реализованы, ожидают сборки/ручной проверки; далее 23.3 каркас чатов.**
-- **CI:** 15ce0f5 / 46145232805 success; 65af412 / 46146665915 in_progress на момент проверки. Новый коммит требует своего CI.
+- **Точка продолжения: 23.3 main window + Enter реализованы, ждут сборки/ручной проверки.** Владелец принял 23.2 сообщением «Норм, давай дальше»; далее 23.4 отправка/прочтение/действия сообщений.
+- **CI:** 15ce0f5 / 46145232805 success; 65af412 / 46146665915 и 5341fcb / 46147505110 in_progress на момент проверки. Новый коммит требует своего CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
@@ -234,7 +234,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
 | 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1 bootstrap, 23.2 graphical unlock + launcher реализованы, ожидают проверки |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.2 приняты владельцем; 23.3 main window + Enter реализованы, ожидают проверки |
 
 **Правила подсчёта:**
 
@@ -908,3 +908,10 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 - Владелец перешёл дальше и указал https://java-gi.org/usage/; CI родителя 65af412 / 46146665915 ещё in_progress. 22/23. Maven named execution gtk запускает отдельную JVM через exec:exec, автоматически активируемые mac/windows profiles добавляют native library path и mac -XstartOnFirstThread; Linux default native access. Paths overridable spark.gtk.libraryPath, additional app args spark.gtk.args. GTK native installation separate; no claim of native portability yet.
 - SparkApplication shares identity/vault authentication between CLI and GUI, checks paired identity/vault before startup; no instruction to delete data. GUI PasswordEntry + confirmation for creation; single worker for Argon2id/runtime startup, GLib idle dispatch to GTK thread, disable resubmission/close during startup; retry on failure, vault locked and partial runtime closed, successful runtime closed after GTK loop then profile lock released. char arrays wiped, entry cleared immediately; Java-GI creates immutable String transiently, no guaranteed memory erasure. No password in arguments or logs. Schema14/wire unchanged.
 - Verify locally: mvn compile exec:exec@gtk (existing and new test profile, wrong password, mismatch, retry, close/restart, occupied port). Existing CLI tests --only vault core and full CI. Java25/Maven/GTK unavailable in agent environment (Java21 only); no local compile or native smoke test claimed. Main window remains status placeholder; next 23.3 contact/chat layout and event dispatch. Windows/macOS actual launch still unverified.
+
+
+### Журнал: 23.3 main window and Enter (28.11.2026)
+
+- Владелец подтвердил 23.2 («Норм, давай дальше») и попросил Enter на unlock. Parent 5341fcb9b03b7264fdbd66e0a0ba669f1ad2923a, оба GUI CI in_progress. 22/23. PasswordEntry.onActivate: existing unlock, creation first field focuses confirmation, confirmation submits; same guarded handler as button. Focus first field initially/on failure.
+- GtkMainWindow: side navigation Chats/Contacts/Archive, 50-entry pages (lookahead one), local saved contact search, pinned/unread/preview, directly connected peer count, local ID, read-only chronological history with older/newer pages, attachment label/status. Existing ChatService/ContactService/NodeRuntime APIs, no business logic duplicated. Worker handles DB snapshots; one in-flight request plus dirty flag; idle invalidation coalesces events and stale request results discarded. Subscription removed on close; worker completes before runtime/vault close. No automatic markRead or notification focus suppression yet, composer deliberately disabled; directory picker/manual add next profile/contact stage. No wire/schema changes.
+- Verify locally: mvn compile exec:exec@gtk, Enter for existing/create, chats/contacts/archive/search, switch quickly, history pages, incoming refresh, close/restart. Agent did not compile/run GTK. Core --all CI on every push; no native GUI smoke test yet. Next 23.4 send/read/typing and message actions.
