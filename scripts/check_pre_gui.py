@@ -197,6 +197,90 @@ def run_vault_password(classpath):
                 node.stop()
 
 
+
+def run_backup_cli(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-backup-cli-audit-") as path:
+        root=pathlib.Path(path)
+        a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
+        archive=root/"manual backup.sparkbackup"
+        key=root/"private recovery.key"
+        recovered_password="spark-backup-recovered-password"
+
+        def output(node):
+            return node.log.read_text(encoding="utf-8")
+
+        def restore(node,args,secret):
+            env=dict(os.environ,XDG_DATA_HOME=str(node.directory/"data"),
+                     XDG_CONFIG_HOME=str(node.directory/"config"))
+            return subprocess.run(["java","-cp",classpath,MAIN,*args],cwd=ROOT,env=env,input=secret,
+                                  text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+
+        try:
+            a.start()
+            b.start()
+            a.command("connect 127.0.0.1 "+str(b.port))
+            wait("backup recipient key",lambda:a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",b.node_id)==1)
+            a.command("add "+b.node_id+" backup-contact")
+            wait("backup saved contact",lambda:a.scalar(
+                "SELECT COUNT(*) FROM contacts WHERE node_id=?",b.node_id)==1)
+            message="backup-history-"+os.urandom(8).hex()
+            a.command("send "+b.node_id+" "+message)
+            mid=wait("backup message queued",lambda:a.scalar("SELECT message_id FROM messages WHERE control=0"))
+            wait("backup message delivered",lambda:message_status(a,mid)=="DELIVERED")
+            a.command("backup-key "+str(key))
+            wait("recovery key created",lambda:"Recovery key file created." in output(a))
+            assert key.stat().st_size==32
+            if os.name=="posix":
+                assert key.stat().st_mode & 0o077==0
+            before=key.read_bytes()
+            a.command("backup-key "+str(key))
+            wait("key overwrite rejected",lambda:"Error:" in output(a))
+            assert key.read_bytes()==before
+            a.command("backup-auto-key "+str(key))
+            wait("recovery configured",lambda:"Backup recovery key configured." in output(a))
+            a.command("backup-categories contacts,settings,profile,directory,history")
+            wait("categories configured",lambda:"Backup categories configured." in output(a))
+            a.command("backup "+str(archive))
+            wait("manual archive published",lambda:"Backup created:" in output(a))
+            assert archive.exists()
+            a.command("backup-status")
+            wait("backup status",lambda:"Recovery key: CONFIGURED" in output(a))
+            locked=restore(a,["--restore",str(archive),"--replace"],PASSWORD+"\n")
+            assert locked.returncode!=0 and "already in use" in locked.stdout,locked.stdout
+            a.stop()
+            no_replace=restore(a,["--restore",str(archive)],PASSWORD+"\n")
+            assert no_replace.returncode!=0,no_replace.stdout
+            failed=restore(a,["--restore",str(archive),"--replace"],"wrong-password\n")
+            assert failed.returncode!=0,failed.stdout
+            assert a.scalar("SELECT COUNT(*) FROM messages WHERE message_id=?",mid)==1
+            ok=restore(a,["--restore",str(archive),"--replace","--recovery-key",str(key)],
+                       recovered_password+"\n"+recovered_password+"\n")
+            assert ok.returncode==0 and "Profile restored. Node ID: "+a.node_id in ok.stdout,ok.stdout
+            assert "SPARK is running." not in ok.stdout
+            assert a.db.parent.with_name(".spark.restore-previous").is_dir()
+            assert a.scalar("SELECT COUNT(*) FROM settings WHERE setting_key LIKE 'backup_%'")==0
+            a.password=recovered_password
+            a.start()
+            a.command("history "+b.node_id)
+            wait("restored message readable",lambda:message in output(a))
+            assert a.scalar("SELECT COUNT(*) FROM contacts WHERE node_id=?",b.node_id)==1
+            fresh="backup-followup-"+os.urandom(8).hex()
+            a.command("send "+b.node_id+" "+fresh)
+            wait("restored identity can send",lambda:fresh in output(b))
+            for node in (a,b):
+                assert PASSWORD not in output(node) and recovered_password not in output(node)
+            print("SPARK manual backup, offline CLI restore and restored messaging checks passed")
+        except Exception:
+            for node in (a,b):
+                if node.log.exists():
+                    print("\n--- "+node.name+" ---\n"+output(node))
+            raise
+        finally:
+            a.stop()
+            b.stop()
+
+
 def run_network(classpath):
     with tempfile.TemporaryDirectory(prefix="spark-network-audit-") as path:
         root = pathlib.Path(path)
@@ -1604,22 +1688,22 @@ def select_suites(base):
         if relevant & (file_crypto_only | file_spool_only | file_offer_only | file_live_only):
             selected.add("file-images")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault, backup, backup-snapshot, backup-restore, backup-schedule")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault, backup, backup-snapshot, backup-restore, backup-schedule, backup-cli")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -1627,6 +1711,8 @@ def main():
                     "-Dmdep.outputFile=target/audit-classpath.txt"], cwd=ROOT, check=True)
     deps = (ROOT / "target/audit-classpath.txt").read_text(encoding="utf-8").strip()
     classpath = os.pathsep.join([str(ROOT / "target/classes"), str(ROOT / "target/test-classes"), deps])
+    if "backup-cli" in suites:
+        run_backup_cli(classpath)
     if "backup-schedule" in suites:
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.backup.BackupScheduleCheck"],cwd=ROOT,check=True)
     if "backup-restore" in suites:

@@ -48,6 +48,11 @@ public final class BackupService implements AutoCloseable {
     private volatile boolean closed;
     private boolean started;
 
+    private final Object submissionLock = new Object();
+    private CompletableFuture<?> pendingOperation;
+    private Runnable pendingCleanup;
+
+
     public BackupService(DatabaseManager database, Path identityFile, Path profile,
                          String nodeId, VaultManager vault) throws SQLException {
         this(database, identityFile, profile, nodeId, vault, System::currentTimeMillis);
@@ -84,6 +89,93 @@ public final class BackupService implements AutoCloseable {
 
     public BackupPolicy policy() { return policy; }
     public Status status() { return status; }
+
+
+    public boolean operationPending() {
+        synchronized (submissionLock) {
+            return pendingOperation != null;
+        }
+    }
+
+    public CompletionStage<Void> configureAsync(BackupPolicy requested, byte[] recoveryKey) {
+        byte[] copy = recoveryKey == null ? null : recoveryKey.clone();
+        return submit(() -> { configure(requested, copy); return null; }, () -> wipe(copy));
+    }
+
+    public CompletionStage<Path> createManual(Path destination, BackupSelection selection,
+                                               boolean useConfiguredRecovery, byte[] recoveryKey) {
+        Objects.requireNonNull(destination);
+        Objects.requireNonNull(selection);
+        if (useConfiguredRecovery && recoveryKey != null)
+            throw new IllegalArgumentException("Choose configured or explicit recovery key");
+        if (recoveryKey != null && recoveryKey.length != 32)
+            throw new IllegalArgumentException("Invalid recovery key");
+        byte[] copy = recoveryKey == null ? null : recoveryKey.clone();
+        return submit(() -> manualCopy(destination, selection, useConfiguredRecovery, copy), () -> wipe(copy));
+    }
+
+    private synchronized Path manualCopy(Path destination, BackupSelection selection,
+                                         boolean useConfiguredRecovery, byte[] explicit)
+            throws IOException, SQLException, GeneralSecurityException {
+        ensureOpen();
+        Path absolute = destination.toAbsolutePath().normalize();
+        if (absolute.getParent() == null) throw new IOException("Invalid backup path");
+        Path target = validateDirectory(absolute.getParent()).resolve(absolute.getFileName());
+        if (!target.getFileName().toString().endsWith(".sparkbackup"))
+            throw new IOException("Backup filename must end with .sparkbackup");
+        byte[] recovered = null;
+        try {
+            if (useConfiguredRecovery && sealedRecovery != null) recovered = seal(sealedRecovery, false);
+            BackupSnapshot.create(database, identityFile, vault, selection, profile, target,
+                    useConfiguredRecovery ? recovered : explicit);
+            return target;
+        } finally {
+            wipe(recovered);
+        }
+    }
+
+    private <T> CompletionStage<T> submit(Callable<T> action, Runnable cleanup) {
+        var result = new CompletableFuture<T>();
+        synchronized (submissionLock) {
+            if (closed || pendingOperation != null) {
+                cleanup.run();
+                result.completeExceptionally(new IllegalStateException(
+                        closed ? "Backup service is closed" : "Another backup operation is pending"));
+                return result.minimalCompletionStage();
+            }
+            pendingOperation = result;
+            pendingCleanup = cleanup;
+            try {
+                worker.execute(() -> {
+                    T value = null;
+                    Throwable failure = null;
+                    try {
+                        value = action.call();
+                    } catch (Throwable e) {
+                        failure = e;
+                    } finally {
+                        synchronized (submissionLock) {
+                            cleanup.run();
+                            pendingOperation = null;
+                            pendingCleanup = null;
+                        }
+                    }
+                    if (failure == null) result.complete(value);
+                    else result.completeExceptionally(failure);
+                });
+            } catch (RejectedExecutionException e) {
+                cleanup.run();
+                pendingOperation = null;
+                pendingCleanup = null;
+                result.completeExceptionally(e);
+            }
+        }
+        return result.minimalCompletionStage();
+    }
+
+    private static void wipe(byte[] bytes) {
+        if (bytes != null) Arrays.fill(bytes, (byte)0);
+    }
 
     public synchronized void start() {
         ensureOpen();
@@ -279,8 +371,10 @@ public final class BackupService implements AutoCloseable {
     }
 
     @Override public void close() {
-        closed = true;
-        worker.shutdownNow();
+        synchronized (submissionLock) {
+            closed = true;
+            worker.shutdownNow();
+        }
         boolean interrupted = false;
         while (!worker.isTerminated()) {
             try {
@@ -289,6 +383,14 @@ public final class BackupService implements AutoCloseable {
                 interrupted = true;
             }
         }
+        CompletableFuture<?> abandoned;
+        synchronized (submissionLock) {
+            abandoned = pendingOperation;
+            if (pendingCleanup != null) pendingCleanup.run();
+            pendingOperation = null;
+            pendingCleanup = null;
+        }
+        if (abandoned != null) abandoned.completeExceptionally(new CancellationException("Backup service closed"));
         synchronized (this) {
             if (sealedRecovery != null) Arrays.fill(sealedRecovery,(byte)0);
             sealedRecovery = null;

@@ -12,6 +12,9 @@ import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.cli.ConsoleColors;
 import io.github.q7nm.spark.cli.PasswordInput;
 
+import io.github.q7nm.spark.backup.BackupRestore;
+import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
+import java.nio.file.Path;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -30,6 +33,11 @@ public final class SparkApplication {
 
             if (options.help()) {
                 printUsage();
+                return;
+            }
+
+            if (options.restore() != null) {
+                restoreProfile(options);
                 return;
             }
 
@@ -85,6 +93,32 @@ public final class SparkApplication {
                     "SPARK could not start: " + exception.getMessage()));
             exception.printStackTrace();
             System.exit(1);
+        }
+    }
+
+    private static void restoreProfile(Options options) throws Exception {
+        var input = new BufferedReader(new InputStreamReader(System.in));
+        char[] password = null, confirmation = null;
+        byte[] key = null;
+        try {
+            BackupRestore.Result result;
+            if (options.recoveryKey() == null) {
+                password = PasswordInput.read(input,"Backup master password: ");
+                result = BackupRestore.restore(options.restore(),AppPaths.getDataDirectory(),password,options.replace());
+            } else {
+                key = BackupRecoveryKeyFile.read(options.recoveryKey());
+                password = PasswordInput.read(input,"New master password: ");
+                confirmation = PasswordInput.read(input,"Repeat new master password: ");
+                if (!Arrays.equals(password,confirmation)) throw new IllegalArgumentException("Passwords do not match");
+                result = BackupRestore.restoreWithRecovery(options.restore(),AppPaths.getDataDirectory(),key,password,options.replace());
+            }
+            System.out.println("Profile restored. Node ID: " + result.nodeId());
+            if (result.previousProfile()!=null) System.out.println("Previous profile retained: " + result.previousProfile());
+            System.out.println("Start SPARK normally to use the restored profile.");
+        } finally {
+            if (password!=null) Arrays.fill(password,'\0');
+            if (confirmation!=null) Arrays.fill(confirmation,'\0');
+            if (key!=null) Arrays.fill(key,(byte)0);
         }
     }
 
@@ -150,10 +184,13 @@ public final class SparkApplication {
         int port = DEFAULT_PORT;
         String bindHost = null;
         String advertisedHost = null;
+        Path restore = null, recoveryKey = null;
+        boolean replace = false, networkOptions = false;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--port" -> {
+                    networkOptions = true;
                     if (i + 1 >= args.length) {
                         throw new IllegalArgumentException("Missing value for --port");
                     }
@@ -165,11 +202,13 @@ public final class SparkApplication {
                     }
                 }
                 case "--bind" -> {
+                    networkOptions = true;
                     if (i + 1 >= args.length) throw new IllegalArgumentException("Missing value for --bind");
                     bindHost = args[++i];
                     if (bindHost.isBlank()) throw new IllegalArgumentException("Bind address must not be empty");
                 }
                 case "--host" -> {
+                    networkOptions = true;
                     if (i + 1 >= args.length) {
                         throw new IllegalArgumentException("Missing value for --host");
                     }
@@ -180,15 +219,26 @@ public final class SparkApplication {
                         throw new IllegalArgumentException("Host must not be empty");
                     }
                 }
+                case "--restore" -> {
+                    if (restore!=null || i+1>=args.length) throw new IllegalArgumentException("Usage: --restore <archive>");
+                    restore=Path.of(args[++i]);
+                }
+                case "--recovery-key" -> {
+                    if (recoveryKey!=null || i+1>=args.length) throw new IllegalArgumentException("Usage: --recovery-key <file>");
+                    recoveryKey=Path.of(args[++i]);
+                }
+                case "--replace" -> replace=true;
                 case "--help", "-h" -> {
-                    return new Options(port, bindHost, advertisedHost, true);
+                    return new Options(port, bindHost, advertisedHost, true, null, null, false);
                 }
                 default -> throw new IllegalArgumentException(
                         "Unknown argument: " + args[i]);
             }
         }
 
-        return new Options(port, bindHost, advertisedHost, false);
+        if (restore==null && (replace || recoveryKey!=null)) throw new IllegalArgumentException("Restore options require --restore");
+        if (restore!=null && networkOptions) throw new IllegalArgumentException("Restore does not start the network");
+        return new Options(port, bindHost, advertisedHost, false, restore, recoveryKey, replace);
     }
 
     private static void printUsage() {
@@ -200,6 +250,9 @@ public final class SparkApplication {
         System.out.println("  --port <port>   TCP port to listen on (default: " + DEFAULT_PORT + ")");
         System.out.println("  --bind <IP>     Listen only on this local address (default: all interfaces)");
         System.out.println("  --host <host>   Override advertised address (default: automatic)");
+        System.out.println("  --restore <archive>     Restore offline and exit");
+        System.out.println("  --replace               Explicitly allow replacement of an existing profile");
+        System.out.println("  --recovery-key <file>   Restore using a private recovery key file and a new password");
         System.out.println("  --help          Show this help");
     }
 
@@ -207,6 +260,6 @@ public final class SparkApplication {
             int port,
             String bindHost,
             String advertisedHost,
-            boolean help) {
+            boolean help, Path restore, Path recoveryKey, boolean replace) {
     }
 }

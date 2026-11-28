@@ -372,3 +372,36 @@ The canonical development order, status and historical task-ID mapping are maint
 File progress is available through the immutable attachment view, including selective acknowledged bytes, pending/paused/verifying/delivered/terminal phases, separate local and remote pause, local copy availability and export status. `file-progress <transferId>` uses the same view as conversation history. The maintainer confirmed the view checks. The application facade `NodeRuntime.getFileOperations()` now exposes asynchronous local preparation, export, offer and lifecycle actions via a bounded queue and a separate bounded read lane. Local operation snapshots report hashing, encryption, verification and export bytes, or indeterminate compression/publishing; delivery progress remains independent. Use completion stages without blocking the GUI thread, and refresh on `FileOperationsChanged`. The maintainer confirmed the queue and interruption checks. Offline file receipt polling is independent of shard downloads, failed placement attempts have bounded per-transfer cooldowns, and durable partial imports report progress even if a later chunk fails. The maintainer confirmed the final offline hardening regression. File transfer is complete in the canonical roadmap, subject to the final CI run.
 
 Change the master password using the interactive `password` command (current password, new password, confirmation). The same master key is re-encrypted with fresh salt and nonce; identity, history, offline keys and local file ciphertext remain unchanged. The vault is replaced atomically or the change fails. On the next launch use the new password. Existing backup copies retain their original password protection. The focused `vault` suite awaits verification.
+
+
+## Backups and offline restoration
+
+SPARK can create a password-protected `.sparkbackup` containing the same identity and master key, selected contacts, directory, settings, profile, encrypted history and optionally completed local file attachments. Active transfers are not resumed from a backup; pending outgoing messages are restored as expired. Relay data and automatic backup configuration are excluded. Metadata-only replay markers remain even when history is excluded.
+
+In the running console:
+
+```text
+backup-key /path/to/private-recovery.key
+backup-auto-key /path/to/private-recovery.key
+backup-categories contacts,settings,profile,directory,history
+backup /path/to/manual.sparkbackup
+backup-auto 24 5 /path/to/existing-backup-directory
+backup-status
+backup-auto off
+```
+
+The independent recovery key is optional. Its file contains 32 secret bytes and is never printed. Store it separately from archives, do not share it. `backup-auto-key -` stops adding recovery envelopes to new archives; old copies are unaffected. The configured key applies to manual and automatic backups. Use `backup-categories default` for standard categories, `none` for identity and replay markers only, or include `attachments` together with `history`. Backups never overwrite a file and require a hard-link capable destination filesystem outside the live/retained profile. Automatic backups run only while SPARK is open; interval 6, 12, 24 or 168 hours, retention 1–30 versions. Automatic rotation affects owned automatic filenames only.
+
+Stop the original instance before restoring. Restore with the password used when the archive was created:
+
+```bash
+mvn exec:java -Dexec.args="--restore /path/to/manual.sparkbackup"
+```
+
+For recovery using the separate key file and a new password:
+
+```bash
+mvn exec:java -Dexec.args="--restore /path/to/manual.sparkbackup --recovery-key /path/to/private-recovery.key"
+```
+
+Add `--replace` only if deliberately replacing an existing profile. The previous profile is retained as a sibling directory and must be moved aside before another replacement. Restoration validates the archive, identity, database, history and stored files before publishing, then exits without starting networking. Run SPARK normally afterwards. Do not run clones with the same identity on separate machines. No password is passed as a command argument. Backups cannot recover data without the applicable password or recovery key, or prevent replay of events occurring after the snapshot.
