@@ -169,6 +169,8 @@ def run_network(classpath):
                 assert text.encode() not in payload
             b.command("history " + a.node_id)
             wait("recipient can decrypt local history", lambda: text in b.log.read_text(encoding="utf-8"))
+            wait("original message marked locally read", lambda: b.scalar(
+                "SELECT unread FROM messages WHERE message_id=?", message_id) == 0)
             b.stop()
 
             a.start()
@@ -180,20 +182,23 @@ def run_network(classpath):
             direct_text = "live-audit-" + os.urandom(8).hex()
             a.command("send " + b.node_id + " " + direct_text)
             direct_id = wait("second outgoing message", lambda: a.scalar(
-                "SELECT message_id FROM messages WHERE destination_id=? AND message_id<>?", b.node_id, message_id))
+                "SELECT message_id FROM messages WHERE control=0 AND destination_id=? AND message_id<>?", b.node_id, message_id))
             wait("live message received", lambda: message_status(b, direct_id) == "RECEIVED")
             wait("live message acknowledged", lambda: message_status(a, direct_id) == "DELIVERED")
             assert r.scalar("SELECT COUNT(*) FROM relay_reservations") == 0
             live_reply = "live-reply-" + os.urandom(8).hex()
             b.command("reply " + a.node_id + " " + direct_id + " " + live_reply)
             live_reply_id = wait("reply queued", lambda: b.scalar(
-                "SELECT message_id FROM messages WHERE source_id=? AND destination_id=?", b.node_id, a.node_id))
+                "SELECT message_id FROM messages WHERE control=0 AND source_id=? AND destination_id=?", b.node_id, a.node_id))
             wait("live reply received", lambda: message_status(a, live_reply_id) == "RECEIVED")
             wait("live reply acknowledged", lambda: message_status(b, live_reply_id) == "DELIVERED")
             a.command("history " + b.node_id)
             wait("live reply reference visible", lambda: live_reply in a.log.read_text(encoding="utf-8")
                  and "Reply to: " + direct_id in a.log.read_text(encoding="utf-8"))
 
+            wait("live read receipt", lambda: message_status(b, live_reply_id) == "READ")
+            assert a.scalar("SELECT unread FROM messages WHERE message_id=?", live_reply_id) == 0
+            wait("original read receipt after reconnect", lambda: message_status(a, message_id) == "READ")
             r.command("storage-limit 16 0")
             wait("relay storage enabled", lambda: r.scalar(
                 "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "16777216:0")
@@ -201,7 +206,7 @@ def run_network(classpath):
             offline_reply = "offline-reply-" + os.urandom(8).hex()
             b.command("reply " + a.node_id + " " + message_id + " " + offline_reply)
             offline_reply_id = wait("offline reply queued", lambda: b.scalar(
-                "SELECT message_id FROM messages WHERE source_id=? AND destination_id=? AND message_id<>?",
+                "SELECT message_id FROM messages WHERE control=0 AND source_id=? AND destination_id=? AND message_id<>?",
                 b.node_id, a.node_id, live_reply_id))
             wait("offline reply placed", lambda: b.scalar(
                 "SELECT state FROM offline_placements WHERE message_id=?", offline_reply_id) == "STORED")
@@ -211,10 +216,24 @@ def run_network(classpath):
             a.command("history " + b.node_id)
             wait("offline reply reference visible", lambda: offline_reply in a.log.read_text(encoding="utf-8")
                  and "Reply to: " + message_id in a.log.read_text(encoding="utf-8"))
+            wait("offline reply locally read", lambda: a.scalar(
+                "SELECT unread FROM messages WHERE message_id=?", offline_reply_id) == 0)
+            read_control = wait("offline read control placed", lambda: a.scalar(
+                "SELECT m.message_id FROM messages m JOIN offline_placements p ON p.message_id=m.message_id "
+                "WHERE m.control=1 AND m.destination_id=? AND p.state='STORED'", b.node_id))
+            assert a.scalar("SELECT COUNT(*) FROM messages WHERE message_id=? AND control=1 AND unread=0",
+                            read_control) == 1
+            a.stop()
             b.start()
-            wait("offline reply acknowledged", lambda: message_status(b, offline_reply_id) == "DELIVERED")
+            wait("offline read receipt while reader is disconnected",
+                 lambda: message_status(b, offline_reply_id) == "READ")
+            assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=? AND control=1 AND unread=0",
+                            read_control) == 1
+            assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=? AND control=0",
+                            offline_reply_id) == 1
             print("SPARK three-node offline and live checks passed")
             print("SPARK live and offline reply checks passed")
+            print("SPARK live and offline read receipt checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():

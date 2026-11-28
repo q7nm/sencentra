@@ -166,6 +166,41 @@ public final class PreGuiCheck {
             check("DELIVERED".equals(messages.findMessageById(messageId).orElseThrow().status()),
                     "offline-only message not marked delivered");
 
+            var readContent = io.github.q7nm.spark.messaging.MessageContent.readReceipt(messageId);
+            check(readContent.equals(io.github.q7nm.spark.messaging.MessageContent.decode(readContent.encode())),
+                    "read receipt round trip");
+            check(readContent.encode().length == 20, "unexpected read receipt content length");
+            reject(IllegalArgumentException.class, () -> readContent.validateFor(messageId));
+            String incoming = UUID.randomUUID().toString();
+            messages.saveMessageIfAbsent(new Message(incoming, recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED"));
+            check(messages.markRead(sender.nodeId(), recipient.nodeId(), List.of(incoming)) == 1,
+                    "local read not marked");
+            check(messages.findPendingRead(sender.nodeId()).orElseThrow().messageId().equals(incoming),
+                    "pending receipt lost");
+            check(messages.markRead(sender.nodeId(), recipient.nodeId(), List.of(incoming)) == 0,
+                    "duplicate local read");
+            String controlId = UUID.randomUUID().toString();
+            var control = new Message(controlId, sender.nodeId(), recipient.nodeId(),
+                    new byte[0], new byte[]{3}, now, "QUEUED", false, true);
+            check(messages.queueReadReceipt(incoming, control), "receipt not queued");
+            check(!messages.queueReadReceipt(incoming, control), "duplicate receipt queued");
+            check(messages.findPendingRead(sender.nodeId()).isEmpty(), "pending receipt not cleared");
+            check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
+                    .noneMatch(Message::control), "control message visible in history");
+            var wrongReceipt = new Message(UUID.randomUUID().toString(), stranger.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            messages.importReadReceipt(wrongReceipt, messageId);
+            check("DELIVERED".equals(messages.findMessageById(messageId).orElseThrow().status()),
+                    "foreign read receipt changed message");
+            var validReceipt = new Message(UUID.randomUUID().toString(), recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            check(messages.importReadReceipt(validReceipt, messageId), "read receipt not imported");
+            check(!messages.importReadReceipt(validReceipt, messageId), "duplicate receipt imported");
+            check("READ".equals(messages.findMessageById(messageId).orElseThrow().status()),
+                    "read status not updated");
+            check(!messages.markDelivered(messageId), "read status downgraded");
+
             var codec = new FrameCodec(new NetworkStatistics());
             var packet = new Packet(PacketType.PING, sender.nodeId(), relay.nodeId(), null,
                     0, List.of(), 0, new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode());
