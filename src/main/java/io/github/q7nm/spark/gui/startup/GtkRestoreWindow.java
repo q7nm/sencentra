@@ -1,13 +1,15 @@
-package io.github.q7nm.spark.gui;
+package io.github.q7nm.spark.gui.startup;
+import io.github.q7nm.spark.gui.GtkApplication;
+import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
 
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
-import static io.github.q7nm.spark.gui.GtkPanels.*;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
-final class GtkRestoreWindow {
+public final class GtkRestoreWindow {
     private final ApplicationWindow parent;
     private final ExecutorService worker;
     private final GtkApplication.Restore restore;
@@ -18,11 +20,11 @@ final class GtkRestoreWindow {
     private Path archive, recovery;
     private boolean busy, closed, restored;
 
-    GtkRestoreWindow(ApplicationWindow parent,ExecutorService worker,GtkApplication.Restore restore,Runnable finished) {
+    public GtkRestoreWindow(ApplicationWindow parent,ExecutorService worker,GtkApplication.Restore restore,Runnable finished) {
         this.parent=parent;this.worker=worker;this.restore=restore;this.finished=finished;
     }
 
-    void show() {
+    public void show() {
         window.setTitle("Restore encrypted backup");
         window.setTransientFor(parent);
         window.setModal(true);
@@ -30,7 +32,8 @@ final class GtkRestoreWindow {
         window.setDefaultSize(480,600);
         body.setMarginTop(14);body.setMarginBottom(14);body.setMarginStart(14);body.setMarginEnd(14);
         var scroll=new ScrolledWindow();
-        scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        scroll.setPolicy(PolicyType.AUTOMATIC,PolicyType.AUTOMATIC);
+        body.setMarginEnd(20);
         scroll.setOverlayScrolling(false);
         scroll.setVexpand(true);
         scroll.setChild(body);
@@ -50,7 +53,7 @@ final class GtkRestoreWindow {
             archive=path;archiveLabel.setText(path.toString());
         }));
         CheckButton useRecovery=new CheckButton();
-        useRecovery.setLabel("Restore using recovery key instead of password");
+        useRecovery.setChild(label("Restore using the separate recovery key file instead of the backup password"));
         body.append(useRecovery);
         Box passwordBox=new Box(Orientation.VERTICAL,5);
         passwordBox.append(label("Password used when backup was created"));
@@ -75,10 +78,10 @@ final class GtkRestoreWindow {
             password.setText("");newPassword.setText("");repeat.setText("");
         });
         CheckButton replace=new CheckButton();
-        replace.setLabel("Allow replacing an existing profile (retained separately)");
+        replace.setChild(label("Allow replacing an existing profile (retained separately)"));
         body.append(replace);
         CheckButton confirmed=new CheckButton();
-        confirmed.setLabel("I confirm restoration of the selected backup");
+        confirmed.setChild(label("I confirm restoration of the selected backup"));
         body.append(confirmed);
         button(body,"Restore",() -> {
             if(busy||restored)return;

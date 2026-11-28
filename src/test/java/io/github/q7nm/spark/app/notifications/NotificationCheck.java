@@ -56,6 +56,7 @@ public final class NotificationCheck {
             settings.saveSetting("notification_preferences","invalid");
             check(!new NotificationService(settings,clock::get).preferences().enabled(),"Invalid settings failed open");
             check(!settings.findAllSettings().values().contains("private message"),"Preview persisted");
+            io.github.q7nm.spark.gui.notifications.DesktopNotificationCheck.run();
             System.out.println("SPARK portable notification policy, privacy and persistence checks passed");
         } finally {
             try(var paths=Files.walk(root)) {

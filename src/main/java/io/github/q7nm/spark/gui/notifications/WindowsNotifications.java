@@ -1,0 +1,30 @@
+package io.github.q7nm.spark.gui.notifications;
+
+import java.awt.*;
+import java.awt.image.BufferedImage;
+
+final class WindowsNotifications implements DesktopNotifications.Backend {
+    private final SystemTray tray;
+    private final TrayIcon icon;
+    WindowsNotifications() throws AWTException {
+        if(!SystemTray.isSupported())throw new UnsupportedOperationException("System tray unavailable");
+        tray=SystemTray.getSystemTray();
+        var image=new BufferedImage(32,32,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=image.createGraphics();
+        try {
+            g.setColor(new Color(53,132,228));g.fillRoundRect(1,1,30,30,8,8);
+            g.setColor(Color.WHITE);
+            g.fillPolygon(new int[]{18,8,16,12,24,17,21},new int[]{4,19,19,28,12,12,4},7);
+        } finally { g.dispose(); }
+        icon=new TrayIcon(image,"SPARK");
+        icon.setImageAutoSize(true);
+        tray.add(icon);
+    }
+
+    @Override public void show(String title,String body,boolean sound) {
+        icon.displayMessage(title,body,TrayIcon.MessageType.INFO);
+        if(sound)Toolkit.getDefaultToolkit().beep();
+    }
+
+    @Override public void close() { tray.remove(icon); }
+}

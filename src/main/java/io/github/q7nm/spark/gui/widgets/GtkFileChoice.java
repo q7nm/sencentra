@@ -1,4 +1,5 @@
-package io.github.q7nm.spark.gui;
+package io.github.q7nm.spark.gui.widgets;
+
 
 import org.gnome.gtk.FileDialog;
 import org.gnome.gtk.Window;
@@ -6,11 +7,11 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
-final class GtkFileChoice {
-    enum Mode { OPEN, SAVE, DIRECTORY }
+public final class GtkFileChoice {
+    public enum Mode { OPEN, SAVE, DIRECTORY }
     private GtkFileChoice() {}
 
-    static void choose(Window parent, String title, Mode mode, String suggestedName, Consumer<Path> done) {
+    public static void choose(Window parent, String title, Mode mode, String suggestedName, Consumer<Path> done) {
         FileDialog dialog = new FileDialog();
         dialog.setTitle(title);
         dialog.setModal(true);

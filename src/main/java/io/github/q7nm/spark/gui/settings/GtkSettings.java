@@ -1,4 +1,5 @@
-package io.github.q7nm.spark.gui;
+package io.github.q7nm.spark.gui.settings;
+import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.privacy.PrivacyService;
@@ -14,9 +15,9 @@ import java.util.Set;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
-import static io.github.q7nm.spark.gui.GtkPanels.*;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
-final class GtkSettings {
+public final class GtkSettings {
     private static final long MIB = 1024L * 1024;
     private static final long DAY = 86_400_000L;
     private final GtkPanels.Panel panel;
@@ -24,14 +25,14 @@ final class GtkSettings {
     private final Runnable changed;
     private final Box body;
 
-    GtkSettings(GtkPanels.Panel panel, NodeRuntime runtime, Runnable changed) {
+    public GtkSettings(GtkPanels.Panel panel, NodeRuntime runtime, Runnable changed) {
         this.panel = panel;
         this.runtime = runtime;
         this.changed = changed;
         this.body = panel.body;
     }
 
-    void show() {
+    public void show() {
         clear(body);
         panel.status.setText("");
         heading("Settings");
@@ -59,13 +60,7 @@ final class GtkSettings {
 
     private void info(String text) { body.append(label(text)); }
 
-    private static CheckButton check(Box box, String text, boolean value) {
-        var control = new CheckButton();
-        control.setLabel(text);
-        control.setActive(value);
-        box.append(control);
-        return control;
-    }
+
 
     private static long quantity(Entry input, long multiplier, long maximum) {
         String text = input.getText().strip();
@@ -300,7 +295,7 @@ final class GtkSettings {
         var files = check(body,"Incoming file offers",prefs.fileAlerts());
         var previews = check(body,"Show message previews (may expose text on screen)",prefs.previews());
         var sound = check(body,"Play notification sound",prefs.sound());
-        info("These preferences are saved now. Native desktop notifications and sound are connected in the notifications stage.");
+        info("Desktop notifications use your operating system. Sound and visibility also depend on system notification permissions and settings.");
         button(body,"Save notifications",() -> {
             var next = new NotificationPreferences(enabled.getActive(),messages.getActive(),files.getActive(),previews.getActive(),sound.getActive());
             panel.run(() -> { service.configure(next); return null; },ignored -> saved("Notification preferences saved."));

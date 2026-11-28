@@ -1,4 +1,6 @@
-package io.github.q7nm.spark.gui;
+package io.github.q7nm.spark.gui.dialogs;
+import io.github.q7nm.spark.gui.settings.GtkSettings;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.profile.ProfileDetails;
@@ -23,8 +25,8 @@ import java.net.URI;
 import java.lang.foreign.Arena;
 import java.time.Instant;
 
-final class GtkPanels {
-    record Jump(String peer, String label, int offset, String messageId) {}
+public final class GtkPanels {
+    public record Jump(String peer, String label, int offset, String messageId) {}
     private record Self(String name, ProfileDetails details) {}
     private record ContactView(DirectoryEntry entry, ProfileDetails profile, boolean blocked, ConversationState state) {}
     private final ApplicationWindow parent;
@@ -33,14 +35,14 @@ final class GtkPanels {
     private final Runnable changed;
     private Panel active;
 
-    GtkPanels(ApplicationWindow parent, NodeRuntime runtime, ExecutorService worker, Runnable changed) {
+    public GtkPanels(ApplicationWindow parent, NodeRuntime runtime, ExecutorService worker, Runnable changed) {
         this.parent = parent;
         this.runtime = runtime;
         this.worker = worker;
         this.changed = changed;
     }
 
-    boolean isOpen() { return active != null; }
+    public boolean isOpen() { return active != null; }
 
     private Panel open(String title) {
         if (active != null) { active.window.present(); return null; }
@@ -48,11 +50,11 @@ final class GtkPanels {
         return active;
     }
 
-    final class Panel {
-        final Window window = new Window();
-        final Box body = new Box(Orientation.VERTICAL, 8);
-        final Label status = label("");
-        boolean closed, busy, profilePending;
+    public final class Panel {
+        public final Window window = new Window();
+        public final Box body = new Box(Orientation.VERTICAL, 8);
+        public final Label status = label("");
+        public boolean closed, busy, profilePending;
         Panel(String title) {
             window.setTitle(title);
             window.setTransientFor(parent);
@@ -78,16 +80,16 @@ final class GtkPanels {
             });
             window.present();
         }
-        <T> void run(Callable<T> action, Consumer<T> done) {
+        public <T> void run(Callable<T> action, Consumer<T> done) {
             stage(() -> {
                 try { return CompletableFuture.completedFuture(action.call()); }
                 catch (Exception e) { return CompletableFuture.failedFuture(e); }
             }, done);
         }
-        <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done) {
+        public <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done) {
             stage(action,done,() -> {});
         }
-        <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done, Runnable cleanup) {
+        public <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done, Runnable cleanup) {
             if (busy || closed) { cleanup.run(); return; }
             busy = true;
             body.setSensitive(false);
@@ -115,74 +117,15 @@ final class GtkPanels {
                 return false;
             });
         }
-        void close() { window.close(); }
+        public void close() { window.close(); }
     }
 
-    static Label label(String text) {
-        Label label = new Label(text == null ? "" : text);
-        label.setHalign(Align.START);
-        label.setWrap(true);
-        label.setMaxWidthChars(58);
-        return label;
-    }
-
-    static Label copyableLabel(String text) {
-        Label label = label(text);
-        label.setSelectable(true);
-        return label;
-    }
-
-    private static ScrolledWindow scroll(Box child) {
-        var scroll = new ScrolledWindow();
-        scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);
-        scroll.setVexpand(true);
-        scroll.setChild(child);
-        return scroll;
-    }
-
-    static void clear(Box box) {
-        while (box.getFirstChild() != null) box.remove(box.getFirstChild());
-    }
-
-    static Button button(Box box, String text, Runnable action) {
-        var button = Button.withLabel(text);
-        button.onClicked(action::run);
-        box.append(button);
-        return button;
-    }
-
-    static Entry entry(Box box, String title, String value, int max) {
-        box.append(label(title));
-        Entry entry = new Entry();
-        entry.setMaxLength(max);
-        entry.setText(value == null ? "" : value);
-        box.append(entry);
-        return entry;
-    }
-
-    private static String text(TextView view) {
-        try (Arena arena = Arena.ofConfined()) {
-            var start = new TextIter(arena);
-            var end = new TextIter(arena);
-            view.getBuffer().getStartIter(start);
-            view.getBuffer().getEndIter(end);
-            return view.getBuffer().getText(start,end,true);
-        }
-    }
-
-    private static void image(Picture picture, byte[] bytes) {
-        try { picture.setPaintable(bytes == null ? null : Texture.fromBytes(bytes)); }
-        catch (Exception e) { picture.setPaintable(null); }
-        finally { if (bytes != null) Arrays.fill(bytes,(byte)0); }
-    }
-
-    void settings() {
+    public void settings() {
         Panel panel = open("Settings");
         if (panel != null) new GtkSettings(panel,runtime,changed).show();
     }
 
-    void profile() {
+    public void profile() {
         Panel panel = open("Your profile");
         if (panel == null) return;
         panel.run(() -> new Self(runtime.getProfileName(), runtime.getProfileService().get()), self -> {
@@ -253,7 +196,7 @@ final class GtkPanels {
         });
     }
 
-    void contact(String peer) {
+    public void contact(String peer) {
         Panel panel = open("Contact and conversation");
         if (panel == null) return;
         panel.run(() -> new ContactView(runtime.getContactService().getEntry(peer),
@@ -370,7 +313,7 @@ final class GtkPanels {
         if (details.description() != null) box.append(label(details.description()));
     }
 
-    void forward(ConversationMessage message) {
+    public void forward(ConversationMessage message) {
         Panel panel = open("Forward message");
         if (panel == null) return;
         panel.body.append(label("Choose a saved contact. A new encrypted copy will be sent."));
@@ -407,7 +350,7 @@ final class GtkPanels {
         load.run();
     }
 
-    void search(String peer, Consumer<Jump> jump) {
+    public void search(String peer, Consumer<Jump> jump) {
         Panel panel = open(peer == null ? "Search all history" : "Search conversation");
         if (panel == null) return;
         Entry query = entry(panel.body,"Search text or filename","",256);
@@ -449,13 +392,13 @@ final class GtkPanels {
         next.onClicked(load::run);
     }
 
-    static boolean previewable(io.github.q7nm.spark.messaging.model.FileAttachment file) {
+    public static boolean previewable(io.github.q7nm.spark.messaging.model.FileAttachment file) {
         return file != null && file.localCopyAvailable() && (file.outgoing() || file.delivered())
                 && file.size()>0 && file.size()<=io.github.q7nm.spark.files.image.ImageCompression.MAX_INPUT_BYTES
                 && ("image/png".equals(file.mediaType()) || "image/jpeg".equals(file.mediaType()));
     }
 
-    void preview(ConversationMessage message) {
+    public void preview(ConversationMessage message) {
         Panel panel = open("Image preview");
         if (panel == null) return;
         panel.body.append(label(message.attachment().fileName()));

@@ -1,0 +1,199 @@
+package io.github.q7nm.spark.gui.chat;
+import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.ScrolledWindow;
+import java.lang.foreign.Arena;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.function.Supplier;
+
+final class ConversationActivity {
+    private final NodeRuntime runtime;
+    private final ExecutorService worker;
+    private final AtomicBoolean closed;
+    private final Supplier<String> selectedPeer;
+    private final Label typing;
+    private Set<String> previouslyVisibleUnread = Set.of();
+    private boolean readPending;
+    private long nextReadAt;
+    private final AtomicBoolean conversationWork = new AtomicBoolean();
+    private final AtomicReference<String> conversationIntent = new AtomicReference<>();
+    private final AtomicReference<String> profileIntent = new AtomicReference<>();
+    private long nextProfilePoll;
+    private final LinkedHashMap<String, Long> conversationAttempts = new LinkedHashMap<>();
+    private CompletionStage<?> conversationPreparation;
+    private final AtomicReference<String> typingIntent = new AtomicReference<>();
+    private final AtomicBoolean typingWork = new AtomicBoolean();
+    private String typingPeer;
+    private String preparationPeer;
+    private long preparationAt;
+    private java.util.concurrent.CompletableFuture<Void> typingPreparation;
+
+    ConversationActivity(NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,
+                         Supplier<String> selectedPeer,Label typing) {
+        this.runtime=runtime;this.worker=worker;this.closed=closed;
+        this.selectedPeer=selectedPeer;this.typing=typing;
+    }
+    void select(String peer,boolean active) {
+        previouslyVisibleUnread=Set.of();
+        conversationIntent.set(active?peer:null);
+        profileIntent.set(peer);
+        nextProfilePoll=0;
+        requestConversationWork();
+    }
+    void clearFocus() {
+        conversationIntent.set(null);
+        profileIntent.set(null);
+        runtime.getNotificationService().setFocusedPeer(null);
+    }
+    void tick(String selected, boolean active, boolean currentPage, int historyOffset,
+              ScrolledWindow historyScroll, List<ConversationMessage> history, Map<String,Box> messageWidgets) {
+        conversationIntent.set(active ? selected : null);
+        if (selected != null && System.nanoTime() - nextProfilePoll >= 0) {
+            nextProfilePoll = System.nanoTime() + 5_000_000_000L;
+            requestConversationWork();
+        }
+
+        var adjustment = historyScroll.getVadjustment();
+        boolean atBottom = currentPage && historyOffset == 0
+                && adjustment.getUpper() - adjustment.getPageSize() - adjustment.getValue() <= 24;
+        runtime.getNotificationService().setFocusedPeer(atBottom ? selected : null);
+
+        if (!currentPage || adjustment.getPageSize() <= 0) {
+            previouslyVisibleUnread = Set.of();
+            return;
+        }
+        var viewport = historyScroll.getChild();
+        if (viewport == null || viewport.getHeight() <= 0 || !viewport.getMapped()) {
+            previouslyVisibleUnread = Set.of();
+            return;
+        }
+        var visible = new java.util.HashSet<String>();
+        try (Arena arena = Arena.ofConfined()) {
+            var bounds = new org.gnome.graphene.Rect(arena);
+            double height = viewport.getHeight(), width = viewport.getWidth();
+            for (var message : history) {
+                if (!message.unread() || message.outgoing()) continue;
+                var widget = messageWidgets.get(message.messageId());
+                if (widget == null || !widget.getMapped() || !widget.computeBounds(viewport, bounds)) continue;
+                double overlap = Math.min(height, bounds.getY() + bounds.getHeight()) - Math.max(0, bounds.getY());
+                double horizontal = Math.min(width, bounds.getX() + bounds.getWidth()) - Math.max(0, bounds.getX());
+                if (horizontal > 0 && bounds.getHeight() > 0
+                        && overlap >= Math.min(height, bounds.getHeight()) * 0.6)
+                    visible.add(message.messageId());
+            }
+        }
+        List<String> read = visible.stream().filter(previouslyVisibleUnread::contains).toList();
+        previouslyVisibleUnread = Set.copyOf(visible);
+        if (readPending || read.isEmpty() || System.nanoTime() - nextReadAt < 0) return;
+        String peer = selected;
+        readPending = true;
+        try {
+            worker.execute(() -> {
+                boolean failed = false;
+                try {
+                    if (!closed.get() && peer.equals(conversationIntent.get()))
+                        runtime.getChatService().markRead(peer, read);
+                } catch (Exception exception) { failed = true; }
+                boolean retry = failed;
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+                    readPending = false;
+                    if (!closed.get() && retry) nextReadAt = System.nanoTime() + 2_000_000_000L;
+                    return false;
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException exception) { readPending = false; }
+    }
+
+    private void requestConversationWork() {
+        if (closed.get() || !conversationWork.compareAndSet(false,true)) return;
+        try {
+            worker.execute(() -> {
+                try {
+                    String peer = profileIntent.get();
+                    if (closed.get() || peer == null || runtime.getBlockedPeers().contains(peer)) return;
+                    if (conversationPreparation != null && !conversationPreparation.toCompletableFuture().isDone()) return;
+                    long now = System.nanoTime();
+                    Long previous = conversationAttempts.get(peer);
+                    if (previous != null && now - previous < 60_000_000_000L) return;
+                    if (conversationAttempts.size() >= 128 && !conversationAttempts.containsKey(peer))
+                        conversationAttempts.remove(conversationAttempts.keySet().iterator().next());
+                    conversationAttempts.put(peer, now);
+                    conversationPreparation = runtime.requestPeerProfile(peer);
+                } catch (RuntimeException ignored) {
+                } finally { conversationWork.set(false); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException exception) { conversationWork.set(false); }
+    }
+
+    void updateTyping(String peer) {
+        typingIntent.set(peer);
+        requestTypingWork();
+    }
+
+    void requestTypingWork() {
+        if (closed.get() || !typingWork.compareAndSet(false, true)) return;
+        try {
+            worker.execute(() -> {
+                try {
+                    processTyping();
+                } finally {
+                    typingWork.set(false);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException exception) {
+            typingWork.set(false);
+        }
+    }
+
+    private void processTyping() {
+        if (closed.get()) return;
+        String peer = typingIntent.get();
+        var chat = runtime.getChatService();
+        if (peer != null && (!runtime.getPrivacyPreferences().typing()
+                || runtime.getBlockedPeers().contains(peer))) {
+            peer = null;
+        }
+        if (typingPeer != null && !typingPeer.equals(peer)) stopTypingOnWorker();
+
+        if (peer != null) {
+            if (!chat.hasSecureSession(peer) || chat.findRoute(peer).isEmpty()) {
+                long now = System.nanoTime();
+                if ((typingPreparation == null || typingPreparation.isDone())
+                        && (!peer.equals(preparationPeer) || now - preparationAt >= 5_000_000_000L)) {
+                    preparationPeer = peer;
+                    preparationAt = now;
+                    typingPreparation = chat.prepareConversation(peer);
+                }
+            } else if (peer.equals(typingIntent.get()) && !closed.get()) {
+                typingPeer = peer;
+                chat.setTyping(peer, true);
+            }
+        }
+
+        Set<String> incoming = chat.getTypingPeers();
+        if (closed.get()) return;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+            if (!closed.get()) {
+                String peerId = selectedPeer.get();
+                boolean visible = peerId != null && incoming.contains(peerId);
+                typing.setText(visible ? "Typing…" : "");
+                typing.setVisible(visible);
+            }
+            return false;
+        });
+    }
+
+    void stopTypingOnWorker() {
+        if (typingPeer != null) {
+            runtime.getChatService().setTyping(typingPeer, false);
+            typingPeer = null;
+        }
+    }
+
+
+}

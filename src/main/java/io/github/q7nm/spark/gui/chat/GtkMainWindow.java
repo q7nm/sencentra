@@ -1,4 +1,7 @@
-package io.github.q7nm.spark.gui;
+package io.github.q7nm.spark.gui.chat;
+import io.github.q7nm.spark.gui.GtkApplication;
+import io.github.q7nm.spark.gui.dialogs.GtkPanels;
+import io.github.q7nm.spark.gui.notifications.DesktopNotifications;
 
 import io.github.q7nm.spark.app.AppEvent;
 import io.github.q7nm.spark.app.FileOperations;
@@ -46,7 +49,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.Set;
 
-final class GtkMainWindow {
+public final class GtkMainWindow {
     private static final int PAGE_SIZE = 50;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd MMM HH:mm")
             .withZone(ZoneId.systemDefault());
@@ -63,6 +66,8 @@ final class GtkMainWindow {
     private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final GtkPanels panels;
+    private final DesktopNotifications notifications;
+    private final ConversationActivity activity;
     private final Label self = new Label("");
     private final Button peerDetails = Button.withLabel("Contact / chat");
     private final Button searchChat = Button.withLabel("Search chat");
@@ -70,14 +75,23 @@ final class GtkMainWindow {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean idleScheduled = new AtomicBoolean();
     private final Box rows = new Box(Orientation.VERTICAL, 4);
-    private final Box messages = new Box(Orientation.VERTICAL, 8);
-    private ScrolledWindow historyScroll;
-    private final Map<String, Box> messageWidgets = new LinkedHashMap<>();
-    private final Map<String, AttachmentWidgets> attachmentWidgets = new LinkedHashMap<>();
+    private final ChatHistory historyView;
+    private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
+        public void addAction(Box box,String label,Runnable action) { GtkMainWindow.this.addAction(box,label,action); }
+        public boolean available(ConversationMessage message) { return current(message) && !choosingFile && !actionPending; }
+        public void reply(ConversationMessage message) { chooseReply(message); }
+        public void edit(ConversationMessage message) { chooseEdit(message); }
+        public void forward(ConversationMessage message) { panels.forward(message); }
+        public void preview(ConversationMessage message) { panels.preview(message); }
+        public void export(ConversationMessage message) { chooseExport(message); }
+        public void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.fileAction(operation,text); }
+        public void confirmFile(String prompt,Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.confirmFile(prompt,operation,text); }
+        public void delete(ConversationMessage message,boolean everyone) { chooseDelete(message,everyone); }
+        public void retry(ConversationMessage message) {
+            perform(() -> runtime.getChatService().retryText(message.peerId(),message.messageId()),"Message queued for retry.",() -> {});
+        }
+    };
     private final AtomicBoolean fileDirty = new AtomicBoolean();
-    private long scrollGeneration;
-    private Double pendingScroll;
-    private boolean pendingBottom;
     private final Label header = new Label("Select a conversation");
     private final Label connection = new Label("");
     private final Label page = new Label("");
@@ -105,15 +119,6 @@ final class GtkMainWindow {
     private boolean choosingFile;
     private FileDialog activeFileDialog;
     private final Label peerProfileStatus = new Label("");
-    private Set<String> previouslyVisibleUnread = Set.of();
-    private boolean readPending;
-    private long nextReadAt;
-    private final AtomicBoolean conversationWork = new AtomicBoolean();
-    private final AtomicReference<String> conversationIntent = new AtomicReference<>();
-    private final AtomicReference<String> profileIntent = new AtomicReference<>();
-    private long nextProfilePoll;
-    private final LinkedHashMap<String, Long> conversationAttempts = new LinkedHashMap<>();
-    private CompletionStage<?> conversationPreparation;
     private final Label typing = new Label("");
     private final Label context = new Label("");
     private final Label actionStatus = new Label("");
@@ -125,12 +130,6 @@ final class GtkMainWindow {
     private Runnable confirmation;
     private boolean actionPending, programmaticChange;
     private long lastInput;
-    private final AtomicReference<String> typingIntent = new AtomicReference<>();
-    private final AtomicBoolean typingWork = new AtomicBoolean();
-    private String typingPeer;
-    private String preparationPeer;
-    private long preparationAt;
-    private java.util.concurrent.CompletableFuture<Void> typingPreparation;
     private Mode mode = Mode.CHATS;
     private int offset;
     private int historyOffset;
@@ -142,15 +141,18 @@ final class GtkMainWindow {
     private Snapshot last;
     private Request lastRequest;
 
-    GtkMainWindow(ApplicationWindow window, GtkApplication.Session session, ExecutorService worker) {
+    public GtkMainWindow(ApplicationWindow window, GtkApplication.Session session, ExecutorService worker) {
         this.window = window;
         this.session = session;
         this.runtime = session.runtime();
         this.worker = worker;
         this.panels = new GtkPanels(window, runtime, worker, this::refresh);
+        this.notifications = new DesktopNotifications(runtime.getNotificationService());
+        this.activity = new ConversationActivity(runtime,worker,closed,() -> selected,typing);
+        this.historyView = new ChatHistory(closed,attachmentActions,runtime.getFileOperations());
     }
 
-    void show() {
+    public void show() {
         window.setDefaultSize(1080, 720);
         Paned root = new Paned(Orientation.HORIZONTAL);
         root.setMarginTop(12);
@@ -256,8 +258,7 @@ final class GtkMainWindow {
         peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
         searchChat.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.search(selected, this::jumpTo); });
         chat.append(historyPages);
-        historyScroll = scroll(messages);
-        chat.append(historyScroll);
+        chat.append(historyView.widget());
         status.setWrap(true);
         chat.append(status);
         Box contextBar = new Box(Orientation.HORIZONTAL, 4);
@@ -352,17 +353,17 @@ final class GtkMainWindow {
         newer.onClicked(() -> { historyOffset = Math.max(0, historyOffset - PAGE_SIZE); refresh(); });
         window.onCloseRequest(() -> {
             stopTyping();
-            conversationIntent.set(null);
-            profileIntent.set(null);
-            runtime.getNotificationService().setFocusedPeer(null);
+            activity.clearFocus();
             closed.set(true);
             unsubscribe.run();
-            worker.execute(this::stopTypingOnWorker);
+            notifications.close();
+            worker.execute(activity::stopTypingOnWorker);
             return false;
         });
         unsubscribe = runtime.subscribe(event -> {
+            if (event instanceof AppEvent.NotificationRequested notice) notifications.offer(notice.notice());
             if (event instanceof AppEvent.TypingChanged) {
-                requestTypingWork();
+                activity.requestTypingWork();
             }
             if (event instanceof AppEvent.ConversationsChanged || event instanceof AppEvent.DirectoryChanged
                     || event instanceof AppEvent.NetworkChanged || event instanceof AppEvent.ProfileChanged) {
@@ -483,12 +484,8 @@ final class GtkMainWindow {
         }
         highlightedMessage = null;
         selected = row.peerId();
-        previouslyVisibleUnread = Set.of();
         peerProfileStatus.setVisible(false);
-        conversationIntent.set(window.isActive() && !panels.isOpen() ? selected : null);
-        profileIntent.set(selected);
-        nextProfilePoll = 0;
-        requestConversationWork();
+        activity.select(selected,window.isActive() && !panels.isOpen());
         lastInput = 0;
         actionStatus.setText("");
         updateComposer();
@@ -496,12 +493,8 @@ final class GtkMainWindow {
         historyOffset = 0;
         header.setText(selectedLabel);
         typing.setVisible(false);
-        requestTypingWork();
-        clear(messages);
-        messageWidgets.clear();
-        attachmentWidgets.clear();
-        pendingScroll = null;
-        scrollGeneration++;
+        activity.requestTypingWork();
+        historyView.reset();
         refresh();
     }
 
@@ -645,232 +638,10 @@ final class GtkMainWindow {
             if (snapshot.rows().isEmpty()) rows.append(new Label(request.mode() == Mode.DISCOVERED ? "No discovered nodes. Add manually below." : "No entries"));
         }
 
-        if (last == null || !Objects.equals(lastRequest.peerId(), request.peerId())
-                || lastRequest.historyOffset() != request.historyOffset()
-                || !last.history().equals(snapshot.history())) {
-            updateHistory(request, snapshot.history());
-        }
-        for (var entry : messageWidgets.entrySet()) {
-            if (entry.getKey().equals(highlightedMessage)) entry.getValue().addCssClass("accent");
-            else entry.getValue().removeCssClass("accent");
-        }
+        historyView.render(request.peerId(),request.historyOffset(),snapshot.history(),highlightedMessage);
         last = snapshot;
         lastRequest = request;
         updateComposer();
-    }
-
-    private void updateHistory(Request request, List<ConversationMessage> history) {
-        boolean samePage = lastRequest != null && Objects.equals(lastRequest.peerId(), request.peerId())
-                && lastRequest.historyOffset() == request.historyOffset();
-        var adjustment = historyScroll.getVadjustment();
-        double position = pendingScroll != null && samePage ? pendingScroll : adjustment.getValue();
-        boolean bottom = samePage && pendingScroll != null ? pendingBottom
-                : samePage ? adjustment.getUpper() - adjustment.getPageSize() - position <= 24
-                : request.historyOffset() == 0;
-        if (!samePage || history.isEmpty() || messageWidgets.isEmpty()) {
-            clear(messages);
-            messageWidgets.clear();
-        attachmentWidgets.clear();
-            if (request.peerId() == null) messages.append(new Label("Choose a chat or contact."));
-            else if (history.isEmpty()) messages.append(new Label("No messages on this page."));
-        }
-        if (!history.isEmpty()) {
-            var old = new java.util.HashMap<String, ConversationMessage>();
-            if (samePage && last != null) for (var message : last.history()) old.put(message.messageId(), message);
-            var ids = history.stream().map(ConversationMessage::messageId).collect(java.util.stream.Collectors.toSet());
-            var iterator = messageWidgets.entrySet().iterator();
-            while (iterator.hasNext()) {
-                var item = iterator.next();
-                if (!ids.contains(item.getKey())) {
-                    messages.remove(item.getValue());
-                    attachmentWidgets.remove(item.getKey());
-                    iterator.remove();
-                }
-            }
-            Box previous = null;
-            for (var message : history) {
-                String id = message.messageId();
-                Box widget = messageWidgets.get(id);
-                var prior = old.get(id);
-                var attachment = attachmentWidgets.get(id);
-                if (widget != null && attachment != null && canUpdateAttachment(prior, message)) {
-                    attachment.update(message.attachment());
-                } else if (widget == null || !message.equals(prior)) {
-                    attachmentWidgets.remove(id);
-                    Box replacement = createMessage(message);
-                    if (widget != null) messages.remove(widget);
-                    messages.insertChildAfter(replacement, previous);
-                    messageWidgets.put(id, replacement);
-                    widget = replacement;
-                } else if (!Objects.equals(widget.getPrevSibling(), previous)) {
-                    messages.reorderChildAfter(widget, previous);
-                }
-                previous = widget;
-            }
-        }
-        pendingScroll = samePage ? position : 0.0;
-        pendingBottom = bottom;
-        long generation = ++scrollGeneration;
-        GLib.idleAdd(GLib.PRIORITY_LOW, () -> {
-            if (closed.get() || generation != scrollGeneration || pendingScroll == null) return false;
-            var value = historyScroll.getVadjustment();
-            double max = Math.max(value.getLower(), value.getUpper() - value.getPageSize());
-            value.setValue(pendingBottom ? max : Math.max(value.getLower(), Math.min(pendingScroll, max)));
-            pendingScroll = null;
-            return false;
-        });
-    }
-
-    private Box createMessage(ConversationMessage message) {
-        Box bubble = new Box(Orientation.VERTICAL, 3);
-        bubble.setHalign(message.outgoing() ? Align.END : Align.START);
-        Label text = new Label(message.text() == null ? "" : message.text());
-        text.setWrap(true);
-        text.setMaxWidthChars(56);
-        text.setSelectable(true);
-        text.setHalign(Align.START);
-        if (message.attachment() != null) {
-            var attachment = new AttachmentWidgets(message);
-            attachmentWidgets.put(message.messageId(), attachment);
-            bubble.append(attachment.info);
-        }
-        bubble.append(text);
-        Label meta = new Label(TIME.format(Instant.ofEpochMilli(message.createdAt()))
-                + (message.outgoing() ? " · " + message.status() : "")
-                + (message.edited() ? " · edited" : ""));
-        meta.addCssClass("dim-label");
-        bubble.append(meta);
-        if (message.replyToMessageId() != null) {
-            Label reply = new Label("Reply to " + shortText(message.replyToMessageId(), 12));
-            reply.addCssClass("dim-label");
-            bubble.prepend(reply);
-        }
-        if (message.forwarded()) bubble.prepend(new Label("Forwarded"));
-        if (message.attachment() == null) {
-            Box actions = new Box(Orientation.HORIZONTAL, 3);
-            addAction(actions, "Reply", () -> chooseReply(message));
-            addAction(actions, "Forward", () -> { if (current(message)) panels.forward(message); });
-            if (message.outgoing()) {
-                addAction(actions, "Edit", () -> chooseEdit(message));
-                if ("EXPIRED".equals(message.status())) {
-                    addAction(actions, "Retry", () -> perform(() -> runtime.getChatService()
-                            .retryText(message.peerId(), message.messageId()), "Message queued for retry.", () -> {}));
-                }
-            }
-            addAction(actions, "Delete locally", () -> chooseDelete(message, false));
-            if (message.outgoing()) addAction(actions, "Delete for all", () -> chooseDelete(message, true));
-            bubble.append(actions);
-        } else {
-            bubble.append(attachmentWidgets.get(message.messageId()).actions);
-        }
-        return bubble;
-    }
-
-    private static String bytes(long value) {
-        if (value < 1024) return value + " B";
-        if (value < 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f KiB", value / 1024.0);
-        return String.format(java.util.Locale.ROOT, "%.1f MiB", value / (1024.0 * 1024));
-    }
-
-    private static boolean canUpdateAttachment(ConversationMessage old, ConversationMessage next) {
-        return old != null && old.attachment() != null && next.attachment() != null
-                && old.messageId().equals(next.messageId())
-                && Objects.equals(old.text(), next.text()) && Objects.equals(old.status(), next.status())
-                && old.revision() == next.revision() && old.outgoing() == next.outgoing()
-                && old.forwarded() == next.forwarded()
-                && Objects.equals(old.replyToMessageId(), next.replyToMessageId())
-                && old.attachment().transferId().equals(next.attachment().transferId());
-    }
-
-    private final class AttachmentWidgets {
-        final Box info = new Box(Orientation.VERTICAL, 3);
-        final Box actions = new Box(Orientation.HORIZONTAL, 3);
-        final Label name = new Label("");
-        final Label state = new Label("");
-        final Label pauseOwner = new Label(" ");
-        final ProgressBar progress = new ProgressBar();
-        final Label local = new Label(" ");
-        final Button accept = Button.withLabel("Accept");
-        final Button reject = Button.withLabel("Reject");
-        final Button toggle = Button.withLabel("Pause");
-        final Button cancel = Button.withLabel("Cancel transfer");
-        final Button export = Button.withLabel("Save as…");
-        final Button remove = Button.withLabel("Remove copy");
-        final Button retry = Button.withLabel("Retry");
-        final Button forward = Button.withLabel("Forward");
-        final Button previewImage = Button.withLabel("Preview");
-        FileAttachment file;
-
-        AttachmentWidgets(ConversationMessage message) {
-            String id = message.attachment().transferId();
-            var files = runtime.getFileOperations();
-            name.setWrap(true);
-            name.setMaxWidthChars(56);
-            state.setWrap(true);
-            pauseOwner.setWrap(true);
-            local.setWrap(true);
-            progress.setShowText(true);
-            info.append(name);
-            info.append(state);
-            info.append(pauseOwner);
-            info.append(progress);
-            info.append(local);
-
-            addAction(actions, "Reply", () -> chooseReply(message));
-            if (message.outgoing()) addAction(actions, "Edit caption", () -> chooseEdit(message));
-            for (Button button : List.of(accept, reject, toggle, cancel, export, remove, retry, forward, previewImage)) actions.append(button);
-            forward.onClicked(() -> {
-                if (current(message) && !choosingFile && file.localCopyAvailable()) panels.forward(message);
-            });
-            previewImage.onClicked(() -> {
-                if (current(message) && !choosingFile && GtkPanels.previewable(file)) panels.preview(message);
-            });
-            accept.onClicked(() -> { if (file.canDecide()) fileAction(() -> files.decide(id, true), "File accepted."); });
-            reject.onClicked(() -> { if (file.canDecide()) confirmFile("Reject this file?", () -> files.decide(id, false), "File rejected."); });
-            toggle.onClicked(() -> {
-                if (file.canResume()) fileAction(() -> files.resume(id), "Local pause released.");
-                else if (file.canPause()) fileAction(() -> files.pause(id), "Transfer paused locally.");
-            });
-            cancel.onClicked(() -> { if (file.canCancel()) confirmFile("Cancel this transfer?", () -> files.cancel(id), "Transfer cancelled."); });
-            export.onClicked(() -> {
-                if (file.canExport()) chooseExport(new ConversationMessage(message.messageId(), message.peerId(),
-                        message.sourceId(), message.text(), message.createdAt(), message.status(), message.outgoing(),
-                        message.unread(), message.replyToMessageId(), message.revision(), file, message.forwarded()));
-            });
-            remove.onClicked(() -> { if (file.delivered() && file.localCopyAvailable())
-                confirmFile("Remove the local stored copy? Exported files and history are retained.",
-                        () -> files.remove(id), "Local copy removed."); });
-            retry.onClicked(() -> { if (file.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable())
-                fileAction(() -> files.retry(message.peerId(), id), "New file offer queued."); });
-            toggle.setSizeRequest(92, -1);
-            update(message.attachment());
-        }
-
-        void update(FileAttachment next) {
-            file = next;
-            name.setText("File: " + file.fileName());
-            state.setText(file.phase().toString());
-            pauseOwner.setText(file.phase() != FileAttachment.Phase.PAUSED ? " "
-                    : file.localPaused() && file.remotePaused() ? "Paused by both sides"
-                    : file.localPaused() ? "Paused by you" : "Paused by the other peer");
-            double fraction = file.size() == 0 ? 0 : (double) file.confirmedBytes() / file.size();
-            progress.setFraction(file.delivered() ? 1 : Math.min(0.99, fraction));
-            progress.setText(file.delivered() ? "Verified delivery · " + bytes(file.size())
-                    : file.phase() == FileAttachment.Phase.VERIFYING ? "Awaiting verification"
-                    : bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
-            local.setText(file.delivered() && !file.localCopyAvailable() ? "Local copy unavailable"
-                    : file.exported() ? "Saved previously" : " ");
-            accept.setVisible(file.canDecide());
-            reject.setVisible(file.canDecide());
-            toggle.setVisible(file.canPause() || file.canResume());
-            toggle.setLabel(file.localPaused() ? "Resume" : "Pause");
-            cancel.setVisible(file.canCancel());
-            export.setVisible(file.canExport());
-            remove.setVisible(file.delivered() && file.localCopyAvailable());
-            retry.setVisible(file.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable());
-            forward.setVisible(file.localCopyAvailable() && (file.outgoing() || file.delivered()));
-            previewImage.setVisible(GtkPanels.previewable(file));
-        }
     }
 
     private void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String message) {
@@ -976,8 +747,8 @@ final class GtkMainWindow {
             localProgress.pulse();
         }
         localProgress.setText(operation.kind() + " · " + operation.phase()
-                + (operation.determinate() ? " · " + bytes(operation.processedBytes())
-                        + " / " + bytes(operation.totalBytes()) : ""));
+                + (operation.determinate() ? " · " + AttachmentWidgets.bytes(operation.processedBytes())
+                        + " / " + AttachmentWidgets.bytes(operation.totalBytes()) : ""));
     }
 
     private void addAction(Box box, String label, Runnable action) {
@@ -1140,159 +911,24 @@ final class GtkMainWindow {
     private void updateConversationActivity() {
         boolean active = !closed.get() && window.isActive() && !panels.isOpen()
                 && !choosingFile && selected != null;
-        conversationIntent.set(active ? selected : null);
-        if (selected != null && System.nanoTime() - nextProfilePoll >= 0) {
-            nextProfilePoll = System.nanoTime() + 5_000_000_000L;
-            requestConversationWork();
-        }
-
         boolean currentPage = active && last != null && lastRequest != null
                 && Objects.equals(lastRequest.peerId(), selected)
-                && lastRequest.historyOffset() == historyOffset && pendingScroll == null;
-        var adjustment = historyScroll.getVadjustment();
-        boolean atBottom = currentPage && historyOffset == 0
-                && adjustment.getUpper() - adjustment.getPageSize() - adjustment.getValue() <= 24;
-        runtime.getNotificationService().setFocusedPeer(atBottom ? selected : null);
-
-        if (!currentPage || adjustment.getPageSize() <= 0) {
-            previouslyVisibleUnread = Set.of();
-            return;
-        }
-        var viewport = historyScroll.getChild();
-        if (viewport == null || viewport.getHeight() <= 0 || !viewport.getMapped()) {
-            previouslyVisibleUnread = Set.of();
-            return;
-        }
-        var visible = new java.util.HashSet<String>();
-        try (Arena arena = Arena.ofConfined()) {
-            var bounds = new org.gnome.graphene.Rect(arena);
-            double height = viewport.getHeight(), width = viewport.getWidth();
-            for (var message : last.history()) {
-                if (!message.unread() || message.outgoing()) continue;
-                var widget = messageWidgets.get(message.messageId());
-                if (widget == null || !widget.getMapped() || !widget.computeBounds(viewport, bounds)) continue;
-                double overlap = Math.min(height, bounds.getY() + bounds.getHeight()) - Math.max(0, bounds.getY());
-                double horizontal = Math.min(width, bounds.getX() + bounds.getWidth()) - Math.max(0, bounds.getX());
-                if (horizontal > 0 && bounds.getHeight() > 0
-                        && overlap >= Math.min(height, bounds.getHeight()) * 0.6)
-                    visible.add(message.messageId());
-            }
-        }
-        List<String> read = visible.stream().filter(previouslyVisibleUnread::contains).toList();
-        previouslyVisibleUnread = Set.copyOf(visible);
-        if (readPending || read.isEmpty() || System.nanoTime() - nextReadAt < 0) return;
-        String peer = selected;
-        readPending = true;
-        try {
-            worker.execute(() -> {
-                boolean failed = false;
-                try {
-                    if (!closed.get() && peer.equals(conversationIntent.get()))
-                        runtime.getChatService().markRead(peer, read);
-                } catch (Exception exception) { failed = true; }
-                boolean retry = failed;
-                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
-                    readPending = false;
-                    if (!closed.get() && retry) nextReadAt = System.nanoTime() + 2_000_000_000L;
-                    return false;
-                });
-            });
-        } catch (java.util.concurrent.RejectedExecutionException exception) { readPending = false; }
-    }
-
-    private void requestConversationWork() {
-        if (closed.get() || !conversationWork.compareAndSet(false,true)) return;
-        try {
-            worker.execute(() -> {
-                try {
-                    String peer = profileIntent.get();
-                    if (closed.get() || peer == null || runtime.getBlockedPeers().contains(peer)) return;
-                    if (conversationPreparation != null && !conversationPreparation.toCompletableFuture().isDone()) return;
-                    long now = System.nanoTime();
-                    Long previous = conversationAttempts.get(peer);
-                    if (previous != null && now - previous < 60_000_000_000L) return;
-                    if (conversationAttempts.size() >= 128 && !conversationAttempts.containsKey(peer))
-                        conversationAttempts.remove(conversationAttempts.keySet().iterator().next());
-                    conversationAttempts.put(peer, now);
-                    conversationPreparation = runtime.requestPeerProfile(peer);
-                } catch (RuntimeException ignored) {
-                } finally { conversationWork.set(false); }
-            });
-        } catch (java.util.concurrent.RejectedExecutionException exception) { conversationWork.set(false); }
+                && lastRequest.historyOffset() == historyOffset && !historyView.scrollPending();
+        activity.tick(selected, active, currentPage, historyOffset, historyView.widget(),
+                currentPage ? last.history() : List.of(), historyView.messages());
     }
 
     private void updateTyping() {
         String peer = selected;
         boolean active = peer != null && window.isActive() && !actionPending
-                && !choosingFile && editId == null && lastInput != 0
+                && !choosingFile && !panels.isOpen() && editId == null && lastInput != 0
                 && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
-        typingIntent.set(active ? peer : null);
-        requestTypingWork();
-    }
-
-    private void requestTypingWork() {
-        if (closed.get() || !typingWork.compareAndSet(false, true)) return;
-        try {
-            worker.execute(() -> {
-                try {
-                    processTyping();
-                } finally {
-                    typingWork.set(false);
-                }
-            });
-        } catch (java.util.concurrent.RejectedExecutionException exception) {
-            typingWork.set(false);
-        }
-    }
-
-    private void processTyping() {
-        if (closed.get()) return;
-        String peer = typingIntent.get();
-        var chat = runtime.getChatService();
-        if (peer != null && (!runtime.getPrivacyPreferences().typing()
-                || runtime.getBlockedPeers().contains(peer))) {
-            peer = null;
-        }
-        if (typingPeer != null && !typingPeer.equals(peer)) stopTypingOnWorker();
-
-        if (peer != null) {
-            if (!chat.hasSecureSession(peer) || chat.findRoute(peer).isEmpty()) {
-                long now = System.nanoTime();
-                if ((typingPreparation == null || typingPreparation.isDone())
-                        && (!peer.equals(preparationPeer) || now - preparationAt >= 5_000_000_000L)) {
-                    preparationPeer = peer;
-                    preparationAt = now;
-                    typingPreparation = chat.prepareConversation(peer);
-                }
-            } else if (peer.equals(typingIntent.get()) && !closed.get()) {
-                typingPeer = peer;
-                chat.setTyping(peer, true);
-            }
-        }
-
-        Set<String> incoming = chat.getTypingPeers();
-        if (closed.get()) return;
-        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
-            if (!closed.get()) {
-                boolean visible = selected != null && incoming.contains(selected);
-                typing.setText(visible ? "Typing…" : "");
-                typing.setVisible(visible);
-            }
-            return false;
-        });
-    }
-
-    private void stopTypingOnWorker() {
-        if (typingPeer != null) {
-            runtime.getChatService().setTyping(typingPeer, false);
-            typingPeer = null;
-        }
+        activity.updateTyping(active ? peer : null);
     }
 
     private void stopTyping() {
         lastInput = 0;
-        typingIntent.set(null);
-        requestTypingWork();
+        activity.updateTyping(null);
     }
 
     private static String preview(ConversationMessage message) {

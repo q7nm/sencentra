@@ -1,6 +1,8 @@
 package io.github.q7nm.spark.gui;
 
 import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.gui.startup.GtkRestoreWindow;
+import io.github.q7nm.spark.gui.chat.GtkMainWindow;
 import org.gnome.gio.ApplicationFlags;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Application;

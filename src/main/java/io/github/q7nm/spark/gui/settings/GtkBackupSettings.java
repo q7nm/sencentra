@@ -1,4 +1,6 @@
-package io.github.q7nm.spark.gui;
+package io.github.q7nm.spark.gui.settings;
+import io.github.q7nm.spark.gui.dialogs.GtkPanels;
+import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.backup.BackupPolicy;
@@ -15,9 +17,9 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-import static io.github.q7nm.spark.gui.GtkPanels.*;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
-final class GtkBackupSettings {
+public final class GtkBackupSettings {
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final Runnable back;
@@ -26,7 +28,7 @@ final class GtkBackupSettings {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 
-    GtkBackupSettings(GtkPanels.Panel panel, NodeRuntime runtime, Runnable back) {
+    public GtkBackupSettings(GtkPanels.Panel panel, NodeRuntime runtime, Runnable back) {
         this.panel = panel;
         this.runtime = runtime;
         this.back = back;
@@ -34,12 +36,13 @@ final class GtkBackupSettings {
         service = runtime.getBackupService();
     }
 
-    void show() {
+    public void show() {
         clear(body);
         panel.status.setText("");
         button(body,"‹ Settings",back);
         heading("Backups");
         body.append(label("Archives are encrypted. The identity and vault are always included. Restore requires the password used when the archive was made, or its separate recovery key."));
+        body.append(label("A recovery key is an optional secret 32-byte file. It can unlock only backups created with that key if you forget the original password. Generating a key alone does not protect an existing archive. Anyone with the matching key and archive can restore your identity and data. Store them separately."));
         button(body,"Create backup",this::manual);
         button(body,"Automatic backups",this::automatic);
         button(body,"Generate recovery key file",() -> choose("Save private recovery key",GtkFileChoice.Mode.SAVE,
@@ -78,13 +81,7 @@ final class GtkBackupSettings {
         heading(text);
     }
 
-    private static CheckButton check(Box body,String text,boolean active) {
-        CheckButton button = new CheckButton();
-        button.setLabel(text);
-        button.setActive(active);
-        body.append(button);
-        return button;
-    }
+
 
     private static final class Selection {
         final CheckButton contacts,settings,profile,directory,history,attachments;
