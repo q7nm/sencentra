@@ -15,6 +15,7 @@ public enum PacketType {
     FILE_CHUNK,
     FILE_FINISH,
     FILE_ACK,
+    FILE_REJECT,
     ROUTE_ERROR,
     PING,
     PONG,

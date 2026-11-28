@@ -651,8 +651,13 @@ def select_suites(base):
         "src/main/java/io/github/q7nm/spark/files/transit/FileTransitGuard.java",
         "src/test/java/io/github/q7nm/spark/files/transit/FileTransitCheck.java",
     }
+    file_refusal_only = {
+        "src/main/java/io/github/q7nm/spark/files/transit/FileRouteRefusal.java",
+        "src/main/java/io/github/q7nm/spark/files/transfer/FileAttemptTracker.java",
+        "src/test/java/io/github/q7nm/spark/files/transfer/FileRefusalCheck.java",
+    }
     selected = set()
-    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only:
+    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only | file_live_only | file_transit_only | file_refusal_only:
         if relevant & typing_only:
             selected.add("typing")
         if relevant & file_crypto_only:
@@ -667,23 +672,27 @@ def select_suites(base):
             selected.add("file-transit")
         if relevant & file_transit_only:
             selected.add("file-live")
+        if relevant & (file_crypto_only | file_live_only | file_transit_only | file_refusal_only):
+            selected.add("file-refusal")
+        if relevant & file_refusal_only:
+            selected.add("file-live")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -714,6 +723,10 @@ def main():
 
     if "file-transit" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transit.FileTransitCheck"],
+                       cwd=ROOT, check=True)
+
+    if "file-refusal" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transfer.FileRefusalCheck"],
                        cwd=ROOT, check=True)
 
     if "file-live" in suites:

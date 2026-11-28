@@ -60,6 +60,24 @@ public final class FileProgressStorage {
         }
     }
 
+    public boolean retryRejected(Progress progress, long expectedRetryAt, long retryAt) throws SQLException {
+        if (retryAt >= expectedRetryAt) return false;
+        try (var connection = database.getConnection();
+                var update = connection.prepareStatement("""
+                        UPDATE file_offers SET next_attempt_at=?
+                        WHERE transfer_id=? AND source_id=? AND destination_id=?
+                            AND state='ACCEPTED' AND delivered=0 AND next_chunk=? AND next_attempt_at=?
+                        """)) {
+            update.setLong(1, retryAt);
+            update.setString(2, progress.transferId());
+            update.setString(3, progress.sourceId());
+            update.setString(4, progress.destinationId());
+            update.setInt(5, progress.nextChunk());
+            update.setLong(6, expectedRetryAt);
+            return update.executeUpdate() == 1;
+        }
+    }
+
     public boolean acknowledge(String transferId, String localId, String peerId, int index, int chunkCount)
             throws SQLException {
         if (chunkCount < 0 || chunkCount > 4370 || index < -1 || index >= chunkCount) {

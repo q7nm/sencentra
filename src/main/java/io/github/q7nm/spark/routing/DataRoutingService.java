@@ -2,6 +2,10 @@ package io.github.q7nm.spark.routing;
 
 import io.github.q7nm.spark.network.transport.PeerConnection;
 import io.github.q7nm.spark.files.transit.FileTransitGuard;
+import io.github.q7nm.spark.files.transit.FileRouteRefusal;
+import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.network.metrics.TokenBucket;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.function.IntPredicate;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.peer.PeerManager;
@@ -21,6 +25,14 @@ public class DataRoutingService {
     private final Consumer<Packet> deliveryHandler;
     private final NetworkStatistics statistics;
     private final FileTransitGuard fileTransit = new FileTransitGuard();
+    private final TokenBucket refusalBudget = new TokenBucket(32, 8);
+    private final ObjectMapper refusalMapper = new ObjectMapper();
+    private volatile NodeIdentity refusalIdentity;
+
+    public void setFileRefusalIdentity(NodeIdentity identity) {
+        if (!localNodeId.equals(identity.nodeId())) throw new IllegalArgumentException("Wrong relay identity");
+        refusalIdentity = identity;
+    }
     private volatile RelayPolicy fileRelayPolicy = new RelayPolicy(0);
 
     public void setFileRelayPolicy(RelayPolicy policy) {
@@ -167,6 +179,15 @@ public class DataRoutingService {
             throw new IllegalArgumentException("Invalid packet TTL");
         }
 
+        if (packet.type() == PacketType.FILE_REJECT) {
+            try {
+                FileRouteRefusal.read(packet, refusalMapper);
+            } catch (Exception exception) {
+                statistics.forwardingFailed();
+                return;
+            }
+        }
+
         if (currentIndex == path.size() - 1) {
             deliveryHandler.accept(packet);
             statistics.deliverPacket();
@@ -186,15 +207,34 @@ public class DataRoutingService {
                 packet.payload());
 
         try {
+            var decision = new java.util.concurrent.atomic.AtomicReference<>(FileTransitGuard.Decision.INVALID);
             int bytes = FileTransitGuard.handles(packet.type())
-                    ? sendToPeer(nextHopId, forwardedPacket, size -> fileTransit.admit(
-                            packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(), size))
+                    ? sendToPeer(nextHopId, forwardedPacket, size -> {
+                        var result = fileTransit.decide(packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(), size);
+                        decision.set(result);
+                        return result == FileTransitGuard.Decision.ALLOW;
+                    })
                     : sendToPeer(nextHopId, forwardedPacket);
-            if (bytes == 0) statistics.forwardingFailed();
-            else statistics.relayPacket(bytes);
+            if (bytes == 0) {
+                statistics.forwardingFailed();
+                rejectFile(packet, decision.get());
+            } else statistics.relayPacket(bytes);
         } catch (IOException | RuntimeException exception) {
             statistics.forwardingFailed();
             throw exception;
+        }
+    }
+
+    private void rejectFile(Packet original, FileTransitGuard.Decision decision) {
+        NodeIdentity identity = refusalIdentity;
+        if (identity == null || (original.type() != PacketType.FILE_CHUNK && original.type() != PacketType.FILE_FINISH)
+                || decision == FileTransitGuard.Decision.ALLOW || decision == FileTransitGuard.Decision.INVALID
+                || !refusalBudget.tryConsume(1)) return;
+        try {
+            var refusal = FileRouteRefusal.create(identity, FileRouteRefusal.Attempt.from(original, original.path()),
+                    FileRouteRefusal.Reason.valueOf(decision.name()), refusalMapper);
+            sendAlongPath(refusal, refusal.path());
+        } catch (Exception ignored) {
         }
     }
 
@@ -216,7 +256,7 @@ public class DataRoutingService {
                 || packet.type() == PacketType.DELIVERY_ACK
                 || packet.type() == PacketType.TYPING
                 || packet.type() == PacketType.FILE_CHUNK || packet.type() == PacketType.FILE_FINISH
-                || packet.type() == PacketType.FILE_ACK)
+                || packet.type() == PacketType.FILE_ACK || packet.type() == PacketType.FILE_REJECT)
                 && (packet.requestId() == null || packet.requestId().isBlank())) {
             throw new IllegalArgumentException("Packet request ID must not be empty");
         }
@@ -227,7 +267,7 @@ public class DataRoutingService {
                 || type == PacketType.DELIVERY_ACK
                 || type == PacketType.TYPING
                 || type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH
-                || type == PacketType.FILE_ACK
+                || type == PacketType.FILE_ACK || type == PacketType.FILE_REJECT
                 || isHandshakePacket(type);
     }
 

@@ -50,10 +50,16 @@ public final class FileLiveCheck {
             var row = progress.nextOutgoing(a,now).orElseThrow();
             check(progress.reserveAttempt(row,now,now+1000),"attempt not reserved");
             check(progress.nextOutgoing(a,now).isEmpty(),"duplicate concurrent attempt");
+            check(!progress.retryRejected(row,now+999,now+100),"stale refusal reservation");
+            check(progress.retryRejected(row,now+1000,now+100),"verified refusal reschedules");
+            check(!progress.retryRejected(row,now+1000,now+100),"duplicate refusal reservation");
+            check(progress.nextOutgoing(a,now+100).orElseThrow().nextChunk()==0,"refusal leaves progress unchanged");
+            check(progress.reserveAttempt(row,now+100,now+2000),"retry reservation");
             check(!progress.acknowledge(id,a,c,0,2),"foreign ack");
             check(!progress.acknowledge(id,a,b,1,2),"out-of-order ack");
             check(!progress.acknowledge(id,a,b,-1,2),"premature final ack");
             check(progress.acknowledge(id,a,b,0,2),"first ack");
+            check(!progress.retryRejected(row,now+2000,now+200),"refusal cannot undo ACK");
             check(!progress.acknowledge(id,a,b,0,2),"duplicate counted");
             check(new FileProgressStorage(db).find(id).orElseThrow().nextChunk()==1,"restart progress");
             check(progress.acknowledge(id,a,b,1,2),"second ack");

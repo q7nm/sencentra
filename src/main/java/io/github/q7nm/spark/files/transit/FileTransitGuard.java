@@ -73,22 +73,28 @@ public final class FileTransitGuard {
         return type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH || type == PacketType.FILE_ACK;
     }
 
-    public synchronized boolean admit(Packet packet, String authenticatedPeerId, long maxFileBytes, int wireBytes) {
+    public enum Decision { ALLOW, INVALID, POLICY, CAPACITY, RATE }
+
+    public boolean admit(Packet packet, String authenticatedPeerId, long maxFileBytes, int wireBytes) {
+        return decide(packet, authenticatedPeerId, maxFileBytes, wireBytes) == Decision.ALLOW;
+    }
+
+    public synchronized Decision decide(Packet packet, String authenticatedPeerId, long maxFileBytes, int wireBytes) {
         if (packet == null || !handles(packet.type()) || authenticatedPeerId == null
                 || !authenticatedPeerId.matches("[0-9a-f]{64}")
                 || packet.destinationId() == null || wireBytes <= 0
-                || wireBytes > NetworkLimits.MAX_FRAME_BYTES + 4) return false;
+                || wireBytes > NetworkLimits.MAX_FRAME_BYTES + 4) return Decision.INVALID;
 
         Geometry geometry = geometry(packet);
-        if (geometry == null) return false;
+        if (geometry == null) return Decision.INVALID;
         boolean ack = packet.type() == PacketType.FILE_ACK;
-        if (!ack && Math.max(1, geometry.fileBytes()) > maxFileBytes) return false;
+        if (!ack && Math.max(1, geometry.fileBytes()) > maxFileBytes) return Decision.POLICY;
 
         long now = clock.getAsLong();
         sweep(now);
         PeerBudget peer = peers.get(authenticatedPeerId);
         if (peer == null) {
-            if (peers.size() >= MAX_PEERS) return false;
+            if (peers.size() >= MAX_PEERS) return Decision.CAPACITY;
             peer = new PeerBudget(now);
             peers.put(authenticatedPeerId, peer);
         }
@@ -97,14 +103,14 @@ public final class FileTransitGuard {
         TransferKey key = new TransferKey(packet.sourceId(), packet.destinationId(), geometry.transferId());
         Transfer transfer = ack ? null : peer.transfers.get(key);
         if (!ack && transfer == null && (transferCount >= MAX_TRANSFERS
-                || peer.transfers.size() >= MAX_TRANSFERS_PER_PEER)) return false;
-        if (transfer != null && transfer.fileBytes != geometry.fileBytes()) return false;
+                || peer.transfers.size() >= MAX_TRANSFERS_PER_PEER)) return Decision.CAPACITY;
+        if (transfer != null && transfer.fileBytes != geometry.fileBytes()) return Decision.INVALID;
         boolean repeated = transfer != null && (geometry.index() < 0
                 ? transfer.finishSeen : transfer.chunks.get(geometry.index()));
 
-        if (!peer.wire.tryConsume(wireBytes) || !wire.tryConsume(wireBytes)) return false;
-        if (repeated && (!peer.retries.tryConsume(wireBytes) || !retries.tryConsume(wireBytes))) return false;
-        if (ack) return true;
+        if (!peer.wire.tryConsume(wireBytes) || !wire.tryConsume(wireBytes)) return Decision.RATE;
+        if (repeated && (!peer.retries.tryConsume(wireBytes) || !retries.tryConsume(wireBytes))) return Decision.RATE;
+        if (ack) return Decision.ALLOW;
 
         if (transfer == null) {
             transfer = new Transfer(geometry.fileBytes(), now);
@@ -119,7 +125,7 @@ public final class FileTransitGuard {
             transfer.chunks.set(geometry.index());
             transfer.uniqueCiphertextBytes += geometry.ciphertextBytes();
         }
-        return true;
+        return Decision.ALLOW;
     }
 
     private void sweep(long now) {
