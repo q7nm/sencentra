@@ -290,6 +290,11 @@ public final class FileSpool implements AutoCloseable {
                 }
                 Usage usage = usage(connection, quota);
                 long outstanding = usage.reservedBytes() - usage.storedBytes();
+                try(var query=connection.createStatement();var row=query.executeQuery(
+                        "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM relay_reservations")) {
+                    row.next();
+                    outstanding=Math.addExact(outstanding,row.getLong(1));
+                }
                 if (usage.transfers() >= MAX_TRANSFERS || bytes > quota - usage.reservedBytes()
                         || !hasDiskSpace(bytes + outstanding)) {
                     throw new IOException("Insufficient local file storage capacity");
@@ -659,19 +664,60 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
+    public record Cleanup(long transfers,long releasedBytes) {}
+
+    public synchronized Cleanup cleanDelivered(long completedBefore,boolean includeUnexported,boolean confirmed) throws SQLException {
+        ensureOpen();
+        if(!confirmed || completedBefore<0) throw new IllegalArgumentException("Invalid or unconfirmed storage cleanup");
+        String filter="""
+                state='COMPLETE' AND completed_at<=?
+                    AND ((direction='OUT' AND source_id=?) OR (direction='IN' AND destination_id=?))
+                    AND (?=1 OR exported_at IS NOT NULL)
+                    AND EXISTS (SELECT 1 FROM file_offers f JOIN messages m ON m.message_id=f.transfer_id
+                        WHERE f.transfer_id=file_spools.transfer_id AND f.source_id=file_spools.source_id
+                            AND f.destination_id=file_spools.destination_id AND f.delivered=1
+                            AND m.attachment_metadata IS NOT NULL AND m.status<>'DELETED')
+                """;
+        try(var c=database.getConnection();var transaction=c.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                long count,bytes;
+                try(var q=c.prepareStatement("SELECT COUNT(*),COALESCE(SUM(stored_bytes),0) FROM file_spools WHERE "+filter)) {
+                    q.setLong(1,completedBefore);q.setString(2,localId);q.setString(3,localId);
+                    q.setInt(4,includeUnexported?1:0);
+                    try(var rows=q.executeQuery()) { rows.next();count=rows.getLong(1);bytes=rows.getLong(2); }
+                }
+                try(var q=c.prepareStatement("DELETE FROM file_spools WHERE "+filter)) {
+                    q.setLong(1,completedBefore);q.setString(2,localId);q.setString(3,localId);
+                    q.setInt(4,includeUnexported?1:0);
+                    if(q.executeUpdate()!=count) throw new SQLException("Storage cleanup changed concurrently");
+                }
+                transaction.execute("COMMIT");
+                return new Cleanup(count,bytes);
+            } catch(SQLException | RuntimeException e) {
+                try { transaction.execute("ROLLBACK"); }
+                catch(SQLException rollback) { e.addSuppressed(rollback); }
+                throw e;
+            }
+        }
+    }
+
     public synchronized int cleanupExpired(long now) throws SQLException {
         ensureOpen();
         long retention = policy().retentionMillis();
         if (retention == 0) return 0;
         try (var connection = database.getConnection();
                 var delete = connection.prepareStatement("""
-                        DELETE FROM file_spools WHERE direction='IN' AND destination_id=?
-                            AND state='COMPLETE' AND exported_at IS NULL AND completed_at<=?
-                            AND NOT EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
-                                AND f.state='ACCEPTED' AND f.delivered=0)
+                        DELETE FROM file_spools WHERE state='COMPLETE' AND exported_at IS NULL AND completed_at<=?
+                            AND ((direction='IN' AND destination_id=?
+                                AND NOT EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
+                                    AND f.delivered=0 AND f.state IN ('PENDING','ACCEPTED')))
+                                OR (direction='OUT' AND source_id=? AND EXISTS (SELECT 1 FROM file_offers f
+                                    WHERE f.transfer_id=file_spools.transfer_id AND f.delivered=1)))
                         """)) {
-            delete.setString(1, localId);
-            delete.setLong(2, now - retention);
+            delete.setLong(1,now-retention);
+            delete.setString(2,localId);
+            delete.setString(3,localId);
             return delete.executeUpdate();
         }
     }

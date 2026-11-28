@@ -245,6 +245,15 @@ public final class FileTransferService implements AutoCloseable {
         changed.run();
     }
 
+    public synchronized FileStoragePolicy configureStorage(long quotaBytes,long retentionMillis) throws SQLException {
+        var old=policy();
+        if(quotaBytes< -1 || retentionMillis< -1) throw new IllegalArgumentException("Invalid local storage settings");
+        var next=new FileStoragePolicy(old.autoAcceptBytes(),quotaBytes==-1?old.quotaBytes():quotaBytes,
+                retentionMillis==-1?old.retentionMillis():retentionMillis);
+        setPolicy(next);
+        return next;
+    }
+
     public synchronized FileSpool.Usage usage() throws SQLException {
         ensureOpen();
         return spool.usage();

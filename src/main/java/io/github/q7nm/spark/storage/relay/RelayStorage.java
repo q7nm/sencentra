@@ -133,6 +133,11 @@ public final class RelayStorage {
             long allocated = result.getLong(1);
             long fileAllocated = result.getLong(2);
             long outstanding = result.getLong(3);
+            try(var local=connection.createStatement();var rows=local.executeQuery(
+                    "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM file_spools")) {
+                rows.next();
+                outstanding=Math.addExact(outstanding,rows.getLong(1));
+            }
             int count = result.getInt(4);
             long disk = Math.max(0, Files.getFileStore(database.getDatabasePath())
                     .getUsableSpace() - DISK_RESERVE);

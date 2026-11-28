@@ -112,6 +112,10 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "text-relay","traffic-limit","relay-scope" -> manageTextRelay(parts);
                 case "relay-avoid","relay-allow","relay-avoided" -> manageAvoidedRelays(parts);
                 case "storage-limit" -> manageStorageLimit(parts);
+                case "storage" -> showStorage(parts);
+                case "storage-local-limit","storage-retention" -> manageLocalStorage(parts);
+                case "storage-clean" -> cleanStorage(parts);
+                case "storage-optimize" -> optimizeStorage(parts);
                 case "storage-peer" -> queryStoragePeer(parts);
                 case "routes" -> printRoutes();
                 case "connect" -> connect(parts);
@@ -303,6 +307,68 @@ public final class ConsoleApplication implements AutoCloseable {
                     + NetworkAddresses.endpoint(peer.host(), peer.port()));
         }
         if (peers.isEmpty()) System.out.println(ConsoleColors.gray("No current LAN announcements."));
+    }
+
+    private boolean confirmStorage(String action) throws IOException {
+        System.out.print("Type "+action+" to confirm: ");
+        System.out.flush();
+        var terminal=PasswordInput.terminal();
+        return action.equals(terminal==null?input.readLine():terminal.readLine());
+    }
+
+    private void showStorage(String[] parts) throws Exception {
+        if(parts.length!=1) throw new IllegalArgumentException("Usage: storage");
+        var s=runtime.getFileOperations().storageReport().toCompletableFuture().get();
+        System.out.println("Storage report (bytes)");
+        System.out.printf(Locale.ROOT,"Database=%d sidecars=%d other profile files=%d free disk=%d reusable database pages=%d%n",
+                s.databaseBytes(),s.sidecarBytes(),s.profileOtherBytes(),s.freeDiskBytes(),s.reusableDatabaseBytes());
+        System.out.printf(Locale.ROOT,"History payload=%d local files=%d reserved=%d quota=%d transfers=%d%n",
+                s.historyPayloadBytes(),s.localStoredBytes(),s.localReservedBytes(),s.localQuotaBytes(),s.localTransfers());
+        System.out.printf(Locale.ROOT,"Relay messages=%d files=%d reserved=%d reservations=%d%n",
+                s.relayMessageBytes(),s.relayFileBytes(),s.relayReservedBytes(),s.relayReservations());
+        var b=s.automaticBackups();
+        System.out.println(b.available()?"Automatic backups: "+b.files()+" files, "+b.bytes()+" bytes":"Automatic backup directory unavailable");
+        System.out.println("Payload categories are inside the database; do not add them to its physical size.");
+    }
+
+    private void manageLocalStorage(String[] parts) throws Exception {
+        if(parts.length>2) throw new IllegalArgumentException("Usage: storage-local-limit [MiB] or storage-retention [days]");
+        var files=runtime.getFileOperations();
+        var p=files.policyAsync().toCompletableFuture().get();
+        if(parts.length==2) {
+            long value=Long.parseLong(parts[1]);
+            boolean quota=parts[0].equals("storage-local-limit");
+            if(value<0 || value>(quota?1048576:365)) throw new IllegalArgumentException("Invalid local storage value");
+            if(!quota && value>0) {
+                System.out.println("Automatic cleanup may remove old unexported local file copies; active transfers are retained.");
+                if(!confirmStorage("ENABLE")) { System.out.println("Storage change cancelled.");return; }
+            }
+            p=files.setLocalStorage(quota?value*1048576:-1,quota?-1:value*86400000)
+                    .completion().toCompletableFuture().get();
+        }
+        System.out.println("Local storage: quota="+p.quotaBytes()/1048576+" MiB retention="+p.retentionMillis()/86400000+" days (0 = off)");
+    }
+
+    private void cleanStorage(String[] parts) throws Exception {
+        if(parts.length!=3 || !parts[1].matches("exported|all"))
+            throw new IllegalArgumentException("Usage: storage-clean <exported|all> <minimumAgeDays>");
+        long days=Long.parseLong(parts[2]);
+        if(days<0 || days>36500) throw new IllegalArgumentException("Invalid minimum age");
+        boolean all=parts[1].equals("all");
+        System.out.println(all?"Warning: unexported delivered attachments may be permanently lost."
+                :"Only delivered attachments previously exported are selected.");
+        if(!confirmStorage("CLEAN")) { System.out.println("Storage cleanup cancelled.");return; }
+        long cutoff=Math.max(0,System.currentTimeMillis()-days*86400000L);
+        var result=runtime.getFileOperations().cleanStorage(cutoff,all,true).completion().toCompletableFuture().get();
+        System.out.println("Local copies removed: "+result.transfers()+", released logical bytes: "+result.releasedBytes());
+    }
+
+    private void optimizeStorage(String[] parts) throws Exception {
+        if(parts.length!=1) throw new IllegalArgumentException("Usage: storage-optimize");
+        System.out.println("SQLite VACUUM may temporarily block other database work and require additional free disk space.");
+        if(!confirmStorage("OPTIMIZE")) { System.out.println("Storage optimization cancelled.");return; }
+        var result=runtime.getFileOperations().optimizeStorage(true).completion().toCompletableFuture().get();
+        System.out.println("Database optimized: "+result.beforeBytes()+" -> "+result.afterBytes()+" bytes.");
     }
 
     private void manageStorageLimit(String[] parts) throws Exception {
@@ -1237,6 +1303,11 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
         printCommand("profile [name| -]", "Set, show or clear your public profile name");
         printCommand("storage-limit [totalMiB fileMiB]", "Show or set relay storage quotas");
+        printCommand("storage", "Report physical and logical storage usage");
+        printCommand("storage-local-limit [MiB]", "Show or set local file quota");
+        printCommand("storage-retention [days]", "Set local attachment retention (0 disables)");
+        printCommand("storage-clean <exported|all> <minimumAgeDays>", "Remove delivered local copies after confirmation");
+        printCommand("storage-optimize", "Reclaim unused SQLite pages after confirmation");
         printCommand("storage-peer <nodeId>", "Query connected peer storage capacity");
         printCommand("relay-limit [MiB]", "Configure transit file route limit (0 disables files)");
         printCommand("text-relay [on|off]", "Configure encrypted non-file-chunk transit and new offline message storage");

@@ -16,7 +16,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 public final class FileOperations implements AutoCloseable {
-    public enum Kind { OFFER, IMAGE, FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE, POLICY, QUERY }
+    public enum Kind { OFFER, IMAGE, FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE, POLICY, CLEAN, OPTIMIZE, QUERY }
 
     public record Snapshot(String operationId,Kind kind,String target,FileWorkProgress.Phase phase,
             long processedBytes,long totalBytes) {
@@ -28,6 +28,12 @@ public final class FileOperations implements AutoCloseable {
     }
 
     public record Operation<T>(String operationId,CompletionStage<T> completion) {}
+
+    private io.github.q7nm.spark.storage.StorageMaintenance maintenance;
+
+    void setMaintenance(io.github.q7nm.spark.storage.StorageMaintenance value) {
+        maintenance=Objects.requireNonNull(value);
+    }
 
     private final FileTransferService transfers;
     private final LiveFileTransferService live;
@@ -101,6 +107,22 @@ public final class FileOperations implements AutoCloseable {
 
     public Operation<Boolean> remove(String transferId) {
         return queue.submit(Kind.REMOVE,transferId,work -> transfers.removeLocalCopy(transferId));
+    }
+
+    public CompletionStage<io.github.q7nm.spark.storage.StorageMaintenance.Report> storageReport() {
+        return reader.submit(Kind.QUERY,"storage",work->maintenance.report()).completion();
+    }
+
+    public Operation<FileSpool.Cleanup> cleanStorage(long completedBefore,boolean includeUnexported,boolean confirmed) {
+        return queue.submit(Kind.CLEAN,"storage",work->maintenance.clean(completedBefore,includeUnexported,confirmed));
+    }
+
+    public Operation<io.github.q7nm.spark.storage.StorageMaintenance.Optimization> optimizeStorage(boolean confirmed) {
+        return queue.submit(Kind.OPTIMIZE,"storage",work->maintenance.optimize(confirmed));
+    }
+
+    public Operation<FileStoragePolicy> setLocalStorage(long quotaBytes,long retentionMillis) {
+        return queue.submit(Kind.POLICY,"local",work->transfers.configureStorage(quotaBytes,retentionMillis));
     }
 
     public Operation<Void> setPolicy(FileStoragePolicy policy) {

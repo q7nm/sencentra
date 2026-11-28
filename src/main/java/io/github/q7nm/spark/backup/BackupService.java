@@ -88,6 +88,27 @@ public final class BackupService implements AutoCloseable {
     }
 
     public BackupPolicy policy() { return policy; }
+
+    public record Usage(long files,long bytes,boolean available) {}
+
+    public synchronized Usage usage() throws GeneralSecurityException,IOException {
+        Path parent=policy.directory();
+        if(parent==null) return new Usage(0,0,true);
+        if(!Files.isDirectory(parent,LinkOption.NOFOLLOW_LINKS)) return new Usage(0,0,false);
+        Path directory=validateDirectory(parent).resolve("spark-auto-"+nodeId);
+        if(!Files.exists(directory,LinkOption.NOFOLLOW_LINKS)) return new Usage(0,0,true);
+        if(!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS)) return new Usage(0,0,false);
+        validateDirectory(directory);
+        long count=0,bytes=0,scanned=0;
+        try(var entries=Files.newDirectoryStream(directory)) {
+            for(Path path:entries) {
+                if(++scanned>8192) throw new IOException("Backup usage scan limit exceeded");
+                if(Thread.currentThread().isInterrupted()) throw new IOException("Backup usage interrupted");
+                if(owned(path)) { count++;bytes=Math.addExact(bytes,Files.size(path)); }
+            }
+        }
+        return new Usage(count,bytes,true);
+    }
     public Status status() { return status; }
 
 

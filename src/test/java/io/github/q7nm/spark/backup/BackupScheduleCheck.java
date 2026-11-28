@@ -56,10 +56,14 @@ public final class BackupScheduleCheck {
                 now.addAndGet(TimeUnit.HOURS.toMillis(24));
                 service.runDue();
                 check(archives(automatic).size()==2,"Second backup missing");
+                long measured=0;
+                for(Path copy:archives(automatic)) measured+=Files.size(copy);
+                check(service.usage().available() && service.usage().files()==2 && service.usage().bytes()==measured,"Backup usage included foreign files");
                 now.addAndGet(TimeUnit.HOURS.toMillis(24));
                 Path moved=root.resolve("copies-moved");
                 Files.move(output,moved);
                 Files.writeString(output,"not a directory");
+                check(!service.usage().available(),"Detached backup directory reported available");
                 service.runDue();
                 check(service.status().error()==BackupService.Error.COPY_FAILED,"Failure not reported");
                 check(archives(moved.resolve(automatic.getFileName())).size()==2,"Failure deleted old copies");

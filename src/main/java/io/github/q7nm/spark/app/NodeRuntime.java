@@ -408,6 +408,10 @@ public final class NodeRuntime implements AutoCloseable {
         this.backupService = new io.github.q7nm.spark.backup.BackupService(databaseManager,
                 AppPaths.getKeysDirectory().resolve("identity.bin"), AppPaths.getDataDirectory(),
                 identity.nodeId(), vaultManager);
+        fileOperations.setMaintenance(new io.github.q7nm.spark.storage.StorageMaintenance(databaseManager,fileSpool,backupService,()->{
+            messagingService.notifyConversationsChanged();
+            events.publish(new AppEvent.FileTransfersChanged());
+        }));
     }
 
     public void start() throws IOException {
