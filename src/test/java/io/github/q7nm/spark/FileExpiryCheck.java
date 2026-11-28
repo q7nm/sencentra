@@ -217,8 +217,15 @@ public final class FileExpiryCheck {
         rejectInvalidExpired(new byte[0], null, true, false);
         rejectInvalidExpired(new byte[]{1}, new byte[0], true, false);
         rejectInvalidExpired(null, new byte[]{2}, true, false);
-        rejectInvalidExpired(new byte[0], new byte[]{2}, false, false);
+        var restoredText = new Message(id(), A, B, new byte[0], new byte[]{2}, NOW, "EXPIRED", false, false);
+        require(restoredText.visible() && !restoredText.control() && !restoredText.fileOffer()
+                && restoredText.status().equals("EXPIRED") && restoredText.encryptedPayload().length == 0
+                && restoredText.localPayload().length == 1 && !restoredText.unread(), "valid restored expired text");
         rejectInvalidExpired(new byte[]{1}, new byte[]{2}, false, false);
+        rejectInvalidExpired(new byte[0], null, false, false);
+        rejectInvalidExpired(new byte[0], new byte[0], false, false);
+        rejectInvalidExpired(null, new byte[]{2}, false, false);
+        rejectInvalidExpired(new byte[0], new byte[]{2}, false, true);
         rejectInvalidExpired(new byte[0], new byte[]{2}, true, true);
     }
 
