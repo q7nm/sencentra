@@ -97,11 +97,12 @@ public class RouteProbeService {
         }
 
         long startedAt = System.nanoTime();
-        result.whenComplete((success, error) -> {
+        CompletableFuture<Boolean> measured = result.whenComplete((success, error) -> {
             pendingProbes.remove(probeId, pendingProbe);
             statistics.recordProbe(pendingProbe.path(),
                     error == null && Boolean.TRUE.equals(success),
                     System.nanoTime() - startedAt);
+            routingTable.notifyQualityChanged();
         });
         result.orTimeout(5, TimeUnit.SECONDS);
 
@@ -119,10 +120,9 @@ public class RouteProbeService {
             sendToPeer(route.nextHopId(), packet);
         } catch (IOException | RuntimeException exception) {
             result.completeExceptionally(exception);
-            throw exception;
         }
 
-        return result;
+        return measured;
     }
 
     public void processProbe(

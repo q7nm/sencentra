@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.routing;
 
 import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.network.NetworkStatistics;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -13,19 +14,22 @@ import java.util.Set;
 
 public class RoutingTable {
 
-    private static final Comparator<Route> ORDER = Comparator.comparingInt(Route::hopCount)
+    private static final Comparator<Route> TIE_BREAKER = Comparator.comparingInt(Route::hopCount)
             .thenComparing(route -> String.join(":", route.path()));
+
+    private final NetworkStatistics statistics;
 
     private final String localNodeId;
     private final Map<String, List<Route>> routes = new HashMap<>();
     private int routeCount;
     private volatile Runnable changeHandler = () -> {};
 
-    public RoutingTable(String localNodeId) {
+    public RoutingTable(String localNodeId, NetworkStatistics statistics) {
         if (localNodeId == null || localNodeId.isBlank()) {
             throw new IllegalArgumentException("Local node ID must not be empty");
         }
         this.localNodeId = localNodeId;
+        this.statistics = java.util.Objects.requireNonNull(statistics);
     }
 
     public void setChangeHandler(Runnable handler) {
@@ -51,7 +55,7 @@ public class RoutingTable {
         List<Route> candidates = new ArrayList<>(old);
         candidates.removeIf(r -> r.path().equals(route.path()));
         candidates.add(route);
-        candidates.sort(ORDER);
+        candidates = new ArrayList<>(rank(candidates));
 
         List<Route> selected = new ArrayList<>();
         Set<String> firstHops = new HashSet<>();
@@ -63,7 +67,7 @@ public class RoutingTable {
             if (selected.size() == NetworkLimits.MAX_ROUTES_PER_DESTINATION) break;
             if (!selected.contains(candidate)) selected.add(candidate);
         }
-        selected.sort(ORDER);
+        selected = rank(selected);
         if (!selected.contains(route)) return false;
         replace(route.destinationId(), selected);
         changeHandler.run();
@@ -77,7 +81,7 @@ public class RoutingTable {
     public synchronized List<Route> findRoutes(String destinationId) {
         if (destinationId == null || destinationId.isBlank()) return List.of();
         pruneDestination(destinationId);
-        return routes.getOrDefault(destinationId, List.of());
+        return rank(routes.getOrDefault(destinationId, List.of()));
     }
 
     public synchronized boolean removeRoute(Route route) {
@@ -143,9 +147,31 @@ public class RoutingTable {
 
     public synchronized List<Route> getAllRoutes() {
         removeExpiredRoutes();
-        return routes.values().stream().flatMap(List::stream)
-                .sorted(Comparator.comparing(Route::destinationId).thenComparing(ORDER))
+        return routes.keySet().stream().sorted()
+                .flatMap(destination -> rank(routes.get(destination)).stream())
                 .toList();
+    }
+
+    public double score(Route route) {
+        return RouteQuality.score(route, statistics.findRouteMetrics(route.path()).orElse(null),
+                System.currentTimeMillis());
+    }
+
+    private List<Route> rank(List<Route> candidates) {
+        long now = System.currentTimeMillis();
+        return candidates.stream()
+                .map(route -> new RankedRoute(route, RouteQuality.score(route,
+                        statistics.findRouteMetrics(route.path()).orElse(null), now)))
+                .sorted(Comparator.comparingDouble(RankedRoute::score)
+                        .thenComparing(RankedRoute::route, TIE_BREAKER))
+                .map(RankedRoute::route).toList();
+    }
+
+    public void notifyQualityChanged() {
+        changeHandler.run();
+    }
+
+    private record RankedRoute(Route route, double score) {
     }
 
     public synchronized int getRouteCount() {

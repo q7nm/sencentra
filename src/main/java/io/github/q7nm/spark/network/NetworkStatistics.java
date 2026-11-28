@@ -70,6 +70,13 @@ public final class NetworkStatistics {
         long failures = previous == null ? 0 : previous.failures();
         double last = previous == null ? Double.NaN : previous.lastRttMillis();
         double average = previous == null ? Double.NaN : previous.smoothedRttMillis();
+        long now = System.currentTimeMillis();
+        boolean stale = previous == null || now - previous.lastMeasuredAt() >= 300_000;
+        double recentFailureRate = stale ? (success ? 0 : 1)
+                : 0.8 * previous.recentFailureRate() + 0.2 * (success ? 0 : 1);
+        int consecutiveFailures = success ? 0 : stale ? 1
+                : Math.min(3, previous.consecutiveFailures() + 1);
+        if (stale) average = Double.NaN;
 
         if (success) {
             successes++;
@@ -79,7 +86,7 @@ public final class NetworkStatistics {
             failures++;
         }
         metrics.put(key, new RouteMetrics(key, successes, failures,
-                last, average, System.currentTimeMillis()));
+                last, average, now, recentFailureRate, consecutiveFailures));
     }
 
     public synchronized List<RouteMetrics> getRouteMetrics() {
@@ -108,7 +115,8 @@ public final class NetworkStatistics {
     }
 
     public record RouteMetrics(List<String> path, long successes, long failures,
-            double lastRttMillis, double smoothedRttMillis, long lastMeasuredAt) {
+            double lastRttMillis, double smoothedRttMillis, long lastMeasuredAt,
+            double recentFailureRate, int consecutiveFailures) {
         public RouteMetrics {
             path = List.copyOf(path);
         }

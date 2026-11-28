@@ -221,15 +221,11 @@ public final class ChatService implements AutoCloseable {
 
     private CompletableFuture<Route> ensureRoute(String destinationId) {
         return directConnectionAttempt.apply(destinationId)
-                .handle((connected, error) ->
-                        routeDiscoveryService.findDirectRoute(destinationId).orElse(null))
-                .thenCompose(directRoute -> {
-                    if (directRoute != null) {
-                        return CompletableFuture.completedFuture(directRoute);
-                    }
-
-                    return ensureRoutedRoute(destinationId);
-                });
+                .handle((connected, error) -> {
+                    routeDiscoveryService.findDirectRoute(destinationId);
+                    return destinationId;
+                })
+                .thenCompose(this::ensureRoutedRoute);
     }
 
     private CompletableFuture<Route> ensureRoutedRoute(String destinationId) {
@@ -256,15 +252,13 @@ public final class ChatService implements AutoCloseable {
 
         return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new))
                 .thenApply(ignored -> {
+                    java.util.Set<List<String>> verified = new java.util.HashSet<>();
                     for (int i = 0; i < candidates.size(); i++) {
-                        if (!checks.get(i).join()) continue;
-                        Route candidate = candidates.get(i);
-                        Optional<Route> current = routingTable.findRoutes(destinationId).stream()
-                                .filter(route -> route.path().equals(candidate.path()))
-                                .findFirst();
-                        if (current.isPresent()) return current;
+                        if (checks.get(i).join()) verified.add(candidates.get(i).path());
                     }
-                    return Optional.empty();
+                    return routingTable.findRoutes(destinationId).stream()
+                            .filter(route -> verified.contains(route.path()))
+                            .findFirst();
                 });
     }
 
@@ -276,7 +270,6 @@ public final class ChatService implements AutoCloseable {
                 return success;
             });
         } catch (IOException | RuntimeException exception) {
-            routingTable.removeRoute(route);
             return CompletableFuture.completedFuture(false);
         }
     }

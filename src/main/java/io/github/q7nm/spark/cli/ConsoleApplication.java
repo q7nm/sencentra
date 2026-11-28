@@ -484,7 +484,9 @@ public final class ConsoleApplication implements AutoCloseable {
             System.out.println(
                     ConsoleColors.cyan(route.destinationId())
                             + (rank == 1 ? "  [PRIMARY]" : "  [BACKUP " + (rank - 1) + "]")
-                            + "  hops=" + route.hopCount() + quality
+                            + "  hops=" + route.hopCount()
+                            + String.format(Locale.ROOT, "  cost=%.1f", runtime.getRouteScore(route))
+                            + quality
                             + "  " + ConsoleColors.green(String.join(" -> ", route.path())));
         }
     }

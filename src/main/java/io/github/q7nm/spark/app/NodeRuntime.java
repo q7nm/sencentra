@@ -128,7 +128,7 @@ public final class NodeRuntime implements AutoCloseable {
         MessageStorage messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
         this.peerManager = new PeerManager(connectionManager, identity.nodeId());
-        this.routingTable = new RoutingTable(identity.nodeId());
+        this.routingTable = new RoutingTable(identity.nodeId(), statistics);
 
         ObjectMapper objectMapper = new ObjectMapper();
         FrameCodec frameCodec = new FrameCodec(statistics);
@@ -383,6 +383,10 @@ public final class NodeRuntime implements AutoCloseable {
 
     public Optional<NetworkStatistics.RouteMetrics> getRouteMetrics(List<String> path) {
         return statistics.findRouteMetrics(path);
+    }
+
+    public double getRouteScore(Route route) {
+        return routingTable.score(route);
     }
 
     public List<Route> getRoutes() {
