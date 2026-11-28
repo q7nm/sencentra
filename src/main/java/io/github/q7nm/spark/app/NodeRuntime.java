@@ -395,7 +395,17 @@ public final class NodeRuntime implements AutoCloseable {
 
     public CompletableFuture<Boolean> probeRoute(String destinationId)
             throws IOException {
-        return routeProbeService.probeRoute(destinationId);
+        return probeRoute(destinationId, 1);
+    }
+
+    public CompletableFuture<Boolean> probeRoute(String destinationId, int rank)
+            throws IOException {
+        List<Route> candidates = routingTable.findRoutes(destinationId);
+        if (rank < 1 || rank > candidates.size()) {
+            throw new IllegalArgumentException("Route rank is not available");
+        }
+        Route route = candidates.get(rank - 1);
+        return routeProbeService.probeRoute(route);
     }
 
     public Runnable subscribe(Consumer<AppEvent> listener) {

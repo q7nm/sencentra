@@ -177,11 +177,12 @@ public final class ConsoleApplication implements AutoCloseable {
     }
 
     private void probe(String[] parts) throws Exception {
-        if (parts.length != 2) {
-            throw new IllegalArgumentException("Usage: probe <nodeId>");
+        if (parts.length < 2) {
+            throw new IllegalArgumentException("Usage: probe <nodeId> [rank]");
         }
 
-        boolean reachable = runtime.probeRoute(parts[1]).get(6, TimeUnit.SECONDS);
+        int rank = parts.length == 3 ? Integer.parseInt(parts[2]) : 1;
+        boolean reachable = runtime.probeRoute(parts[1], rank).get(6, TimeUnit.SECONDS);
 
         System.out.println(reachable
                 ? ConsoleColors.green("Route is reachable.")
@@ -464,7 +465,15 @@ public final class ConsoleApplication implements AutoCloseable {
 
         System.out.println(ConsoleColors.bold("Known routes"));
 
+        String previousDestination = null;
+        int rank = 0;
         for (Route route : routes) {
+            if (!route.destinationId().equals(previousDestination)) {
+                previousDestination = route.destinationId();
+                rank = 1;
+            } else {
+                rank++;
+            }
             String quality = runtime.getRouteMetrics(route.path())
                     .map(metrics -> String.format(Locale.ROOT,
                             "  rtt=%s  probes=%d/%d",
@@ -474,6 +483,7 @@ public final class ConsoleApplication implements AutoCloseable {
                     .orElse("  rtt=n/a");
             System.out.println(
                     ConsoleColors.cyan(route.destinationId())
+                            + (rank == 1 ? "  [PRIMARY]" : "  [BACKUP " + (rank - 1) + "]")
                             + "  hops=" + route.hopCount() + quality
                             + "  " + ConsoleColors.green(String.join(" -> ", route.path())));
         }
@@ -532,7 +542,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("disconnect <nodeId>", "Disconnect and forget automatic reconnect");
         printCommand("routes", "Show known routes");
         printCommand("discover <nodeId>", "Discover a route");
-        printCommand("probe <nodeId>", "Check a known route");
+        printCommand("probe <nodeId> [rank]", "Check a specific route (1 = primary)");
         printCommand("session <nodeId>", "Find a route and establish a secure session");
         printCommand("send <nodeId> <message>", "Save an encrypted message for delivery");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");

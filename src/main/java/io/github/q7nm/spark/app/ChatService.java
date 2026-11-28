@@ -233,27 +233,51 @@ public final class ChatService implements AutoCloseable {
     }
 
     private CompletableFuture<Route> ensureRoutedRoute(String destinationId) {
-        Optional<Route> currentRoute = routingTable.findRoute(destinationId);
+        return probeCandidates(destinationId).thenCompose(route -> {
+            if (route.isPresent()) {
+                return CompletableFuture.completedFuture(route.get());
+            }
 
-        if (currentRoute.isEmpty()) {
-            return routeDiscoveryService.discoverRouteAsync(destinationId);
-        }
+            return routeDiscoveryService.discoverRouteAsync(destinationId)
+                    .thenCompose(discovered -> probeCandidates(destinationId))
+                    .thenCompose(verified -> verified
+                            .map(CompletableFuture::completedFuture)
+                            .orElseGet(() -> CompletableFuture.failedFuture(
+                                    new IOException("No reachable route found"))));
+        });
+    }
 
+    private CompletableFuture<Optional<Route>> probeCandidates(String destinationId) {
+        List<Route> candidates = routingTable.findRoutes(destinationId);
+        if (candidates.isEmpty()) return CompletableFuture.completedFuture(Optional.empty());
+
+        List<CompletableFuture<Boolean>> checks = candidates.stream()
+                .map(this::checkCandidate).toList();
+
+        return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> {
+                    for (int i = 0; i < candidates.size(); i++) {
+                        if (!checks.get(i).join()) continue;
+                        Route candidate = candidates.get(i);
+                        Optional<Route> current = routingTable.findRoutes(destinationId).stream()
+                                .filter(route -> route.path().equals(candidate.path()))
+                                .findFirst();
+                        if (current.isPresent()) return current;
+                    }
+                    return Optional.empty();
+                });
+    }
+
+    private CompletableFuture<Boolean> checkCandidate(Route route) {
         try {
-            return routeProbeService.probeRoute(destinationId)
-                    .handle((reachable, error) -> {
-                        if (error == null && Boolean.TRUE.equals(reachable)) {
-                            return CompletableFuture.completedFuture(
-                                    routingTable.findRoute(destinationId).orElse(currentRoute.get()));
-                        }
-
-                        routingTable.removeRoute(destinationId);
-                        return routeDiscoveryService.discoverRouteAsync(destinationId);
-                    })
-                    .thenCompose(future -> future);
+            return routeProbeService.probeRoute(route).handle((reachable, error) -> {
+                boolean success = error == null && Boolean.TRUE.equals(reachable);
+                if (!success) routingTable.removeRoute(route);
+                return success;
+            });
         } catch (IOException | RuntimeException exception) {
-            routingTable.removeRoute(destinationId);
-            return routeDiscoveryService.discoverRouteAsync(destinationId);
+            routingTable.removeRoute(route);
+            return CompletableFuture.completedFuture(false);
         }
     }
 

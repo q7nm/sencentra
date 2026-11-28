@@ -74,10 +74,23 @@ public class DataRoutingService {
             throw new SecurityException("Invalid packet source");
         }
 
-        Route route = routingTable.findRoute(packet.destinationId())
-                .orElseThrow(() -> new IllegalStateException("Route not found"));
+        IOException failure = new IOException("No available route");
+        for (Route route : routingTable.findRoutes(packet.destinationId())) {
+            if (!peerManager.isConnected(route.nextHopId())) {
+                routingTable.removeRoutesThrough(route.nextHopId());
+                continue;
+            }
 
-        sendAlongPath(packet, route.path());
+            try {
+                sendAlongPath(packet, route.path());
+                return;
+            } catch (IOException exception) {
+                routingTable.removeRoute(route);
+                failure = exception;
+                if (packet.type() != PacketType.DATA) throw exception;
+            }
+        }
+        throw failure;
     }
 
     public void sendAlongPath(

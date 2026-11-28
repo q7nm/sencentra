@@ -12,6 +12,8 @@ public final class NetworkLimits {
     public static final int MAX_PENDING_PROBES = 128;
     public static final int MAX_SEEN_REQUESTS = 8192;
     public static final int MAX_ROUTES = 8192;
+    public static final int MAX_ROUTES_PER_DESTINATION = 4;
+    public static final int MAX_DISCOVERY_PATHS_PER_REQUEST = 8;
     public static final int MAX_GOSSIP_PEERS = 4096;
     public static final int MAX_PENDING_HANDSHAKES = 128;
     public static final int MAX_SESSIONS = 1024;

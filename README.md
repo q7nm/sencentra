@@ -69,7 +69,7 @@ Establish an end-to-end session:
 session <nodeId-of-B>
 ```
 
-When preparing a conversation, SPARK first tries a manually configured contact address, if present, followed by learned peer addresses. If that does not work, it checks an existing routed path or discovers one through connected peers. Route discovery collects replies briefly and keeps the route with the fewest hops. A directly connected peer is represented as a one-hop route and takes priority over multi-hop routes.
+When preparing a conversation, SPARK first tries a manually configured contact address, if present, followed by learned peer addresses. If that does not work, it checks an existing routed path or discovers one through connected peers. Route discovery collects multiple replies and retains up to four paths per destination, preferring diversity of first hops when space is limited. The shortest retained path is ranked first. A directly connected peer is represented as a one-hop route and takes priority over multi-hop routes.
 
 Send a message:
 
@@ -180,7 +180,7 @@ Listeners run sequentially on a separate daemon event-dispatch thread, not on so
 | `disconnect <nodeId>` | Disconnect and forget the local reconnect target |
 | `routes` | Show known routes |
 | `discover <nodeId>` | Start route discovery |
-| `probe <nodeId>` | Check an existing route |
+| `probe <nodeId> [rank]` | Check a route by its current rank (1 = primary) |
 | `session <nodeId>` | Try a direct connection, select the best route and establish a secure session |
 | `send <nodeId> <message>` | Save an encrypted outgoing message for delivery |
 | `chats [limit] [offset]` | List conversations with unread counts |
@@ -216,6 +216,14 @@ Authenticated connections have independent control-packet budgets (burst / susta
 
 The `stats` command displays in-memory counters since process startup: successfully written frames, fully received frames (including malformed JSON), their serialized bytes including the four-byte header, rejected frame headers, invalid decoded packets, dropped control packets, locally originated/forwarded/processed routed application packets (DATA, DELIVERY_ACK, E2E handshake packets), failed transit forwarding attempts, and successful/failed route probes. Originated and relayed application traffic also have separate outgoing byte counters, including framing. These are subsets of the total sent bytes. Counts exclude TCP/IP overhead and partial socket writes/reads. They are approximate concurrent snapshots, not billing or bandwidth guarantees.
 
-`routes` shows RTT and successful/total probes for the exact path when measurements exist. RTT is measured with the local monotonic clock, smoothed with an EWMA (20% new observation). Failures count unsuccessful locally initiated probes, including timeouts and local send errors. The last 2048 measured paths are retained with LRU eviction. Probe ACKs are not end-to-end signed; results are indicative, not proof of delivery or honest relay behavior. Route selection is unchanged. Statistics are reset at restart and are not written to SQLite.
+`routes` shows RTT and successful/total probes for the exact path when measurements exist. RTT is measured with the local monotonic clock, smoothed with an EWMA (20% new observation). Failures count unsuccessful locally initiated probes, including timeouts and local send errors. The last 2048 measured paths are retained with LRU eviction. Probe ACKs are not end-to-end signed; results are indicative, not proof of delivery or honest relay behavior. The primary route is still ranked by hop count; latency-based ranking is future work. Statistics are reset at restart and are not written to SQLite.
 
 `NodeRuntime.getNetworkStatistics()` and `getRouteMetrics()` expose immutable snapshots for the future GUI. `connect <host>` uses TCP port 57725 when no port is specified.
+
+## Alternative routes
+
+The routing table retains up to four paths per destination (one primary and up to three backups), with a total limit of 8192 routes. Routes are ranked by hop count and a deterministic path tie-breaker. When the per-destination limit is reached, preference is given to distinct first hops; additional paths through the same neighbor may fill remaining slots. A disconnected direct neighbor invalidates only paths using it as their first hop. Routes expire after 60 seconds.
+
+Route requests are deduplicated by origin, request ID and path. Each receiving node admits at most eight distinct prefixes per request within the cache lifetime, with at most two per first hop. Already visited nodes are excluded from forwarding. The origin accepts up to eight distinct replies and collects them for up to 1.5 seconds after the first reply, bounded by the overall discovery deadline. These bounds deliberately trade completeness for lower traffic; the search is not guaranteed to find every possible path or disjoint routes. Route replies and probes are not end-to-end signed.
+
+When a conversation cannot establish a direct connection, the cached candidates are probed concurrently; failed paths are removed individually and discovery runs again when no cached path verifies. Newly discovered paths are also checked. On a disconnected first hop, the sender tries another cached path. DATA packets may also retry through another cached path after a socket write error, reusing the packet ID; handshake packets are not automatically duplicated after an ambiguous write. Failures deeper inside a route are recovered through subsequent probes and the existing outbox retry after a missing acknowledgement, not through an immediate signed route-error notification. The direct-connection fast path does not automatically discover backup paths. Route ranking is currently based on hop count and does not yet account for relay file policy or RTT. `routes` shows PRIMARY and BACKUP ranks and `probe <nodeId> [rank]` allows a specific path to be checked. Ranks can change as routes expire or new ones arrive.

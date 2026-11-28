@@ -67,10 +67,16 @@ public class RouteProbeService {
         Route route = routingTable.findRoute(destinationId)
                 .orElseThrow(() -> new IllegalStateException("Route not found"));
 
-        if (route.path().size() < 2) {
-            throw new IllegalStateException("Invalid route");
+        return probeRoute(route);
+    }
+
+    public CompletableFuture<Boolean> probeRoute(Route route) throws IOException {
+        java.util.Objects.requireNonNull(route);
+        if (route.isExpired() || !localNodeId.equals(route.path().getFirst())) {
+            throw new IllegalArgumentException("Invalid or expired route");
         }
 
+        String destinationId = route.destinationId();
         String probeId = UUID.randomUUID().toString();
 
         ProbePayload payload = new ProbePayload(
@@ -158,8 +164,8 @@ public class RouteProbeService {
             throw new SecurityException("PROBE arrived from an unexpected peer");
         }
 
-        if (packet.ttl() < 1) {
-            throw new IllegalArgumentException("PROBE TTL expired");
+        if (packet.ttl() != path.size() - currentIndex) {
+            throw new IllegalArgumentException("Invalid PROBE TTL");
         }
 
         if (currentIndex == path.size() - 1) {
@@ -235,7 +241,8 @@ public class RouteProbeService {
 
         List<String> path = packet.path();
 
-        validatePath(path, path.get(path.size() - 1));
+        if (path.size() < 2) throw new IllegalArgumentException("Invalid acknowledgment path");
+        validatePath(path, path.getLast());
 
         int currentIndex = packet.hopIndex();
 
@@ -253,6 +260,10 @@ public class RouteProbeService {
 
         if (!localNodeId.equals(packet.destinationId())) {
             throw new SecurityException("Invalid PROBE_ACK destination");
+        }
+
+        if (packet.ttl() != currentIndex + 1) {
+            throw new IllegalArgumentException("Invalid PROBE_ACK TTL");
         }
 
         if (currentIndex == 0) {

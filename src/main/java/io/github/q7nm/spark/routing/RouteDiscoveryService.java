@@ -12,6 +12,8 @@ import io.github.q7nm.spark.protocol.RouteReplyPayload;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -20,7 +22,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 public class RouteDiscoveryService {
@@ -29,8 +30,7 @@ public class RouteDiscoveryService {
     private static final long REQUEST_CACHE_LIFETIME = 60_000;
     private static final long ROUTE_LIFETIME = 60_000;
     private static final long DISCOVERY_TIMEOUT_SECONDS = 10;
-    private static final long ROUTE_COLLECTION_QUIET_PERIOD_MILLIS = 500;
-    private static final long ROUTE_COLLECTION_MAX_MILLIS = 2_000;
+    private static final long ROUTE_COLLECTION_MILLIS = 1500;
 
     private static final ScheduledExecutorService COMPLETION_SCHEDULER =
             Executors.newSingleThreadScheduledExecutor(task -> {
@@ -46,7 +46,7 @@ public class RouteDiscoveryService {
     private final RoutingTable routingTable;
     private final ObjectMapper objectMapper;
 
-    private final ConcurrentMap<String, SeenRequest> seenRequests = new ConcurrentHashMap<>();
+    private final ConcurrentMap<RequestKey, SeenRequest> seenRequests = new ConcurrentHashMap<>();
 
     private final ConcurrentMap<String, PendingRequest> pendingRequests = new ConcurrentHashMap<>();
 
@@ -92,7 +92,8 @@ public class RouteDiscoveryService {
                 now + ROUTE_LIFETIME);
 
         routingTable.addRoute(directRoute);
-        return routingTable.findRoute(destinationId);
+        return routingTable.findRoutes(destinationId).stream()
+                .filter(route -> route.hopCount() == 1).findFirst();
     }
 
     public CompletableFuture<Route> discoverRouteAsync(String destinationId) {
@@ -147,7 +148,7 @@ public class RouteDiscoveryService {
             pending.cancelCompletionTask();
         });
 
-        if (!markRequest(requestId, 1)) {
+        if (!markRequest(localNodeId, requestId, payload.path())) {
             future.completeExceptionally(new IOException("Route request cache is full"));
             throw new IOException("Route request cache is full");
         }
@@ -206,7 +207,11 @@ public class RouteDiscoveryService {
             return;
         }
 
-        if (!markRequest(payload.requestId(), payload.path().size() + 1)) {
+        if (payload.path().size() + payload.ttl() > MAX_TTL + 1) {
+            throw new SecurityException("Invalid request hop budget");
+        }
+
+        if (!markRequest(payload.originId(), payload.requestId(), payload.path())) {
             return;
         }
 
@@ -352,11 +357,8 @@ public class RouteDiscoveryService {
                     now,
                     now + ROUTE_LIFETIME);
 
-            routingTable.addRoute(route);
-            Route selectedRoute = routingTable.findRoute(reply.destinationId()).orElse(route);
-
-            pending.consider(selectedRoute, () ->
-                    completeDiscovery(reply.requestId(), pending));
+            pending.consider(route, () -> routingTable.addRoute(route),
+                    () -> completeDiscovery(reply.requestId(), pending));
             return;
         }
 
@@ -388,8 +390,7 @@ public class RouteDiscoveryService {
             return;
         }
 
-        Route bestRoute = routingTable.findRoute(pending.destinationId())
-                .orElse(pending.bestRoute());
+        Route bestRoute = routingTable.findRoute(pending.destinationId()).orElse(null);
 
         if (bestRoute == null) {
             pending.future().completeExceptionally(
@@ -400,40 +401,27 @@ public class RouteDiscoveryService {
         pending.future().complete(bestRoute);
     }
 
-    private synchronized boolean markRequest(String requestId, int pathLength) {
-
-        long currentTime = System.currentTimeMillis();
-
-        SeenRequest previous = seenRequests.get(requestId);
-        if (previous != null && previous.expiresAt() > currentTime
-                && pathLength >= previous.pathLength()) {
-            return false;
-        }
-
-        if (previous == null && seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS) {
-            seenRequests.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= currentTime);
-            if (seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS) return false;
-        }
-
-        AtomicBoolean accepted = new AtomicBoolean(false);
-
-        seenRequests.compute(requestId, (id, existing) -> {
-
-            if (existing == null
-                    || existing.expiresAt() <= currentTime
-                    || pathLength < existing.pathLength()) {
-
-                accepted.set(true);
-
-                return new SeenRequest(
-                        pathLength,
-                        currentTime + REQUEST_CACHE_LIFETIME);
+    private synchronized boolean markRequest(String originId, String requestId, List<String> path) {
+        long now = System.currentTimeMillis();
+        RequestKey key = new RequestKey(originId, requestId);
+        SeenRequest seen = seenRequests.get(key);
+        if (seen == null || seen.expiresAt() <= now) {
+            if (seen == null && seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS) {
+                removeExpiredRequests();
+                if (seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS) return false;
             }
+            seen = new SeenRequest(new HashSet<>(), now + REQUEST_CACHE_LIFETIME);
+            seenRequests.put(key, seen);
+        }
 
-            return existing;
-        });
-
-        return accepted.get();
+        if (seen.paths().size() >= NetworkLimits.MAX_DISCOVERY_PATHS_PER_REQUEST) return false;
+        String firstHop = path.size() > 1 ? path.get(1) : localNodeId;
+        long sameFirstHop = seen.paths().stream()
+                .filter(existing -> (existing.size() > 1 ? existing.get(1) : localNodeId)
+                        .equals(firstHop))
+                .count();
+        if (sameFirstHop >= 2) return false;
+        return seen.paths().add(List.copyOf(path));
     }
 
     public synchronized void removeExpiredRequests() {
@@ -448,7 +436,7 @@ public class RouteDiscoveryService {
 
         for (String peerId : peerManager.getConnectedPeerIds()) {
 
-            if (peerId.equals(excludedPeerId)) {
+            if (peerId.equals(excludedPeerId) || packet.path().contains(peerId)) {
                 continue;
             }
 
@@ -482,7 +470,7 @@ public class RouteDiscoveryService {
         private final CompletableFuture<Route> future;
         private final long startedAt = System.currentTimeMillis();
 
-        private Route bestRoute;
+        private final Set<List<String>> paths = new HashSet<>();
         private ScheduledFuture<?> completionTask;
 
         private PendingRequest(
@@ -492,33 +480,15 @@ public class RouteDiscoveryService {
             this.future = future;
         }
 
-        private synchronized void consider(Route route, Runnable completion) {
-            if (route == null) {
-                return;
-            }
-
-            if (bestRoute != null && route.hopCount() >= bestRoute.hopCount()) {
-                return;
-            }
-
-            bestRoute = route;
-
-            if (completionTask != null) {
-                completionTask.cancel(false);
-            }
+        private synchronized void consider(Route route, Runnable store, Runnable completion) {
+            if (future.isDone() || paths.size() >= NetworkLimits.MAX_DISCOVERY_PATHS_PER_REQUEST
+                    || !paths.add(route.path())) return;
+            store.run();
+            if (completionTask != null) return;
 
             long elapsed = System.currentTimeMillis() - startedAt;
-            long remaining = Math.max(0, ROUTE_COLLECTION_MAX_MILLIS - elapsed);
-            long delay = Math.min(ROUTE_COLLECTION_QUIET_PERIOD_MILLIS, remaining);
-
-            completionTask = COMPLETION_SCHEDULER.schedule(
-                    completion,
-                    delay,
-                    TimeUnit.MILLISECONDS);
-        }
-
-        private synchronized Route bestRoute() {
-            return bestRoute;
+            long delay = Math.min(ROUTE_COLLECTION_MILLIS, Math.max(0, 9500 - elapsed));
+            completionTask = COMPLETION_SCHEDULER.schedule(completion, delay, TimeUnit.MILLISECONDS);
         }
 
         private synchronized void cancelCompletionTask() {
@@ -537,8 +507,11 @@ public class RouteDiscoveryService {
         }
     }
 
+    private record RequestKey(String originId, String requestId) {
+    }
+
     private record SeenRequest(
-            int pathLength,
+            Set<List<String>> paths,
             long expiresAt) {
     }
 }
