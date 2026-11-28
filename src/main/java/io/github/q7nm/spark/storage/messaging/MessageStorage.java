@@ -84,6 +84,123 @@ public class MessageStorage {
         }
     }
 
+    public record FileOfferRow(String transferId, String sourceId, String destinationId,
+            io.github.q7nm.spark.files.model.FileOffer.State state) {
+    }
+
+    public boolean recordFileOffer(Message message) throws SQLException {
+        if (!message.control() || !("QUEUED".equals(message.status()) || "RECEIVED".equals(message.status()))) {
+            throw new IllegalArgumentException("Invalid file offer message");
+        }
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if ("QUEUED".equals(message.status())) {
+                    saveMessage(connection, message);
+                } else if (!saveMessageIfAbsent(connection, message)) {
+                    connection.rollback();
+                    return false;
+                }
+                try (var insert = connection.prepareStatement("""
+                        INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at)
+                        SELECT ?,?,?,'PENDING',?
+                        WHERE (SELECT COUNT(*) FROM file_offers)<4096
+                          AND (SELECT COUNT(*) FROM file_offers WHERE source_id=? AND destination_id=?
+                               AND state='PENDING')<64
+                        """)) {
+                    insert.setString(1, message.messageId());
+                    insert.setString(2, message.sourceId());
+                    insert.setString(3, message.destinationId());
+                    insert.setLong(4, message.createdAt());
+                    insert.setString(5, message.sourceId());
+                    insert.setString(6, message.destinationId());
+                    if (insert.executeUpdate()!=1) throw new SQLException("File offer limit reached");
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public boolean recordFileDecision(Message decision, String transferId, boolean accepted)
+            throws SQLException {
+        if (!decision.control() || !("QUEUED".equals(decision.status()) || "RECEIVED".equals(decision.status()))) {
+            throw new IllegalArgumentException("Invalid file decision message");
+        }
+        String state = accepted ? "ACCEPTED" : "REJECTED";
+        boolean outgoing = "QUEUED".equals(decision.status());
+        try (var connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                if (outgoing) {
+                    saveMessage(connection, decision);
+                } else if (!saveMessageIfAbsent(connection, decision)) {
+                    connection.rollback();
+                    return false;
+                }
+                try (var update = connection.prepareStatement("""
+                        UPDATE file_offers SET state=?
+                        WHERE transfer_id=? AND source_id=? AND destination_id=?
+                          AND (state='PENDING' OR (state=? AND ?=0))
+                        """)) {
+                    update.setString(1, state);
+                    update.setString(2, transferId);
+                    update.setString(3, decision.destinationId());
+                    update.setString(4, decision.sourceId());
+                    update.setString(5, state);
+                    update.setInt(6, outgoing ? 1 : 0);
+                    if (update.executeUpdate()!=1) throw new SecurityException("File decision does not match pending offer");
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public Optional<FileOfferRow> findFileOffer(String transferId) throws SQLException {
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT transfer_id,source_id,destination_id,state
+                        FROM file_offers WHERE transfer_id=?
+                        """)) {
+            query.setString(1, transferId);
+            try (var result = query.executeQuery()) {
+                return result.next() ? Optional.of(mapFileOffer(result)) : Optional.empty();
+            }
+        }
+    }
+
+    public List<FileOfferRow> findFileOffers(String localId, boolean pendingIncoming, int limit, int offset)
+            throws SQLException {
+        if (limit < 1 || limit > 256 || offset < 0) throw new IllegalArgumentException("Invalid file offers page");
+        String sql = pendingIncoming
+                ? "SELECT transfer_id,source_id,destination_id,state FROM file_offers WHERE destination_id=? AND state='PENDING' ORDER BY created_at,transfer_id LIMIT ? OFFSET ?"
+                : "SELECT transfer_id,source_id,destination_id,state FROM file_offers WHERE (source_id=? OR destination_id=?) ORDER BY created_at DESC,transfer_id LIMIT ? OFFSET ?";
+        try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement(sql)) {
+            int parameter = 1;
+            query.setString(parameter++, localId);
+            if (!pendingIncoming) query.setString(parameter++, localId);
+            query.setInt(parameter++, limit);
+            query.setInt(parameter, offset);
+            var offers = new ArrayList<FileOfferRow>();
+            try (var result = query.executeQuery()) {
+                while (result.next()) offers.add(mapFileOffer(result));
+            }
+            return List.copyOf(offers);
+        }
+    }
+
+    private FileOfferRow mapFileOffer(ResultSet result) throws SQLException {
+        return new FileOfferRow(result.getString(1), result.getString(2), result.getString(3),
+                io.github.q7nm.spark.files.model.FileOffer.State.valueOf(result.getString(4)));
+    }
+
     public Optional<Message> findMessageById(String messageId)
             throws SQLException {
 

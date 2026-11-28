@@ -97,6 +97,10 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "reply" -> replyMessage(parts);
                 case "edit" -> editMessage(parts);
                 case "delete" -> deleteMessage(parts);
+                case "file-offer" -> offerFile(parts);
+                case "file-offers" -> listFileOffers(parts);
+                case "file-accept" -> decideFile(parts, true);
+                case "file-reject" -> decideFile(parts, false);
                 case "typing" -> typing(parts);
                 case "typing-status" -> typingStatus(parts);
                 case "history" -> showHistory(parts);
@@ -339,6 +343,28 @@ public final class ConsoleApplication implements AutoCloseable {
                 .get(30, TimeUnit.SECONDS);
         if (!changed) throw new IllegalArgumentException("Message not found or deletion is not permitted");
         System.out.println(ConsoleColors.green(both ? "Deleted locally; remote deletion queued." : "Deleted locally."));
+    }
+
+    private void offerFile(String[] parts) throws Exception {
+        if (parts.length != 3) throw new IllegalArgumentException("Usage: file-offer <nodeId> <path>");
+        var manifest = runtime.getFileTransfers().offer(parts[1], java.nio.file.Path.of(parts[2]));
+        System.out.println("File offer queued: " + manifest.transferId());
+    }
+
+    private void listFileOffers(String[] parts) throws Exception {
+        int offset = parts.length >= 2 ? Integer.parseInt(parts[1]) : 0;
+        if (parts.length > 2) throw new IllegalArgumentException("Usage: file-offers [offset]");
+        for (var offer : runtime.getFileTransfers().list(50, offset)) {
+            var file = offer.manifest();
+            System.out.println(file.transferId() + " " + (offer.outgoing() ? "OUT" : "IN")
+                    + " " + offer.state() + " " + file.size() + " bytes " + file.fileName());
+        }
+    }
+
+    private void decideFile(String[] parts, boolean accepted) throws Exception {
+        if (parts.length != 2) throw new IllegalArgumentException("Usage: file-accept|file-reject <transferId>");
+        boolean changed = runtime.getFileTransfers().decide(parts[1], accepted);
+        System.out.println(changed ? "File decision queued." : "File offer already decided.");
     }
 
     private void typing(String[] parts) throws Exception {
@@ -705,6 +731,10 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("reply <nodeId> <messageId> <text>", "Reply to a message in this conversation");
         printCommand("edit <nodeId> <messageId> <text>", "Edit your own message");
         printCommand("delete <nodeId> <messageId> [local|both]", "Delete locally or revoke your own message");
+        printCommand("file-offer <nodeId> <path>", "Prepare and offer an encrypted file");
+        printCommand("file-offers [offset]", "List incoming and outgoing file offers");
+        printCommand("file-accept <transferId>", "Reserve space and accept a file offer");
+        printCommand("file-reject <transferId>", "Reject a file offer");
         printCommand("typing <nodeId> <on|off>", "Send an ephemeral typing signal");
         printCommand("typing-status <nodeId>", "Show current typing state");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");

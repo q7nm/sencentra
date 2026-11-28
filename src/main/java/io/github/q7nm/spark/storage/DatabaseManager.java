@@ -12,7 +12,7 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 4;
+    private static final int SCHEMA_VERSION = 5;
 
     private final Path databasePath;
 
@@ -148,6 +148,21 @@ public class DatabaseManager {
                 statement.execute("""
                         CREATE INDEX idx_pending_deletions_source
                         ON pending_message_deletions(source_id)
+                        """);
+
+                statement.execute("""
+                        CREATE TABLE file_offers (
+                            transfer_id TEXT PRIMARY KEY REFERENCES messages(message_id),
+                            source_id TEXT NOT NULL,
+                            destination_id TEXT NOT NULL,
+                            state TEXT NOT NULL CHECK(state IN ('PENDING','ACCEPTED','REJECTED')),
+                            created_at INTEGER NOT NULL,
+                            CHECK(source_id<>destination_id)
+                        )
+                        """);
+                statement.execute("""
+                        CREATE INDEX idx_file_offers_pending
+                        ON file_offers(destination_id,state,created_at)
                         """);
 
                 statement.execute("""

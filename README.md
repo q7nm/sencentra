@@ -355,3 +355,7 @@ FileSpool now provides persistent encrypted chunk storage, separate vault-derive
 ### Source layout
 
 Packages are grouped by responsibility: network transport/discovery/metrics/relay RPC, protocol payload domains, session/vault/offline security, domain-specific SQLite storage, message models and typing, offline application services, and file crypto/storage. See AGENTS.md for the current package map. Entry point, protocol formats and database schema are unchanged by this refactoring.
+
+### File offers (development)
+
+`file-offer <nodeId> <path>` prepares an immutable encrypted local spool and queues an authenticated encrypted offer. `file-offers [offset]` lists transfers; `file-accept <transferId>` reserves recipient capacity before sending acceptance; `file-reject <transferId>` rejects. Offers and decisions use the existing live/offline message path, are hidden from text history, and persist across restarts. Saved contacts can auto-accept files up to the configured threshold (25 MiB default), subject to local quota. Larger files and unknown senders require manual acceptance. File data transfer is not implemented yet; accepting an offer is not delivery of the file. Database schema 5, no migrations. Local targeted verification: `python3 scripts/check_pre_gui.py --only file-offers`. GitHub Actions runs `--all` on each push to the development branch.

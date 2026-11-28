@@ -5,6 +5,8 @@ import io.github.q7nm.spark.app.offline.OfflineInboxService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.transfer.FileTransferService;
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.messaging.typing.TypingService;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
@@ -102,6 +104,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final OfflineInboxService offlineInbox;
     private final ChatService chatService;
     private final TypingService typingService;
+    private final FileTransferService fileTransfers;
     private final ContactStorage contactStorage;
     private final ContactService contactService;
     private final TcpServer tcpServer;
@@ -253,6 +256,13 @@ public final class NodeRuntime implements AutoCloseable {
                 new MessageSignatureService(),
                 objectMapper);
 
+        this.fileTransfers = new FileTransferService(identity.nodeId(),
+                FileSpool.open(databaseManager, identity.nodeId(), vaultManager),
+                messageStorage, contactStorage, messagingService,
+                () -> events.publish(new AppEvent.FileTransfersChanged()));
+        fileTransfers.recover();
+        messagingService.setFileOffersChanged(() -> events.publish(new AppEvent.FileTransfersChanged()));
+
         this.typingService = new TypingService(identity.nodeId(), sessionCoordinator::findSession,
                 packetDispatcher.getDataRoutingService(), objectMapper,
                 () -> events.publish(new AppEvent.TypingChanged()));
@@ -350,6 +360,7 @@ public final class NodeRuntime implements AutoCloseable {
         heartbeat.scheduleWithFixedDelay(typingService::expire, 1, 1, TimeUnit.SECONDS);
         chatService.start();
         offlineInbox.start();
+        fileTransfers.start();
         events.publish(new AppEvent.NetworkChanged());
     }
 
@@ -578,6 +589,10 @@ public final class NodeRuntime implements AutoCloseable {
 
     public Runnable subscribe(Consumer<AppEvent> listener) {
         return events.subscribe(listener);
+    }
+
+    public FileTransferService getFileTransfers() {
+        return fileTransfers;
     }
 
     public ChatService getChatService() {
@@ -833,6 +848,7 @@ public final class NodeRuntime implements AutoCloseable {
         chatService.close();
         typingService.close();
         offlineInbox.close();
+        fileTransfers.close();
         tcpServer.close();
         peerManager.closeAll();
         connectionManager.closeAll();

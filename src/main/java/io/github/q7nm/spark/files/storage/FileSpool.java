@@ -518,6 +518,19 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
+    public synchronized int discardUnpublishedOutgoing() throws SQLException {
+        ensureOpen();
+        try (var connection = database.getConnection();
+                var delete = connection.prepareStatement("""
+                        DELETE FROM file_spools WHERE direction='OUT' AND source_id=?
+                            AND NOT EXISTS (SELECT 1 FROM file_offers
+                                WHERE file_offers.transfer_id=file_spools.transfer_id)
+                        """)) {
+            delete.setString(1, localId);
+            return delete.executeUpdate();
+        }
+    }
+
     private void ensureOpen() {
         if (closed) throw new IllegalStateException("File spool is closed");
     }

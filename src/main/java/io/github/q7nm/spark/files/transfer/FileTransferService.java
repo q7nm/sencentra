@@ -1,0 +1,176 @@
+package io.github.q7nm.spark.files.transfer;
+
+import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.model.FileOffer;
+import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.storage.FileStoragePolicy;
+import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.storage.directory.ContactStorage;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class FileTransferService implements AutoCloseable {
+
+    private final String localId;
+    private final FileSpool spool;
+    private final MessageStorage messages;
+    private final ContactStorage contacts;
+    private final MessagingService messaging;
+    private final Runnable changed;
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "spark-file-offers");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final AtomicBoolean started = new AtomicBoolean();
+    private volatile boolean closed;
+    private int scanOffset;
+    private long nextCleanup;
+
+    public FileTransferService(String localId, FileSpool spool, MessageStorage messages,
+            ContactStorage contacts, MessagingService messaging, Runnable changed) {
+        this.localId = Objects.requireNonNull(localId);
+        this.spool = Objects.requireNonNull(spool);
+        this.messages = Objects.requireNonNull(messages);
+        this.contacts = Objects.requireNonNull(contacts);
+        this.messaging = Objects.requireNonNull(messaging);
+        this.changed = Objects.requireNonNull(changed);
+    }
+
+    public synchronized void recover() throws SQLException {
+        ensureOpen();
+        spool.discardInterruptedPreparations();
+        spool.discardUnpublishedOutgoing();
+    }
+
+    public synchronized void start() {
+        ensureOpen();
+        if (started.compareAndSet(false, true)) {
+            worker.scheduleWithFixedDelay(this::process, 0, 2, TimeUnit.SECONDS);
+        }
+    }
+
+    public synchronized FileManifest offer(String peerId, Path source) throws Exception {
+        ensureOpen();
+        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId)) {
+            throw new IllegalArgumentException("Invalid file recipient");
+        }
+        String mediaType = Files.probeContentType(source);
+        if (mediaType == null || !mediaType.matches("[A-Za-z0-9!#$&^_.+\\-]{1,63}/[A-Za-z0-9!#$&^_.+\\-]{1,63}")) {
+            mediaType = "application/octet-stream";
+        }
+        FileManifest manifest = spool.prepareOutgoing(source, peerId, mediaType);
+        byte[] key = null;
+        try {
+            key = spool.copyFileKey(manifest.transferId());
+            messaging.queueFileOffer(manifest, key);
+            return manifest;
+        } catch (Exception exception) {
+            try { spool.discard(manifest.transferId()); }
+            catch (SQLException cleanup) { exception.addSuppressed(cleanup); }
+            throw exception;
+        } finally {
+            if (key != null) Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    public synchronized List<FileOffer> list(int limit, int offset) throws Exception {
+        ensureOpen();
+        var result = new ArrayList<FileOffer>();
+        for (var row : messages.findFileOffers(localId, false, limit, offset)) {
+            try (var offer = messaging.readFileOffer(row.transferId())) {
+                result.add(new FileOffer(offer.manifest(), row.state(), localId.equals(row.sourceId())));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    public synchronized boolean decide(String transferId, boolean accepted) throws Exception {
+        ensureOpen();
+        var row = messages.findFileOffer(transferId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
+        if (!localId.equals(row.destinationId())) throw new SecurityException("Only recipient can decide");
+        if (row.state() != FileOffer.State.PENDING) {
+            if ((row.state() == FileOffer.State.ACCEPTED) == accepted) return false;
+            throw new IllegalStateException("File offer already decided");
+        }
+        if (accepted) {
+            try (var offer = messaging.readFileOffer(transferId)) {
+                byte[] key = offer.copyKey();
+                try {
+                    spool.acceptIncoming(offer.manifest(), key);
+                } finally {
+                    Arrays.fill(key, (byte) 0);
+                }
+            }
+        }
+        messaging.queueFileDecision(row.sourceId(), transferId, accepted);
+        if (!accepted) spool.discard(transferId);
+        return true;
+    }
+
+    public synchronized FileStoragePolicy policy() throws SQLException {
+        ensureOpen();
+        return spool.policy();
+    }
+
+    public synchronized void setPolicy(FileStoragePolicy policy) throws SQLException {
+        ensureOpen();
+        spool.setPolicy(policy);
+        changed.run();
+    }
+
+    public synchronized FileSpool.Usage usage() throws SQLException {
+        ensureOpen();
+        return spool.usage();
+    }
+
+    private synchronized void process() {
+        if (closed) return;
+        try {
+            var pending = messages.findFileOffers(localId, true, 64, scanOffset);
+            scanOffset = pending.size() < 64 ? 0 : scanOffset + pending.size();
+            for (var row : pending) {
+                if (closed) return;
+                if (contacts.find(row.sourceId()).isEmpty()) continue;
+                try (var offer = messaging.readFileOffer(row.transferId())) {
+                    if (spool.policy().shouldAutoAccept(offer.manifest(), true)) {
+                        try {
+                            decide(row.transferId(), true);
+                        } catch (IOException capacity) {
+                        }
+                    }
+                }
+            }
+            long now = System.currentTimeMillis();
+            if (now >= nextCleanup) {
+                if (spool.cleanupExpired(now) > 0) changed.run();
+                nextCleanup = now + 60_000;
+            }
+        } catch (Exception exception) {
+            if (!closed) System.err.println("[spark] File offer processing failed: " + exception.getMessage());
+        }
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("File transfer service is closed");
+    }
+
+    @Override public synchronized void close() {
+        closed = true;
+        worker.shutdownNow();
+        spool.close();
+    }
+}

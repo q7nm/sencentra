@@ -399,6 +399,88 @@ def run_typing(classpath):
                     print("Cleanup:", error)
 
 
+def run_file_offers(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-file-offers-audit-") as path:
+        root = pathlib.Path(path)
+        a, r, b = [Node(root, name, port, classpath)
+                   for name, port in zip(("sender", "relay", "recipient"), ports(3))]
+        nodes = [a, r, b]
+        source = root / "offer sample.bin"
+        source.write_bytes(os.urandom(2048))
+
+        def state(node, transfer_id):
+            return node.scalar("SELECT state FROM file_offers WHERE transfer_id=?", transfer_id)
+
+        def offer():
+            before = {row[0] for row in a.rows("SELECT transfer_id FROM file_offers")}
+            a.command("file-offer " + b.node_id + " " + str(source))
+            return wait("file offer queued", lambda: next(iter(
+                {row[0] for row in a.rows("SELECT transfer_id FROM file_offers")} - before), None))
+
+        try:
+            for node in nodes:
+                node.start()
+            a.command("connect 127.0.0.1 " + str(r.port))
+            b.command("connect 127.0.0.1 " + str(r.port))
+            wait("sender learns recipient offline key", lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
+            wait("recipient learns sender offline key", lambda: b.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", a.node_id) == 1)
+
+            b.stop()
+            transfer = offer()
+            wait("offline offer stored", lambda: a.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?", transfer) == "STORED")
+            assert state(a, transfer) == "PENDING"
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE kind='FILE'") == 0
+            a.stop()
+            b.start()
+            wait("offline offer imported", lambda: state(b, transfer) == "PENDING")
+            assert b.scalar("SELECT COUNT(*) FROM file_spools") == 0
+            b.command("file-accept " + transfer)
+            wait("manual acceptance", lambda: state(b, transfer) == "ACCEPTED")
+            assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?", transfer) == "RECEIVING"
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks") == 0
+            decision = wait("acceptance queued", lambda: b.scalar(
+                "SELECT message_id FROM messages WHERE source_id=? AND destination_id=? AND control=1",
+                b.node_id, a.node_id))
+            wait("offline acceptance stored", lambda: b.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?", decision) == "STORED")
+            b.stop()
+            a.start()
+            wait("sender received offline acceptance", lambda: state(a, transfer) == "ACCEPTED")
+            b.start()
+            rejected = offer()
+            wait("unknown sender requires manual choice", lambda: state(b, rejected) == "PENDING")
+            b.command("file-reject " + rejected)
+            wait("rejected offer synchronized", lambda: state(a, rejected) == "REJECTED")
+            assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", rejected) == 0
+
+            b.command("add " + a.node_id + " trusted")
+            wait("sender saved as contact", lambda: b.scalar(
+                "SELECT COUNT(*) FROM contacts WHERE node_id=?", a.node_id) == 1)
+            automatic = offer()
+            wait("automatic contact acceptance", lambda: state(a, automatic) == "ACCEPTED")
+            assert state(b, automatic) == "ACCEPTED"
+            assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?", automatic) == "RECEIVING"
+            for node in nodes:
+                assert node.scalar("SELECT COUNT(*) FROM messages WHERE control=0") == 0
+            assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks") == 0
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE kind='FILE'") == 0
+            print("SPARK live and offline file offer checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- " + node.name + " ---\n" + node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                try:
+                    node.stop()
+                except Exception as error:
+                    print("Cleanup:", error)
+
+
 def select_suites(base):
     paths = subprocess.check_output(
         ["git", "diff", "--name-only", base, "--"], cwd=ROOT, text=True).splitlines()
@@ -426,28 +508,36 @@ def select_suites(base):
         "src/main/java/io/github/q7nm/spark/files/storage/FileStoragePolicy.java",
         "src/test/java/io/github/q7nm/spark/FileSpoolCheck.java",
     }
+    file_offer_only = {
+        "src/main/java/io/github/q7nm/spark/files/model/FileOffer.java",
+        "src/main/java/io/github/q7nm/spark/protocol/payload/files/FileControl.java",
+        "src/main/java/io/github/q7nm/spark/files/transfer/FileTransferService.java",
+        "src/test/java/io/github/q7nm/spark/FileOfferCheck.java",
+    }
     selected = set()
-    if relevant <= typing_only | file_crypto_only | file_spool_only:
+    if relevant <= typing_only | file_crypto_only | file_spool_only | file_offer_only:
         if relevant & typing_only:
             selected.add("typing")
         if relevant & file_crypto_only:
-            selected.update(("file-crypto", "file-spool"))
+            selected.update(("file-crypto", "file-spool", "file-offers"))
         if relevant & file_spool_only:
-            selected.add("file-spool")
+            selected.update(("file-spool", "file-offers"))
+        if relevant & file_offer_only:
+            selected.add("file-offers")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--only", choices=("typing", "core", "file-crypto", "file-spool"), help="Run a focused suite")
+    selection.add_argument("--only", choices=("typing", "core", "file-crypto", "file-spool", "file-offers"), help="Run a focused suite")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = {args.only} if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -470,6 +560,11 @@ def main():
     if "file-spool" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileSpoolCheck"],
                        cwd=ROOT, check=True)
+
+    if "file-offers" in suites:
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileOfferCheck"],
+                       cwd=ROOT, check=True)
+        run_file_offers(classpath)
 
 
 if __name__ == "__main__":

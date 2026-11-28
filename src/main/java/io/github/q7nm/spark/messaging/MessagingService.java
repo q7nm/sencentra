@@ -5,6 +5,8 @@ import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.messaging.model.MessageContent;
 import io.github.q7nm.spark.messaging.model.ReceivedMessage;
+import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.protocol.payload.files.FileControl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
@@ -54,6 +56,7 @@ public class MessagingService {
 
     private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
+    private volatile Runnable fileOffersChanged = () -> {};
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
     };
     private volatile Consumer<String> deliveryHandler = messageId -> {
@@ -118,6 +121,79 @@ public class MessagingService {
         }
 
         this.deliveryHandler = handler;
+    }
+
+    public void setFileOffersChanged(Runnable handler) {
+        fileOffersChanged = Objects.requireNonNull(handler);
+    }
+
+    private void notifyFileOffersChanged() {
+        try {
+            fileOffersChanged.run();
+        } catch (RuntimeException exception) {
+            System.err.println("[spark] File offer listener failed: " + exception.getMessage());
+        }
+    }
+
+    public void queueFileOffer(FileManifest manifest, byte[] key) throws Exception {
+        if (!identity.nodeId().equals(manifest.sourceId())) throw new SecurityException("Wrong file author");
+        try (var control = FileControl.offer(manifest, key)) {
+            queueFileControl(manifest.destinationId(), manifest.transferId(), control);
+        }
+    }
+
+    public void queueFileDecision(String peerId, String transferId, boolean accepted) throws Exception {
+        try (var control = FileControl.decision(transferId, accepted)) {
+            queueFileControl(peerId, UUID.randomUUID().toString(), control);
+        }
+    }
+
+    private void queueFileControl(String peerId, String id, FileControl control) throws Exception {
+        control.validateFor(id, identity.nodeId(), peerId);
+        byte[] plain = control.encode();
+        byte[] sealed = null;
+        try {
+            sealed = historyEncryptionService.encrypt(plain, id, identity.nodeId(), peerId);
+            Message queued = new Message(id, identity.nodeId(), peerId, new byte[0], sealed,
+                    System.currentTimeMillis(), "QUEUED", false, true);
+            if (control.type() == FileControl.Type.OFFER) {
+                messageStorage.recordFileOffer(queued);
+            } else {
+                messageStorage.recordFileDecision(queued, control.transferId(),
+                        control.type() == FileControl.Type.ACCEPT);
+            }
+            notifyFileOffersChanged();
+        } finally {
+            Arrays.fill(plain, (byte) 0);
+            if (sealed != null) Arrays.fill(sealed, (byte) 0);
+        }
+    }
+
+    public FileControl readFileOffer(String transferId) throws Exception {
+        var row = messageStorage.findFileOffer(transferId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
+        var message = messageStorage.findMessageById(transferId).orElseThrow();
+        if (!message.control() || !row.sourceId().equals(message.sourceId())
+                || !row.destinationId().equals(message.destinationId())
+                || !(identity.nodeId().equals(row.sourceId()) || identity.nodeId().equals(row.destinationId()))) {
+            throw new SecurityException("Invalid file offer ownership");
+        }
+        byte[] local = message.localPayload();
+        byte[] plain = null;
+        FileControl control = null;
+        try {
+            plain = historyEncryptionService.decrypt(local, transferId, row.sourceId(), row.destinationId());
+            control = FileControl.decode(plain);
+            if (control.type() != FileControl.Type.OFFER) throw new SecurityException("Not a file offer");
+            control.validateFor(transferId, row.sourceId(), row.destinationId());
+            FileControl result = control;
+            control = null;
+            return result;
+        } finally {
+            if (control != null) control.close();
+            if (plain != null) Arrays.fill(plain, (byte) 0);
+            if (local != null) Arrays.fill(local, (byte) 0);
+        }
     }
 
     public String enqueueMessage(String destinationId, String text) throws Exception {
@@ -217,6 +293,17 @@ public class MessagingService {
 
     private boolean importContent(Message received, MessageContent content, byte[] plaintext)
             throws Exception {
+        if (content == null) {
+            try (var file = FileControl.decode(plaintext)) {
+                file.validateFor(received.messageId(), received.sourceId(), received.destinationId());
+                boolean inserted = file.type() == FileControl.Type.OFFER
+                        ? messageStorage.recordFileOffer(received)
+                        : messageStorage.recordFileDecision(received, file.transferId(),
+                                file.type() == FileControl.Type.ACCEPT);
+                if (inserted) notifyFileOffersChanged();
+                return inserted;
+            }
+        }
         if (content.isReadReceipt()) {
             return messageStorage.importReadReceipt(received, content.readMessageId());
         }
@@ -367,7 +454,9 @@ public class MessagingService {
         long receivedAt = System.currentTimeMillis();
 
         try {
-            var content = MessageContent.decode(plaintext).validateFor(payload.messageId());
+            var content = FileControl.matches(plaintext) ? null
+                    : MessageContent.decode(plaintext).validateFor(payload.messageId());
+            boolean control = content == null || content.isControl();
             byte[] localPayload = historyEncryptionService.encrypt(
                     plaintext,
                     payload.messageId(),
@@ -379,7 +468,7 @@ public class MessagingService {
             try {
                 var received = new Message(payload.messageId(), packet.sourceId(),
                         identity.nodeId(), payload.encryptedPayload(), localPayload,
-                        receivedAt, "RECEIVED", !content.isControl(), content.isControl());
+                        receivedAt, "RECEIVED", !control, control);
                 newMessage = importContent(received, content, plaintext);
             } finally {
                 Arrays.fill(localPayload, (byte) 0);
@@ -387,7 +476,7 @@ public class MessagingService {
 
             if (newMessage) {
                 notifyConversationsChanged();
-                if (!content.isControl()) try {
+                if (!control) try {
                     messageHandler.accept(new ReceivedMessage(
                             payload.messageId(), packet.sourceId(), content.text(), receivedAt,
                             content.replyToMessageId()));
@@ -425,7 +514,9 @@ public class MessagingService {
             throw new GeneralSecurityException("Invalid offline message");
         }
 
-        var content = MessageContent.decode(plaintext).validateFor(envelope.messageId());
+        var content = FileControl.matches(plaintext) ? null
+                : MessageContent.decode(plaintext).validateFor(envelope.messageId());
+        boolean control = content == null || content.isControl();
 
         var existing = messageStorage.findMessageById(envelope.messageId());
         if (existing.isPresent()) {
@@ -448,7 +539,7 @@ public class MessagingService {
         try {
             var received = new Message(envelope.messageId(), envelope.sourceId(), identity.nodeId(),
                     envelope.ciphertext(), localPayload, receivedAt, "RECEIVED",
-                    !content.isControl(), content.isControl());
+                    !control, control);
             inserted = importContent(received, content, plaintext);
         } finally {
             Arrays.fill(localPayload, (byte) 0);
@@ -461,7 +552,7 @@ public class MessagingService {
         }
 
         notifyConversationsChanged();
-        if (content.isControl()) return;
+        if (control) return;
         try {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
                     content.text(), receivedAt, content.replyToMessageId()));
