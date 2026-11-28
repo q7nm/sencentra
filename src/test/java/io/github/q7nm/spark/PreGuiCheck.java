@@ -201,6 +201,57 @@ public final class PreGuiCheck {
                     "read status not updated");
             check(!messages.markDelivered(messageId), "read status downgraded");
 
+            var editContent = io.github.q7nm.spark.messaging.MessageContent.edit(messageId, 2, "Исправлено 📨");
+            check(editContent.equals(io.github.q7nm.spark.messaging.MessageContent.decode(editContent.encode())),
+                    "edit content round trip");
+            reject(IllegalArgumentException.class, () -> editContent.validateFor(messageId));
+            reject(IllegalArgumentException.class,
+                    () -> io.github.q7nm.spark.messaging.MessageContent.edit(messageId, 0, "invalid"));
+            String pendingOriginal = UUID.randomUUID().toString();
+            messages.saveMessage(new Message(pendingOriginal, sender.nodeId(), recipient.nodeId(),
+                    new byte[0], new byte[]{2}, now + 1, "QUEUED"));
+            String pendingEdit = UUID.randomUUID().toString();
+            var editControl = new Message(pendingEdit, sender.nodeId(), recipient.nodeId(),
+                    new byte[0], new byte[]{3}, now + 2, "QUEUED", false, true);
+            check(!messages.queueEdit(incoming, 1, new byte[]{9}, editControl), "foreign edit queued");
+            check(messages.queueEdit(pendingOriginal, 1, new byte[]{4}, editControl), "edit not queued");
+            check(messages.findEditRevision(pendingOriginal) == 1, "local revision not saved");
+            check(!messages.queueEdit(pendingOriginal, 1, new byte[]{9}, editControl), "duplicate revision queued");
+            check(messages.reserveAttempt(controlId, now + 10, now + 60000), "cannot defer earlier control");
+            check(messages.reserveAttempt(pendingOriginal, now + 10, now + 60000), "cannot defer original");
+            check(messages.findNextPending(sender.nodeId(), now + 10).isEmpty(),
+                    "edit sent before original delivery");
+            messages.updateStatus(pendingOriginal, "DELIVERED");
+            check(messages.findNextPending(sender.nodeId(), now + 10).orElseThrow().messageId().equals(pendingEdit),
+                    "edit not released after delivery");
+            var newerEdit = new Message(UUID.randomUUID().toString(), recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            var olderEdit = new Message(UUID.randomUUID().toString(), recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            check(messages.importEdit(newerEdit, incoming, 2, new byte[]{8}), "newer revision not imported");
+            check(messages.importEdit(olderEdit, incoming, 1, new byte[]{7}), "old revision not acknowledged");
+            check(messages.findEditRevision(incoming) == 2, "older revision overwrote newer edit");
+            check(Arrays.equals(messages.findEdit(incoming).orElseThrow().localPayload(), new byte[]{8}),
+                    "older payload overwrote latest edit");
+            check(!messages.importEdit(newerEdit, incoming, 2, new byte[]{8}), "duplicate edit imported");
+            var foreignEdit = new Message(UUID.randomUUID().toString(), stranger.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            reject(SecurityException.class, () -> messages.importEdit(foreignEdit, incoming, 3, new byte[]{9}));
+            check(messages.findMessageById(foreignEdit.messageId()).isEmpty(), "foreign edit not rolled back");
+            check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
+                    .noneMatch(Message::control), "edit visible as separate message");
+
+            var outdated = new DatabaseManager(directory.resolve("outdated.db"));
+            try (var connection = outdated.getConnection(); var statement = connection.createStatement()) {
+                statement.execute("CREATE TABLE old_messages(id TEXT)");
+                statement.execute("INSERT INTO old_messages VALUES ('preserve')");
+            }
+            reject(java.sql.SQLException.class, outdated::initialize);
+            try (var connection = outdated.getConnection(); var statement = connection.createStatement();
+                    var result = statement.executeQuery("SELECT id FROM old_messages")) {
+                check(result.next() && "preserve".equals(result.getString(1)), "old database modified");
+            }
+
             var codec = new FrameCodec(new NetworkStatistics());
             var packet = new Packet(PacketType.PING, sender.nodeId(), relay.nodeId(), null,
                     0, List.of(), 0, new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode());

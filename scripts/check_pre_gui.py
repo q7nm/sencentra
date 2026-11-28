@@ -234,6 +234,47 @@ def run_network(classpath):
             print("SPARK three-node offline and live checks passed")
             print("SPARK live and offline reply checks passed")
             print("SPARK live and offline read receipt checks passed")
+
+            a.start()
+            live_edit = "live-edit-" + os.urandom(8).hex()
+            b.command("edit " + a.node_id + " " + offline_reply_id + " " + live_edit)
+            wait("local edit version 1", lambda: b.scalar(
+                "SELECT revision FROM message_edits WHERE message_id=?", offline_reply_id) == 1)
+            live_edit_id = wait("live edit queued", lambda: b.scalar(
+                "SELECT message_id FROM messages WHERE depends_on=?", offline_reply_id))
+            wait("remote edit version 1", lambda: a.scalar(
+                "SELECT revision FROM message_edits WHERE message_id=?", offline_reply_id) == 1)
+            wait("live edit delivered", lambda: message_status(b, live_edit_id) == "DELIVERED")
+            a.command("history " + b.node_id)
+            wait("live edit text and marker", lambda: live_edit in a.log.read_text(encoding="utf-8")
+                 and "(edited v1)" in a.log.read_text(encoding="utf-8")
+                 and "Reply to: " + message_id in a.log.read_text(encoding="utf-8"))
+
+            a.stop()
+            offline_edit = "offline-edit-" + os.urandom(8).hex()
+            b.command("edit " + a.node_id + " " + offline_reply_id + " " + offline_edit)
+            wait("local edit version 2", lambda: b.scalar(
+                "SELECT revision FROM message_edits WHERE message_id=?", offline_reply_id) == 2)
+            offline_edit_id = wait("offline edit queued", lambda: b.scalar(
+                "SELECT message_id FROM messages WHERE depends_on=? AND message_id<>?",
+                offline_reply_id, live_edit_id))
+            wait("offline edit placed", lambda: b.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?", offline_edit_id) == "STORED")
+            b.stop()
+            a.start()
+            wait("offline edit applied while author disconnected", lambda: a.scalar(
+                "SELECT revision FROM message_edits WHERE message_id=?", offline_reply_id) == 2)
+            a.command("history " + b.node_id)
+            wait("offline edit text and marker", lambda: offline_edit in a.log.read_text(encoding="utf-8")
+                 and "(edited v2)" in a.log.read_text(encoding="utf-8")
+                 and "Reply to: " + message_id in a.log.read_text(encoding="utf-8"))
+            assert a.scalar("SELECT COUNT(*) FROM messages WHERE message_id=? AND control=0",
+                            offline_reply_id) == 1
+            assert a.scalar("SELECT unread FROM messages WHERE message_id=?", offline_reply_id) == 0
+            b.start()
+            wait("offline edit acknowledged", lambda: message_status(b, offline_edit_id) == "DELIVERED")
+            assert message_status(b, offline_reply_id) == "READ"
+            print("SPARK live and offline edit checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
