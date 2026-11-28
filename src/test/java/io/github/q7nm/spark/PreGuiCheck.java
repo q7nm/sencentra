@@ -241,6 +241,63 @@ public final class PreGuiCheck {
             check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
                     .noneMatch(Message::control), "edit visible as separate message");
 
+            var deletionContent = io.github.q7nm.spark.messaging.MessageContent.delete(messageId);
+            check(deletionContent.equals(io.github.q7nm.spark.messaging.MessageContent.decode(deletionContent.encode())),
+                    "deletion content round trip");
+            reject(IllegalArgumentException.class, () -> deletionContent.validateFor(messageId));
+            var foreignDelete = new Message(UUID.randomUUID().toString(), stranger.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            reject(SecurityException.class, () -> messages.importDeletion(foreignDelete, incoming));
+            check(messages.findMessageById(foreignDelete.messageId()).isEmpty(), "foreign deletion persisted");
+            var remoteDelete = new Message(UUID.randomUUID().toString(), recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            check(messages.importDeletion(remoteDelete, incoming), "deletion not imported");
+            check(!messages.importDeletion(remoteDelete, incoming), "duplicate deletion inserted");
+            var deletedMessage = messages.findMessageById(incoming).orElseThrow();
+            check(deletedMessage.deleted() && deletedMessage.localPayload() == null
+                    && deletedMessage.encryptedPayload().length == 0 && !deletedMessage.unread(),
+                    "deleted payload retained");
+            check(messages.findEdit(incoming).isEmpty(), "edit retained after deletion");
+            check(messages.findMessageById(newerEdit.messageId()).orElseThrow().deleted(), "edit control retained");
+            var lateEdit = new Message(UUID.randomUUID().toString(), recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            check(messages.importEdit(lateEdit, incoming, 3, new byte[]{9}), "late edit not acknowledged");
+            check(messages.findEdit(incoming).isEmpty(), "late edit resurrected deleted message");
+            check(messages.findMessageById(lateEdit.messageId()).orElseThrow().deleted(), "late edit payload retained");
+            check(!messages.importVisibleMessage(new Message(incoming, recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED")), "duplicate resurrected deleted message");
+
+            String earlyId = UUID.randomUUID().toString();
+            var earlyDelete = new Message(UUID.randomUUID().toString(), recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            check(messages.importDeletion(earlyDelete, earlyId), "early deletion rejected");
+            var earlyEdit = new Message(UUID.randomUUID().toString(), recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            check(messages.importEdit(earlyEdit, earlyId, 1, new byte[]{9}), "early deleted edit not acknowledged");
+            check(!messages.importVisibleMessage(new Message(earlyId, recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED")), "late original displayed");
+            check(messages.findMessageById(earlyId).orElseThrow().deleted(), "early deletion marker missing");
+
+            String scopedId = UUID.randomUUID().toString();
+            var scopedDelete = new Message(UUID.randomUUID().toString(), stranger.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
+            check(messages.importDeletion(scopedDelete, scopedId), "scoped deletion not recorded");
+            check(messages.importVisibleMessage(new Message(scopedId, recipient.nodeId(), sender.nodeId(),
+                    new byte[]{1}, new byte[]{2}, now, "RECEIVED")), "foreign early deletion suppressed message");
+            var localDeleteControl = new Message(UUID.randomUUID().toString(), sender.nodeId(), recipient.nodeId(),
+                    new byte[0], new byte[]{3}, now, "QUEUED", false, true);
+            check(!messages.deleteLocal(sender.nodeId(), recipient.nodeId(), scopedId, localDeleteControl),
+                    "receiver could revoke peer's message");
+            check(messages.deleteLocal(sender.nodeId(), recipient.nodeId(), scopedId, null),
+                    "local incoming deletion failed");
+            check(messages.deleteLocal(sender.nodeId(), recipient.nodeId(), pendingOriginal, localDeleteControl),
+                    "outgoing revocation failed");
+            check(messages.findMessageById(pendingEdit).orElseThrow().deleted(), "queued edit not canceled");
+            check(messages.findMessageById(localDeleteControl.messageId()).isPresent(), "deletion not queued");
+            check(!messages.markDelivered(pendingOriginal), "deleted status downgraded");
+            check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
+                    .noneMatch(Message::deleted), "deleted row visible in history");
+
             var outdated = new DatabaseManager(directory.resolve("outdated.db"));
             try (var connection = outdated.getConnection(); var statement = connection.createStatement()) {
                 statement.execute("CREATE TABLE old_messages(id TEXT)");

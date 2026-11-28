@@ -275,6 +275,45 @@ def run_network(classpath):
             wait("offline edit acknowledged", lambda: message_status(b, offline_edit_id) == "DELIVERED")
             assert message_status(b, offline_reply_id) == "READ"
             print("SPARK live and offline edit checks passed")
+
+            b.command("delete " + a.node_id + " " + direct_id + " local")
+            wait("local deletion", lambda: message_status(b, direct_id) == "DELETED")
+            assert message_status(a, direct_id) in ("DELIVERED", "READ")
+            assert b.scalar("SELECT local_payload IS NULL AND length(encrypted_payload)=0 "
+                            "FROM messages WHERE message_id=?", direct_id) == 1
+
+            b.command("delete " + a.node_id + " " + offline_reply_id + " both")
+            wait("author deleted edited reply", lambda: message_status(b, offline_reply_id) == "DELETED")
+            wait("live remote deletion", lambda: message_status(a, offline_reply_id) == "DELETED")
+            for node in (a, b):
+                assert node.scalar("SELECT COUNT(*) FROM message_edits WHERE message_id=?",
+                                   offline_reply_id) == 0
+                assert node.scalar("SELECT local_payload IS NULL AND length(encrypted_payload)=0 "
+                                   "FROM messages WHERE message_id=?", offline_reply_id) == 1
+                assert node.scalar("SELECT COUNT(*) FROM messages WHERE depends_on=? "
+                                   "AND status<>'DELETED'", offline_reply_id) == 0
+
+            a.stop()
+            before = {row[0] for row in b.rows(
+                "SELECT message_id FROM messages WHERE control=1 AND source_id=? AND destination_id=?",
+                b.node_id, a.node_id)}
+            b.command("delete " + a.node_id + " " + live_reply_id + " both")
+            wait("offline deletion applied locally", lambda: message_status(b, live_reply_id) == "DELETED")
+            delete_id = wait("deletion control queued", lambda: next(iter(
+                {row[0] for row in b.rows(
+                    "SELECT message_id FROM messages WHERE control=1 AND source_id=? AND destination_id=?",
+                    b.node_id, a.node_id)} - before), None))
+            wait("offline deletion placed", lambda: b.scalar(
+                "SELECT state FROM offline_placements WHERE message_id=?", delete_id) == "STORED")
+            b.stop()
+            a.start()
+            wait("offline deletion applied while author disconnected",
+                 lambda: message_status(a, live_reply_id) == "DELETED")
+            assert a.scalar("SELECT local_payload IS NULL AND length(encrypted_payload)=0 "
+                            "FROM messages WHERE message_id=?", live_reply_id) == 1
+            b.start()
+            wait("offline deletion acknowledged", lambda: message_status(b, delete_id) == "DELIVERED")
+            print("SPARK local, live and offline deletion checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():

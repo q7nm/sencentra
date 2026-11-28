@@ -435,6 +435,7 @@ public class MessageStorage {
                     connection.rollback();
                     return false;
                 }
+                String originalStatus = null;
                 try (var original = connection.prepareStatement("""
                         SELECT status FROM messages WHERE message_id=? AND source_id=? AND destination_id=?
                             AND control=0 AND status IN ('RECEIVED','DELETED')
@@ -443,19 +444,24 @@ public class MessageStorage {
                     original.setString(2, control.sourceId());
                     original.setString(3, control.destinationId());
                     try (var result = original.executeQuery()) {
-                        if (!result.next()) throw new SecurityException("Edit target is not an incoming message from this sender");
-                        if ("DELETED".equals(result.getString(1))) {
-                            try (var erase = connection.prepareStatement("""
-                                    UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL
-                                    WHERE message_id=? AND control=1
-                                    """)) {
-                                erase.setString(1, control.messageId());
-                                erase.executeUpdate();
-                            }
-                            connection.commit();
-                            return true;
-                        }
+                        if (result.next()) originalStatus = result.getString(1);
                     }
+                }
+                if ("DELETED".equals(originalStatus)
+                        || (originalStatus == null && hasPendingDeletion(connection, originalId,
+                                control.sourceId(), control.destinationId()))) {
+                    try (var erase = connection.prepareStatement("""
+                            UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL
+                            WHERE message_id=? AND control=1
+                            """)) {
+                        erase.setString(1, control.messageId());
+                        erase.executeUpdate();
+                    }
+                    connection.commit();
+                    return true;
+                }
+                if (originalStatus == null) {
+                    throw new SecurityException("Edit target is not an incoming message from this sender");
                 }
                 try (var link = connection.prepareStatement("UPDATE messages SET depends_on=? WHERE message_id=?")) {
                     link.setString(1, originalId);
