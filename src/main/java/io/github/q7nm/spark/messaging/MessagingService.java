@@ -59,6 +59,7 @@ public class MessagingService {
     private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
     private volatile Runnable fileOffersChanged = () -> {};
+    private volatile Consumer<io.github.q7nm.spark.messaging.model.ReceivedFileOffer> incomingFileHandler = file -> {};
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
     };
     private volatile Consumer<String> deliveryHandler = messageId -> {
@@ -123,6 +124,10 @@ public class MessagingService {
         }
 
         this.deliveryHandler = handler;
+    }
+
+    public void setIncomingFileHandler(Consumer<io.github.q7nm.spark.messaging.model.ReceivedFileOffer> handler) {
+        incomingFileHandler = Objects.requireNonNull(handler);
     }
 
     public void setFileOffersChanged(Runnable handler) {
@@ -442,7 +447,21 @@ public class MessagingService {
                         ? messageStorage.recordFileLifecycle(received, file.transferId(), file.type(), file.revision())
                         : messageStorage.recordFileDecision(received, file.transferId(),
                                 file.type() == FileControl.Type.ACCEPT);
-                if (inserted) notifyFileOffersChanged();
+                if (inserted) {
+                    notifyFileOffersChanged();
+                    if (file.type()==FileControl.Type.OFFER) {
+                        try {
+                            var row=messageStorage.findAttachment(received.messageId());
+                            if (row.isPresent() && "PENDING".equals(row.get().state())) {
+                                incomingFileHandler.accept(new io.github.q7nm.spark.messaging.model.ReceivedFileOffer(
+                                        received.messageId(),received.sourceId(),file.manifest().fileName(),
+                                        file.attachment().caption()));
+                            }
+                        } catch (SQLException | RuntimeException exception) {
+                            System.err.println("[spark] Incoming file notification unavailable");
+                        }
+                    }
+                }
                 return inserted;
             }
         }

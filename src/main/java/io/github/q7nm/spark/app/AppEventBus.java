@@ -35,7 +35,8 @@ final class AppEventBus implements AutoCloseable {
         if (closed || subscriptions.isEmpty()) return;
 
         boolean refresh = !(event instanceof AppEvent.MessageReceived)
-                && !(event instanceof AppEvent.MessageDelivered);
+                && !(event instanceof AppEvent.MessageDelivered)
+                && !(event instanceof AppEvent.NotificationRequested);
         Class<? extends AppEvent> type = event.getClass();
         if (refresh && !pendingRefreshes.add(type)) return;
 

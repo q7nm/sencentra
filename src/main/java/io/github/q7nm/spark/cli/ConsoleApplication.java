@@ -129,6 +129,9 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "history" -> showHistory(parts);
                 case "history-search" -> searchHistory(parts);
                 case "history-export" -> exportHistory(line);
+                case "notifications" -> manageNotifications(parts);
+                case "mute" -> muteNotifications(parts,true);
+                case "unmute" -> muteNotifications(parts,false);
                 case "history-search-next" -> nextHistorySearch(parts);
                 case "chats" -> showChats(parts);
                 case "read" -> markRead(parts);
@@ -575,6 +578,34 @@ public final class ConsoleApplication implements AutoCloseable {
                 + runtime.getChatService().getTypingPeers().contains(parts[1]));
     }
 
+    private void manageNotifications(String[] parts) throws Exception {
+        var service=runtime.getNotificationService();
+        var p=service.preferences();
+        if(parts.length!=1) {
+            if(parts.length!=3 || !("on".equals(parts[2]) || "off".equals(parts[2])))
+                throw new IllegalArgumentException("Usage: notifications [all|messages|files|previews|sound on|off]");
+            boolean v="on".equals(parts[2]);
+            var next=switch(parts[1]) {
+                case "all" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(v,p.messageAlerts(),p.fileAlerts(),p.previews(),p.sound());
+                case "messages" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),v,p.fileAlerts(),p.previews(),p.sound());
+                case "files" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),v,p.previews(),p.sound());
+                case "previews" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),v,p.sound());
+                case "sound" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),p.previews(),v);
+                default -> throw new IllegalArgumentException("Unknown notification preference");
+            };
+            service.configure(next);
+        }
+        System.out.println("Notifications: "+service.preferences());
+        System.out.println("Muted conversations: "+service.mutedPeers().size());
+        System.out.println("System notification display will be integrated with the desktop UI.");
+    }
+
+    private void muteNotifications(String[] parts,boolean muted) throws Exception {
+        if(parts.length!=2) throw new IllegalArgumentException("Usage: "+(muted?"mute":"unmute")+" <nodeId>");
+        runtime.getNotificationService().setMuted(parts[1],muted);
+        System.out.println("Conversation notifications "+(muted?"muted":"enabled")+".");
+    }
+
     private void exportHistory(String line) throws Exception {
         String[] parts=line.trim().split("\\s+",4);
         if (parts.length!=4) throw new IllegalArgumentException("Usage: history-export <nodeId> <txt|json> <path>");
@@ -1015,6 +1046,9 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
         printCommand("history-search <nodeId|*> <query>", "Search local history without marking as read");
         printCommand("history-search-next", "Continue the previous history search");
+        printCommand("notifications [all|messages|files|previews|sound on|off]", "Configure desktop notification preferences");
+        printCommand("mute <nodeId>", "Mute notifications for a conversation");
+        printCommand("unmute <nodeId>", "Unmute notifications for a conversation");
         printCommand("history-export <nodeId> <txt|json> <path>", "Export readable unencrypted history after confirmation");
         printCommand("read <nodeId>", "Mark the whole conversation as read");
         printCommand("quit", "Stop SPARK");

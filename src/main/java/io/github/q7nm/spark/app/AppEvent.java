@@ -31,6 +31,9 @@ public sealed interface AppEvent {
     record MessageReceived(ReceivedMessage message) implements AppEvent {
     }
 
+    record NotificationRequested(io.github.q7nm.spark.app.notifications.NotificationNotice notice) implements AppEvent {
+    }
+
     record MessageDelivered(String messageId) implements AppEvent {
     }
 }

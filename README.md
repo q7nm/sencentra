@@ -415,3 +415,8 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Export a conversation
 
 `history-export <nodeId> <txt|json> <path>` exports one conversation in chronological order, including full current text, message IDs, replies, edits and attachment names/metadata (not file bytes). Type `EXPORT` when prompted: the output is **not encrypted** and can be read by anyone with file access. It never includes keys, deleted content, hidden controls or other conversations, and does not mark messages read. Use an existing destination directory and a new filename ending in `.txt` or `.json` on a hard-link capable filesystem. A temporary plaintext file may remain after a crash. Backups remain encrypted and are separate from export.
+
+
+## Notification preferences
+
+`notifications` shows settings. `notifications all|messages|files|previews|sound on|off` sets an individual preference (for example `notifications previews on`). `mute <nodeId>` and `unmute <nodeId>` control alerts for an individual chat. Preferences survive restart. Message and incoming file alerts are enabled by default; sensitive previews and sound are disabled. The portable core emits separate notification requests without changing unread or delivery state. Native Linux, Windows and macOS notifications and active-window tracking will be connected and verified in the GTK stage; the current console does not display system notifications.

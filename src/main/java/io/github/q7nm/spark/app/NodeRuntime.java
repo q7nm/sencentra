@@ -89,6 +89,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final InetAddress bindAddress;
     private final PeerStorage peerStorage;
     private final SettingsStorage settingsStorage;
+    private final io.github.q7nm.spark.app.notifications.NotificationService notifications;
     private final RelayStorage relayStorage;
     private final StorageCapacityService storageCapacity;
     private final PeerAnnouncementService announcementService;
@@ -168,6 +169,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.peerStorage.deleteExpiredAddresses(
                 System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         this.settingsStorage = new SettingsStorage(databaseManager);
+        this.notifications = new io.github.q7nm.spark.app.notifications.NotificationService(settingsStorage);
         this.relayStorage = new RelayStorage(databaseManager, settingsStorage);
         this.lanEnabled = Boolean.parseBoolean(settingsStorage
                 .findSetting("lan_discovery_enabled").orElse("true"));
@@ -310,8 +312,14 @@ public final class NodeRuntime implements AutoCloseable {
         });
         messagingService.subscribeConversations(() ->
                 events.publish(new AppEvent.ConversationsChanged()));
-        messagingService.setMessageHandler(message ->
-                events.publish(new AppEvent.MessageReceived(message)));
+        messagingService.setMessageHandler(message -> {
+            events.publish(new AppEvent.MessageReceived(message));
+            notifications.incomingMessage(message).ifPresent(notice ->
+                    events.publish(new AppEvent.NotificationRequested(notice)));
+        });
+        messagingService.setIncomingFileHandler(file ->
+                notifications.incomingFile(file).ifPresent(notice ->
+                    events.publish(new AppEvent.NotificationRequested(notice))));
         messagingService.setDeliveryHandler(messageId ->
                 events.publish(new AppEvent.MessageDelivered(messageId)));
         routingTable.setChangeHandler(() -> events.publish(new AppEvent.RoutesChanged()));
@@ -618,6 +626,10 @@ public final class NodeRuntime implements AutoCloseable {
         }
         Route route = candidates.get(rank - 1);
         return routeProbeService.probeRoute(route);
+    }
+
+    public io.github.q7nm.spark.app.notifications.NotificationService getNotificationService() {
+        return notifications;
     }
 
     public Runnable subscribe(Consumer<AppEvent> listener) {
