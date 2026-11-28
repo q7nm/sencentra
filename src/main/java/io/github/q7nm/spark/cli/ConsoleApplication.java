@@ -355,9 +355,12 @@ public final class ConsoleApplication implements AutoCloseable {
 
     private void fileProgress(String[] parts) throws Exception {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-progress <transferId>");
-        var progress = runtime.getLiveFiles().snapshot(parts[1]);
-        System.out.println("File progress: " + progress.confirmedBytes() + "/" + progress.totalBytes()
-                + " bytes; " + (progress.delivered() ? "DELIVERED" : progress.paused() ? "PAUSED" : "TRANSFERRING"));
+        var progress = runtime.getFileTransfers().attachment(parts[1])
+                .orElseThrow(() -> new IllegalArgumentException("Unknown attachment"));
+        System.out.println("File progress: " + progress.confirmedBytes() + "/" + progress.size()
+                + " bytes; " + progress.phase()
+                + "; localPaused=" + progress.localPaused() + "; remotePaused=" + progress.remotePaused()
+                + "; localCopy=" + progress.localCopyAvailable() + "; exported=" + progress.exported());
     }
 
     private void saveFile(String[] parts) throws Exception {

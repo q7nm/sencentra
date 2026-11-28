@@ -624,23 +624,61 @@ public class MessageStorage {
                 result.getLong(5), result.getLong(6), result.getInt(7)!=0, result.getInt(8)!=0, result.getInt(9)!=0);
     }
 
-    public record AttachmentRow(byte[] metadata, String state, boolean delivered, boolean paused, String spoolState) {
+    public record AttachmentRow(byte[] metadata, String sourceId, String destinationId,
+            String state, boolean delivered, boolean sourcePaused, boolean destinationPaused,
+            String spoolState, boolean exported, int prefix, int selectiveCount, int selectiveLast,
+            long receivedBytes) {
         public AttachmentRow { metadata = metadata.clone(); }
         @Override public byte[] metadata() { return metadata.clone(); }
+        public boolean paused() { return sourcePaused || destinationPaused; }
+
+        public long confirmedBytes(io.github.q7nm.spark.files.crypto.FileManifest manifest, boolean outgoing) {
+            if (!manifest.sourceId().equals(sourceId) || !manifest.destinationId().equals(destinationId))
+                throw new IllegalArgumentException("Invalid attachment participants");
+            if (delivered) return manifest.size();
+            if (!"ACCEPTED".equals(state)) return 0;
+            if (!outgoing) {
+                if (receivedBytes<0 || receivedBytes>manifest.size())
+                    throw new IllegalStateException("Invalid received byte count");
+                return receivedBytes;
+            }
+            int chunks=manifest.chunkCount();
+            int chunkBytes=io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_BYTES;
+            if(prefix<0 || prefix>chunks || selectiveCount<0 || selectiveCount>chunks-prefix
+                    || (selectiveCount==0 && selectiveLast!=-1)
+                    || (selectiveCount>0 && (selectiveLast<prefix || selectiveLast>=chunks)))
+                throw new IllegalStateException("Invalid selective file progress");
+            long bytes=Math.min(manifest.size(),(long)prefix*chunkBytes)+(long)selectiveCount*chunkBytes;
+            if(selectiveCount>0 && selectiveLast==chunks-1)
+                bytes-=chunkBytes-manifest.plaintextBytes(selectiveLast);
+            if(bytes>manifest.size()) throw new IllegalStateException("Invalid confirmed byte count");
+            return bytes;
+        }
     }
 
     public Optional<AttachmentRow> findAttachment(String messageId) throws SQLException {
         try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement("""
-                SELECT m.attachment_metadata, COALESCE(f.state,m.attachment_terminal,'EXPIRED') AS attachment_state,
-                    COALESCE(f.delivered,0),COALESCE(f.source_paused,0) OR COALESCE(f.destination_paused,0),s.state
+                SELECT m.attachment_metadata,m.source_id,m.destination_id,
+                    COALESCE(f.state,m.attachment_terminal,'EXPIRED') AS attachment_state,
+                    COALESCE(f.delivered,0),COALESCE(f.source_paused,0),COALESCE(f.destination_paused,0),
+                    s.state,s.exported_at IS NOT NULL,COALESCE(f.next_chunk,0),
+                    (SELECT COUNT(*) FROM file_chunk_confirmations c
+                        WHERE c.transfer_id=m.message_id AND c.chunk_index>=f.next_chunk),
+                    COALESCE((SELECT MAX(c.chunk_index) FROM file_chunk_confirmations c
+                        WHERE c.transfer_id=m.message_id AND c.chunk_index>=f.next_chunk),-1),
+                    CASE WHEN s.direction='IN' THEN s.stored_bytes-length(s.sealed_metadata)
+                        -29*(SELECT COUNT(*) FROM file_spool_chunks c WHERE c.transfer_id=s.transfer_id)
+                        ELSE 0 END
                 FROM messages m LEFT JOIN file_offers f ON f.transfer_id=m.message_id
                     LEFT JOIN file_spools s ON s.transfer_id=m.message_id
+                        AND s.source_id=m.source_id AND s.destination_id=m.destination_id
                 WHERE m.message_id=? AND m.attachment_metadata IS NOT NULL AND m.status<>'DELETED'
                 """)) {
             query.setString(1, messageId);
             try (var row = query.executeQuery()) {
-                return row.next() ? Optional.of(new AttachmentRow(row.getBytes(1),row.getString(2),
-                        row.getInt(3)!=0,row.getInt(4)!=0,row.getString(5))) : Optional.empty();
+                return row.next() ? Optional.of(new AttachmentRow(row.getBytes(1),row.getString(2),row.getString(3),
+                        row.getString(4),row.getInt(5)!=0,row.getInt(6)!=0,row.getInt(7)!=0,row.getString(8),
+                        row.getInt(9)!=0,row.getInt(10),row.getInt(11),row.getInt(12),row.getLong(13))) : Optional.empty();
             }
         }
     }

@@ -814,6 +814,35 @@ public class MessagingService {
         }
     }
 
+    public java.util.Optional<FileAttachment> findFileAttachment(String transferId) throws Exception {
+        var found=messageStorage.findAttachment(transferId);
+        if(found.isEmpty()) return java.util.Optional.empty();
+        var row=found.get();
+        if(!(identity.nodeId().equals(row.sourceId()) || identity.nodeId().equals(row.destinationId())))
+            throw new SecurityException("Foreign attachment");
+        byte[] sealed=row.metadata();
+        byte[] plain=null;
+        try {
+            plain=historyEncryptionService.decrypt(sealed,transferId,row.sourceId(),row.destinationId());
+            var manifest=FileAttachmentMetadata.decode(plain).manifest();
+            if(!transferId.equals(manifest.transferId())) throw new GeneralSecurityException("Invalid attachment context");
+            return java.util.Optional.of(attachmentView(row,manifest));
+        } finally {
+            Arrays.fill(sealed,(byte)0);
+            if(plain!=null) Arrays.fill(plain,(byte)0);
+        }
+    }
+
+    private FileAttachment attachmentView(MessageStorage.AttachmentRow row,FileManifest manifest) throws GeneralSecurityException {
+        if(!manifest.sourceId().equals(row.sourceId()) || !manifest.destinationId().equals(row.destinationId()))
+            throw new GeneralSecurityException("Invalid attachment participants");
+        boolean outgoing=identity.nodeId().equals(manifest.sourceId());
+        return new FileAttachment(manifest.transferId(),manifest.fileName(),manifest.mediaType(),manifest.size(),
+                row.state(),row.delivered(),outgoing,outgoing?row.sourcePaused():row.destinationPaused(),
+                outgoing?row.destinationPaused():row.sourcePaused(),row.spoolState(),
+                row.confirmedBytes(manifest,outgoing),row.exported());
+    }
+
     private ConversationMessage toAttachmentMessage(Message message, String peerId) throws Exception {
         var row = messageStorage.findAttachment(message.messageId()).orElseThrow();
         byte[] local = row.metadata();
@@ -845,8 +874,7 @@ public class MessagingService {
                     Arrays.fill(encrypted, (byte) 0);
                 }
             }
-            var attachment = new FileAttachment(message.messageId(), manifest.fileName(), manifest.mediaType(),
-                    manifest.size(), row.state(), row.delivered(), row.paused(), row.spoolState());
+            var attachment = attachmentView(row,manifest);
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(), caption,
                     message.createdAt(), message.status(), identity.nodeId().equals(message.sourceId()), message.unread(),
                     metadata.replyToMessageId(), revision, attachment);

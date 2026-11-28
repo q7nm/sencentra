@@ -119,6 +119,13 @@ public final class FileTransferService implements AutoCloseable {
         }
     }
 
+    public java.util.Optional<io.github.q7nm.spark.messaging.model.FileAttachment> attachment(String transferId) throws Exception {
+        ensureOpen();
+        if(transferId==null || !java.util.UUID.fromString(transferId).toString().equals(transferId))
+            throw new IllegalArgumentException("Invalid file transfer ID");
+        return messaging.findFileAttachment(transferId);
+    }
+
     public synchronized List<FileOffer> list(int limit, int offset) throws Exception {
         ensureOpen();
         var result = new ArrayList<FileOffer>();

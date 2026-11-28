@@ -49,7 +49,8 @@ public final class FileShardProgressCheck {
             var store=new FileShardPlacementStorage(db);
             var progress=new FileProgressStorage(db);
             String transfer=manifest.transferId(), a=sender.nodeId(), b=recipient.nodeId();
-            messages.recordFileOffer(message(transfer,a,b,now,true),now);
+            messages.recordFileOffer(message(transfer,a,b,now,true),now,new byte[]{3});
+            require(messages.findAttachment(transfer).orElseThrow().confirmedBytes(manifest,true)==0,"pending attachment progress");
             var finalMessage=message(id(),b,a,now,false);
             reject(SecurityException.class,()->messages.recordFileCompletion(finalMessage,transfer,manifest.chunkCount()));
             require(messages.findMessageById(finalMessage.messageId()).isEmpty(),"pending completion retained");
@@ -68,6 +69,7 @@ public final class FileShardProgressCheck {
             require(progress.find(transfer).orElseThrow().nextChunk()==0,"gap skipped");
             require(store.confirmed(manifest).cardinality()==2,"selective count");
             require(progress.confirmedBytes(manifest)==2L*FileManifest.CHUNK_BYTES,"selective byte progress");
+            require(messages.findAttachment(transfer).orElseThrow().confirmedBytes(manifest,true)==2L*FileManifest.CHUNK_BYTES,"attachment selective progress");
             require(!progress.find(transfer).orElseThrow().delivered(),"receipt completed file");
             require(progress.acknowledge(transfer,a,b,0,manifest.chunkCount()),"live gap ACK");
             require(progress.find(transfer).orElseThrow().nextChunk()==3,"merged prefix");
@@ -77,9 +79,35 @@ public final class FileShardProgressCheck {
             require(messages.recordFileCompletion(finalMessage,transfer,manifest.chunkCount()),"whole-file completion");
             require(progress.find(transfer).orElseThrow().delivered() && progress.find(transfer).orElseThrow().nextChunk()==4,"final proof did not complete");
             require(progress.confirmedBytes(manifest)==manifest.size(),"final byte progress");
+            require(messages.findAttachment(transfer).orElseThrow().confirmedBytes(manifest,true)==manifest.size(),"attachment final progress");
             require(!messages.recordFileCompletion(finalMessage,transfer,manifest.chunkCount()),"completion replay");
             require(!store.acceptReceipt(a,relay.nodeId(),manifest,receipt,now+2),"late receipt updated delivered file");
 
+            var tailManifest=new FileManifest(id(),a,b,now,"tail.bin","application/octet-stream",
+                    2L*FileManifest.CHUNK_BYTES+1,"a".repeat(64));
+            String tailId=tailManifest.transferId();
+            messages.recordFileOffer(message(tailId,a,b,now,true),now,new byte[]{3});
+            messages.recordFileDecision(message(id(),b,a,now,false),tailId,true);
+            var tailHeader=FileShardHeader.create(sender,tailManifest,id(),relay.nodeId(),
+                    new FileShardHeader.Range(tailManifest.size(),2,1),now,now+FileShardHeader.DEFAULT_RETENTION,new byte[32]);
+            require(store.begin(tailManifest,tailHeader,now) && store.markCommitting(tailHeader.reservationId(),now),"tail placement");
+            require(store.acceptReceipt(a,relay.nodeId(),tailManifest,FileShardReceipt.create(recipient,tailHeader),now),"tail receipt");
+            require(messages.findAttachment(tailId).orElseThrow().confirmedBytes(tailManifest,true)==1,"partial final chunk overcount");
+            require(progress.acknowledge(tailId,a,b,0,tailManifest.chunkCount()),"tail prefix");
+            require(messages.findAttachment(tailId).orElseThrow().confirmedBytes(tailManifest,true)==FileManifest.CHUNK_BYTES+1,
+                    "prefix plus short tail progress");
+            var view=new io.github.q7nm.spark.messaging.model.FileAttachment(tailId,"tail.bin","application/octet-stream",
+                    tailManifest.size(),"ACCEPTED",false,true,false,true,"COMPLETE",1,false);
+            require(view.phase()==io.github.q7nm.spark.messaging.model.FileAttachment.Phase.PAUSED
+                    && view.canPause() && !view.canResume() && !view.canExport() && view.canCancel(),"remote pause capabilities");
+            var zero=new io.github.q7nm.spark.messaging.model.FileAttachment(id(),"empty.bin","application/octet-stream",0,
+                    "ACCEPTED",false,false,false,false,"COMPLETE",0,false);
+            require(zero.phase()==io.github.q7nm.spark.messaging.model.FileAttachment.Phase.VERIFYING
+                    && !zero.canExport(),"zero-byte file not yet delivered");
+            var removed=new io.github.q7nm.spark.messaging.model.FileAttachment(id(),"removed.bin","application/octet-stream",1,
+                    "ACCEPTED",true,false,false,false,null,1,false);
+            require(removed.phase()==io.github.q7nm.spark.messaging.model.FileAttachment.Phase.DELIVERED
+                    && !removed.canRemove() && !removed.canExport(),"retired file capabilities");
             String cancelled=id();
             messages.recordFileOffer(message(cancelled,a,b,now,true),now);
             messages.recordFileDecision(message(id(),b,a,now,false),cancelled,true);
@@ -99,6 +127,7 @@ public final class FileShardProgressCheck {
             }
         }
         System.out.println("SPARK mixed file progress and authenticated final completion checks passed");
+        System.out.println("SPARK attachment view, exact selective bytes and action capability checks passed");
     }
     private static Message message(String id,String source,String destination,long now,boolean outgoing){
         return new Message(id,source,destination,outgoing?new byte[0]:new byte[]{1},

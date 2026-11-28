@@ -876,6 +876,13 @@ def run_live_files(classpath):
         def delivered(node, transfer):
             return node.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 1
 
+        def assert_progress(node, transfer, expected):
+            marker="File progress: "+expected
+            count=node.log.read_text(encoding="utf-8").count(marker)
+            node.command("file-progress "+transfer)
+            wait("file progress view "+node.name+" "+expected,lambda:
+                 node.log.read_text(encoding="utf-8").count(marker)>count)
+
         def assert_relay_only(node, other):
             marker = "Known peers"
             def output():
@@ -921,6 +928,8 @@ def run_live_files(classpath):
                 == [(a.advertised_host, a.port)])
             transfer = offer(source)
             wait("manual offer pending", lambda: state(b, transfer) == "PENDING")
+            assert_progress(a,transfer,"0/"+str(len(original))+" bytes; PENDING; localPaused=false; remotePaused=false; localCopy=true; exported=false")
+            assert_progress(b,transfer,"0/"+str(len(original))+" bytes; PENDING; localPaused=false; remotePaused=false; localCopy=false; exported=false")
             assert_relay_only(a, b)
             assert_relay_only(b, a)
             assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", transfer) == 0
@@ -948,6 +957,8 @@ def run_live_files(classpath):
             a.command("file-resume " + transfer)
             wait("sender resumes its own pause", lambda: b.scalar(
                 "SELECT source_paused FROM file_offers WHERE transfer_id=?", transfer) == 0)
+            assert_progress(a,transfer,"0/"+str(len(original))+" bytes; PAUSED; localPaused=false; remotePaused=true")
+            assert_progress(b,transfer,"0/"+str(len(original))+" bytes; PAUSED; localPaused=true; remotePaused=false")
             set_relay_limit(100)
             time.sleep(2)
             assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?", transfer) == 0
@@ -969,6 +980,7 @@ def run_live_files(classpath):
             wait("verified export", lambda: b.scalar(
                 "SELECT exported_at FROM file_spools WHERE transfer_id=?", transfer))
             assert export.read_bytes() == original
+            assert_progress(b,transfer,str(len(original))+"/"+str(len(original))+" bytes; DELIVERED; localPaused=false; remotePaused=false; localCopy=true; exported=true")
             b.stop()
             b.start()
             assert delivered(b, transfer)
@@ -982,6 +994,7 @@ def run_live_files(classpath):
             wait("empty file delivered", lambda: delivered(a, empty_id))
             assert delivered(b, empty_id)
             assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?", empty_id) == 0
+            assert_progress(b,empty_id,"0/0 bytes; DELIVERED")
             cancelled = offer(source)
             wait("cancellable offer", lambda: state(b, cancelled) == "PENDING")
             a.command("file-cancel " + cancelled)
@@ -989,6 +1002,8 @@ def run_live_files(classpath):
             wait("cancel releases outgoing spool", lambda: a.scalar(
                 "SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", cancelled) == 0)
             assert state(a, cancelled) == "CANCELLED"
+            assert_progress(b,cancelled,"0/"+str(len(original))+" bytes; CANCELLED")
+            print("SPARK file attachment progress and bilateral pause view checks passed")
             assert source.read_bytes() == original and export.read_bytes() == original
             print("SPARK live file pause, resume and cancellation checks passed")
             print("SPARK live encrypted file transfer checks passed")
@@ -1338,6 +1353,8 @@ def run_mixed_files(classpath):
             assert s.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?",tail[0])==0
             assert not delivered(b,transfer)
             assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?",transfer)=="RECEIVING"
+            b.command("file-progress "+transfer)
+            wait("recipient selective progress view",lambda: "File progress: 983040/1966080 bytes; TRANSFERRING" in b.log.read_text(encoding="utf-8"))
             tail_ciphertext=received(transfer)
             b.stop()
             b.start()
@@ -1349,6 +1366,8 @@ def run_mixed_files(classpath):
                 == [(4,),(5,),(6,),(7,)])
             assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?",transfer)==0
             assert not delivered(a,transfer)
+            a.command("file-progress "+transfer)
+            wait("sender selective progress view",lambda: "File progress: 983040/1966080 bytes; TRANSFERRING" in a.log.read_text(encoding="utf-8"))
             transit(s,100)
             wait("missing head arrives by recovered live route",lambda: delivered(a,transfer) and delivered(b,transfer))
             assert a.scalar("SELECT next_chunk FROM file_offers WHERE transfer_id=?",transfer)==8

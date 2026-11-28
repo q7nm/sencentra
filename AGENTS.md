@@ -4,12 +4,12 @@
 
 ## 1. Точка продолжения
 
-Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Родитель текущей итерации `68f05453e9a48c9f0d2446545bc4c12637e63825`.
+Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Родитель текущей итерации `94170439f85374a58bf787695530a31dc1a5f68e`.
 
-- **Точка продолжения: 15.7.4, проверить `file-images file-lifecycle`, затем 15.8 (API/CLI, события, прогресс и итоговые проверки).** Владелец подтвердил 15.7.3 («Работает»); добавлены mixed offline image/history/delete и visible expiry/prune regression, проверка ожидается.
-- **CI:** 68f0545 / 46134528155 и 86da736 / 46133812220 in_progress; daba353 / 46133195667 failure (известный устаревший FileExpiryCheck, исправлен на 86da736 и подтверждён владельцем); d29455b / 46132736585, d05c75a / 46132255207 completed/success. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
-- SQLite schema **14**, без миграций. История вложений, удаление и обработка изображений подтверждены владельцем; дополнительные комплексные проверки ожидаются.
-- **Общий прогресс: 14/23 этапов закрыты; этап 15 в работе; этапы 16–23 предстоят.** Внутри этапа 15: 6 из 8 подэтапов закрыты, 15.7 в работе (15.7.1–15.7.3 подтверждены, 15.7.4 ожидает проверки), 15.8 предстоит. Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
+- **Точка продолжения: 15.8a, проверить `file-progress file-live file-offline`, затем 15.8b (bounded async API для GTK, подготовка/экспорт и события), 15.8c итоговая проверка.** Владелец прислал успешный полный вывод file-images/file-lifecycle на 9417043; 15.7 закрыт. Unified attachment progress view реализован, проверка ожидается.
+- **CI:** 9417043 / 46134768320 и 68f0545 / 46134528155 in_progress; 86da736 / 46133812220 completed/success; daba353 / 46133195667 failure (исправлен 86da736); d29455b / 46132736585 completed/success. Проверять актуальный HEAD/runs, новые failures сначала разбирать.
+- SQLite schema **14**, без миграций. История вложений, удаление, обработка изображений и комплексная проверка подтверждены владельцем; unified progress view ожидает проверки.
+- **Общий прогресс: 14/23 этапов закрыты; этап 15 в работе; этапы 16–23 предстоят.** Внутри этапа 15: 7 из 8 подэтапов закрыты, 15.8 в работе (15.8a реализован, проверка ожидается). Единственный актуальный порядок, нумерация и правила подсчёта — раздел 10. Исторические номера оставлены только для сопоставления с прежними коммитами и журналом.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
 
 
@@ -226,7 +226,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 12 | Редактирование сообщений | №4 | Закрыт |
 | 13 | Удаление сообщений | №5 | Закрыт |
 | 14 | Индикатор набора текста | №2 | Закрыт |
-| 15 | Передача файлов и изображений | №6 | В работе: 15.7.4, комплексные проверки |
+| 15 | Передача файлов и изображений | №6 | В работе: 15.8a, единое состояние и прогресс |
 | 16 | Смена мастер-пароля | №13 | Предстоит; основа VaultManager есть |
 | 17 | Ручное и автоматическое резервное копирование, восстановление | №14 | Предстоит |
 | 18 | Поиск по истории | №7 | Предстоит |
@@ -276,10 +276,10 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 15.4 | Онлайн-передача, authenticated ACK, сохранение прогресса | 6.3b | Закрыт |
 | 15.5 | Учёт транзита, смена маршрута, возобновление, пауза, отмена и истечение | 6.4 | Закрыт |
 | 15.6 | Распределённое офлайн-хранение, репликация, импорт, квитанции, смешанная доставка | 6.5 | Закрыт; основной и mixed/disjoint сценарии подтверждены владельцем |
-| 15.7 | Вложения в истории, ответы на них, удаление файлов и сообщений, оригинал/сжатие изображений | 6.6 | В работе: 15.7.1–15.7.3 подтверждены, 15.7.4 ожидает проверки |
-| 15.8 | API/CLI, события и прогресс для GTK, итоговые сетевые и ресурсные проверки файлов | 6.7 | Предстоит |
+| 15.7 | Вложения в истории, ответы на них, удаление файлов и сообщений, оригинал/сжатие изображений | 6.6 | Закрыт; все четыре технических шага подтверждены владельцем |
+| 15.8 | API/CLI, события и прогресс для GTK, итоговые сетевые и ресурсные проверки файлов | 6.7 | В работе: 15.8a реализован, проверка ожидается |
 
-Итого внутри этапа 15: **6/8 закрыты**, 1 в работе (15.7), 1 предстоит (15.8). Общий счётчик остаётся 14/23 до закрытия всего этапа 15. Владелец явно подтвердил mixed regression; полный CI актуального HEAD ещё проверяется.
+Итого внутри этапа 15: **7/8 закрыты**, 1 в работе (15.8). Общий счётчик остаётся 14/23 до закрытия всего этапа 15. Владелец явно подтвердил mixed regression; полный CI актуального HEAD ещё проверяется.
 
 ### 15.7: согласованная архитектура вложений (28.11.2026)
 
@@ -691,3 +691,11 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 - В существующий file-images suite добавлен run_offline_image_history: три реальных процесса, live file transit0 and initially file storage0, compressed PNG with private metadata, caption edit and manual acceptance, stop recipient, enable storage, commit FILE shard, stop sender, restart recipient and recover using relay alone. Verify durable shard receipt and release, authenticated final proof stored offline before key retirement, export dimensions/alpha and stripped metadata; remove recipient copy and key, restart, history+caption retained, reply to retired attachment placed offline. Stop recipient, restart sender, receive final proof and reply, author deletes image message both while recipient offline, durable deletion via relay, restart recipient and assert tombstones/no spool/no offer/no edits, text reply remains, original/export bytes unchanged. No test claim about remote forensic deletion; committed remote objects subject to receipt/lease; no real crash simulation.
 - FileExpiryCheck adds visible attachment expiry: queued OFFER expires, maintenance retires original key/wire payload, metadata retained, terminal row pruned across bounded pages, archived EXPIRED still visible, late ACCEPT cannot revive. Uses existing synthetic component fixture encrypted metadata; actual encrypted metadata and offline lifecycle covered by process scenario. Existing tests retained.
 - Target `python3 scripts/check_pre_gui.py --only file-images file-lifecycle`; expected `SPARK offline image history, key retirement and remote deletion checks passed` plus existing image/expiry/lifecycle checks. Full Java25/Maven execution not performed by agent. After target/CI verify close 15.7 (7/8 file stages) and implement 15.8: bounded safe UI-facing file API, status/confirmed bytes/events (including local preparation progress if practical), command consistency, audit cross-platform and resource/cancellation tests. Do not claim GTK or full security audit done. Profile and known-peer picker remain 21/23.
+
+
+### Журнал: 15.8a, unified attachment progress view (28.11.2026)
+
+- Владелец прислал полный успешный вывод file-images/file-lifecycle на 9417043, включая offline image history/retirement/remote deletion и expiry replay. 15.7 закрыт, 14/23 основных, 7/8 файловых. CI 9417043/68f0545 pending, 86da736 success. Schema 14, wire unchanged, no dependencies.
+- FileAttachment extends immutable UI DTO: size, confirmedBytes, outgoing, localPaused/remotePaused separately, spoolState, exported, derived phase (PENDING/TRANSFERRING/PAUSED/VERIFYING/DELIVERED/REJECTED/CANCELLED/EXPIRED), localCopyAvailable, canDecide/Pause/Resume/Cancel/Export/Remove. Pause owned separately, canResume only own flag; empty accepted and all bytes confirmed but no final proof are VERIFYING; delivered distinct. Terminal undelivered progress zero, archived metadata remains readable; exported flag reflects current spool record only, no claim external copy exists after spool deleted. Capability hints are snapshots, actual mutations still validate. No file key/hash or byte payload exposed.
+- MessageStorage.findAttachment reads metadata, participants, lifecycle, local spool fields, prefix + selective count/max, incoming stored bytes minus metadata and AEAD overhead/count in one SQL snapshot; no encrypted chunk material loaded; correct short tail adjustment, no double count or new schema. MessagingService.findFileAttachment decrypts only history metadata, validates participants/UUID, returns Optional safe DTO; toAttachmentMessage shares attachmentView mapping. FileTransferService.attachment(transferId) validates canonical UUID and reads without synchronized heavy-operation lock, returns empty deleted/unknown. CLI file-progress now works before accept, after cancellation/expiry, removed copy and mixed progress, prints role-specific pause/copy/export. Existing internal live snapshot retained for compatibility within code, not recommended GUI path; next 15.8b unify facade and remove redundant public dependency where appropriate. Existing coalesced AppEvent.FileTransfersChanged refresh event unchanged, UI must re-query and marshal to UI thread. 
+- FileShardProgressCheck uses actual signed receipts to check metadata view selective full chunks, short tail and prefix+tail, final proof, phase/capabilities/zero bytes. Existing run_live_files checks pending, bilateral pause, delivered/exported, zero byte, cancelled CLI; run_mixed_files checks both endpoints report exact selective half during offline recovery before re-enabling live transit. Expected `SPARK attachment view, exact selective bytes and action capability checks passed`, `SPARK file attachment progress and bilateral pause view checks passed`. Target `python3 scripts/check_pre_gui.py --only file-progress file-live file-offline`. No local Java25/Maven execution in agent environment. Next 15.8b bounded asynchronous UI operation API, preparation/export progress and event lifecycle, then 15.8c final focused regression and CI. Technical steps do not change roadmap denominator. 
