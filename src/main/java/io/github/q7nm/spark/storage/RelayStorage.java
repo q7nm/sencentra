@@ -113,6 +113,14 @@ public final class RelayStorage {
 
     public synchronized Optional<Reservation> reserve(String ownerId, String destinationId,
             Kind kind, long bytes, long retentionMillis) throws SQLException, IOException {
+        return reserve(ownerId, destinationId, kind, bytes, retentionMillis, UUID.randomUUID().toString());
+    }
+
+    public synchronized Optional<Reservation> reserve(String ownerId, String destinationId,
+            Kind kind, long bytes, long retentionMillis, String reservationId) throws SQLException, IOException {
+        if (!UUID.fromString(reservationId).toString().equals(reservationId)) {
+            throw new IllegalArgumentException("Invalid reservation ID");
+        }
         validateId(ownerId);
         validateId(destinationId);
         Objects.requireNonNull(kind);
@@ -127,6 +135,17 @@ public final class RelayStorage {
             transaction.execute("BEGIN IMMEDIATE");
             try {
                 cleanup(connection, now);
+                try (var existing = connection.prepareStatement("""
+                        SELECT 1 FROM relay_reservations WHERE reservation_id=?
+                        """)) {
+                    existing.setString(1, reservationId);
+                    try (var result = existing.executeQuery()) {
+                        if (result.next()) {
+                            transaction.execute("COMMIT");
+                            return Optional.empty();
+                        }
+                    }
+                }
                 Capacity capacity = capacity(connection, limits);
                 long available = kind == Kind.FILE ? capacity.fileAvailable() : capacity.available();
                 long ownerBytes;
@@ -147,7 +166,7 @@ public final class RelayStorage {
                     transaction.execute("COMMIT");
                     return Optional.empty();
                 }
-                var reservation = new Reservation(UUID.randomUUID().toString(), ownerId,
+                var reservation = new Reservation(reservationId, ownerId,
                         destinationId, kind, bytes, now + Math.min(retentionMillis, UPLOAD_WINDOW_MILLIS),
                         now + retentionMillis);
                 try (var insert = connection.prepareStatement("""

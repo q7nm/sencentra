@@ -25,6 +25,7 @@ public final class StorageCapacityService {
     private final PeerManager peers;
     private final ObjectMapper mapper;
     private final RelayStorage storage;
+    private final RelayUploadService uploads;
     private final ConcurrentHashMap<String, Pending> pending = new ConcurrentHashMap<>();
 
     public StorageCapacityService(NodeIdentity identity, PeerManager peers,
@@ -33,6 +34,11 @@ public final class StorageCapacityService {
         this.peers = peers;
         this.mapper = mapper;
         this.storage = storage;
+        this.uploads = new RelayUploadService(identity, peers, mapper, storage);
+    }
+
+    public RelayUploadService uploads() {
+        return uploads;
     }
 
     public CompletableFuture<StorageCapacityPayload> query(String peerId) {
@@ -65,6 +71,11 @@ public final class StorageCapacityService {
                 || packet.requestId() == null || !packet.path().isEmpty()
                 || packet.ttl() != 0 || packet.hopIndex() != 0) {
             throw new SecurityException("Invalid storage capacity packet");
+        }
+
+        if (packet.type() == PacketType.STORAGE_UPLOAD || packet.type() == PacketType.STORAGE_UPLOAD_RESULT) {
+            uploads.handle(packet, peerId, connection, peerKey);
+            return;
         }
 
         if (packet.type() == PacketType.STORAGE_QUERY) {
