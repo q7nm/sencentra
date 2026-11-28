@@ -7,12 +7,7 @@ import io.github.q7nm.spark.storage.directory.ContactStorage;
 import io.github.q7nm.spark.storage.directory.PeerStorage;
 
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -81,28 +76,18 @@ public final class ContactService {
         return chat.prepareConversation(nodeId);
     }
 
-    public List<DirectoryEntry> getContacts(String query, int limit, int offset)
-            throws SQLException {
-        Map<String, PeerInfo> known = new HashMap<>();
-        for (PeerInfo peer : peers.findAllPeers()) known.put(peer.nodeId(), peer);
-        List<DirectoryEntry> entries = new ArrayList<>();
-        for (Contact contact : contacts.findAll()) {
-            entries.add(toEntry(contact.nodeId(), known.get(contact.nodeId()), contact));
-        }
-        return filter(entries, query, limit, offset);
+    public List<DirectoryEntry> getContacts(String query, int limit, int offset) throws SQLException {
+        return directoryPage(true,query,limit,offset);
     }
 
-    public List<DirectoryEntry> searchDiscovered(String query, int limit, int offset)
-            throws SQLException {
-        Map<String, Contact> saved = new HashMap<>();
-        for (Contact contact : contacts.findAll()) saved.put(contact.nodeId(), contact);
-        List<DirectoryEntry> entries = new ArrayList<>();
-        for (PeerInfo peer : peers.findAllPeers()) {
-            if (!saved.containsKey(peer.nodeId()) && !localNodeId.equals(peer.nodeId())) {
-                entries.add(toEntry(peer.nodeId(), peer, null));
-            }
-        }
-        return filter(entries, query, limit, offset);
+    public List<DirectoryEntry> searchDiscovered(String query, int limit, int offset) throws SQLException {
+        return directoryPage(false,query,limit,offset);
+    }
+
+    private List<DirectoryEntry> directoryPage(boolean saved,String query,int limit,int offset) throws SQLException {
+        return peers.directoryPage(localNodeId,saved,query,limit,offset).stream()
+                .map(e->new DirectoryEntry(e.nodeId(),e.displayName(),e.nickname(),e.contact(),e.discovered(),
+                        connected.test(e.nodeId()),e.manualHost(),e.manualPort())).toList();
     }
 
     public String getLabel(String nodeId) throws SQLException {
@@ -131,24 +116,6 @@ public final class ContactService {
                 contact == null ? null : contact.nickname(), contact != null,
                 peer != null, connected.test(nodeId), contact == null ? null : contact.manualHost(),
                 contact == null ? null : contact.manualPort());
-    }
-
-    private List<DirectoryEntry> filter(List<DirectoryEntry> entries,
-            String query, int limit, int offset) {
-        if (limit < 1 || limit > 500 || offset < 0) {
-            throw new IllegalArgumentException("Invalid directory page");
-        }
-        String term = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
-        return entries.stream()
-                .filter(entry -> matches(entry.nodeId(), term)
-                        || matches(entry.displayName(), term) || matches(entry.nickname(), term))
-                .sorted(Comparator.comparing(DirectoryEntry::label,
-                        String.CASE_INSENSITIVE_ORDER).thenComparing(DirectoryEntry::nodeId))
-                .skip(offset).limit(limit).toList();
-    }
-
-    private boolean matches(String value, String term) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(term);
     }
 
     private void validateId(String nodeId) {

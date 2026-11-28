@@ -27,6 +27,7 @@ public final class ConsoleApplication implements AutoCloseable {
     private final NodeRuntime runtime;
     private final BufferedReader input;
     private final Runnable unsubscribe;
+    private List<DirectoryEntry> lastDiscoveredPage=List.of();
     private String historySearchPeer, historySearchQuery;
     private io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor historySearchCursor;
 
@@ -93,11 +94,17 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "lan" -> manageLan(parts);
                 case "contacts" -> printDirectory(parts, true);
                 case "search" -> printDirectory(parts, false);
+                case "search-page" -> searchDirectoryPage(parts);
+                case "add-selected" -> addSelected(parts);
                 case "add" -> addContact(parts);
                 case "remove" -> removeContact(parts);
                 case "address" -> setContactAddress(parts);
                 case "rename" -> renamePeer(parts);
                 case "profile-description" -> editProfileDescription(line);
+                case "profile-status" -> editProfileStatus(line);
+                case "profile-avatar" -> editProfileAvatar(line);
+                case "profile-details" -> showProfileDetails(parts);
+                case "profile-cached" -> showCachedProfile(parts);
                 case "profile-visibility" -> editProfileVisibility(parts);
                 case "profile-fetch" -> fetchProfile(parts);
                 case "profile" -> manageProfile(parts);
@@ -581,6 +588,46 @@ public final class ConsoleApplication implements AutoCloseable {
                 + runtime.getChatService().getTypingPeers().contains(parts[1]));
     }
 
+    private static String safeProfileText(String value) {
+        return value==null?"":value.replaceAll("[\\p{Cc}\\p{Cf}]"," ");
+    }
+
+    private void editProfileStatus(String line) throws Exception {
+        var service=runtime.getProfileService();
+        var old=service.get();
+        String status=commandTail(line);
+        service.updateText(old.description(),"-".equals(status)?null:status,old.visibility());
+        System.out.println("Profile status updated.");
+    }
+
+    private void editProfileAvatar(String line) throws Exception {
+        var service=runtime.getProfileService();
+        String path=commandTail(line);
+        if("-".equals(path)) {
+            service.clearAvatar();
+            System.out.println("Profile avatar removed.");
+        } else {
+            var profile=service.importAvatar(Path.of(path));
+            System.out.println("Profile avatar updated: "+profile.avatar().length+" bytes");
+        }
+    }
+
+    private void showProfileDetails(String[] parts) throws Exception {
+        if(parts.length!=1) throw new IllegalArgumentException("Usage: profile-details");
+        var profile=runtime.getProfileService().get();
+        System.out.println("Node ID: "+runtime.getNodeId());
+        System.out.println("Public name: "+safeProfileText(runtime.getProfileName()));
+        System.out.println("Description: "+safeProfileText(profile.description()));
+        System.out.println("Status: "+safeProfileText(profile.status()));
+        System.out.println("Avatar: "+(profile.avatar()==null?"none":profile.avatar().length+" bytes"));
+        System.out.println("Visibility: "+profile.visibility());
+    }
+
+    private void showCachedProfile(String[] parts) {
+        if(parts.length!=2) throw new IllegalArgumentException("Usage: profile-cached <nodeId>");
+        System.out.println("Cached profile: "+(runtime.getCachedPeerProfile(parts[1]).isPresent()?"available":"unavailable"));
+    }
+
     private void editProfileDescription(String line) throws Exception {
         var service=runtime.getProfileService();
         var old=service.get();
@@ -821,31 +868,40 @@ public final class ConsoleApplication implements AutoCloseable {
     }
 
     private void printDirectory(String[] parts, boolean contacts) throws Exception {
-        String query = parts.length == 1 ? "" : parts[1]
-                + (parts.length == 3 ? " " + parts[2] : "");
-        List<DirectoryEntry> entries = contacts
-                ? runtime.getContactService().getContacts(query, 100, 0)
-                : runtime.getContactService().searchDiscovered(query, 100, 0);
+        String query=parts.length==1?"":parts[1]+(parts.length==3?" "+parts[2]:"");
+        printDirectoryPage(contacts,query,0);
+    }
 
-        System.out.println(ConsoleColors.bold(contacts ? "Contacts" : "Discovered nodes"));
-        for (DirectoryEntry entry : entries) {
-            String status = entry.directlyConnected() ? "DIRECT"
-                    : entry.discovered() ? "KNOWN" : "UNRESOLVED";
-            System.out.println(status + "  " + ConsoleColors.bold(entry.label()));
-            if (!entry.label().equals(entry.nodeId())) {
-                System.out.println("        " + ConsoleColors.gray(entry.nodeId()));
-            }
-            if (entry.manualHost() != null) {
-                System.out.println("        " + ConsoleColors.gray(
-                        "Manual address: " + entry.manualHost() + ":" + entry.manualPort()));
-            }
+    private void searchDirectoryPage(String[] parts) throws Exception {
+        if(parts.length<2) throw new IllegalArgumentException("Usage: search-page <offset> [query]");
+        printDirectoryPage(false,parts.length==3?parts[2]:"",Integer.parseInt(parts[1]));
+    }
+
+    private void printDirectoryPage(boolean contacts,String query,int offset) throws Exception {
+        if(!contacts) lastDiscoveredPage=List.of();
+        List<DirectoryEntry> entries=contacts
+                ?runtime.getContactService().getContacts(query,100,offset)
+                :runtime.getContactService().searchDiscovered(query,100,offset);
+        if(!contacts) lastDiscoveredPage=List.copyOf(entries);
+        System.out.println(ConsoleColors.bold(contacts?"Contacts":"Discovered nodes"));
+        for(int i=0;i<entries.size();i++) {
+            var entry=entries.get(i);
+            String status=entry.directlyConnected()?"DIRECT":entry.discovered()?"KNOWN":"UNRESOLVED";
+            System.out.println((contacts?"":(i+1)+". ")+status+"  "+ConsoleColors.bold(safeProfileText(entry.label())));
+            if(!entry.label().equals(entry.nodeId())) System.out.println("        "+ConsoleColors.gray(entry.nodeId()));
+            if(entry.manualHost()!=null) System.out.println("        "+ConsoleColors.gray("Manual address: "+entry.manualHost()+":"+entry.manualPort()));
         }
-        if (entries.isEmpty()) {
-            System.out.println(ConsoleColors.gray("No matching entries."));
-        }
-        if (entries.size() == 100) {
-            System.out.println(ConsoleColors.gray("Showing first 100 matches. Refine the search."));
-        }
+        if(entries.isEmpty()) System.out.println(ConsoleColors.gray("No matching entries."));
+        if(entries.size()==100) System.out.println(ConsoleColors.gray("More entries may exist. Offset: "+((long)offset+100)));
+    }
+
+    private void addSelected(String[] parts) throws Exception {
+        if(parts.length<2) throw new IllegalArgumentException("Usage: add-selected <row> [nickname]");
+        int index=Integer.parseInt(parts[1])-1;
+        if(index<0 || index>=lastDiscoveredPage.size()) throw new IllegalArgumentException("Invalid discovered row");
+        String id=lastDiscoveredPage.get(index).nodeId();
+        lastDiscoveredPage=List.of();
+        addContact(parts.length==3?new String[]{"add",id,parts[2]}:new String[]{"add",id});
     }
 
     private void addContact(String[] parts) throws Exception {
@@ -1043,6 +1099,8 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("lan [on|off]", "Show LAN peers or enable/disable discovery");
         printCommand("contacts [query]", "Show saved contacts");
         printCommand("search [query]", "Search discovered nodes");
+        printCommand("search-page <offset> [query]", "Browse discovered nodes");
+        printCommand("add-selected <row> [nickname]", "Save a node from the last discovered page");
         printCommand("add <nodeId> [nickname]", "Save a contact");
         printCommand("remove <nodeId>", "Remove a saved contact");
         printCommand("address <nodeId> <host> <port>", "Set a private manual address");
@@ -1082,6 +1140,10 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("history-search <nodeId|*> <query>", "Search local history without marking as read");
         printCommand("history-search-next", "Continue the previous history search");
         printCommand("profile-description <text|->", "Set profile description");
+        printCommand("profile-status <text|->", "Set short profile status");
+        printCommand("profile-avatar <path|->", "Import or remove profile avatar");
+        printCommand("profile-details", "Show local expanded profile");
+        printCommand("profile-cached <nodeId>", "Check cached peer profile");
         printCommand("profile-visibility <local|contacts|public>", "Set expanded profile visibility");
         printCommand("profile-fetch <nodeId>", "Request an authenticated peer profile");
         printCommand("notifications [all|messages|files|previews|sound on|off]", "Configure desktop notification preferences");

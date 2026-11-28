@@ -71,6 +71,8 @@ public final class BackupRestore {
                     OfflineEncryptionService.verifyBundle(
                             new OfflineEncryptionService(identity, vault).publicBundle(), nodeId);
                     validateDatabase(database, work.resolve("expected.db"), nodeId, vault);
+                    new io.github.q7nm.spark.app.profile.ProfileService(nodeId,
+                            new io.github.q7nm.spark.storage.SettingsStorage(new DatabaseManager(database)),vault,()->{});
                 }
                 for (Path path : new Path[]{keys.resolve("vault.bin"), keys.resolve("identity.bin"), database}) {
                     try (var channel = FileChannel.open(path, StandardOpenOption.WRITE)) {

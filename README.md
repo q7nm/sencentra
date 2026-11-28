@@ -425,3 +425,8 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Expanded profile (live exchange)
 
 `profile-description <text|->` sets or clears the local description. `profile-visibility local|contacts|public` controls expanded fields (description, status, avatar); default `contacts` means contacts saved by the owner, not the requester. The existing public name stays public. `profile-fetch <nodeId>` requests the profile from its owner over an authenticated encrypted route, and validates a signature bound to the request. Expanded data is never gossiped or stored by relays. The remote cache is memory-only (64 entries, five minutes), and a denied fresh request clears the old entry; already acquired copies cannot be revoked. Requests are rate-limited. Update all nodes and relays for the new packet types. More profile editing commands follow in the next substep.
+
+
+## Profile editing and contact picker
+
+`profile-status <text|->`, `profile-avatar <path|->`, `profile-details` and `profile-cached <nodeId>` edit or inspect profiles. Use `search [query]` or `search-page <offset> [query]` to browse locally discovered nodes, then `add-selected <row> [nickname]` to save a displayed node. Existing contacts and your own identity are excluded from discovered results. Manual `add <nodeId> [nickname]` remains available. DIRECT means directly connected, KNOWN does not guarantee current reachability. Directory pages may shift as discovery changes.

@@ -96,6 +96,49 @@ public class PeerStorage {
         }
     }
 
+    public List<io.github.q7nm.spark.peer.DirectoryEntry> directoryPage(String localId, boolean saved,
+            String query, int limit, int offset) throws SQLException {
+        if (limit<1 || limit>500 || offset<0 || (query!=null && query.length()>256))
+            throw new IllegalArgumentException("Invalid directory page");
+        String term=query==null?"":query.strip().toLowerCase(java.util.Locale.ROOT);
+        String source=saved
+                ? "contacts c LEFT JOIN peers p ON p.node_id=c.node_id"
+                : "peers p LEFT JOIN contacts c ON c.node_id=p.node_id";
+        String id=saved?"c.node_id":"p.node_id";
+        String sql="SELECT "+id+" AS id,p.display_name,c.nickname,c.node_id IS NOT NULL AS saved,"
+                +"p.node_id IS NOT NULL AS discovered,c.manual_host,c.manual_port FROM "+source
+                +" WHERE "+id+"<>? "+(saved?"":"AND c.node_id IS NULL ")
+                +"AND (?='' OR instr(spark_fold("+id+"),?)>0 OR instr(spark_fold(p.display_name),?)>0"
+                +" OR instr(spark_fold(c.nickname),?)>0)"
+                +" ORDER BY spark_fold(COALESCE(NULLIF(trim(c.nickname),''),NULLIF(trim(p.display_name),''),"+id+")),"
+                +id+" LIMIT ? OFFSET ?";
+        var entries=new ArrayList<io.github.q7nm.spark.peer.DirectoryEntry>();
+        try(var connection=databaseManager.getConnection()) {
+            org.sqlite.Function.create(connection,"spark_fold",new org.sqlite.Function() {
+                @Override protected void xFunc() throws SQLException {
+                    String value=value_text(0);
+                    result(value==null?"":value.toLowerCase(java.util.Locale.ROOT));
+                }
+            });
+            try(var statement=connection.prepareStatement(sql)) {
+                statement.setString(1,localId);
+                for(int i=2;i<=5;i++) statement.setString(i,term);
+                statement.setInt(6,limit);
+                statement.setInt(7,offset);
+                try(var rows=statement.executeQuery()) {
+                    while(rows.next()) {
+                        int port=rows.getInt(7);
+                        Integer manualPort=rows.wasNull()?null:port;
+                        entries.add(new io.github.q7nm.spark.peer.DirectoryEntry(rows.getString(1),rows.getString(2),
+                                rows.getString(3),rows.getBoolean(4),rows.getBoolean(5),false,
+                                rows.getString(6),manualPort));
+                    }
+                }
+            }
+        }
+        return List.copyOf(entries);
+    }
+
     public int countPeers() throws SQLException {
         try (Connection connection = databaseManager.getConnection();
                 PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) FROM peers");
