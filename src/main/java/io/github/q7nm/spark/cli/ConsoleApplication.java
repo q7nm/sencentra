@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.cli;
 
 import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.AppEvent;
 import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.messaging.ReceivedMessage;
@@ -14,10 +15,11 @@ import java.util.Locale;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
-public final class ConsoleApplication {
+public final class ConsoleApplication implements AutoCloseable {
 
     private final NodeRuntime runtime;
     private final BufferedReader input;
+    private final Runnable unsubscribe;
 
     public ConsoleApplication(NodeRuntime runtime, BufferedReader input) {
         if (runtime == null || input == null) {
@@ -26,8 +28,20 @@ public final class ConsoleApplication {
 
         this.runtime = runtime;
         this.input = input;
-        this.runtime.getChatService().setMessageHandler(this::printIncomingMessage);
-        this.runtime.getChatService().setDeliveryHandler(this::printDeliveryConfirmation);
+        this.unsubscribe = runtime.subscribe(this::handleEvent);
+    }
+
+    private void handleEvent(AppEvent event) {
+        if (event instanceof AppEvent.MessageReceived received) {
+            printIncomingMessage(received.message());
+        } else if (event instanceof AppEvent.MessageDelivered delivered) {
+            printDeliveryConfirmation(delivered.messageId());
+        }
+    }
+
+    @Override
+    public void close() {
+        unsubscribe.run();
     }
 
     public void run() throws IOException {

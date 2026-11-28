@@ -1,0 +1,27 @@
+package io.github.q7nm.spark.app;
+
+import io.github.q7nm.spark.messaging.ReceivedMessage;
+
+public sealed interface AppEvent {
+
+    record DirectoryChanged() implements AppEvent {
+    }
+
+    record ConversationsChanged() implements AppEvent {
+    }
+
+    record NetworkChanged() implements AppEvent {
+    }
+
+    record RoutesChanged() implements AppEvent {
+    }
+
+    record ProfileChanged() implements AppEvent {
+    }
+
+    record MessageReceived(ReceivedMessage message) implements AppEvent {
+    }
+
+    record MessageDelivered(String messageId) implements AppEvent {
+    }
+}

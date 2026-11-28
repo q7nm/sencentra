@@ -113,7 +113,7 @@ The discovered node directory is separate from locally saved contacts. A contact
 
 The directory distinguishes DIRECT (directly connected), KNOWN (identity discovered, reachability not established) and UNRESOLVED. Peer lists are sent in batches of at most 100 records; this remains a simple gossip-based directory, not a global presence service.
 
-`ContactService` exposes saved contacts, searchable discovered nodes, paginated results, manual address management, asynchronous contact resolution and change notifications. GTK must dispatch callbacks onto its main thread.
+`ContactService` exposes saved contacts, searchable discovered nodes, paginated results, manual address management and asynchronous contact resolution. UI change notifications are available through `NodeRuntime.subscribe`.
 
 ## Conversations and unread messages
 
@@ -123,7 +123,25 @@ Use `chats [limit] [offset]` to list conversations and `history <nodeId> [limit]
 
 Unread status is persisted locally and is independent of delivery acknowledgement. No read receipts are transmitted. Duplicate delivery attempts do not create unread entries. Message bodies and previews are decrypted only from the encrypted local history when requested.
 
-The future GTK interface can use `ChatService.getConversations(limit, offset)`, `getConversationHistory(peerId, limit, offset)`, `markRead(peerId, messageIds)` and `markConversationRead(peerId)`. `subscribeConversations(listener)` returns an unsubscribe action and emits refresh notifications after newly saved or received messages, delivery status changes, read changes and contact/profile updates. UI callbacks must dispatch to the GTK main thread.
+The future GTK interface can use `ChatService.getConversations(limit, offset)`, `getConversationHistory(peerId, limit, offset)`, `markRead(peerId, messageIds)` and `markConversationRead(peerId)`. Conversation changes are reported through the application event API described below.
+
+## Application events
+
+The console and future GTK frontend subscribe to a single typed event stream using `NodeRuntime.subscribe(Consumer<AppEvent>)`. The returned Runnable unsubscribes that listener. Subscribe before loading the initial snapshot and reload the relevant state after a change event. The console subscribes before the runtime starts.
+
+| Event | Meaning |
+| --- | --- |
+| DirectoryChanged | Contact list or discovered peer information changed |
+| ConversationsChanged | Stored messages, delivery state, unread counts or peer labels changed |
+| NetworkChanged | Peer connections or remembered neighbors may have changed; also emitted on startup |
+| RoutesChanged | Routing table entries changed or expired |
+| ProfileChanged | Local public profile name changed |
+| MessageReceived | A newly stored incoming message |
+| MessageDelivered | A signed delivery acknowledgement was stored |
+
+Change notifications of the same type may be coalesced. Refresh notifications are invalidations, not snapshots or ordered status transitions: query the current state from the service when processing them. Incoming-message and delivery events are not coalesced. Events are in-memory notifications, not a persistent event log.
+
+Listeners run sequentially on a separate daemon event-dispatch thread, not on socket reader threads. They should return quickly. GTK must schedule widget changes on its own main thread; database queries and decryption should be performed outside the UI thread. A runtime exception from one listener does not prevent other listeners from running. On shutdown the event bus stops accepting events and discards queued notifications; persisted messages and their statuses remain available at the next launch. Subscribers should also detach when their UI is destroyed.
 
 ## Project structure
 

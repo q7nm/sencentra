@@ -57,6 +57,7 @@ import java.util.function.Consumer;
 public final class NodeRuntime implements AutoCloseable {
 
     private final NodeIdentity identity;
+    private final AppEventBus events = new AppEventBus();
     private final String advertisedHost;
     private final PeerStorage peerStorage;
     private final SettingsStorage settingsStorage;
@@ -210,8 +211,21 @@ public final class NodeRuntime implements AutoCloseable {
 
         this.contactService = new ContactService(identity.nodeId(), contactStorage,
                 peerStorage, peerManager::isConnected, chatService);
-        contactService.subscribe(messagingService::notifyConversationsChanged);
-        packetDispatcher.setPeerChangeHandler(contactService::notifyChanged);
+        contactService.subscribe(() -> {
+            events.publish(new AppEvent.DirectoryChanged());
+            messagingService.notifyConversationsChanged();
+        });
+        messagingService.subscribeConversations(() ->
+                events.publish(new AppEvent.ConversationsChanged()));
+        messagingService.setMessageHandler(message ->
+                events.publish(new AppEvent.MessageReceived(message)));
+        messagingService.setDeliveryHandler(messageId ->
+                events.publish(new AppEvent.MessageDelivered(messageId)));
+        routingTable.setChangeHandler(() -> events.publish(new AppEvent.RoutesChanged()));
+        packetDispatcher.setPeerChangeHandler(() -> {
+            contactService.notifyChanged();
+            events.publish(new AppEvent.NetworkChanged());
+        });
         handshakeService.setPeerChangeHandler(contactService::notifyChanged);
 
         sessionCoordinator.setDataHandler(messagingService::handleDelivered);
@@ -244,8 +258,12 @@ public final class NodeRuntime implements AutoCloseable {
 
         tcpServer.start();
         reconnectService.start();
-        heartbeat.scheduleWithFixedDelay(packetDispatcher::pingPeers, 15, 15, TimeUnit.SECONDS);
+        heartbeat.scheduleWithFixedDelay(() -> {
+            routingTable.removeExpiredRoutes();
+            packetDispatcher.pingPeers();
+        }, 15, 15, TimeUnit.SECONDS);
         chatService.start();
+        events.publish(new AppEvent.NetworkChanged());
     }
 
     public void connect(String host, int port) throws IOException {
@@ -257,6 +275,7 @@ public final class NodeRuntime implements AutoCloseable {
                 () -> !closed, peerId -> {
                     try {
                         reconnectService.remember(new Neighbor(peerId, host, port));
+                        events.publish(new AppEvent.NetworkChanged());
                     } catch (SQLException exception) {
                         System.err.println("[spark] Cannot save neighbor: " + exception.getMessage());
                     }
@@ -269,6 +288,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
         reconnectService.forget(peerId);
         peerManager.unregisterPeer(peerId);
+        events.publish(new AppEvent.NetworkChanged());
     }
 
     public List<Neighbor> getNeighbors() {
@@ -313,6 +333,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         announcementService.setDisplayName(normalizedName);
+        events.publish(new AppEvent.ProfileChanged());
         packetDispatcher.announceToPeers();
     }
 
@@ -341,6 +362,10 @@ public final class NodeRuntime implements AutoCloseable {
     public CompletableFuture<Boolean> probeRoute(String destinationId)
             throws IOException {
         return routeProbeService.probeRoute(destinationId);
+    }
+
+    public Runnable subscribe(Consumer<AppEvent> listener) {
+        return events.subscribe(listener);
     }
 
     public ChatService getChatService() {
@@ -435,6 +460,7 @@ public final class NodeRuntime implements AutoCloseable {
                     if (restoring != null) {
                         try {
                             reconnectService.refresh(restoring, address.host(), address.port());
+                            events.publish(new AppEvent.NetworkChanged());
                         } catch (SQLException exception) {
                             System.err.println("[spark] Cannot update neighbor: " + exception.getMessage());
                         }
@@ -547,6 +573,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         closed = true;
+        events.close();
         reconnectService.close();
         heartbeat.shutdownNow();
         chatService.close();

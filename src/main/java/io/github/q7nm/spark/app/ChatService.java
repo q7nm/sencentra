@@ -2,7 +2,6 @@ package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.messaging.Message;
-import io.github.q7nm.spark.messaging.ReceivedMessage;
 import io.github.q7nm.spark.messaging.ConversationMessage;
 import io.github.q7nm.spark.messaging.ConversationSummary;
 import java.sql.SQLException;
@@ -23,7 +22,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -219,18 +217,6 @@ public final class ChatService implements AutoCloseable {
     public int markConversationRead(String peerId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.markConversationRead(peerId);
-    }
-
-    public Runnable subscribeConversations(Runnable listener) {
-        return messagingService.subscribeConversations(listener);
-    }
-
-    public void setMessageHandler(Consumer<ReceivedMessage> handler) {
-        messagingService.setMessageHandler(handler);
-    }
-
-    public void setDeliveryHandler(Consumer<String> handler) {
-        messagingService.setDeliveryHandler(handler);
     }
 
     private CompletableFuture<Route> ensureRoute(String destinationId) {

@@ -11,6 +11,11 @@ public class RoutingTable {
     private final String localNodeId;
 
     private final ConcurrentMap<String, Route> routes = new ConcurrentHashMap<>();
+    private volatile Runnable changeHandler = () -> {};
+
+    public void setChangeHandler(Runnable handler) {
+        this.changeHandler = java.util.Objects.requireNonNull(handler);
+    }
 
     public RoutingTable(String localNodeId) {
         if (localNodeId == null || localNodeId.isBlank()) {
@@ -37,7 +42,7 @@ public class RoutingTable {
             return false;
         }
 
-        return routes.compute(route.destinationId(), (destination, existing) -> {
+        boolean updated = routes.compute(route.destinationId(), (destination, existing) -> {
             if (existing == null || existing.isExpired()) {
                 return route;
             }
@@ -53,6 +58,8 @@ public class RoutingTable {
 
             return existing;
         }) == route;
+        if (updated) changeHandler.run();
+        return updated;
     }
 
     public Optional<Route> findRoute(String destinationId) {
@@ -67,7 +74,7 @@ public class RoutingTable {
         }
 
         if (route.isExpired()) {
-            routes.remove(destinationId, route);
+            if (routes.remove(destinationId, route)) changeHandler.run();
             return Optional.empty();
         }
 
@@ -79,7 +86,9 @@ public class RoutingTable {
             return false;
         }
 
-        return routes.remove(destinationId) != null;
+        boolean removed = routes.remove(destinationId) != null;
+        if (removed) changeHandler.run();
+        return removed;
     }
 
     public void removeRoutesThrough(String peerId) {
@@ -87,11 +96,15 @@ public class RoutingTable {
             return;
         }
 
-        routes.entrySet().removeIf(entry -> entry.getValue().nextHopId().equals(peerId));
+        if (routes.entrySet().removeIf(entry -> entry.getValue().nextHopId().equals(peerId))) {
+            changeHandler.run();
+        }
     }
 
     public void removeExpiredRoutes() {
-        routes.entrySet().removeIf(entry -> entry.getValue().isExpired());
+        if (routes.entrySet().removeIf(entry -> entry.getValue().isExpired())) {
+            changeHandler.run();
+        }
     }
 
     public List<Route> getAllRoutes() {
@@ -109,6 +122,9 @@ public class RoutingTable {
     }
 
     public void clear() {
-        routes.clear();
+        if (!routes.isEmpty()) {
+            routes.clear();
+            changeHandler.run();
+        }
     }
 }
