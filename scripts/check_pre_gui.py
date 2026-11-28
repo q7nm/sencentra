@@ -674,12 +674,15 @@ def select_suites(base):
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--only", choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"), help="Run a focused suite")
+    selection.add_argument("--only", nargs="+", action="extend",
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"),
+                           metavar="SUITE",
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
-    suites = {args.only} if args.only else (
+    suites = set(args.only) if args.only else (
         select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
