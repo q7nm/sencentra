@@ -405,3 +405,8 @@ mvn exec:java -Dexec.args="--restore /path/to/manual.sparkbackup --recovery-key 
 ```
 
 Add `--replace` only if deliberately replacing an existing profile. The previous profile is retained as a sibling directory and must be moved aside before another replacement. Restoration validates the archive, identity, database, history and stored files before publishing, then exits without starting networking. Run SPARK normally afterwards. Do not run clones with the same identity on separate machines. No password is passed as a command argument. Backups cannot recover data without the applicable password or recovery key, or prevent replay of events occurring after the snapshot.
+
+
+## Search local history
+
+`history-search <nodeId|*> <query>` searches one conversation or all local conversations, case-insensitively, including current edited text, file captions and filenames. `history-search-next` continues the bounded scan even when a page has no matches. Search never marks messages read, excludes deleted and internal records, and decrypts only in memory without a plaintext index. Results can change as the live history changes. File contents are not searched.

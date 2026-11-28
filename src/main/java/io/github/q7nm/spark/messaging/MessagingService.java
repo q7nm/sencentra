@@ -736,6 +736,13 @@ public class MessagingService {
         }
     }
 
+    public io.github.q7nm.spark.messaging.model.HistorySearchPage searchHistory(
+            String peerId, String query, int limit,
+            io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before) throws Exception {
+        return new HistorySearch(identity.nodeId(),messageStorage,historyEncryptionService)
+                .search(peerId,query,limit,before);
+    }
+
     public List<ConversationMessage> getConversationHistory(String peerId, int limit)
             throws Exception {
         return getConversationHistory(peerId, limit, 0);

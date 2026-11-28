@@ -1,0 +1,97 @@
+package io.github.q7nm.spark;
+
+import io.github.q7nm.spark.messaging.HistorySearch;
+import io.github.q7nm.spark.messaging.model.*;
+import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
+import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
+import io.github.q7nm.spark.security.vault.VaultManager;
+import java.nio.file.*;
+import java.util.*;
+
+public final class HistorySearchCheck {
+    private static final String LOCAL="a".repeat(64), PEER="b".repeat(64), OTHER="c".repeat(64);
+    private static void check(boolean value,String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root=Files.createTempDirectory("spark-history-search-");
+        char[] password="history-search-password".toCharArray();
+        try(var vault=new VaultManager(root.resolve("vault.bin"))) {
+            vault.create(password);
+            var db=new DatabaseManager(root.resolve("spark.db"));
+            db.initialize();
+            var storage=new MessageStorage(db);
+            try(var crypto=new HistoryEncryptionService(vault.deriveKey("history"));
+                var spool=FileSpool.open(db,LOCAL,vault)) {
+                String original=insert(storage,crypto,LOCAL,PEER,"old hidden phrase",10,"DELIVERED",false,false);
+                String incoming=insert(storage,crypto,PEER,LOCAL,"ПРИВЕТ мир",11,"RECEIVED",true,false);
+                String other=insert(storage,crypto,OTHER,LOCAL,"привет другой",11,"RECEIVED",true,false);
+                insert(storage,crypto,PEER,LOCAL,"привет deleted",12,"DELETED",false,false);
+                insert(storage,crypto,PEER,OTHER,"привет foreign",13,"RECEIVED",false,false);
+                insert(storage,crypto,PEER,LOCAL,"привет internal",14,"RECEIVED",false,true);
+                byte[] edit=crypto.encrypt(MessageContent.edit(original,2,"новый привет").encode(),original,LOCAL,PEER);
+                try(var c=db.getConnection();var p=c.prepareStatement("INSERT INTO message_edits VALUES(?,?,?)")) {
+                    p.setString(1,original);p.setLong(2,2);p.setBytes(3,edit);p.executeUpdate();
+                }
+                var manifest=spool.prepareOutgoing(new byte[]{1,2,3},"Holiday.JPG",PEER,"image/jpeg");
+                String transfer=manifest.transferId();
+                byte[] metadata=crypto.encrypt(new FileAttachmentMetadata(manifest,"old caption",null).encode(),transfer,LOCAL,PEER);
+                try(var c=db.getConnection();var p=c.prepareStatement("""
+                        INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,created_at,status,control,file_offer_record,attachment_metadata)
+                        VALUES (?,?,?,X'',15,'DELIVERED',1,1,?)
+                        """)) {
+                    p.setString(1,transfer);p.setString(2,LOCAL);p.setString(3,PEER);p.setBytes(4,metadata);p.executeUpdate();
+                }
+                byte[] caption=crypto.encrypt(MessageContent.edit(transfer,1,"new caption").encode(),transfer,LOCAL,PEER);
+                try(var c=db.getConnection();var p=c.prepareStatement("INSERT INTO message_edits VALUES(?,?,?)")) {
+                    p.setString(1,transfer);p.setLong(2,1);p.setBytes(3,caption);p.executeUpdate();
+                }
+                var search=new HistorySearch(LOCAL,storage,crypto);
+                var page=search.search(null,"привет",10,null);
+                check(page.hits().size()==3 && page.hits().stream().map(HistorySearchPage.Hit::messageId)
+                        .collect(java.util.stream.Collectors.toSet()).equals(Set.of(original,incoming,other)),"Global case-insensitive search");
+                check(search.search(PEER,"привет",10,null).hits().size()==2,"Peer filter");
+                check(search.search(null,"old hidden",10,null).hits().isEmpty(),"Old revision exposed");
+                check(search.search(null,"old caption",10,null).hits().isEmpty(),"Old caption exposed");
+                check(search.search(null,"new caption",10,null).hits().getFirst().revision()==1,"Latest caption missing");
+                check(search.search(null,"holiday.jpg",10,null).hits().getFirst().messageId().equals(transfer),"Filename search");
+                var ids=new HashSet<String>();
+                HistorySearchPage.Cursor cursor=null;
+                do {
+                    var p=search.search(null,"привет",1,cursor);
+                    for(var hit:p.hits()) check(ids.add(hit.messageId()),"Duplicate page result");
+                    cursor=p.next();
+                } while(cursor!=null);
+                check(ids.size()==3,"Lost tied timestamp result");
+                for(int i=0;i<130;i++) insert(storage,crypto,LOCAL,PEER,"unrelated",100+i,"DELIVERED",false,false);
+                var limited=search.search(null,"привет",10,null);
+                check(limited.hits().isEmpty() && limited.scanned()==128 && limited.next()!=null,"Scan budget");
+                check(search.search(null,"привет",10,limited.next()).hits().size()==3,"Continue empty page");
+                check(storage.findMessageById(incoming).orElseThrow().unread(),"Search marked message read");
+                try { search.search(null," ",10,null);throw new AssertionError("Blank query accepted"); }
+                catch(IllegalArgumentException expected) {}
+                try { search.search(null,"x",51,null);throw new AssertionError("Oversized result limit accepted"); }
+                catch(IllegalArgumentException expected) {}
+            }
+            System.out.println("SPARK bounded encrypted history search, latest edits and pagination checks passed");
+        } finally {
+            Arrays.fill(password,'\0');
+            try(var paths=Files.walk(root)) {
+                for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+            }
+        }
+    }
+
+    private static String insert(MessageStorage storage,HistoryEncryptionService crypto,
+                                 String from,String to,String text,long time,String status,
+                                 boolean unread,boolean control) throws Exception {
+        String id=UUID.randomUUID().toString();
+        byte[] sealed=crypto.encrypt(new MessageContent(text,null).encode(),id,from,to);
+        storage.saveMessage(new Message(id,from,to,new byte[0],sealed,time,status,unread,control));
+        return id;
+    }
+}

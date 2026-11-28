@@ -27,6 +27,8 @@ public final class ConsoleApplication implements AutoCloseable {
     private final NodeRuntime runtime;
     private final BufferedReader input;
     private final Runnable unsubscribe;
+    private String historySearchPeer, historySearchQuery;
+    private io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor historySearchCursor;
 
     public ConsoleApplication(NodeRuntime runtime, BufferedReader input) {
         if (runtime == null || input == null) {
@@ -125,6 +127,8 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "typing" -> typing(parts);
                 case "typing-status" -> typingStatus(parts);
                 case "history" -> showHistory(parts);
+                case "history-search" -> searchHistory(parts);
+                case "history-search-next" -> nextHistorySearch(parts);
                 case "chats" -> showChats(parts);
                 case "read" -> markRead(parts);
                 case "quit", "exit" -> {
@@ -570,6 +574,45 @@ public final class ConsoleApplication implements AutoCloseable {
                 + runtime.getChatService().getTypingPeers().contains(parts[1]));
     }
 
+    private void searchHistory(String[] parts) throws Exception {
+        if (parts.length!=3) throw new IllegalArgumentException("Usage: history-search <nodeId|*> <query>");
+        historySearchQuery=null;
+        historySearchCursor=null;
+        historySearchPeer="*".equals(parts[1])?null:parts[1];
+        historySearchQuery=parts[2];
+        printSearchPage(null);
+    }
+
+    private void nextHistorySearch(String[] parts) throws Exception {
+        if (parts.length!=1) throw new IllegalArgumentException("Usage: history-search-next");
+        if (historySearchQuery==null || historySearchCursor==null) {
+            System.out.println("No more history search pages.");
+            return;
+        }
+        printSearchPage(historySearchCursor);
+    }
+
+    private void printSearchPage(io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before)
+            throws Exception {
+        var page=runtime.getChatService().searchHistory(historySearchPeer,historySearchQuery,20,before)
+                .toCompletableFuture().get();
+        historySearchCursor=page.next();
+        System.out.println("History search results: "+page.hits().size()+" (scanned "+page.scanned()+")");
+        for (var hit:page.hits()) {
+            String preview=hit.preview().replaceAll("\\p{Cntrl}"," ");
+            String file=hit.fileName()==null?"":"[FILE "+hit.fileName().replaceAll("\\p{Cntrl}"," ")+"] ";
+            System.out.println(Instant.ofEpochMilli(hit.createdAt())+" "+(hit.outgoing()?"YOU":"PEER")+" "+file+preview);
+            System.out.println("  Peer: "+hit.peerId()+" | ID: "+hit.messageId()
+                    +(hit.revision()>0?" | edited v"+hit.revision():""));
+        }
+        if (page.next()!=null) System.out.println("More history may match. Type history-search-next.");
+        else {
+            historySearchQuery=null;
+            historySearchPeer=null;
+            System.out.println("End of history search.");
+        }
+    }
+
     private void showHistory(String[] parts) throws Exception {
         if (parts.length < 2) {
             throw new IllegalArgumentException("Usage: history <nodeId> [limit] [offset]");
@@ -951,6 +994,8 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("typing-status <nodeId>", "Show current typing state");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
+        printCommand("history-search <nodeId|*> <query>", "Search local history without marking as read");
+        printCommand("history-search-next", "Continue the previous history search");
         printCommand("read <nodeId>", "Mark the whole conversation as read");
         printCommand("quit", "Stop SPARK");
     }
