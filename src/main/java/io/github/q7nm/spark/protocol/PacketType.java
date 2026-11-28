@@ -12,6 +12,8 @@ public enum PacketType {
     DATA,
     DELIVERY_ACK,
     TYPING,
+    PROFILE_QUERY,
+    PROFILE_RESULT,
     FILE_CHUNK,
     FILE_FINISH,
     FILE_ACK,

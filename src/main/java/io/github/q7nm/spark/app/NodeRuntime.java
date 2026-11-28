@@ -111,6 +111,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final OfflineInboxService offlineInbox;
     private final ChatService chatService;
     private final TypingService typingService;
+    private final io.github.q7nm.spark.app.profile.ProfileExchange profileExchange;
     private final FileTransferService fileTransfers;
     private final FileOperations fileOperations;
     private final LiveFileTransferService liveFiles;
@@ -294,6 +295,10 @@ public final class NodeRuntime implements AutoCloseable {
                 packetDispatcher.getDataRoutingService(), objectMapper,
                 () -> events.publish(new AppEvent.TypingChanged()));
 
+        this.profileExchange = new io.github.q7nm.spark.app.profile.ProfileExchange(identity,profileService,contactStorage,peerStorage,
+                sessionCoordinator::findSession,packetDispatcher.getDataRoutingService(),objectMapper,
+                () -> events.publish(new AppEvent.ProfileChanged()));
+
         this.chatService = new ChatService(
                 routeDiscoveryService,
                 routingTable,
@@ -335,6 +340,8 @@ public final class NodeRuntime implements AutoCloseable {
         packetDispatcher.setPeerDisconnectedHandler(typingService::clearPeer);
         sessionCoordinator.setDataHandler(packet -> {
             if (packet.type() == io.github.q7nm.spark.protocol.PacketType.TYPING) typingService.receive(packet);
+            else if (packet.type()==io.github.q7nm.spark.protocol.PacketType.PROFILE_QUERY
+                    || packet.type()==io.github.q7nm.spark.protocol.PacketType.PROFILE_RESULT) profileExchange.receive(packet);
             else if (LiveFileTransferService.handles(packet.type())) liveFiles.receive(packet);
             else messagingService.handleDelivered(packet);
         });
@@ -395,6 +402,7 @@ public final class NodeRuntime implements AutoCloseable {
                 NetworkLimits.GOSSIP_INTERVAL_MILLIS, NetworkLimits.GOSSIP_INTERVAL_MILLIS,
                 TimeUnit.MILLISECONDS);
         heartbeat.scheduleWithFixedDelay(typingService::expire, 1, 1, TimeUnit.SECONDS);
+        heartbeat.scheduleWithFixedDelay(profileExchange::expire, 1, 1, TimeUnit.SECONDS);
         chatService.start();
         offlineInbox.start();
         fileTransfers.start();
@@ -558,6 +566,14 @@ public final class NodeRuntime implements AutoCloseable {
         settingsStorage.saveSetting("max_relay_file_bytes", Long.toString(bytes));
         relayPolicy.setMaxFileBytes(bytes);
         routingTable.notifyQualityChanged();
+    }
+
+    public java.util.concurrent.CompletionStage<Optional<io.github.q7nm.spark.app.profile.ProfileDetails>> requestPeerProfile(String peerId) {
+        return profileExchange.request(peerId,() -> chatService.prepareConversation(peerId));
+    }
+
+    public Optional<io.github.q7nm.spark.app.profile.ProfileDetails> getCachedPeerProfile(String peerId) {
+        return profileExchange.cached(peerId);
     }
 
     public io.github.q7nm.spark.app.profile.ProfileService getProfileService() {
@@ -915,6 +931,7 @@ public final class NodeRuntime implements AutoCloseable {
         fileOperations.close();
         chatService.close();
         typingService.close();
+        profileExchange.close();
         offlineInbox.close();
         offlineFiles.close();
         liveFiles.close();

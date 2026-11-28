@@ -97,6 +97,9 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "remove" -> removeContact(parts);
                 case "address" -> setContactAddress(parts);
                 case "rename" -> renamePeer(parts);
+                case "profile-description" -> editProfileDescription(line);
+                case "profile-visibility" -> editProfileVisibility(parts);
+                case "profile-fetch" -> fetchProfile(parts);
                 case "profile" -> manageProfile(parts);
                 case "relay-limit" -> manageRelayLimit(parts);
                 case "storage-limit" -> manageStorageLimit(parts);
@@ -578,6 +581,38 @@ public final class ConsoleApplication implements AutoCloseable {
                 + runtime.getChatService().getTypingPeers().contains(parts[1]));
     }
 
+    private void editProfileDescription(String line) throws Exception {
+        var service=runtime.getProfileService();
+        var old=service.get();
+        String description=commandTail(line);
+        service.updateText("-".equals(description)?null:description,old.status(),old.visibility());
+        System.out.println("Profile description updated.");
+    }
+
+    private void editProfileVisibility(String[] parts) throws Exception {
+        if(parts.length!=2) throw new IllegalArgumentException("Usage: profile-visibility <local|contacts|public>");
+        var service=runtime.getProfileService();
+        var old=service.get();
+        var visibility=io.github.q7nm.spark.app.profile.ProfileDetails.Visibility.valueOf(parts[1].toUpperCase(Locale.ROOT));
+        service.updateText(old.description(),old.status(),visibility);
+        System.out.println("Profile visibility: "+visibility);
+    }
+
+    private void fetchProfile(String[] parts) throws Exception {
+        if(parts.length!=2) throw new IllegalArgumentException("Usage: profile-fetch <nodeId>");
+        var found=runtime.requestPeerProfile(parts[1]).toCompletableFuture().get(35,TimeUnit.SECONDS);
+        if(found.isEmpty()) {
+            System.out.println("Peer profile: unavailable");
+            return;
+        }
+        var profile=found.get();
+        System.out.println("Peer profile: available");
+        System.out.println("  Description: "+(profile.description()==null?"":profile.description().replaceAll("[\\p{Cc}\\p{Cf}]"," ")));
+        System.out.println("  Status: "+(profile.status()==null?"":profile.status().replaceAll("[\\p{Cc}\\p{Cf}]"," ")));
+        System.out.println("  Avatar: "+(profile.avatar()==null?"none":profile.avatar().length+" bytes"));
+        System.out.println("  Revision: "+profile.revision());
+    }
+
     private void manageNotifications(String[] parts) throws Exception {
         var service=runtime.getNotificationService();
         var p=service.preferences();
@@ -1046,6 +1081,9 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
         printCommand("history-search <nodeId|*> <query>", "Search local history without marking as read");
         printCommand("history-search-next", "Continue the previous history search");
+        printCommand("profile-description <text|->", "Set profile description");
+        printCommand("profile-visibility <local|contacts|public>", "Set expanded profile visibility");
+        printCommand("profile-fetch <nodeId>", "Request an authenticated peer profile");
         printCommand("notifications [all|messages|files|previews|sound on|off]", "Configure desktop notification preferences");
         printCommand("mute <nodeId>", "Mute notifications for a conversation");
         printCommand("unmute <nodeId>", "Unmute notifications for a conversation");

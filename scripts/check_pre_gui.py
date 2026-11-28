@@ -488,6 +488,58 @@ def run_network(classpath):
                     print("Cleanup:", error)
 
 
+
+def run_profile_network(classpath):
+    with tempfile.TemporaryDirectory(prefix="spark-profile-network-") as path:
+        root=pathlib.Path(path)
+        a,r,b=[Node(root,name,port,classpath) for name,port in zip(("owner","relay","requester"),ports(3))]
+        nodes=[a,r,b]
+        secret="profile-private-"+os.urandom(8).hex()
+        def output(node):
+            return node.log.read_text(encoding="utf-8")
+        def command_result(node,command,prefix):
+            count=output(node).count(prefix)
+            node.command(command)
+            return wait(command,lambda: (
+                output(node).rsplit(prefix,1)[-1].splitlines()[0].strip()
+                if output(node).count(prefix)>count and "\n" in output(node).rsplit(prefix,1)[-1]
+                else None),40)
+        try:
+            for node in nodes: node.start()
+            a.command("connect 127.0.0.1 "+str(r.port))
+            b.command("connect 127.0.0.1 "+str(r.port))
+            wait("profile owner known",lambda:b.scalar("SELECT COUNT(*) FROM peers WHERE node_id=?",a.node_id)==1)
+            a.command("profile-description "+secret)
+            wait("description persisted",lambda:"Profile description updated." in output(a))
+            assert command_result(b,"profile-fetch "+a.node_id,"Peer profile: ")=="unavailable"
+            assert secret not in output(b)
+            a.command("add "+b.node_id+" authorized")
+            wait("owner saved contact",lambda:a.scalar("SELECT COUNT(*) FROM contacts WHERE node_id=?",b.node_id)==1)
+            time.sleep(5.2)
+            assert command_result(b,"profile-fetch "+a.node_id,"Peer profile: ")=="available"
+            wait("authenticated profile text",lambda:secret in output(b))
+            assert command_result(a,"profile-visibility local","Profile visibility: ")=="LOCAL"
+            time.sleep(5.2)
+            assert command_result(b,"profile-fetch "+a.node_id,"Peer profile: ")=="unavailable"
+            assert command_result(a,"profile-visibility public","Profile visibility: ")=="PUBLIC"
+            assert command_result(r,"profile-fetch "+a.node_id,"Peer profile: ")=="available"
+            wait("public profile text",lambda:secret in output(r))
+            for node in nodes:
+                assert node.scalar("SELECT COUNT(*) FROM messages")==0
+                assert node.scalar("SELECT COUNT(*) FROM relay_reservations")==0
+                assert node.scalar("SELECT COUNT(*) FROM settings WHERE setting_value LIKE ?","%"+secret+"%")==0
+            assert b.scalar("SELECT COUNT(*) FROM settings WHERE setting_key='profile_details_v1'")==0
+            assert r.scalar("SELECT COUNT(*) FROM settings WHERE setting_key='profile_details_v1'")==0
+            print("SPARK authenticated live profile exchange and visibility checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists(): print("\n--- "+node.name+" ---\n"+output(node))
+            raise
+        finally:
+            for node in nodes:
+                node.stop()
+
+
 def run_typing(classpath):
     with tempfile.TemporaryDirectory(prefix="spark-typing-audit-") as path:
         root = pathlib.Path(path)
@@ -1688,22 +1740,22 @@ def select_suites(base):
         if relevant & (file_crypto_only | file_spool_only | file_offer_only | file_live_only):
             selected.add("file-images")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault, backup, backup-snapshot, backup-restore, backup-schedule, backup-cli, history-search, history-export, notifications, profile")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault, backup, backup-snapshot, backup-restore, backup-schedule, backup-cli, history-search, history-export, notifications, profile, profile-network")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -1711,6 +1763,9 @@ def main():
                     "-Dmdep.outputFile=target/audit-classpath.txt"], cwd=ROOT, check=True)
     deps = (ROOT / "target/audit-classpath.txt").read_text(encoding="utf-8").strip()
     classpath = os.pathsep.join([str(ROOT / "target/classes"), str(ROOT / "target/test-classes"), deps])
+    if "profile-network" in suites:
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.ProfileWireCheck"],cwd=ROOT,check=True)
+        run_profile_network(classpath)
     if "profile" in suites:
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.ProfileCheck"],cwd=ROOT,check=True)
     if "notifications" in suites:

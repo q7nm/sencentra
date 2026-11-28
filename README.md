@@ -420,3 +420,8 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Notification preferences
 
 `notifications` shows settings. `notifications all|messages|files|previews|sound on|off` sets an individual preference (for example `notifications previews on`). `mute <nodeId>` and `unmute <nodeId>` control alerts for an individual chat. Preferences survive restart. Message and incoming file alerts are enabled by default; sensitive previews and sound are disabled. The portable core emits separate notification requests without changing unread or delivery state. Native Linux, Windows and macOS notifications and active-window tracking will be connected and verified in the GTK stage; the current console does not display system notifications.
+
+
+## Expanded profile (live exchange)
+
+`profile-description <text|->` sets or clears the local description. `profile-visibility local|contacts|public` controls expanded fields (description, status, avatar); default `contacts` means contacts saved by the owner, not the requester. The existing public name stays public. `profile-fetch <nodeId>` requests the profile from its owner over an authenticated encrypted route, and validates a signature bound to the request. Expanded data is never gossiped or stored by relays. The remote cache is memory-only (64 entries, five minutes), and a denied fresh request clears the old entry; already acquired copies cannot be revoked. Requests are rate-limited. Update all nodes and relays for the new packet types. More profile editing commands follow in the next substep.

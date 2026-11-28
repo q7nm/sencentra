@@ -255,6 +255,7 @@ public class DataRoutingService {
                 || packet.type() == PacketType.DATA
                 || packet.type() == PacketType.DELIVERY_ACK
                 || packet.type() == PacketType.TYPING
+                || packet.type() == PacketType.PROFILE_QUERY || packet.type() == PacketType.PROFILE_RESULT
                 || packet.type() == PacketType.FILE_CHUNK || packet.type() == PacketType.FILE_FINISH
                 || packet.type() == PacketType.FILE_ACK || packet.type() == PacketType.FILE_REJECT)
                 && (packet.requestId() == null || packet.requestId().isBlank())) {
@@ -266,6 +267,7 @@ public class DataRoutingService {
         return type == PacketType.DATA
                 || type == PacketType.DELIVERY_ACK
                 || type == PacketType.TYPING
+                || type == PacketType.PROFILE_QUERY || type == PacketType.PROFILE_RESULT
                 || type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH
                 || type == PacketType.FILE_ACK || type == PacketType.FILE_REJECT
                 || isHandshakePacket(type);
