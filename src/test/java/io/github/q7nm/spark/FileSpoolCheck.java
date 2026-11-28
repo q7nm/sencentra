@@ -71,6 +71,7 @@ public final class FileSpoolCheck {
                     check(batchSnapshot.state() == FileSpool.State.COMPLETE && batchSnapshot.receivedChunks() == 18
                             && batchSnapshot.confirmedPlaintextBytes() == large.length, "multi-batch preparation");
                     check(sender.outgoingManifest(batched.transferId()).orElseThrow().equals(batched), "fast outgoing manifest");
+                    check(sender.incomingManifest(batched.transferId()).isEmpty(), "outgoing exposed as incoming");
                     var copied = sender.copyOutgoing(batched.transferId(), b, FileWorkProgress.NONE);
                     check(copied.sha256().equals(batched.sha256()) && copied.size() == large.length, "multi-batch copy");
                     sender.verifyComplete(copied.transferId());
@@ -96,6 +97,8 @@ public final class FileSpoolCheck {
                     check(receiver.usage().transfers() == 0, "failed reservation leaked");
                     receiver.setPolicy(defaults);
                     receiver.acceptIncoming(manifest, fileKey);
+                    check(receiver.incomingManifest(manifest.transferId()).orElseThrow().equals(manifest), "fast incoming manifest");
+                    check(receiver.outgoingManifest(manifest.transferId()).isEmpty(), "incoming exposed as outgoing");
                     long reserved = receiver.usage().reservedBytes();
                     receiver.acceptIncoming(manifest, fileKey);
                     check(receiver.usage().reservedBytes() == reserved && receiver.usage().transfers() == 1,

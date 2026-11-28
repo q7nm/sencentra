@@ -6,8 +6,8 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.5 file performance and GTK scroll correction реализованы, ждут CI/ручной проверки.** Далее проверить speed/pause/scroll, затем 23.6.
-- **CI:** 0c8af4e / 46148963744 success; 7224ca4 / 46149198634 и 20d8ebe / 46150134148 in_progress на момент проверки. Новый коммит требует своего CI.
+- **Точка продолжения: 23.5 ACK-driven live sending and stable attachment UI реализованы, ждут CI/ручной проверки.** Владелец отметил улучшение, рывок на Pause и низкую скорость localhost. Далее проверить speed/pause/scroll, затем 23.6.
+- **CI:** 7224ca4 / 46149198634 success; 20d8ebe / 46150134148 и f4f6a4c / 46150489299 in_progress на момент проверки. Новый коммит требует своего CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
@@ -946,3 +946,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.5 file performance and scrolling (28.11.2026)
 
 - Parent 20d8ebe4f211dd0098f7c3698d2060e4fa84e740. Владелец запросил исправить скачок истории вверх и файловую подсистему. Fresh outgoing preparation/copy writes bounded batches of 16 encrypted chunks with reused connection/statements and atomic quota/storage accounting, retains complete authenticated decrypt/hash verification before publishing, incoming untrusted append unchanged. Verification uses ordered single result set; fast outgoing manifest avoids scanning all chunk indexes per live attempt. Live sender 25ms active/250ms idle poll; one chunk in flight per transfer, no wire/schema change. Full multi-chunk pipelining deferred. Gtk history reconciles widgets by message ID, restores position/follows bottom only when already near bottom or on opening latest page. FileSpoolCheck covers >16 chunks, copy, accounting, interruption after committed batch, and prints nonasserted throughput. No measured improvement yet, native GUI not tested by agent. Full CI on push. Check pause/resume, large files, history scroll and reported preparation sample before 23.6.
+
+
+### Журнал: 23.5 ACK-driven transfer and stable attachment widgets (28.11.2026)
+
+- Parent f4f6a4cc340842648765aea6b75f3b7b020f6534. Владелец подтвердил улучшение, отметил рывок Pause и невысокую скорость localhost. Live sender after verified durable ACK uses coalesced immediate wake on same serialized sender executor, periodic 25/250ms fallback remains; one in-flight block per transfer, no wire/schema change. Incoming and ACK paths avoid full chunk index scan using authenticated direction-checked live manifest lookup. GTK file event coalescing 200ms; attachment widget updates in place for progress/pause, same toggle changes label, stable progress/status rows, no per-refresh disabling of pagination. Full multi-block window remains deferred, no measured throughput yet. FileSpoolCheck direction and receiving manifest assertions. Verify two nodes pause/resume, scroll, send 100MiB measure preparation and transmission separately. Agent did not compile/run GTK; full CI on push.

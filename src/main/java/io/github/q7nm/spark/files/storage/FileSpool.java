@@ -290,9 +290,21 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized Optional<FileManifest> outgoingManifest(String transferId)
             throws SQLException, IOException, GeneralSecurityException {
+        return liveManifest(transferId, Direction.OUT);
+    }
+
+    public synchronized Optional<FileManifest> incomingManifest(String transferId)
+            throws SQLException, IOException, GeneralSecurityException {
+        return liveManifest(transferId, Direction.IN);
+    }
+
+    private Optional<FileManifest> liveManifest(String transferId, Direction direction)
+            throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = findRow(transferId);
-        if (row == null || row.direction() != Direction.OUT || row.state() != State.COMPLETE) return Optional.empty();
+        if (row == null || row.direction() != direction
+                || (direction == Direction.OUT && row.state() != State.COMPLETE)
+                || (direction == Direction.IN && row.state() == State.PREPARING)) return Optional.empty();
         try (var secret = openSecret(transferId, row)) {
             return Optional.of(secret.manifest());
         }

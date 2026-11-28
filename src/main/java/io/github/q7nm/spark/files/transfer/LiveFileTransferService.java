@@ -54,6 +54,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     private final ObjectMapper mapper;
     private final Runnable changed;
     private final AtomicBoolean started = new AtomicBoolean();
+    private final AtomicBoolean wakePending = new AtomicBoolean();
     private volatile boolean closed;
     private final FileRoutePlanner planner = new FileRoutePlanner();
     private final Map<String, Search> searches = new HashMap<>();
@@ -92,6 +93,20 @@ public final class LiveFileTransferService implements AutoCloseable {
     public void start() {
         if (closed) throw new IllegalStateException("File transfer closed");
         if (started.compareAndSet(false, true)) sender.scheduleWithFixedDelay(this::sendNext, 0, 25, TimeUnit.MILLISECONDS);
+    }
+
+    private void wakeSender() {
+        if (closed || !started.get() || !wakePending.compareAndSet(false, true)) return;
+        try {
+            sender.execute(() -> {
+                wakePending.set(false);
+                if (closed) return;
+                nextPoll = 0;
+                sendNext();
+            });
+        } catch (RejectedExecutionException ignored) {
+            wakePending.set(false);
+        }
     }
 
     public boolean offlineAllowed(String transferId) {
@@ -268,8 +283,7 @@ public final class LiveFileTransferService implements AutoCloseable {
         var chunk = mapper.treeToValue(packet.payload(), FileChunkPayload.class);
         var row = authorize(packet, chunk.transferId(), false);
         if (row.paused() && !row.delivered()) return;
-        var snapshot = spool.snapshot(row.transferId()).orElseThrow();
-        FileManifest manifest = snapshot.manifest();
+        FileManifest manifest = spool.incomingManifest(row.transferId()).orElseThrow();
         if (chunk.fileBytes() != manifest.size()) throw new SecurityException("File size mismatch");
         if (spool.appendIncoming(row.transferId(), chunk.index(), chunk.ciphertext())) changed.run();
         byte[] key = spool.copyFileKey(row.transferId());
@@ -309,8 +323,7 @@ public final class LiveFileTransferService implements AutoCloseable {
         var ack = mapper.treeToValue(packet.payload(), FileProofPayload.class);
         var row = authorize(packet, ack.transferId(), true);
         if (row.delivered()) return;
-        var snapshot = spool.snapshot(row.transferId()).orElseThrow();
-        FileManifest manifest = snapshot.manifest();
+        FileManifest manifest = spool.outgoingManifest(row.transferId()).orElseThrow();
         byte[] key = spool.copyFileKey(row.transferId());
         try {
             if (ack.fileBytes() != manifest.size()
@@ -321,6 +334,7 @@ public final class LiveFileTransferService implements AutoCloseable {
                 offlineUntil.remove(row.transferId());
                 attempts.acknowledged(row.transferId(), row.nextChunk());
                 if (ack.index() == -1) planner.complete(row.transferId());
+                wakeSender();
                 changed.run();
             }
         } finally {

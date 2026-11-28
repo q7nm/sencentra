@@ -506,3 +506,6 @@ File transfer pause is independent on each participant: resuming releases only y
 
 
 File preparation now commits up to 16 newly encrypted outgoing chunks per transaction, with a bounded in-memory ciphertext batch and complete authenticated SHA-256 verification before publication. Incoming chunk admission/durability is unchanged. The live sender polls every 25 ms during activity and 250 ms when idle; it still waits for authenticated acknowledgement of each chunk. History updates reuse unchanged message widgets and preserve the scroll position, following the bottom only when already near it. `FileSpoolCheck` prints a preparation throughput sample (not a performance assertion).
+
+
+Live sender is now woken immediately after authenticated durable chunk ACKs (one coalesced wake task, periodic fallback remains). Incoming chunk and ACK paths read authenticated manifest metadata without scanning the chunk list. GTK keeps attachment controls/progress widgets in place and coalesces file-driven refreshes at 200 ms. The transport still uses stop-and-wait, not a multiple-block flight window; disk commit latency and round trips remain limiting factors.

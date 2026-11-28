@@ -66,6 +66,8 @@ final class GtkMainWindow {
     private final Box messages = new Box(Orientation.VERTICAL, 8);
     private ScrolledWindow historyScroll;
     private final Map<String, Box> messageWidgets = new LinkedHashMap<>();
+    private final Map<String, AttachmentWidgets> attachmentWidgets = new LinkedHashMap<>();
+    private final AtomicBoolean fileDirty = new AtomicBoolean();
     private long scrollGeneration;
     private Double pendingScroll;
     private boolean pendingBottom;
@@ -236,7 +238,8 @@ final class GtkMainWindow {
         composeRow.append(sendImage);
         chat.append(composeRow);
         localProgress.setShowText(true);
-        localProgress.setVisible(false);
+        localProgress.setText(" ");
+        localProgress.setFraction(0);
         chat.append(localProgress);
         actionStatus.setWrap(true);
         chat.append(actionStatus);
@@ -272,6 +275,11 @@ final class GtkMainWindow {
             return false;
         });
         composer.addController(keys);
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 200, () -> {
+            if (closed.get()) return false;
+            if (fileDirty.getAndSet(false)) refresh();
+            return true;
+        });
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 500, () -> {
             if (closed.get()) return false;
             updateTyping();
@@ -304,9 +312,11 @@ final class GtkMainWindow {
                 requestTypingWork();
             }
             if (event instanceof AppEvent.ConversationsChanged || event instanceof AppEvent.DirectoryChanged
-                    || event instanceof AppEvent.NetworkChanged || event instanceof AppEvent.FileTransfersChanged
-                    || event instanceof AppEvent.FileOperationsChanged) {
+                    || event instanceof AppEvent.NetworkChanged) {
                 invalidate();
+            }
+            if (event instanceof AppEvent.FileTransfersChanged || event instanceof AppEvent.FileOperationsChanged) {
+                fileDirty.set(true);
             }
         });
         switchMode(Mode.CHATS);
@@ -421,6 +431,7 @@ final class GtkMainWindow {
         requestTypingWork();
         clear(messages);
         messageWidgets.clear();
+        attachmentWidgets.clear();
         pendingScroll = null;
         scrollGeneration++;
         refresh();
@@ -447,11 +458,13 @@ final class GtkMainWindow {
         }
         loading = true;
         dirty = false;
-        previous.setSensitive(false);
-        next.setSensitive(false);
-        older.setSensitive(false);
-        newer.setSensitive(false);
         Request requested = request();
+        if (!requested.equals(lastRequest)) {
+            previous.setSensitive(false);
+            next.setSensitive(false);
+            older.setSensitive(false);
+            newer.setSensitive(false);
+        }
         worker.execute(() -> {
             Snapshot snapshot = null;
             boolean failed = false;
@@ -557,6 +570,7 @@ final class GtkMainWindow {
         if (!samePage || history.isEmpty() || messageWidgets.isEmpty()) {
             clear(messages);
             messageWidgets.clear();
+        attachmentWidgets.clear();
             if (request.peerId() == null) messages.append(new Label("Choose a chat or contact."));
             else if (history.isEmpty()) messages.append(new Label("No messages on this page."));
         }
@@ -569,6 +583,7 @@ final class GtkMainWindow {
                 var item = iterator.next();
                 if (!ids.contains(item.getKey())) {
                     messages.remove(item.getValue());
+                    attachmentWidgets.remove(item.getKey());
                     iterator.remove();
                 }
             }
@@ -576,7 +591,12 @@ final class GtkMainWindow {
             for (var message : history) {
                 String id = message.messageId();
                 Box widget = messageWidgets.get(id);
-                if (widget == null || !message.equals(old.get(id))) {
+                var prior = old.get(id);
+                var attachment = attachmentWidgets.get(id);
+                if (widget != null && attachment != null && canUpdateAttachment(prior, message)) {
+                    attachment.update(message.attachment());
+                } else if (widget == null || !message.equals(prior)) {
+                    attachmentWidgets.remove(id);
                     Box replacement = createMessage(message);
                     if (widget != null) messages.remove(widget);
                     messages.insertChildAfter(replacement, previous);
@@ -610,7 +630,9 @@ final class GtkMainWindow {
         text.setSelectable(true);
         text.setHalign(Align.START);
         if (message.attachment() != null) {
-            addAttachment(bubble, message.attachment());
+            var attachment = new AttachmentWidgets(message);
+            attachmentWidgets.put(message.messageId(), attachment);
+            bubble.append(attachment.info);
         }
         bubble.append(text);
         Label meta = new Label(TIME.format(Instant.ofEpochMilli(message.createdAt()))
@@ -638,7 +660,7 @@ final class GtkMainWindow {
             if (message.outgoing()) addAction(actions, "Delete for all", () -> chooseDelete(message, true));
             bubble.append(actions);
         } else {
-            addFileActions(bubble, message);
+            bubble.append(attachmentWidgets.get(message.messageId()).actions);
         }
         return bubble;
     }
@@ -649,60 +671,95 @@ final class GtkMainWindow {
         return String.format(java.util.Locale.ROOT, "%.1f MiB", value / (1024.0 * 1024));
     }
 
-    private void addAttachment(Box bubble, FileAttachment file) {
-        Label name = new Label("File: " + file.fileName());
-        name.setWrap(true);
-        name.setMaxWidthChars(56);
-        bubble.append(name);
-        Label state = new Label(file.phase() + " · " + bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
-        state.setWrap(true);
-        bubble.append(state);
-        if (!file.delivered() && file.phase() == FileAttachment.Phase.PAUSED) {
-            Label pauseOwner = new Label(file.localPaused() && file.remotePaused() ? "Paused by both sides"
-                    : file.localPaused() ? "Paused by you" : "Paused by the other peer");
+    private static boolean canUpdateAttachment(ConversationMessage old, ConversationMessage next) {
+        return old != null && old.attachment() != null && next.attachment() != null
+                && old.messageId().equals(next.messageId())
+                && Objects.equals(old.text(), next.text()) && Objects.equals(old.status(), next.status())
+                && old.revision() == next.revision() && old.outgoing() == next.outgoing()
+                && old.forwarded() == next.forwarded()
+                && Objects.equals(old.replyToMessageId(), next.replyToMessageId())
+                && old.attachment().transferId().equals(next.attachment().transferId());
+    }
+
+    private final class AttachmentWidgets {
+        final Box info = new Box(Orientation.VERTICAL, 3);
+        final Box actions = new Box(Orientation.HORIZONTAL, 3);
+        final Label name = new Label("");
+        final Label state = new Label("");
+        final Label pauseOwner = new Label(" ");
+        final ProgressBar progress = new ProgressBar();
+        final Label local = new Label(" ");
+        final Button accept = Button.withLabel("Accept");
+        final Button reject = Button.withLabel("Reject");
+        final Button toggle = Button.withLabel("Pause");
+        final Button cancel = Button.withLabel("Cancel transfer");
+        final Button export = Button.withLabel("Save as…");
+        final Button remove = Button.withLabel("Remove copy");
+        final Button retry = Button.withLabel("Retry");
+        FileAttachment file;
+
+        AttachmentWidgets(ConversationMessage message) {
+            String id = message.attachment().transferId();
+            var files = runtime.getFileOperations();
+            name.setWrap(true);
+            name.setMaxWidthChars(56);
+            state.setWrap(true);
             pauseOwner.setWrap(true);
-            bubble.append(pauseOwner);
+            local.setWrap(true);
+            progress.setShowText(true);
+            info.append(name);
+            info.append(state);
+            info.append(pauseOwner);
+            info.append(progress);
+            info.append(local);
+
+            addAction(actions, "Reply", () -> chooseReply(message));
+            if (message.outgoing()) addAction(actions, "Edit caption", () -> chooseEdit(message));
+            for (Button button : List.of(accept, reject, toggle, cancel, export, remove, retry)) actions.append(button);
+            accept.onClicked(() -> { if (file.canDecide()) fileAction(() -> files.decide(id, true), "File accepted."); });
+            reject.onClicked(() -> { if (file.canDecide()) confirmFile("Reject this file?", () -> files.decide(id, false), "File rejected."); });
+            toggle.onClicked(() -> {
+                if (file.canResume()) fileAction(() -> files.resume(id), "Local pause released.");
+                else if (file.canPause()) fileAction(() -> files.pause(id), "Transfer paused locally.");
+            });
+            cancel.onClicked(() -> { if (file.canCancel()) confirmFile("Cancel this transfer?", () -> files.cancel(id), "Transfer cancelled."); });
+            export.onClicked(() -> {
+                if (file.canExport()) chooseExport(new ConversationMessage(message.messageId(), message.peerId(),
+                        message.sourceId(), message.text(), message.createdAt(), message.status(), message.outgoing(),
+                        message.unread(), message.replyToMessageId(), message.revision(), file, message.forwarded()));
+            });
+            remove.onClicked(() -> { if (file.delivered() && file.localCopyAvailable())
+                confirmFile("Remove the local stored copy? Exported files and history are retained.",
+                        () -> files.remove(id), "Local copy removed."); });
+            retry.onClicked(() -> { if (file.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable())
+                fileAction(() -> files.retry(message.peerId(), id), "New file offer queued."); });
+            toggle.setSizeRequest(92, -1);
+            update(message.attachment());
         }
-        if (file.phase() == FileAttachment.Phase.TRANSFERRING
-                || file.phase() == FileAttachment.Phase.PAUSED
-                || file.phase() == FileAttachment.Phase.VERIFYING
-                || file.delivered()) {
-            ProgressBar progress = new ProgressBar();
+
+        void update(FileAttachment next) {
+            file = next;
+            name.setText("File: " + file.fileName());
+            state.setText(file.phase() + " · " + bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
+            pauseOwner.setText(file.phase() != FileAttachment.Phase.PAUSED ? " "
+                    : file.localPaused() && file.remotePaused() ? "Paused by both sides"
+                    : file.localPaused() ? "Paused by you" : "Paused by the other peer");
             double fraction = file.size() == 0 ? 0 : (double) file.confirmedBytes() / file.size();
             progress.setFraction(file.delivered() ? 1 : Math.min(0.99, fraction));
-            progress.setShowText(true);
             progress.setText(file.delivered() ? "Verified delivery"
                     : file.phase() == FileAttachment.Phase.VERIFYING ? "Awaiting verification"
                     : bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
-            bubble.append(progress);
+            local.setText(file.delivered() && !file.localCopyAvailable() ? "Local copy unavailable"
+                    : file.exported() ? "Saved previously" : " ");
+            accept.setVisible(file.canDecide());
+            reject.setVisible(file.canDecide());
+            toggle.setVisible(file.canPause() || file.canResume());
+            toggle.setLabel(file.localPaused() ? "Resume" : "Pause");
+            cancel.setVisible(file.canCancel());
+            export.setVisible(file.canExport());
+            remove.setVisible(file.delivered() && file.localCopyAvailable());
+            retry.setVisible(file.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable());
         }
-        if (file.delivered() && !file.localCopyAvailable()) bubble.append(new Label("Local copy unavailable"));
-        if (file.exported()) bubble.append(new Label("Saved previously"));
-    }
-
-    private void addFileActions(Box bubble, ConversationMessage message) {
-        FileAttachment file = message.attachment();
-        String id = file.transferId();
-        var files = runtime.getFileOperations();
-        Box actions = new Box(Orientation.HORIZONTAL, 3);
-        addAction(actions, "Reply", () -> chooseReply(message));
-        if (message.outgoing()) addAction(actions, "Edit caption", () -> chooseEdit(message));
-        if (file.canDecide()) {
-            addAction(actions, "Accept", () -> fileAction(() -> files.decide(id, true), "File accepted."));
-            addAction(actions, "Reject", () -> confirmFile("Reject this file?", () -> files.decide(id, false), "File rejected."));
-        }
-        if (file.canPause()) addAction(actions, "Pause", () -> fileAction(() -> files.pause(id), "Transfer paused locally."));
-        if (file.canResume()) addAction(actions, "Resume", () -> fileAction(() -> files.resume(id), "Local pause released."));
-        if (file.canCancel()) addAction(actions, "Cancel transfer",
-                () -> confirmFile("Cancel this transfer?", () -> files.cancel(id), "Transfer cancelled."));
-        if (file.canExport()) addAction(actions, "Save as…", () -> chooseExport(message));
-        if (file.delivered() && file.localCopyAvailable()) addAction(actions, "Remove copy",
-                () -> confirmFile("Remove the local stored copy? Exported files and history are retained.",
-                        () -> files.remove(id), "Local copy removed."));
-        if (message.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable()) {
-            addAction(actions, "Retry", () -> fileAction(() -> files.retry(message.peerId(), id), "New file offer queued."));
-        }
-        bubble.append(actions);
     }
 
     private void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String message) {
@@ -796,8 +853,11 @@ final class GtkMainWindow {
     }
 
     private void renderLocalProgress(List<FileOperations.Snapshot> operations) {
-        localProgress.setVisible(!operations.isEmpty());
-        if (operations.isEmpty()) return;
+        if (operations.isEmpty()) {
+            localProgress.setFraction(0);
+            localProgress.setText(" ");
+            return;
+        }
         FileOperations.Snapshot operation = operations.getFirst();
         if (operation.determinate() && operation.totalBytes() > 0) {
             localProgress.setFraction((double) operation.processedBytes() / operation.totalBytes());
