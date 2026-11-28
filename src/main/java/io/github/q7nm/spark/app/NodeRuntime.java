@@ -6,6 +6,9 @@ import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.network.ConnectionManager;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.network.TcpClient;
+import io.github.q7nm.spark.network.ReconnectService;
+import io.github.q7nm.spark.peer.Neighbor;
+import io.github.q7nm.spark.storage.NeighborStorage;
 import io.github.q7nm.spark.network.TcpServer;
 import io.github.q7nm.spark.peer.PeerAnnouncementService;
 import io.github.q7nm.spark.peer.PeerExchangeService;
@@ -42,6 +45,14 @@ import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.Optional;
+import java.util.Set;
+import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 public final class NodeRuntime implements AutoCloseable {
 
@@ -63,6 +74,14 @@ public final class NodeRuntime implements AutoCloseable {
     private final ContactService contactService;
     private final TcpServer tcpServer;
     private final TcpClient tcpClient;
+    private final ReconnectService reconnectService;
+    private final Set<String> connecting = ConcurrentHashMap.newKeySet();
+    private final ScheduledExecutorService heartbeat =
+            Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread thread = new Thread(task, "spark-heartbeat");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private volatile boolean closed;
 
@@ -103,7 +122,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.settingsStorage = new SettingsStorage(databaseManager);
         MessageStorage messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
-        this.peerManager = new PeerManager(connectionManager);
+        this.peerManager = new PeerManager(connectionManager, identity.nodeId());
         this.routingTable = new RoutingTable(identity.nodeId());
 
         ObjectMapper objectMapper = new ObjectMapper();
@@ -212,6 +231,9 @@ public final class NodeRuntime implements AutoCloseable {
                 this::handleNetworkError,
                 this::prepareConnection,
                 5000);
+
+        this.reconnectService = new ReconnectService(new NeighborStorage(databaseManager),
+                peerManager::isConnected, this::restoreNeighbor);
     }
 
     public void start() throws IOException {
@@ -220,6 +242,8 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         tcpServer.start();
+        reconnectService.start();
+        heartbeat.scheduleWithFixedDelay(packetDispatcher::pingPeers, 15, 15, TimeUnit.SECONDS);
         chatService.start();
     }
 
@@ -228,11 +252,26 @@ public final class NodeRuntime implements AutoCloseable {
             throw new IllegalStateException("Node is not running");
         }
 
-        tcpClient.connect(host, port);
+        tcpClient.connect(host, port, candidate -> prepareConnection(candidate, null,
+                () -> !closed, peerId -> {
+                    try {
+                        reconnectService.remember(new Neighbor(peerId, host, port));
+                    } catch (SQLException exception) {
+                        System.err.println("[spark] Cannot save neighbor: " + exception.getMessage());
+                    }
+                }), 5000);
     }
 
-    public void disconnect(String peerId) {
+    public void disconnect(String peerId) throws SQLException {
+        if (peerId == null || !peerId.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid node ID");
+        }
+        reconnectService.forget(peerId);
         peerManager.unregisterPeer(peerId);
+    }
+
+    public List<Neighbor> getNeighbors() {
+        return reconnectService.getNeighbors();
     }
 
     public boolean isConnected(String peerId) {
@@ -336,66 +375,104 @@ public final class NodeRuntime implements AutoCloseable {
     }
 
     private CompletableFuture<Boolean> connectKnownPeer(String destinationId) {
-        return CompletableFuture.supplyAsync(() -> {
-            if (peerManager.isConnected(destinationId)) {
-                return true;
+        return CompletableFuture.supplyAsync(() -> connectPeer(destinationId, null));
+    }
+
+    private boolean restoreNeighbor(Neighbor neighbor) {
+        return connectPeer(neighbor.nodeId(), neighbor);
+    }
+
+    private boolean connectPeer(String destinationId, Neighbor restoring) {
+        BooleanSupplier allowed = () -> !closed
+                && (restoring == null || reconnectService.isEnabled(restoring));
+
+        if (!allowed.getAsBoolean()) {
+            return false;
+        }
+        if (peerManager.isConnected(destinationId)) {
+            return true;
+        }
+        if (!connecting.add(destinationId)) {
+            return peerManager.isConnected(destinationId);
+        }
+
+        try {
+            List<PeerAddress> addresses = new ArrayList<>();
+            var manual = contactStorage.find(destinationId).orElse(null);
+            if (manual != null && manual.manualHost() != null) {
+                addCandidate(addresses, new PeerAddress(destinationId,
+                        manual.manualHost(), manual.manualPort(), null));
             }
 
-            try {
-                List<PeerAddress> addresses = new java.util.ArrayList<>();
-                var manual = contactStorage.find(destinationId).orElse(null);
-
-                if (manual != null && manual.manualHost() != null) {
-                    addresses.add(new PeerAddress(destinationId,
-                            manual.manualHost(), manual.manualPort(), null));
-                }
-
-                for (PeerAddress address : peerStorage.findAddresses(destinationId)) {
-                    if (addresses.stream().noneMatch(candidate ->
-                            candidate.host().equals(address.host())
-                                    && candidate.port() == address.port())) {
-                        addresses.add(address);
-                    }
-                }
-
-                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
-                for (PeerAddress address : addresses) {
-                    if (closed || Thread.currentThread().isInterrupted()) {
-                        return false;
-                    }
-                    if (peerManager.isConnected(destinationId)) {
-                        return true;
-                    }
-                    long remaining = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(
-                            deadline - System.nanoTime());
-                    if (remaining <= 0) {
-                        break;
-                    }
-
-                    if (tryConnectAddress(destinationId, address, deadline,
-                            (int) Math.min(3000, remaining))) {
-                        return true;
-                    }
-                }
-                return peerManager.isConnected(destinationId);
-            } catch (SQLException exception) {
-                throw new CompletionException(exception);
+            List<PeerAddress> learned = peerStorage.findAddresses(destinationId);
+            if (!learned.isEmpty()) {
+                addCandidate(addresses, learned.getFirst());
             }
-        });
+
+            reconnectService.find(destinationId).ifPresent(neighbor ->
+                    addCandidate(addresses, new PeerAddress(destinationId,
+                            neighbor.host(), neighbor.port(), null)));
+
+            for (PeerAddress address : learned) {
+                addCandidate(addresses, address);
+            }
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+            for (PeerAddress address : addresses) {
+                if (!allowed.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+                    return false;
+                }
+                if (peerManager.isConnected(destinationId)) {
+                    return true;
+                }
+                long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+                if (remaining <= 0) {
+                    break;
+                }
+
+                Consumer<String> authenticated = peerId -> {
+                    if (restoring != null) {
+                        try {
+                            reconnectService.refresh(restoring, address.host(), address.port());
+                        } catch (SQLException exception) {
+                            System.err.println("[spark] Cannot update neighbor: " + exception.getMessage());
+                        }
+                    }
+                };
+
+                if (tryConnectAddress(destinationId, address, deadline,
+                        (int) Math.min(3000, remaining), allowed, authenticated)) {
+                    return true;
+                }
+            }
+            return peerManager.isConnected(destinationId);
+        } catch (SQLException exception) {
+            throw new CompletionException(exception);
+        } finally {
+            connecting.remove(destinationId);
+        }
+    }
+
+    private void addCandidate(List<PeerAddress> addresses, PeerAddress address) {
+        if (addresses.stream().noneMatch(candidate ->
+                candidate.host().equals(address.host()) && candidate.port() == address.port())) {
+            addresses.add(address);
+        }
     }
 
     private boolean tryConnectAddress(String nodeId, PeerAddress address,
-            long overallDeadline, int timeout) {
+            long overallDeadline, int timeout, BooleanSupplier allowed,
+            Consumer<String> authenticated) {
         PeerConnection connection;
         try {
             connection = tcpClient.connect(address.host(), address.port(),
-                    candidate -> prepareConnection(candidate, nodeId), timeout);
+                    candidate -> prepareConnection(candidate, nodeId, allowed, authenticated), timeout);
         } catch (IOException | RuntimeException exception) {
             return false;
         }
 
         long deadline = Math.min(overallDeadline,
-                System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3));
+                System.nanoTime() + TimeUnit.SECONDS.toNanos(3));
         boolean accepted = false;
         try {
             while (!closed && !connection.isClosed() && System.nanoTime() < deadline) {
@@ -406,6 +483,9 @@ public final class NodeRuntime implements AutoCloseable {
                 }
                 if (peerManager.isConnected(nodeId)) {
                     return true;
+                }
+                if (!allowed.getAsBoolean()) {
+                    return false;
                 }
                 Thread.sleep(25);
             }
@@ -430,16 +510,23 @@ public final class NodeRuntime implements AutoCloseable {
     }
 
     private void prepareConnection(PeerConnection connection) {
-        prepareConnection(connection, null);
+        prepareConnection(connection, null, () -> !closed, peerId -> {});
     }
 
-    private void prepareConnection(PeerConnection connection, String expectedNodeId) {
-        connectionManager.addConnection(connection);
+    private void prepareConnection(PeerConnection connection, String expectedNodeId,
+            BooleanSupplier allowed, Consumer<String> authenticated) {
         try {
-            packetDispatcher.attach(connection, expectedNodeId);
-        } catch (RuntimeException exception) {
+            if (closed || !allowed.getAsBoolean()) {
+                throw new IllegalStateException("Connection no longer requested");
+            }
+            connection.getSocket().setKeepAlive(true);
+            connection.getSocket().setSoTimeout(45_000);
+            connection.setCloseHandler(connectionManager::removeConnection);
+            connectionManager.addConnection(connection);
+            packetDispatcher.attach(connection, expectedNodeId, allowed, authenticated);
+        } catch (IOException | RuntimeException exception) {
             connection.close();
-            throw exception;
+            throw new IllegalStateException("Cannot prepare connection", exception);
         }
     }
 
@@ -459,6 +546,8 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         closed = true;
+        reconnectService.close();
+        heartbeat.shutdownNow();
         chatService.close();
         tcpServer.close();
         peerManager.closeAll();

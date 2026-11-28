@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 public class PeerConnection implements AutoCloseable {
 
     private final Socket socket;
+    private final boolean outbound;
     private final FrameCodec codec;
     private final Consumer<Throwable> errorHandler;
 
@@ -29,15 +30,29 @@ public class PeerConnection implements AutoCloseable {
             FrameCodec codec,
             Consumer<Packet> packetHandler,
             Consumer<Throwable> errorHandler) {
+        this(socket, codec, packetHandler, errorHandler, false);
+    }
+
+    public PeerConnection(
+            Socket socket,
+            FrameCodec codec,
+            Consumer<Packet> packetHandler,
+            Consumer<Throwable> errorHandler,
+            boolean outbound) {
         if (socket == null || codec == null
                 || packetHandler == null || errorHandler == null) {
             throw new IllegalArgumentException("Arguments must not be null");
         }
 
         this.socket = socket;
+        this.outbound = outbound;
         this.codec = codec;
         this.packetHandler = packetHandler;
         this.errorHandler = errorHandler;
+    }
+
+    public boolean isOutbound() {
+        return outbound;
     }
 
     public Socket getSocket() {

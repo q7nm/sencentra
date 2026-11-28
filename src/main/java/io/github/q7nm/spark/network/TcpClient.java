@@ -68,7 +68,8 @@ public class TcpClient {
                     socket,
                     codec,
                     packetHandler,
-                    errorHandler);
+                    errorHandler,
+                    true);
 
             handler.accept(connection);
             connection.start();

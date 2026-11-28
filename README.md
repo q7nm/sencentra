@@ -89,6 +89,18 @@ New outgoing messages are saved to SQLite before any network attempt. The locall
 
 The outbox uses a single worker. Failed attempts are deferred by 15 seconds; missing acknowledgements trigger a retry after 30 seconds. An interrupted attempt may remain reserved for up to 60 seconds. Actual delivery time depends on route discovery and other queued messages. Retries reuse the same message ID, refresh the secure session when a prior ciphertext exists, and use fresh encryption nonces. The receiver checks the signed message identity and acknowledges already stored messages without displaying them again. Relay nodes do not store offline messages. Old SENT/FAILED records from builds before the outbox are not automatically reactivated.
 
+## Automatic reconnect
+
+After a successful authenticated outgoing `connect <host> <port>`, the initiator remembers the neighbor's Node ID and connection endpoint in SQLite. On startup and after a connection closes, SPARK attempts to restore these selected links. A manually configured contact address, the newest learned address, the remembered endpoint and remaining learned addresses are considered in that order. Every restoration checks the expected Node ID during authentication. A successful restoration updates the remembered endpoint.
+
+`neighbors` lists the saved automatic reconnect targets. `disconnect <nodeId>` closes the direct connection and removes the local reconnect target, even if it is already disconnected. It does not remove a contact, discard messages or block a new explicit/incoming connection. If the other node independently remembers the link, it can still initiate a connection. Sending a message can also initiate a direct connection independently of this list.
+
+The reconnect worker handles one target at a time, checking every two seconds after the preceding attempt completes. Failed attempts use increasing delays of 5, 10, 20, 40 and up to 60 seconds. Incoming connections and nodes discovered through gossip are not automatically added to the reconnect list. Automatic connections for a particular message are not automatically remembered.
+
+Direct peers exchange PING/PONG every 15 seconds. The socket read timeout is 45 seconds. If both peers connect simultaneously, they prefer the connection initiated by the node with the lexicographically smaller Node ID when resolving opposite-direction duplicates. Closing a replaced connection does not remove the replacement from the peer registry.
+
+Existing peer-directory entries are not automatically promoted to reconnect neighbors. Establish the initial connection with `connect` after updating. This mechanism cannot find an isolated node whose address changed and is unknown to the remaining network; NAT traversal is not implemented.
+
 ## Contacts and peer addresses
 
 A contact is identified by its stable Node ID, which is derived from the node's Ed25519 public key. IP addresses and ports are only connection hints and can change.
@@ -126,6 +138,7 @@ The directory distinguishes DIRECT (directly connected), KNOWN (identity discove
 | `help` | Show available commands |
 | `status` | Show node status |
 | `peers` | Show known peers |
+| `neighbors` | Show automatic reconnect neighbors |
 | `contacts [query]` | Show saved contacts |
 | `search [query]` | Search discovered nodes not already saved |
 | `add <nodeId> [nickname]` | Save a contact and attempt resolution |
@@ -134,8 +147,8 @@ The directory distinguishes DIRECT (directly connected), KNOWN (identity discove
 | `address <nodeId> -` | Clear the manual address |
 | `rename <nodeId> <name|->` | Set or clear a local contact name |
 | `profile [name| -]` | Show, set or clear your public profile name |
-| `connect <host> <port>` | Connect to another node |
-| `disconnect <nodeId>` | Disconnect from a peer |
+| `connect <host> <port>` | Connect and remember the authenticated neighbor |
+| `disconnect <nodeId>` | Disconnect and forget the local reconnect target |
 | `routes` | Show known routes |
 | `discover <nodeId>` | Start route discovery |
 | `probe <nodeId>` | Check an existing route |

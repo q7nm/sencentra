@@ -83,6 +83,14 @@ public class DatabaseManager {
                     """);
 
             statement.execute("""
+                    CREATE TABLE IF NOT EXISTS neighbors (
+                        node_id TEXT PRIMARY KEY,
+                        host TEXT NOT NULL,
+                        port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535)
+                    )
+                    """);
+
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS messages (
                         message_id TEXT PRIMARY KEY,
                         source_id TEXT NOT NULL,

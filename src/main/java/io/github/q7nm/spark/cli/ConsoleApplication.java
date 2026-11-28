@@ -57,6 +57,7 @@ public final class ConsoleApplication {
                 case "help" -> printHelp();
                 case "status" -> printStatus();
                 case "peers" -> printPeers();
+                case "neighbors" -> printNeighbors();
                 case "contacts" -> printDirectory(parts, true);
                 case "search" -> printDirectory(parts, false);
                 case "add" -> addContact(parts);
@@ -103,18 +104,31 @@ public final class ConsoleApplication {
                 + " Waiting for peer authentication.");
     }
 
-    private void disconnect(String[] parts) {
+    private void disconnect(String[] parts) throws Exception {
         if (parts.length != 2) {
             throw new IllegalArgumentException("Usage: disconnect <nodeId>");
         }
 
-        if (!runtime.isConnected(parts[1])) {
-            System.out.println(ConsoleColors.yellow("Peer is not connected."));
-            return;
+        runtime.disconnect(parts[1]);
+        System.out.println(ConsoleColors.green("Peer disconnected. Automatic reconnect disabled."));
+    }
+
+    private void printNeighbors() {
+        var neighbors = runtime.getNeighbors();
+        System.out.println(ConsoleColors.bold("Automatic reconnect neighbors"));
+
+        for (var neighbor : neighbors) {
+            String status = runtime.isConnected(neighbor.nodeId())
+                    ? ConsoleColors.green("CONNECTED")
+                    : ConsoleColors.gray("WAITING");
+            System.out.println(status + "  " + ConsoleColors.cyan(neighbor.nodeId()));
+            System.out.println("           " + ConsoleColors.gray(
+                    neighbor.host() + ":" + neighbor.port()));
         }
 
-        runtime.disconnect(parts[1]);
-        System.out.println(ConsoleColors.green("Peer disconnected."));
+        if (neighbors.isEmpty()) {
+            System.out.println(ConsoleColors.gray("No remembered neighbors."));
+        }
     }
 
     private void discover(String[] parts) throws IOException {
@@ -400,6 +414,7 @@ public final class ConsoleApplication {
         printCommand("help", "Show this help");
         printCommand("status", "Show node status");
         printCommand("peers", "Show known peers");
+        printCommand("neighbors", "Show saved automatic reconnect neighbors");
         printCommand("contacts [query]", "Show saved contacts");
         printCommand("search [query]", "Search discovered nodes");
         printCommand("add <nodeId> [nickname]", "Save a contact");
@@ -408,13 +423,13 @@ public final class ConsoleApplication {
         printCommand("address <nodeId> -", "Clear the manual address");
         printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
         printCommand("profile [name| -]", "Set, show or clear your public profile name");
-        printCommand("connect <host> <port>", "Connect to a peer");
-        printCommand("disconnect <nodeId>", "Disconnect from a peer");
+        printCommand("connect <host> <port>", "Connect and remember the authenticated neighbor");
+        printCommand("disconnect <nodeId>", "Disconnect and forget automatic reconnect");
         printCommand("routes", "Show known routes");
         printCommand("discover <nodeId>", "Discover a route");
         printCommand("probe <nodeId>", "Check a known route");
         printCommand("session <nodeId>", "Find a route and establish a secure session");
-        printCommand("send <nodeId> <message>", "Prepare connection and send an encrypted message");
+        printCommand("send <nodeId> <message>", "Save an encrypted message for delivery");
         printCommand("history <nodeId> [limit]", "Show locally saved conversation history");
         printCommand("quit", "Stop SPARK");
     }

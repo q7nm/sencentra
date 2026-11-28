@@ -11,15 +11,17 @@ import java.util.concurrent.ConcurrentHashMap;
 public class PeerManager {
 
     private final ConnectionManager connectionManager;
+    private final String localNodeId;
 
     private final Map<String, PeerConnection> connections = new ConcurrentHashMap<>();
 
-    public PeerManager(ConnectionManager connectionManager) {
+    public PeerManager(ConnectionManager connectionManager, String localNodeId) {
         if (connectionManager == null) {
             throw new IllegalArgumentException("Connection manager must not be null");
         }
 
         this.connectionManager = connectionManager;
+        this.localNodeId = java.util.Objects.requireNonNull(localNodeId);
     }
 
     public void registerAuthenticatedPeer(
@@ -33,15 +35,39 @@ public class PeerManager {
             throw new IllegalArgumentException("Connection is not available");
         }
 
-        PeerConnection existing = connections.putIfAbsent(peerId, connection);
+        boolean preferOutbound = localNodeId.compareTo(peerId) < 0;
+        var displaced = new java.util.concurrent.atomic.AtomicReference<PeerConnection>();
 
-        if (existing != null) {
+        PeerConnection selected = connections.compute(peerId, (id, existing) -> {
+            if (connection.isClosed()) {
+                return existing;
+            }
+            if (existing == null || existing.isClosed()) {
+                displaced.set(existing);
+                return connection;
+            }
+            if (connection.isOutbound() == preferOutbound
+                    && existing.isOutbound() != preferOutbound) {
+                displaced.set(existing);
+                return connection;
+            }
+            return existing;
+        });
+
+        if (selected != connection) {
             throw new IllegalStateException("Peer is already connected");
         }
 
-        connection.setCloseHandler(closedConnection -> connections.remove(peerId, closedConnection));
+        PeerConnection previous = displaced.get();
+        if (previous != null) {
+            connectionManager.removeConnection(previous);
+            previous.close();
+        }
 
-        connectionManager.addConnection(connection);
+        if (connection.isClosed()) {
+            unregisterConnection(peerId, connection);
+            throw new IllegalStateException("Connection was closed during authentication");
+        }
     }
 
     public Optional<PeerConnection> getConnection(String peerId) {
@@ -49,7 +75,8 @@ public class PeerManager {
             return Optional.empty();
         }
 
-        return Optional.ofNullable(connections.get(peerId));
+        return Optional.ofNullable(connections.get(peerId))
+                .filter(connection -> !connection.isClosed());
     }
 
     public Optional<String> findPeerId(PeerConnection connection) {
@@ -64,19 +91,31 @@ public class PeerManager {
     }
 
     public void unregisterConnection(PeerConnection connection) {
-        findPeerId(connection).ifPresent(this::unregisterPeer);
+        findPeerId(connection).ifPresent(peerId -> {
+            if (unregisterConnection(peerId, connection)) {
+                connection.close();
+            }
+        });
+    }
+
+    public boolean unregisterConnection(String peerId, PeerConnection connection) {
+        connectionManager.removeConnection(connection);
+        return connections.remove(peerId, connection);
     }
 
     public boolean isConnected(String peerId) {
-        return peerId != null && connections.containsKey(peerId);
+        return getConnection(peerId).isPresent();
     }
 
     public Set<String> getConnectedPeerIds() {
-        return Set.copyOf(connections.keySet());
+        return connections.entrySet().stream()
+                .filter(entry -> !entry.getValue().isClosed())
+                .map(Map.Entry::getKey)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     public int getConnectedPeerCount() {
-        return connections.size();
+        return getConnectedPeerIds().size();
     }
 
     public void unregisterPeer(String peerId) {

@@ -3,7 +3,6 @@ package io.github.q7nm.spark.protocol;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.peer.PeerExchangeService;
 import io.github.q7nm.spark.peer.PeerManager;
@@ -21,6 +20,7 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 
 public class PacketDispatcher {
 
@@ -100,13 +100,19 @@ public class PacketDispatcher {
     }
 
     public void attach(PeerConnection connection, String expectedNodeId) {
+        attach(connection, expectedNodeId, () -> true, peerId -> {});
+    }
+
+    public void attach(PeerConnection connection, String expectedNodeId,
+            BooleanSupplier allowed, Consumer<String> authenticatedHandler) {
         if (connection == null) {
             throw new IllegalArgumentException("Connection must not be null");
         }
 
         try {
             HelloSession localHello = helloService.createHello(identity);
-            Session session = new Session(connection, localHello, expectedNodeId);
+            Session session = new Session(connection, localHello, expectedNodeId,
+                    allowed, authenticatedHandler);
 
             connection.setPacketHandler(packet -> handle(session, packet));
 
@@ -213,32 +219,34 @@ public class PacketDispatcher {
 
         String peerId = session.remoteHello.payload().nodeId();
 
-        long now = System.currentTimeMillis();
-
-        if (peerStorage.findPeerById(peerId).isPresent()) {
-            peerStorage.updateLastSeen(peerId, now);
-        } else {
-            peerStorage.savePeer(new PeerInfo(
-                    peerId,
-                    session.remoteHello.payload().publicKey(),
-                    null,
-                    now,
-                    now));
+        if (!session.allowed.getAsBoolean()) {
+            session.connection.close();
+            return;
         }
 
-        peerManager.registerAuthenticatedPeer(peerId, session.connection);
-        session.peerId = peerId;
+        long now = System.currentTimeMillis();
+
+        peerStorage.rememberAuthenticatedPeer(peerId,
+                session.remoteHello.payload().publicKey());
+        peerStorage.updateLastSeen(peerId, now);
 
         session.connection.setCloseHandler(closed -> {
-            if (peerManager.getConnection(peerId).orElse(null) == closed) {
-                peerManager.unregisterPeer(peerId);
-            }
+            peerManager.unregisterConnection(peerId, closed);
             if (!peerManager.isConnected(peerId)) {
                 routingTable.removeRoutesThrough(peerId);
             }
             peerChangeHandler.run();
         });
 
+        peerManager.registerAuthenticatedPeer(peerId, session.connection);
+        session.peerId = peerId;
+
+        if (!session.allowed.getAsBoolean()) {
+            session.connection.close();
+            return;
+        }
+
+        session.authenticatedHandler.accept(peerId);
         peerChangeHandler.run();
         sendPeerLists(session.connection, peerId);
         broadcastPeerList(peerId);
@@ -268,12 +276,33 @@ public class PacketDispatcher {
             case PROBE_ACK -> routeProbeService.processProbeAck(packet, peerId);
             case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY ->
                 dataRoutingService.processRoutedPacket(packet, peerId);
-            case PING -> session.connection.send(createPacket(PacketType.PONG, peerId, null));
-            case PONG -> {
+            case PING -> {
+                validateHeartbeat(packet, peerId);
+                session.connection.send(createPacket(PacketType.PONG, peerId, null));
             }
+            case PONG -> validateHeartbeat(packet, peerId);
             case HELLO, AUTH -> throw new SecurityException("Repeated handshake packet");
             default -> throw new IllegalArgumentException(
                     "Packet type is not supported yet: " + packet.type());
+        }
+    }
+
+    private void validateHeartbeat(Packet packet, String peerId) {
+        if (!peerId.equals(packet.sourceId())
+                || !identity.nodeId().equals(packet.destinationId())) {
+            throw new SecurityException("Invalid heartbeat");
+        }
+    }
+
+    public void pingPeers() {
+        for (String peerId : peerManager.getConnectedPeerIds()) {
+            PeerConnection connection = peerManager.getConnection(peerId).orElse(null);
+            if (connection == null) continue;
+            try {
+                connection.send(createPacket(PacketType.PING, peerId, null));
+            } catch (IOException | RuntimeException exception) {
+                connection.close();
+            }
         }
     }
 
@@ -331,13 +360,18 @@ public class PacketDispatcher {
         private final PeerConnection connection;
         private final HelloSession localHello;
         private final String expectedNodeId;
+        private final BooleanSupplier allowed;
+        private final Consumer<String> authenticatedHandler;
         private volatile VerifiedHello remoteHello;
         private volatile String peerId;
 
-        private Session(PeerConnection connection, HelloSession localHello, String expectedNodeId) {
+        private Session(PeerConnection connection, HelloSession localHello, String expectedNodeId,
+                BooleanSupplier allowed, Consumer<String> authenticatedHandler) {
             this.connection = connection;
             this.localHello = localHello;
             this.expectedNodeId = expectedNodeId;
+            this.allowed = allowed;
+            this.authenticatedHandler = authenticatedHandler;
         }
     }
 }
