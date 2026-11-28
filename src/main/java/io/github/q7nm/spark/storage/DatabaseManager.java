@@ -99,7 +99,8 @@ public class DatabaseManager {
                         local_payload BLOB,
                         created_at INTEGER NOT NULL,
                         status TEXT NOT NULL,
-                        next_attempt_at INTEGER NOT NULL DEFAULT 0
+                        next_attempt_at INTEGER NOT NULL DEFAULT 0,
+                        unread INTEGER NOT NULL DEFAULT 0 CHECK (unread IN (0, 1))
                     )
                     """);
 
@@ -130,6 +131,15 @@ public class DatabaseManager {
             if (!hasColumn(connection, "messages", "next_attempt_at")) {
                 statement.execute("ALTER TABLE messages ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0");
             }
+
+            if (!hasColumn(connection, "messages", "unread")) {
+                statement.execute("ALTER TABLE messages ADD COLUMN unread INTEGER NOT NULL DEFAULT 0 CHECK (unread IN (0, 1))");
+            }
+
+            statement.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_messages_incoming
+                    ON messages(destination_id, source_id, unread)
+                    """);
 
             statement.execute("""
                     CREATE INDEX IF NOT EXISTS idx_messages_outbox

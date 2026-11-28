@@ -210,6 +210,7 @@ public final class NodeRuntime implements AutoCloseable {
 
         this.contactService = new ContactService(identity.nodeId(), contactStorage,
                 peerStorage, peerManager::isConnected, chatService);
+        contactService.subscribe(messagingService::notifyConversationsChanged);
         packetDispatcher.setPeerChangeHandler(contactService::notifyChanged);
         handshakeService.setPeerChangeHandler(contactService::notifyChanged);
 

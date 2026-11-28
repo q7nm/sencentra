@@ -23,13 +23,14 @@ import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.Arrays;
 import java.util.function.Consumer;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.Objects;
 
 public class MessagingService {
 
@@ -42,6 +43,8 @@ public class MessagingService {
     private final HistoryEncryptionService historyEncryptionService;
     private final MessageSignatureService signatureService;
     private final ObjectMapper objectMapper;
+
+    private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
     };
@@ -76,6 +79,21 @@ public class MessagingService {
         this.historyEncryptionService = historyEncryptionService;
         this.signatureService = signatureService;
         this.objectMapper = objectMapper;
+    }
+
+    public Runnable subscribeConversations(Runnable listener) {
+        conversationListeners.add(Objects.requireNonNull(listener));
+        return () -> conversationListeners.remove(listener);
+    }
+
+    public void notifyConversationsChanged() {
+        for (Runnable listener : conversationListeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException exception) {
+                System.err.println("[spark] Conversation listener failed: " + exception.getMessage());
+            }
+        }
     }
 
     public void setMessageHandler(Consumer<ReceivedMessage> handler) {
@@ -117,6 +135,7 @@ public class MessagingService {
             messageStorage.saveMessage(new Message(
                     messageId, identity.nodeId(), destinationId,
                     new byte[0], localPayload, createdAt, "QUEUED"));
+            notifyConversationsChanged();
             return messageId;
         } finally {
             Arrays.fill(plaintext, (byte) 0);
@@ -171,7 +190,9 @@ public class MessagingService {
         if (messageStorage.recordTransmission(message.messageId(), encryptedPayload,
                 System.currentTimeMillis() + 30_000)) {
             dataRoutingService.sendRoutedPacket(packet);
-            messageStorage.markSent(message.messageId());
+            if (messageStorage.markSent(message.messageId())) {
+                notifyConversationsChanged();
+            }
         }
     }
 
@@ -261,6 +282,7 @@ public class MessagingService {
             }
 
             if (newMessage) {
+                notifyConversationsChanged();
                 try {
                     messageHandler.accept(new ReceivedMessage(
                             payload.messageId(), packet.sourceId(), text, receivedAt));
@@ -286,47 +308,58 @@ public class MessagingService {
         }
     }
 
-    public List<ConversationMessage> getConversationHistory(
-            String peerId,
-            int limit) throws Exception {
+    public List<ConversationMessage> getConversationHistory(String peerId, int limit)
+            throws Exception {
+        return getConversationHistory(peerId, limit, 0);
+    }
 
-        if (peerId == null || peerId.isBlank()) {
-            throw new IllegalArgumentException("Peer ID must not be empty");
-        }
-
-        List<Message> storedMessages = messageStorage.findMessagesWithPeer(peerId, limit);
+    public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
+            throws Exception {
+        List<Message> storedMessages = messageStorage.findMessagesWithPeer(
+                identity.nodeId(), peerId, limit, offset);
         List<ConversationMessage> history = new ArrayList<>();
-
         for (Message message : storedMessages) {
-            byte[] localPayload = message.localPayload();
-
-            if (localPayload == null) {
-                continue;
-            }
-
-            byte[] plaintext = historyEncryptionService.decrypt(
-                    localPayload,
-                    message.messageId(),
-                    message.sourceId(),
-                    message.destinationId());
-
-            try {
-                history.add(new ConversationMessage(
-                        message.messageId(),
-                        peerId,
-                        message.sourceId(),
-                        new String(plaintext, StandardCharsets.UTF_8),
-                        message.createdAt(),
-                        message.status(),
-                        identity.nodeId().equals(message.sourceId())));
-            } finally {
-                Arrays.fill(plaintext, (byte) 0);
-                Arrays.fill(localPayload, (byte) 0);
-            }
+            history.add(toConversationMessage(message, peerId));
         }
-
-        history.sort(Comparator.comparingLong(ConversationMessage::createdAt));
+        Collections.reverse(history);
         return List.copyOf(history);
+    }
+
+    public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
+        List<ConversationSummary> conversations = new ArrayList<>();
+        for (var row : messageStorage.findConversations(identity.nodeId(), limit, offset)) {
+            conversations.add(new ConversationSummary(row.peerId(), row.label(),
+                    toConversationMessage(row.lastMessage(), row.peerId()), row.unreadCount()));
+        }
+        return List.copyOf(conversations);
+    }
+
+    public int markRead(String peerId, List<String> messageIds) throws SQLException {
+        int changed = messageStorage.markRead(identity.nodeId(), peerId, messageIds);
+        if (changed > 0) notifyConversationsChanged();
+        return changed;
+    }
+
+    public int markConversationRead(String peerId) throws SQLException {
+        int changed = messageStorage.markConversationRead(identity.nodeId(), peerId);
+        if (changed > 0) notifyConversationsChanged();
+        return changed;
+    }
+
+    private ConversationMessage toConversationMessage(Message message, String peerId)
+            throws Exception {
+        byte[] localPayload = message.localPayload();
+        byte[] plaintext = null;
+        try {
+            plaintext = historyEncryptionService.decrypt(localPayload,
+                    message.messageId(), message.sourceId(), message.destinationId());
+            return new ConversationMessage(message.messageId(), peerId, message.sourceId(),
+                    new String(plaintext, StandardCharsets.UTF_8), message.createdAt(),
+                    message.status(), identity.nodeId().equals(message.sourceId()), message.unread());
+        } finally {
+            if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
+            if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+        }
     }
 
     private void receiveDeliveryAck(Packet packet) throws Exception {
@@ -365,6 +398,7 @@ public class MessagingService {
         }
 
         if (messageStorage.markDelivered(payload.messageId())) {
+            notifyConversationsChanged();
             try {
                 deliveryHandler.accept(payload.messageId());
             } catch (RuntimeException exception) {

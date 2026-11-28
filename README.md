@@ -115,6 +115,16 @@ The directory distinguishes DIRECT (directly connected), KNOWN (identity discove
 
 `ContactService` exposes saved contacts, searchable discovered nodes, paginated results, manual address management, asynchronous contact resolution and change notifications. GTK must dispatch callbacks onto its main thread.
 
+## Conversations and unread messages
+
+The conversation list is derived from locally stored messages, including messages waiting in the outbox. Each entry contains the peer's Node ID, local nickname or public profile name, latest message and timestamp, delivery status and unread count. Conversations are ordered by the most recent locally saved message. A saved contact with no message history is not yet a conversation.
+
+Use `chats [limit] [offset]` to list conversations and `history <nodeId> [limit] [offset]` to display a page of messages. History is displayed oldest to newest within the selected page, and only the incoming messages actually displayed are marked as read. The `read <nodeId>` command explicitly marks all currently stored incoming messages in that conversation as read. Reading the chat list does not change unread counts. Old messages present before the unread flag was introduced default to read.
+
+Unread status is persisted locally and is independent of delivery acknowledgement. No read receipts are transmitted. Duplicate delivery attempts do not create unread entries. Message bodies and previews are decrypted only from the encrypted local history when requested.
+
+The future GTK interface can use `ChatService.getConversations(limit, offset)`, `getConversationHistory(peerId, limit, offset)`, `markRead(peerId, messageIds)` and `markConversationRead(peerId)`. `subscribeConversations(listener)` returns an unsubscribe action and emits refresh notifications after newly saved or received messages, delivery status changes, read changes and contact/profile updates. UI callbacks must dispatch to the GTK main thread.
+
 ## Project structure
 
 - `app` — application startup and high-level chat workflow
@@ -154,7 +164,9 @@ The directory distinguishes DIRECT (directly connected), KNOWN (identity discove
 | `probe <nodeId>` | Check an existing route |
 | `session <nodeId>` | Try a direct connection, select the best route and establish a secure session |
 | `send <nodeId> <message>` | Save an encrypted outgoing message for delivery |
-| `history <nodeId> [limit]` | Show locally saved conversation history |
+| `chats [limit] [offset]` | List conversations with unread counts |
+| `history <nodeId> [limit] [offset]` | Show saved history and mark displayed messages as read |
+| `read <nodeId>` | Mark all currently stored incoming messages in a conversation as read |
 | `quit` | Stop SPARK |
 
 The network payload remains end-to-end encrypted. A separate local AES-256-GCM key, derived from the vault master key, encrypts message text before it is saved to SQLite. The local history key is different from the identity key and from E2E session keys. The `history <nodeId> [limit]` command displays saved conversation history after restart.

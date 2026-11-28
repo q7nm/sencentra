@@ -7,7 +7,14 @@ public record Message(
         byte[] encryptedPayload,
         byte[] localPayload,
         long createdAt,
-        String status) {
+        String status,
+        boolean unread) {
+
+    public Message(String messageId, String sourceId, String destinationId,
+            byte[] encryptedPayload, byte[] localPayload, long createdAt, String status) {
+        this(messageId, sourceId, destinationId, encryptedPayload, localPayload,
+                createdAt, status, "RECEIVED".equals(status));
+    }
 
     public Message {
         if (messageId == null || messageId.isBlank()) {

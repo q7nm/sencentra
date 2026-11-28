@@ -29,9 +29,10 @@ public class MessageStorage {
                     encrypted_payload,
                     local_payload,
                     created_at,
-                    status
+                    status,
+                    unread
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -44,6 +45,7 @@ public class MessageStorage {
             statement.setBytes(5, message.localPayload());
             statement.setLong(6, message.createdAt());
             statement.setString(7, message.status());
+            statement.setInt(8, message.unread() ? 1 : 0);
 
             statement.executeUpdate();
         }
@@ -54,7 +56,7 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status
+                       encrypted_payload, local_payload, created_at, status, unread
                 FROM messages
                 WHERE message_id = ?
                 """;
@@ -83,7 +85,7 @@ public class MessageStorage {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status
+                       encrypted_payload, local_payload, created_at, status, unread
                 FROM messages
                 ORDER BY created_at DESC
                 LIMIT ?
@@ -107,52 +109,148 @@ public class MessageStorage {
         return messages;
     }
 
-    public List<Message> findMessagesWithPeer(
-            String peerId,
-            int limit) throws SQLException {
-
-        if (peerId == null || peerId.isBlank()) {
-            throw new IllegalArgumentException("Peer ID must not be empty");
-        }
-
-        if (limit < 1) {
-            throw new IllegalArgumentException("Limit must be positive");
+    public List<Message> findMessagesWithPeer(String localId, String peerId,
+            int limit, int offset) throws SQLException {
+        if (limit < 1 || limit > 500 || offset < 0) {
+            throw new IllegalArgumentException("Invalid history page");
         }
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status
+                       encrypted_payload, local_payload, created_at, status, unread
                 FROM messages
-                WHERE source_id = ? OR destination_id = ?
-                ORDER BY created_at DESC
-                LIMIT ?
+                WHERE local_payload IS NOT NULL AND (
+                    (source_id = ? AND destination_id = ?)
+                    OR (source_id = ? AND destination_id = ?))
+                ORDER BY created_at DESC, rowid DESC
+                LIMIT ? OFFSET ?
                 """;
 
         List<Message> messages = new ArrayList<>();
-
         try (Connection connection = databaseManager.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, peerId);
+            statement.setString(1, localId);
             statement.setString(2, peerId);
-            statement.setInt(3, limit);
+            statement.setString(3, peerId);
+            statement.setString(4, localId);
+            statement.setInt(5, limit);
+            statement.setInt(6, offset);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) messages.add(mapMessage(result));
+            }
+        }
+        return messages;
+    }
 
-            try (ResultSet resultSet = statement.executeQuery()) {
+    public List<ConversationRow> findConversations(String localId, int limit, int offset)
+            throws SQLException {
+        if (limit < 1 || limit > 500 || offset < 0) {
+            throw new IllegalArgumentException("Invalid conversation page");
+        }
 
-                while (resultSet.next()) {
-                    messages.add(mapMessage(resultSet));
+        String sql = """
+                WITH ranked AS (
+                    SELECT m.created_at,
+                           CASE WHEN source_id = ? THEN destination_id ELSE source_id END AS peer_id,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
+                               ORDER BY created_at DESC, m.rowid DESC
+                           ) AS position,
+                           SUM(unread) OVER (
+                               PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
+                           ) AS unread_count,
+                           m.rowid AS sequence
+                    FROM messages m
+                    WHERE local_payload IS NOT NULL
+                      AND (source_id = ? OR destination_id = ?)
+                )
+                SELECT m.message_id, m.source_id, m.destination_id,
+                       m.encrypted_payload, m.local_payload, m.created_at, m.status, m.unread,
+                       r.peer_id, r.unread_count,
+                       COALESCE(NULLIF(c.nickname, ''),
+                       NULLIF(p.display_name, ''), r.peer_id) AS label
+                FROM ranked r
+                JOIN messages m ON m.rowid = r.sequence
+                LEFT JOIN contacts c ON c.node_id = r.peer_id
+                LEFT JOIN peers p ON p.node_id = r.peer_id
+                WHERE r.position = 1
+                ORDER BY r.created_at DESC, r.sequence DESC
+                LIMIT ? OFFSET ?
+                """;
+
+        List<ConversationRow> conversations = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int parameter = 1; parameter <= 5; parameter++) {
+                statement.setString(parameter, localId);
+            }
+            statement.setInt(6, limit);
+            statement.setInt(7, offset);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    conversations.add(new ConversationRow(result.getString("peer_id"),
+                            result.getString("label"), mapMessage(result),
+                            result.getLong("unread_count")));
                 }
             }
         }
+        return List.copyOf(conversations);
+    }
 
-        return messages;
+    public int markRead(String localId, String peerId, List<String> messageIds)
+            throws SQLException {
+        if (messageIds.isEmpty()) return 0;
+
+        String sql = """
+                UPDATE messages SET unread = 0
+                WHERE source_id = ? AND destination_id = ?
+                  AND status = 'RECEIVED' AND unread = 1 AND message_id = ?
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            connection.setAutoCommit(false);
+            try {
+                statement.setString(1, peerId);
+                statement.setString(2, localId);
+                int changed = 0;
+                for (String id : messageIds) {
+                    statement.setString(3, id);
+                    changed += statement.executeUpdate();
+                }
+                connection.commit();
+                return changed;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
+    public int markConversationRead(String localId, String peerId) throws SQLException {
+        String sql = """
+                UPDATE messages SET unread = 0
+                WHERE source_id = ? AND destination_id = ?
+                  AND status = 'RECEIVED' AND unread = 1
+                """;
+
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, peerId);
+            statement.setString(2, localId);
+            return statement.executeUpdate();
+        }
+    }
+
+    public record ConversationRow(String peerId, String label, Message lastMessage,
+            long unreadCount) {
     }
 
     public Optional<Message> findNextPending(String sourceId, long now)
             throws SQLException {
         String sql = """
                 SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status
+                       encrypted_payload, local_payload, created_at, status, unread
                 FROM messages
                 WHERE source_id = ? AND local_payload IS NOT NULL
                   AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
@@ -204,7 +302,7 @@ public class MessageStorage {
         }
     }
 
-    public void markSent(String messageId) throws SQLException {
+    public boolean markSent(String messageId) throws SQLException {
         String sql = """
                 UPDATE messages SET status = 'SENT'
                 WHERE message_id = ? AND status = 'QUEUED'
@@ -212,7 +310,7 @@ public class MessageStorage {
         try (Connection connection = databaseManager.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, messageId);
-            statement.executeUpdate();
+            return statement.executeUpdate() == 1;
         }
     }
 
@@ -294,7 +392,8 @@ public class MessageStorage {
                 resultSet.getBytes("encrypted_payload"),
                 resultSet.getBytes("local_payload"),
                 resultSet.getLong("created_at"),
-                resultSet.getString("status"));
+                resultSet.getString("status"),
+                resultSet.getInt("unread") != 0);
     }
 
     public boolean saveMessageIfAbsent(Message message) throws SQLException {
@@ -307,8 +406,9 @@ public class MessageStorage {
                     encrypted_payload,
                     local_payload,
                     created_at,
-                    status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    status,
+                    unread
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -321,6 +421,7 @@ public class MessageStorage {
             statement.setBytes(5, message.localPayload());
             statement.setLong(6, message.createdAt());
             statement.setString(7, message.status());
+            statement.setInt(8, message.unread() ? 1 : 0);
 
             return statement.executeUpdate() == 1;
         }

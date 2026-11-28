@@ -4,6 +4,8 @@ import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.messaging.Message;
 import io.github.q7nm.spark.messaging.ReceivedMessage;
 import io.github.q7nm.spark.messaging.ConversationMessage;
+import io.github.q7nm.spark.messaging.ConversationSummary;
+import java.sql.SQLException;
 import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
@@ -197,6 +199,30 @@ public final class ChatService implements AutoCloseable {
             int limit) throws Exception {
         validateNodeId(peerId);
         return messagingService.getConversationHistory(peerId, limit);
+    }
+
+    public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
+            throws Exception {
+        validateNodeId(peerId);
+        return messagingService.getConversationHistory(peerId, limit, offset);
+    }
+
+    public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
+        return messagingService.getConversations(limit, offset);
+    }
+
+    public int markRead(String peerId, List<String> messageIds) throws SQLException {
+        validateNodeId(peerId);
+        return messagingService.markRead(peerId, List.copyOf(messageIds));
+    }
+
+    public int markConversationRead(String peerId) throws SQLException {
+        validateNodeId(peerId);
+        return messagingService.markConversationRead(peerId);
+    }
+
+    public Runnable subscribeConversations(Runnable listener) {
+        return messagingService.subscribeConversations(listener);
     }
 
     public void setMessageHandler(Consumer<ReceivedMessage> handler) {

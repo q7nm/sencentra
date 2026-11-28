@@ -73,6 +73,8 @@ public final class ConsoleApplication {
                 case "session" -> establishSession(parts);
                 case "send" -> sendMessage(parts);
                 case "history" -> showHistory(parts);
+                case "chats" -> showChats(parts);
+                case "read" -> markRead(parts);
                 case "quit", "exit" -> {
                     return false;
                 }
@@ -178,26 +180,25 @@ public final class ConsoleApplication {
     }
 
     private void showHistory(String[] parts) throws Exception {
-        if (parts.length < 2 || parts.length > 3) {
-            throw new IllegalArgumentException("Usage: history <nodeId> [limit]");
+        if (parts.length < 2) {
+            throw new IllegalArgumentException("Usage: history <nodeId> [limit] [offset]");
         }
-
-        int limit = parts.length == 3 ? Integer.parseInt(parts[2]) : 50;
-
-        if (limit < 1 || limit > 500) {
-            throw new IllegalArgumentException("History limit must be between 1 and 500");
+        String[] page = parts.length == 3 ? parts[2].split("\\s+") : new String[0];
+        if (page.length > 2) {
+            throw new IllegalArgumentException("Usage: history <nodeId> [limit] [offset]");
         }
+        int limit = page.length > 0 ? Integer.parseInt(page[0]) : 50;
+        int offset = page.length > 1 ? Integer.parseInt(page[1]) : 0;
 
         List<ConversationMessage> messages =
-                runtime.getChatService().getConversationHistory(parts[1], limit);
+                runtime.getChatService().getConversationHistory(parts[1], limit, offset);
 
         if (messages.isEmpty()) {
-            System.out.println(ConsoleColors.gray("No saved messages with this peer."));
+            System.out.println(ConsoleColors.gray("No saved messages on this page."));
             return;
         }
 
         System.out.println(ConsoleColors.bold("Conversation history"));
-
         for (ConversationMessage message : messages) {
             String direction = message.outgoing() ? "YOU" : "PEER";
             String timestamp = Instant.ofEpochMilli(message.createdAt()).toString();
@@ -207,6 +208,48 @@ public final class ConsoleApplication {
                     + " " + message.text()
                     + " " + ConsoleColors.gray("[" + message.status() + "]"));
         }
+
+        runtime.getChatService().markRead(parts[1], messages.stream()
+                .filter(ConversationMessage::unread)
+                .map(ConversationMessage::messageId).toList());
+    }
+
+    private void showChats(String[] parts) throws Exception {
+        int limit = parts.length > 1 ? Integer.parseInt(parts[1]) : 50;
+        int offset = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
+        var chats = runtime.getChatService().getConversations(limit, offset);
+
+        System.out.println(ConsoleColors.bold("Conversations"));
+        for (var chat : chats) {
+            var last = chat.lastMessage();
+            String preview = last.text().replaceAll("\\p{Cntrl}", " ").strip();
+            if (preview.length() > 80) {
+                int end = preview.offsetByCodePoints(0,
+                        Math.min(80, preview.codePointCount(0, preview.length())));
+                preview = preview.substring(0, end) + "...";
+            }
+
+            System.out.println(ConsoleColors.bold(chat.label())
+                    + (chat.unreadCount() > 0
+                            ? "  " + ConsoleColors.cyan("[" + chat.unreadCount() + " unread]") : ""));
+            if (!chat.label().equals(chat.peerId())) {
+                System.out.println("  " + ConsoleColors.gray(chat.peerId()));
+            }
+            System.out.println("  " + (last.outgoing() ? "YOU: " : "")
+                    + preview + " " + ConsoleColors.gray("[" + last.status() + "]"));
+            System.out.println("  " + ConsoleColors.gray(Instant.ofEpochMilli(last.createdAt()).toString()));
+        }
+        if (chats.isEmpty()) {
+            System.out.println(ConsoleColors.gray("No conversations on this page."));
+        }
+    }
+
+    private void markRead(String[] parts) throws Exception {
+        if (parts.length != 2) {
+            throw new IllegalArgumentException("Usage: read <nodeId>");
+        }
+        int changed = runtime.getChatService().markConversationRead(parts[1]);
+        System.out.println(ConsoleColors.green("Marked as read: " + changed));
     }
 
     private void printStatus() throws Exception {
@@ -430,7 +473,9 @@ public final class ConsoleApplication {
         printCommand("probe <nodeId>", "Check a known route");
         printCommand("session <nodeId>", "Find a route and establish a secure session");
         printCommand("send <nodeId> <message>", "Save an encrypted message for delivery");
-        printCommand("history <nodeId> [limit]", "Show locally saved conversation history");
+        printCommand("chats [limit] [offset]", "List conversations and unread counts");
+        printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
+        printCommand("read <nodeId>", "Mark the whole conversation as read");
         printCommand("quit", "Stop SPARK");
     }
 

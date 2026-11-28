@@ -7,5 +7,6 @@ public record ConversationMessage(
         String text,
         long createdAt,
         String status,
-        boolean outgoing) {
+        boolean outgoing,
+        boolean unread) {
 }
