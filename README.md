@@ -512,3 +512,6 @@ Live sender is now woken immediately after authenticated durable chunk ACKs (one
 
 
 Direct live file routes now send bounded aligned windows of up to four chunks, retaining individual authenticated ACKs and durable out-of-order confirmations. Relay routes retain one-chunk attempts and signed relay refusal handling. TCP_NODELAY applies to accepted and outgoing sockets. GTK shows transferred bytes only once per attachment. Actual speed remains dependent on database commits, transport and hardware.
+
+
+GTK uses non-overlay scrollbars for chat, contacts and composer. Unauthenticated connection byte budget stays at 4 MiB/s; authenticated connections have a bounded 24 MiB/s wire budget. Direct live file sending is paced per recipient at 16 MiB/s estimated wire bytes and 64 frames/s, with bounded bursts; relay limits remain unchanged. Direct receiver coalesces up to four adjacent chunks in one atomic SQLite transaction and returns individually authenticated ACKs only after commit. This does not change the packet format or schema. Actual throughput depends on disk and CPU; the wire budget is not a speed measurement.

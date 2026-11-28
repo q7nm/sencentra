@@ -2,6 +2,11 @@ package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.crypto.FileChunkCipher;
+import io.github.q7nm.spark.files.crypto.FileProof;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import java.util.List;
+import java.util.UUID;
 import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
@@ -108,6 +113,18 @@ public final class FileSpoolCheck {
                     Arrays.fill(wrong, (byte) 0);
                     reject(IOException.class, () -> receiver.complete(manifest.transferId()));
                     byte[] tail = sender.readCiphertext(manifest.transferId(), 1);
+                    var messages = new MessageStorage(receiverDb);
+                    long now = System.currentTimeMillis();
+                    messages.recordFileOffer(new Message(manifest.transferId(), a, b, new byte[]{1},
+                            new byte[]{2}, now, "RECEIVED", false, true));
+                    messages.recordFileDecision(new Message(UUID.randomUUID().toString(), b, a, new byte[0],
+                            new byte[]{2}, now, "QUEUED", false, true), manifest.transferId(), true);
+                    byte[] corrupt = sender.readCiphertext(manifest.transferId(), 0);
+                    corrupt[corrupt.length-1] ^= 1;
+                    reject(GeneralSecurityException.class, () -> receiver.appendDirectBatch(manifest.transferId(), a,
+                            manifest.size(), List.of(new FileSpool.IncomingChunk(1, tail),
+                                    new FileSpool.IncomingChunk(0, corrupt))));
+                    check(receiver.receivedChunks(manifest.transferId()).isEmpty(), "invalid batch committed");
                     check(receiver.append(manifest.transferId(), 1, tail), "out-of-order chunk rejected");
                     check(!receiver.append(manifest.transferId(), 1, tail), "duplicate inserted");
                     check(receiver.snapshot(manifest.transferId()).orElseThrow().confirmedPlaintextBytes() == 31,
@@ -126,8 +143,12 @@ public final class FileSpoolCheck {
                     check(receiver.receivedChunks(manifest.transferId()).get(1), "restart lost chunk");
                     check(receiver.policy().quotaBytes() == 0, "restart lost settings");
                     check(Arrays.equals(receiver.copyFileKey(manifest.transferId()), fileKey), "restart lost file key");
-                    check(receiver.append(manifest.transferId(), 0, sender.readCiphertext(manifest.transferId(), 0)),
-                            "quota reduction prevented accepted transfer from finishing");
+                    var received = receiver.appendDirectBatch(manifest.transferId(), a, manifest.size(),
+                            List.of(new FileSpool.IncomingChunk(0, sender.readCiphertext(manifest.transferId(), 0)),
+                                    new FileSpool.IncomingChunk(1, sender.readCiphertext(manifest.transferId(), 1))));
+                    check(received.inserted()==1 && received.proofs().size()==2, "batch duplicate or quota accounting");
+                    check(FileProof.verify(manifest,fileKey,true,0,received.proofs().get(0))
+                            && FileProof.verify(manifest,fileKey,true,1,received.proofs().get(1)), "batch durable proofs");
                     receiver.complete(manifest.transferId());
                     check(receiver.snapshot(manifest.transferId()).orElseThrow().state() == FileSpool.State.COMPLETE,
                             "file not completed");

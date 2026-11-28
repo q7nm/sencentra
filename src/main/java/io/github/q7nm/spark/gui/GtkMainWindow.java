@@ -228,6 +228,7 @@ final class GtkMainWindow {
         composer.setWrapMode(WrapMode.WORD_CHAR);
         ScrolledWindow input = new ScrolledWindow();
         input.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        input.setOverlayScrolling(false);
         input.setSizeRequest(-1, 84);
         input.setChild(composer);
         Box composeRow = new Box(Orientation.HORIZONTAL, 6);
@@ -325,6 +326,7 @@ final class GtkMainWindow {
     private static ScrolledWindow scroll(Box child) {
         ScrolledWindow scrolled = new ScrolledWindow();
         scrolled.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        scrolled.setOverlayScrolling(false);
         scrolled.setHexpand(true);
         scrolled.setVexpand(true);
         scrolled.setChild(child);

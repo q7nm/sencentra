@@ -1,6 +1,9 @@
 package io.github.q7nm.spark.files.transfer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.network.metrics.TokenBucket;
+import java.util.LinkedHashMap;
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.crypto.FileProof;
 import io.github.q7nm.spark.files.model.FileWorkProgress;
@@ -44,6 +47,16 @@ public final class LiveFileTransferService implements AutoCloseable {
     private static final int MAX_SEARCHES = 8;
     private long nextPoll;
     private long activeUntil;
+    private static final long DIRECT_FRAME_ESTIMATE =
+            4L * ((FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD + 2L) / 3) + 4096;
+    private static final class DirectBudget {
+        final TokenBucket bytes = new TokenBucket(NetworkLimits.DIRECT_FILE_BYTE_BURST,
+                NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND);
+        final TokenBucket frames = new TokenBucket(NetworkLimits.DIRECT_FILE_FRAME_BURST,
+                NetworkLimits.DIRECT_FILE_FRAMES_PER_SECOND);
+        long touched;
+    }
+    private final Map<String, DirectBudget> directBudgets = new LinkedHashMap<>();
 
     private final String localId;
     private final FileSpool spool;
@@ -121,6 +134,21 @@ public final class LiveFileTransferService implements AutoCloseable {
             offlineUntil.put(transferId, now + TimeUnit.SECONDS.toNanos(60));
     }
 
+    private boolean admitDirectWindow(String peer, int frames) {
+        long now = System.nanoTime();
+        DirectBudget budget = directBudgets.get(peer);
+        if (budget == null) {
+            if (directBudgets.size() >= 1024) {
+                directBudgets.values().removeIf(value -> now - value.touched >= TimeUnit.MINUTES.toNanos(5));
+                if (directBudgets.size() >= 1024) return false;
+            }
+            budget = new DirectBudget();
+            directBudgets.put(peer, budget);
+        }
+        budget.touched = now;
+        return budget.frames.tryConsume(frames) && budget.bytes.tryConsume(DIRECT_FRAME_ESTIMATE * frames);
+    }
+
     private void sendNext() {
         if (closed) return;
         long tick = System.nanoTime();
@@ -158,6 +186,11 @@ public final class LiveFileTransferService implements AutoCloseable {
             }
             offlineUntil.remove(row.transferId());
             if (closed || !progress.find(row.transferId()).filter(row::equals).isPresent()) return;
+            if (route.path().size() == 2 && !admitDirectWindow(row.destinationId(),
+                    Math.max(1, FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount()) - row.nextChunk()))) {
+                progress.retryRejected(row, retryAt, System.currentTimeMillis() + 50);
+                return;
+            }
             if (row.nextChunk() < manifest.chunkCount()) {
                 int end = route.path().size() == 2
                         ? FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount())
@@ -245,9 +278,39 @@ public final class LiveFileTransferService implements AutoCloseable {
     public void receive(Packet packet) {
         if (closed || !handles(packet.type()) || !localId.equals(packet.destinationId())) return;
         try {
-            receiver.execute(() -> {
-                if (closed) return;
-                try {
+            receiver.execute(new ReceiveTask(packet));
+        } catch (RejectedExecutionException ignored) {
+        }
+    }
+
+    private final class ReceiveTask implements Runnable {
+        private final Packet packet;
+        ReceiveTask(Packet packet) { this.packet = packet; }
+
+        private boolean directChunk() {
+            return packet.type() == PacketType.FILE_CHUNK && packet.path().size() == 2;
+        }
+
+        private boolean sameBatch(ReceiveTask other) {
+            return other.directChunk() && packet.sourceId().equals(other.packet.sourceId())
+                    && packet.payload().path("transferId").equals(other.packet.payload().path("transferId"));
+        }
+
+        @Override public void run() {
+            if (closed) return;
+            try {
+                if (directChunk()) {
+                    if (receiver.getQueue().isEmpty()) Thread.sleep(3);
+                    var batch = new ArrayList<Packet>();
+                    batch.add(packet);
+                    while (batch.size() < FileProgressStorage.DIRECT_WINDOW) {
+                        Runnable next = receiver.getQueue().peek();
+                        if (!(next instanceof ReceiveTask task) || !sameBatch(task)
+                                || !receiver.getQueue().remove(task)) break;
+                        batch.add(task.packet);
+                    }
+                    receiveDirectBatch(batch);
+                } else {
                     switch (packet.type()) {
                         case FILE_CHUNK -> receiveChunk(packet);
                         case FILE_FINISH -> receiveFinish(packet);
@@ -255,11 +318,32 @@ public final class LiveFileTransferService implements AutoCloseable {
                         case FILE_REJECT -> receiveRefusal(packet);
                         default -> {}
                     }
-                } catch (Exception exception) {
-                    if (!closed) System.err.println("[spark] File packet rejected: " + exception.getClass().getSimpleName());
                 }
-            });
-        } catch (RejectedExecutionException ignored) {
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            } catch (Exception exception) {
+                if (!closed) System.err.println("[spark] File packet rejected: " + exception.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void receiveDirectBatch(List<Packet> packets) throws Exception {
+        var first = mapper.treeToValue(packets.getFirst().payload(), FileChunkPayload.class);
+        var chunks = new ArrayList<FileSpool.IncomingChunk>(packets.size());
+        for (Packet packet : packets) {
+            var chunk = mapper.treeToValue(packet.payload(), FileChunkPayload.class);
+            if (!first.transferId().equals(chunk.transferId()) || first.fileBytes() != chunk.fileBytes())
+                throw new SecurityException("Inconsistent direct file batch");
+            chunks.add(new FileSpool.IncomingChunk(chunk.index(), chunk.ciphertext()));
+        }
+        var result = spool.appendDirectBatch(first.transferId(), packets.getFirst().sourceId(), first.fileBytes(), chunks);
+        if (result.inserted() > 0) changed.run();
+        if (result.proofs().isEmpty()) return;
+        for (int i = 0; i < packets.size(); i++) {
+            Packet original = packets.get(i);
+            var proof = new FileProofPayload(first.transferId(), first.fileBytes(), chunks.get(i).index(), result.proofs().get(i));
+            routing.sendAlongPath(packet(PacketType.FILE_ACK, original.sourceId(), proof),
+                    List.of(localId, original.sourceId()));
         }
     }
 

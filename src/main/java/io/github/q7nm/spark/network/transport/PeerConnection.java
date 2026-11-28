@@ -31,6 +31,19 @@ public class PeerConnection implements AutoCloseable {
     private final TokenBucket inboundBytes = new TokenBucket(
             NetworkLimits.INPUT_BYTE_BURST, NetworkLimits.INPUT_BYTES_PER_SECOND);
 
+    private final TokenBucket authenticatedInboundBytes = new TokenBucket(
+            NetworkLimits.AUTH_INPUT_BYTE_BURST, NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND);
+    private volatile boolean authenticated;
+
+    public void markAuthenticated() {
+        authenticated = true;
+    }
+
+    boolean admitInboundFrame(int length) {
+        return inboundFrames.tryConsume(1)
+                && (authenticated ? authenticatedInboundBytes : inboundBytes).tryConsume(length);
+    }
+
     private volatile Consumer<Packet> packetHandler;
 
     private boolean started;
@@ -139,7 +152,7 @@ public class PeerConnection implements AutoCloseable {
         try {
             while (!this.isClosed()) {
                 Packet packet = codec.read(socket,
-                        length -> inboundFrames.tryConsume(1) && inboundBytes.tryConsume(length),frameDeadlineMillis);
+                        this::admitInboundFrame,frameDeadlineMillis);
 
                 if (packet == null) {
                     break;

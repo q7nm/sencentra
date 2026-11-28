@@ -28,6 +28,12 @@ public final class NetworkLimits {
     public static final int FRAMES_PER_SECOND = 128;
     public static final long INPUT_BYTE_BURST = 8L * 1024 * 1024;
     public static final long INPUT_BYTES_PER_SECOND = 4L * 1024 * 1024;
+    public static final long AUTH_INPUT_BYTE_BURST = 16L * 1024 * 1024;
+    public static final long AUTH_INPUT_BYTES_PER_SECOND = 24L * 1024 * 1024;
+    public static final long DIRECT_FILE_BYTE_BURST = 4L * 1024 * 1024;
+    public static final long DIRECT_FILE_BYTES_PER_SECOND = 16L * 1024 * 1024;
+    public static final int DIRECT_FILE_FRAME_BURST = 16;
+    public static final int DIRECT_FILE_FRAMES_PER_SECOND = 64;
     public static final int INBOUND_CONNECT_BURST = 16;
     public static final int INBOUND_CONNECTS_PER_SECOND = 2;
     public static final int GLOBAL_CONNECT_BURST = 64;

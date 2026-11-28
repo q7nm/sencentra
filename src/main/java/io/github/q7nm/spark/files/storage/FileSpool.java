@@ -2,6 +2,10 @@ package io.github.q7nm.spark.files.storage;
 
 import io.github.q7nm.spark.files.crypto.FileChunkCipher;
 import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.crypto.FileProof;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.model.FileWorkProgress.Phase;
 
@@ -496,6 +500,116 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
+    public record IncomingChunk(int index, byte[] ciphertext) {
+        public IncomingChunk {
+            if (index < 0 || ciphertext == null
+                    || ciphertext.length > FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD)
+                throw new IllegalArgumentException("Invalid incoming chunk");
+            ciphertext = ciphertext.clone();
+        }
+        @Override public byte[] ciphertext() { return ciphertext.clone(); }
+    }
+
+    public record IncomingBatch(int inserted, List<byte[]> proofs) {}
+
+    public synchronized IncomingBatch appendDirectBatch(String transferId, String sourceId, long fileBytes,
+            List<IncomingChunk> chunks) throws Exception {
+        ensureOpen();
+        if (chunks == null || chunks.isEmpty() || chunks.size() > FileProgressStorage.DIRECT_WINDOW)
+            throw new IllegalArgumentException("Invalid incoming batch");
+        try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                Row row = findRow(connection, transferId);
+                if (row == null || row.direction() != Direction.IN || !row.sourceId().equals(sourceId)
+                        || !row.destinationId().equals(localId)) throw new SecurityException("Invalid incoming file");
+                try (var query = connection.prepareStatement("""
+                        SELECT delivered,source_paused,destination_paused FROM file_offers
+                        WHERE transfer_id=? AND source_id=? AND destination_id=? AND state='ACCEPTED'
+                        """)) {
+                    query.setString(1, transferId);
+                    query.setString(2, sourceId);
+                    query.setString(3, localId);
+                    try (var state = query.executeQuery()) {
+                        if (!state.next()) throw new SecurityException("File not accepted");
+                        if (state.getInt(1) == 0 && (state.getInt(2) != 0 || state.getInt(3) != 0)) {
+                            transaction.execute("ROLLBACK");
+                            return new IncomingBatch(0, List.of());
+                        }
+                        if (state.getInt(1) != 0 && row.state() != State.COMPLETE)
+                            throw new SecurityException("Delivered spool incomplete");
+                    }
+                }
+                try (var secret = openSecret(transferId, row);
+                        var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
+                    var manifest = secret.manifest();
+                    if (manifest.size() != fileBytes) throw new SecurityException("File size mismatch");
+                    var additions = new LinkedHashMap<Integer, byte[]>();
+                    long stored = 0;
+                    for (IncomingChunk chunk : chunks) {
+                        byte[] encrypted = chunk.ciphertext();
+                        byte[] plain = cipher.decrypt(chunk.index(), encrypted);
+                        try {
+                            byte[] existing = additions.get(chunk.index());
+                            if (existing == null) existing = readChunk(connection, transferId, chunk.index());
+                            if (existing != null) {
+                                byte[] previous = cipher.decrypt(chunk.index(), existing);
+                                try {
+                                    if (!MessageDigest.isEqual(previous, plain))
+                                        throw new GeneralSecurityException("Conflicting file chunk");
+                                } finally { Arrays.fill(previous, (byte) 0); }
+                            } else {
+                                if (row.state() != State.RECEIVING)
+                                    throw new GeneralSecurityException("Completed file has missing chunk");
+                                additions.put(chunk.index(), encrypted);
+                                stored += encrypted.length;
+                            }
+                        } finally { Arrays.fill(plain, (byte) 0); }
+                    }
+                    if (!additions.isEmpty()) {
+                        if (!hasDiskSpace(stored)) throw new IOException("Insufficient free disk space");
+                        try (var update = connection.prepareStatement("""
+                                UPDATE file_spools SET stored_bytes=stored_bytes+?
+                                WHERE transfer_id=? AND direction='IN' AND state='RECEIVING'
+                                    AND stored_bytes+?<=reserved_bytes
+                                """);
+                                var insert = connection.prepareStatement("""
+                                INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
+                                """);
+                                var progress = connection.prepareStatement("""
+                                UPDATE file_offers SET last_progress_at=?
+                                WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
+                                """)) {
+                            update.setLong(1, stored);
+                            update.setString(2, transferId);
+                            update.setLong(3, stored);
+                            if (update.executeUpdate() != 1) throw new SQLException("File reservation unavailable");
+                            for (var entry : additions.entrySet()) {
+                                insert.setString(1, transferId);
+                                insert.setInt(2, entry.getKey());
+                                insert.setBytes(3, entry.getValue());
+                                if (insert.executeUpdate() != 1) throw new SQLException("File chunk not stored");
+                            }
+                            progress.setLong(1, System.currentTimeMillis());
+                            progress.setString(2, transferId);
+                            progress.setString(3, localId);
+                            if (progress.executeUpdate() != 1) throw new SQLException("Incoming file no longer active");
+                        }
+                    }
+                    var proofs = new ArrayList<byte[]>(chunks.size());
+                    for (IncomingChunk chunk : chunks)
+                        proofs.add(FileProof.create(manifest, secret.key(), true, chunk.index()));
+                    transaction.execute("COMMIT");
+                    return new IncomingBatch(additions.size(), List.copyOf(proofs));
+                }
+            } catch (Exception exception) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                throw exception;
+            }
+        }
+    }
+
     public synchronized BitSet receivedChunks(String transferId) throws SQLException {
         ensureOpen();
         requireRow(transferId);
@@ -670,11 +784,16 @@ public final class FileSpool implements AutoCloseable {
     }
 
     private Row findRow(String id) throws SQLException {
+        try (var connection = database.getConnection()) {
+            return findRow(connection, id);
+        }
+    }
+
+    private Row findRow(Connection connection, String id) throws SQLException {
         if (id == null || !UUID.fromString(id).toString().equals(id)) {
             throw new IllegalArgumentException("Invalid transfer ID");
         }
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var query = connection.prepareStatement("""
                         SELECT source_id,destination_id,direction,state,sealed_metadata,
                             reserved_bytes,stored_bytes,completed_at,exported_at FROM file_spools WHERE transfer_id=?
                         """)) {

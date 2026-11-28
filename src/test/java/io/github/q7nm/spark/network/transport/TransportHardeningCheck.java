@@ -90,6 +90,17 @@ public final class TransportHardeningCheck {
             } finally { worker.shutdownNow(); }
         }
 
+        try (var connection = new PeerConnection(new Socket(),codec,p->{},e->{})) {
+            check(NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND > NetworkLimits.INPUT_BYTES_PER_SECOND
+                    && NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND < NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND,
+                    "authenticated/direct rate separation");
+            for (int i=0;i<8;i++) check(connection.admitInboundFrame(1024*1024),"pre-auth byte burst");
+            check(!connection.admitInboundFrame(1024*1024),"pre-auth limit removed");
+            connection.markAuthenticated();
+            for (int i=0;i<16;i++) check(connection.admitInboundFrame(1024*1024),"authenticated byte burst");
+            connection.markAuthenticated();
+            check(!connection.admitInboundFrame(1024*1024),"repeat authentication reset byte budget");
+        }
         var stalled=new StalledSocket();
         var connection=new PeerConnection(stalled,codec,p->{},e->{},false,1000,200);
         var worker=Executors.newSingleThreadExecutor();

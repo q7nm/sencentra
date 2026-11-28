@@ -309,6 +309,7 @@ public class PacketDispatcher {
             return;
         }
 
+        session.connection.markAuthenticated();
         session.connection.getSocket().setSoTimeout(45_000);
         session.authenticatedHandler.accept(peerId);
         peerChangeHandler.run();
