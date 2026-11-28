@@ -44,7 +44,7 @@ public class MessageSignatureService {
             byte[] encryptedPayload,
             byte[] signatureBytes) throws Exception {
 
-        if (publicKey == null || signatureBytes == null || signatureBytes.length == 0) {
+        if (publicKey == null || signatureBytes == null || signatureBytes.length != 64) {
             return false;
         }
 

@@ -1,0 +1,129 @@
+package io.github.q7nm.spark.network.transport;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
+import io.github.q7nm.spark.protocol.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class TransportHardeningCheck {
+    private static void check(boolean value,String message) {
+        if(!value) throw new AssertionError(message);
+    }
+
+    private static byte[] frame(byte[] body) throws IOException {
+        var bytes=new ByteArrayOutputStream();
+        try(var output=new DataOutputStream(bytes)) {
+            output.writeInt(body.length);output.write(body);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static void reject(FrameCodec codec,byte[] bytes) throws Exception {
+        try {
+            codec.read(new ByteArrayInputStream(bytes));
+            throw new AssertionError("Invalid frame accepted");
+        } catch(IOException expected) {}
+    }
+
+    public static void main(String[] args) throws Exception {
+        var codec=new FrameCodec(new NetworkStatistics());
+        var mapper=new ObjectMapper();
+        var packet=new Packet(PacketType.PING,"a".repeat(64),"b".repeat(64),"test",0,List.of(),0,mapper.createObjectNode());
+        byte[] valid=mapper.writeValueAsBytes(packet);
+        check(codec.read(new ByteArrayInputStream(frame(valid))).equals(packet),"Valid frame changed");
+        check(codec.read(new ByteArrayInputStream(new byte[0]))==null,"EOF changed");
+        reject(codec,new byte[]{0,0,0,0});
+        reject(codec,new byte[]{-1,-1,-1,-1});
+        reject(codec,new byte[]{0,16,0,1});
+        reject(codec,new byte[]{0,0});
+        reject(codec,new byte[]{0,0,0,2,123});
+        reject(codec,frame("null".getBytes(StandardCharsets.UTF_8)));
+        reject(codec,frame((new String(valid,StandardCharsets.UTF_8)+" {}").getBytes(StandardCharsets.UTF_8)));
+        String duplicate=new String(valid,StandardCharsets.UTF_8).replaceFirst("\\{","{\\\"type\\\":\\\"PING\\\",");
+        reject(codec,frame(duplicate.getBytes(StandardCharsets.UTF_8)));
+        var denied=new ByteArrayInputStream(frame(valid));
+        try {
+            codec.read(denied,bytes->false);
+            throw new AssertionError("Denied frame accepted");
+        } catch(IOException expected) {
+            check(denied.available()==valid.length,"Body read before admission");
+        }
+        try(var listener=new ServerSocket(0,8,InetAddress.getLoopbackAddress());
+            var client=new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
+            var server=listener.accept()) {
+            server.setSoTimeout(2000);
+            var worker=Executors.newSingleThreadExecutor();
+            try {
+                var reading=worker.submit(()->codec.read(server,n->true,350));
+                var out=client.getOutputStream();
+                out.write(new byte[]{0,0,1,0});out.flush();
+                for(int i=0;i<8;i++) {
+                    Thread.sleep(90);
+                    if(reading.isDone()) break;
+                    out.write(0);out.flush();
+                }
+                try {
+                    reading.get(2,TimeUnit.SECONDS);
+                    throw new AssertionError("Slow frame not rejected");
+                } catch(ExecutionException expected) {
+                    check(expected.getCause() instanceof SocketTimeoutException,"Wrong slow frame failure");
+                }
+                check(server.getSoTimeout()==2000,"Idle timeout not restored");
+            } finally { worker.shutdownNow(); }
+        }
+        try(var listener=new ServerSocket(0,8,InetAddress.getLoopbackAddress());
+            var client=new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
+            var server=listener.accept()) {
+            server.setSoTimeout(2000);
+            var worker=Executors.newSingleThreadExecutor();
+            try {
+                var reading=worker.submit(()->codec.read(server,n->true,200));
+                Thread.sleep(350);
+                client.getOutputStream().write(frame(valid));client.getOutputStream().flush();
+                check(reading.get(2,TimeUnit.SECONDS).equals(packet),"Idle time counted against frame");
+            } finally { worker.shutdownNow(); }
+        }
+
+        var stalled=new StalledSocket();
+        var connection=new PeerConnection(stalled,codec,p->{},e->{},false,1000,200);
+        var worker=Executors.newSingleThreadExecutor();
+        try {
+            var sending=worker.submit(()->connection.send(packet));
+            check(stalled.entered.await(2,TimeUnit.SECONDS),"Write never started");
+            try {
+                sending.get(3,TimeUnit.SECONDS);
+                throw new AssertionError("Stalled write succeeded");
+            } catch(ExecutionException expected) {
+                check(expected.getCause() instanceof IOException && stalled.isClosed(),"Stalled write not interrupted");
+            }
+        } finally { connection.close();worker.shutdownNow(); }
+        System.out.println("SPARK adversarial frame parsing, slow-reader and stalled-write deadline checks passed");
+    }
+
+    private static final class StalledSocket extends Socket {
+        private final CountDownLatch entered=new CountDownLatch(1);
+        private final CountDownLatch release=new CountDownLatch(1);
+        private final AtomicBoolean closed=new AtomicBoolean();
+        @Override public OutputStream getOutputStream() {
+            return new OutputStream() {
+                @Override public void write(int value) throws IOException {
+                    entered.countDown();
+                    try {
+                        if(!release.await(5,TimeUnit.SECONDS)) throw new IOException("Fixture timeout");
+                    } catch(InterruptedException e) {
+                        Thread.currentThread().interrupt();throw new IOException(e);
+                    }
+                    throw new IOException("Socket closed");
+                }
+            };
+        }
+        @Override public boolean isClosed() { return closed.get(); }
+        @Override public void close() { closed.set(true);release.countDown(); }
+    }
+}

@@ -6,6 +6,8 @@ public final class NetworkLimits {
     public static final int MAX_CONNECTIONS = 64;
     public static final int MAX_CONNECTIONS_PER_IP = 16;
     public static final int MAX_FRAME_BYTES = 1024 * 1024;
+    public static final int FRAME_DEADLINE_MILLIS = 15_000;
+    public static final int WRITE_DEADLINE_MILLIS = 15_000;
     public static final int MAX_HOPS = 32;
     public static final int MAX_REQUEST_ID_LENGTH = 64;
     public static final int MAX_PENDING_DISCOVERIES = 128;

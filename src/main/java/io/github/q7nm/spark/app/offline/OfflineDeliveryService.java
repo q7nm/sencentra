@@ -65,8 +65,16 @@ public final class OfflineDeliveryService {
         this.mapper = Objects.requireNonNull(mapper);
     }
 
+    @FunctionalInterface public interface Admission { boolean allowed() throws Exception; }
+
     public synchronized Optional<Placement> place(Message message) throws Exception {
+        return place(message,()->true);
+    }
+
+    public synchronized Optional<Placement> place(Message message,Admission admission) throws Exception {
         Objects.requireNonNull(message);
+        Objects.requireNonNull(admission);
+        if(!admission.allowed()) return Optional.empty();
         if (!localId.equals(message.sourceId())
                 || !("QUEUED".equals(message.status()) || "SENT".equals(message.status()))) {
             throw new IllegalArgumentException("Only local pending messages can be placed");
@@ -94,6 +102,7 @@ public final class OfflineDeliveryService {
         List<Candidate> candidates = findCandidates(message.destinationId(), serialized.length);
         int attempts = 0;
         for (Candidate candidate : candidates) {
+            if(!admission.allowed()) return Optional.empty();
             if(!relayAllowed.test(candidate.peerId())) continue;
             if (attempts++ >= MAX_RELAY_ATTEMPTS) break;
             long retention = Math.min(DEFAULT_RETENTION_MILLIS, candidate.capacity().maxRetentionMillis());
@@ -116,6 +125,7 @@ public final class OfflineDeliveryService {
 
                 int index = 0;
                 for (int offset = 0; offset < serialized.length; offset += RelayStorage.MAX_CHUNK_BYTES) {
+                    if(!admission.allowed() || !relayAllowed.test(candidate.peerId())) throw new IOException("Offline placement no longer permitted");
                     int end = Math.min(serialized.length, offset + RelayStorage.MAX_CHUNK_BYTES);
                     byte[] chunk = Arrays.copyOfRange(serialized, offset, end);
                     if (!await(uploads.append(candidate.peerId(), reservationId, index++, chunk)).accepted()) {
@@ -127,6 +137,10 @@ public final class OfflineDeliveryService {
                 return placements.findActive(message.messageId(), System.currentTimeMillis());
             }
 
+            if(!admission.allowed() || !relayAllowed.test(candidate.peerId())) {
+                cancel(message.messageId(),candidate.peerId(),reservationId);
+                return Optional.empty();
+            }
             long storedRetry = System.currentTimeMillis() + retention + EXPIRY_MARGIN_MILLIS;
             if (!placements.transition(message.messageId(), reservationId, State.UPLOADING,
                     State.COMMITTING, storedRetry)) {

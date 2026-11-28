@@ -33,7 +33,7 @@ The host value is the address other nodes should use to connect to this node. It
 
 On the first launch, SPARK creates a local vault protected by a master password. The vault contains a random master key encrypted with Argon2id-derived key material and AES-256-GCM. The same password unlocks the node's private identity key and local conversation history. The password itself is never stored.
 
-This development build supports only the current identity format and does not import identity files from older builds. If an old identity file exists without a vault, remove the SPARK data directory and restart to create a new identity.
+This development build supports only the current identity format and does not import identity files from older builds. If an incompatible identity or database exists, stop SPARK and move the entire data directory aside before creating a new identity. Keep the original data and backups; never delete the only copy.
 
 ## Testing two nodes on one computer
 
@@ -87,7 +87,7 @@ New outgoing messages are saved to SQLite before any network attempt. The locall
 - `SENT`: written to the network, awaiting a signed delivery acknowledgement.
 - `DELIVERED`: authenticated acknowledgement received from the intended recipient.
 
-The outbox uses a single worker. Failed attempts are deferred by 15 seconds; missing acknowledgements trigger a retry after 30 seconds. An interrupted attempt may remain reserved for up to 60 seconds. Actual delivery time depends on route discovery and other queued messages. Retries reuse the same message ID, refresh the secure session when a prior ciphertext exists, and use fresh encryption nonces. The receiver checks the signed message identity and acknowledges already stored messages without displaying them again. Relay nodes do not store offline messages. Old SENT/FAILED records from builds before the outbox are not automatically reactivated.
+The outbox uses a single worker. Failed attempts are deferred by 15 seconds; missing acknowledgements trigger a retry after 30 seconds. An interrupted attempt may remain reserved for up to 60 seconds. Actual delivery time depends on route discovery and other queued messages. Retries reuse the same message ID, refresh the secure session when a prior ciphertext exists, and use fresh encryption nonces. The receiver checks the signed message identity and acknowledges already stored messages without displaying them again. If direct/routed delivery fails, SPARK can place a signed HPKE-encrypted offline message at an eligible relay under its quota and retention policy. The recipient retrieves it and issues an authenticated receipt. Stored at a relay does not mean delivered to the recipient. Restored unfinished messages remain expired until an explicit retry.
 
 ## Automatic reconnect
 
@@ -97,7 +97,7 @@ After a successful authenticated outgoing `connect <host> [port]`, the initiator
 
 The reconnect worker handles one target at a time, checking every two seconds after the preceding attempt completes. Failed attempts use increasing delays of 5, 10, 20, 40 and up to 60 seconds. Incoming connections and nodes discovered through gossip are not automatically added to the reconnect list. Automatic connections for a particular message are not automatically remembered.
 
-Direct peers exchange PING/PONG every 15 seconds. The socket read timeout is 45 seconds. If both peers connect simultaneously, they prefer the connection initiated by the node with the lexicographically smaller Node ID when resolving opposite-direction duplicates. Closing a replaced connection does not remove the replacement from the peer registry.
+Direct peers exchange PING/PONG every 15 seconds. The authenticated socket idle read timeout is 45 seconds; once a frame starts, its receive deadline is 15 seconds. Stalled socket writes are interrupted by closing the connection after 15 seconds. If both peers connect simultaneously, they prefer the connection initiated by the node with the lexicographically smaller Node ID when resolving opposite-direction duplicates. Closing a replaced connection does not remove the replacement from the peer registry.
 
 Existing peer-directory entries are not automatically promoted to reconnect neighbors. Establish the initial connection with `connect` after updating. This mechanism cannot find an isolated node whose address changed and is unknown to the remaining network; NAT traversal is not implemented.
 
@@ -117,11 +117,11 @@ The directory distinguishes DIRECT (directly connected), KNOWN (identity discove
 
 ## Conversations and unread messages
 
-The conversation list is derived from locally stored messages, including messages waiting in the outbox. Each entry contains the peer's Node ID, local nickname or public profile name, latest message and timestamp, delivery status and unread count. Conversations are ordered by the most recent locally saved message. A saved contact with no message history is not yet a conversation.
+The conversation list is derived from locally stored messages, including messages waiting in the outbox. Each entry contains the peer's Node ID, local nickname or public profile name, latest message and timestamp, delivery status and unread count. Pinned conversations appear first; remaining conversations are ordered by the most recent locally saved message. Archived conversations are listed separately. A saved contact with no message history is not yet a conversation.
 
 Use `chats [limit] [offset]` to list conversations and `history <nodeId> [limit] [offset]` to display a page of messages. History is displayed oldest to newest within the selected page, and only the incoming messages actually displayed are marked as read. The `read <nodeId>` command explicitly marks all currently stored incoming messages in that conversation as read. Reading the chat list does not change unread counts. Old messages present before the unread flag was introduced default to read.
 
-Unread status is persisted locally and is independent of delivery acknowledgement. No read receipts are transmitted. Duplicate delivery attempts do not create unread entries. Message bodies and previews are decrypted only from the encrypted local history when requested.
+Unread status is persisted locally and is independent of delivery acknowledgement. Read receipts are transmitted by default, but can be disabled with privacy settings; local unread tracking remains independent. Duplicate delivery attempts do not create unread entries. Message bodies and previews are decrypted only from the encrypted local history when requested.
 
 The future GTK interface can use `ChatService.getConversations(limit, offset)`, `getConversationHistory(peerId, limit, offset)`, `markRead(peerId, messageIds)` and `markConversationRead(peerId)`. Conversation changes are reported through the application event API described below.
 
@@ -139,7 +139,7 @@ The console and future GTK frontend subscribe to a single typed event stream usi
 | MessageReceived | A newly stored incoming message |
 | MessageDelivered | A signed delivery acknowledgement was stored |
 
-Change notifications of the same type may be coalesced. Refresh notifications are invalidations, not snapshots or ordered status transitions: query the current state from the service when processing them. Incoming-message and delivery events are not coalesced. Events are in-memory notifications, not a persistent event log.
+Change notifications of the same type may be coalesced. Refresh notifications are invalidations, not snapshots or ordered status transitions: query the current state from the service when processing them. Incoming-message, delivery and notification detail events are not coalesced, but at most 128 are queued. On overflow new detail events may be dropped and a conversation refresh is scheduled; `NodeRuntime.droppedApplicationEvents()` counts losses. Events are in-memory notifications, not a persistent event log.
 
 Listeners run sequentially on a separate daemon event-dispatch thread, not on socket reader threads. They should return quickly. GTK must schedule widget changes on its own main thread; database queries and decryption should be performed outside the UI thread. A runtime exception from one listener does not prevent other listeners from running. On shutdown the event bus stops accepting events and discards queued notifications; persisted messages and their statuses remain available at the next launch. Subscribers should also detach when their UI is destroyed.
 
@@ -455,3 +455,10 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 ## Local storage management
 
 `storage` reports physical database/profile usage, logical encrypted history and file/relay usage, free disk and owned automatic backups at the configured location. Do not sum logical DB payload categories with the database size. `storage-local-limit [MiB]` changes the existing local quota without eviction; `storage-retention [days]` enables optional cleanup of old unexported local copies (0 disables). `storage-clean exported|all <minimumAgeDays>` requires CLEAR-style confirmation `CLEAN`, removes only delivered complete internal copies and preserves history; `all` may permanently remove unexported bytes. `storage-optimize` requires `OPTIMIZE`, uses SQLite VACUUM with active-transfer and free-space checks; use while idle. Existing relay obligations remain. Manual backups/exports are not tracked or removed. Local and relay reservation admission now accounts for the shared disk.
+
+
+## Core hardening and verification
+
+Use `python3 scripts/check_pre_gui.py --only core-hardening` for hostile frame, bounded-queue and cryptographic negative checks, or `python3 scripts/check_pre_gui.py --all` for the entire regression suite (Java 25 and Maven required). CI runs the full suite on every push to the development branch. Frame parsing rejects duplicate JSON fields, trailing tokens and null frames. Chat mutations and direct connection tasks use bounded workers, and event consumers must reconcile with persisted state after refresh. Shutdown cancels pending work and closes network connections before waiting for workers. In-flight distributed operations may still finish; blocking callbacks and OS/DNS/SQLite operations are not universally interruptible.
+
+This is a development build, not an independently audited security product. Static offline HPKE recipient keys do not provide forward secrecy for stored ciphertexts; route/participant metadata can remain visible, NAT traversal is not implemented, and platform-specific/native UI testing remains necessary. Logical deletion is not guaranteed secure physical erasure.

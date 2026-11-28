@@ -85,6 +85,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final io.github.q7nm.spark.backup.BackupService backupService;
     private final NetworkStatistics statistics = new NetworkStatistics();
     private final AppEventBus events = new AppEventBus();
+    private final BoundedTasks connectionTasks=new BoundedTasks("spark-direct-connect",4,32);
     private final String advertisedHost;
     private final InetAddress bindAddress;
     private final PeerStorage peerStorage;
@@ -720,6 +721,8 @@ public final class NodeRuntime implements AutoCloseable {
         return notifications;
     }
 
+    public long droppedApplicationEvents() { return events.droppedDetails(); }
+
     public Runnable subscribe(Consumer<AppEvent> listener) {
         return events.subscribe(listener);
     }
@@ -802,7 +805,7 @@ public final class NodeRuntime implements AutoCloseable {
     }
 
     private CompletableFuture<Boolean> connectKnownPeer(String destinationId) {
-        return CompletableFuture.supplyAsync(() -> connectPeer(destinationId, null));
+        return connectionTasks.submit(() -> connectPeer(destinationId,null));
     }
 
     private boolean connectLanPeer(LanPeer peer, BooleanSupplier permitted) {
@@ -1001,27 +1004,33 @@ public final class NodeRuntime implements AutoCloseable {
 
     @Override
     public void close() {
-        if (closed) {
-            return;
+        synchronized(this) {
+            if(closed) return;
+            closed=true;
         }
-
-        closed = true;
+        tcpServer.close();
+        connectionManager.closeAll();
+        peerManager.closeAll();
+        connectionTasks.close();
+        chatService.close();
+        heartbeat.shutdownNow();
         backupService.close();
         lanDiscovery.close();
         events.close();
         reconnectService.close();
-        heartbeat.shutdownNow();
         fileOperations.close();
-        chatService.close();
         typingService.close();
         profileExchange.close();
         offlineInbox.close();
         offlineFiles.close();
         liveFiles.close();
         fileTransfers.close();
-        tcpServer.close();
-        peerManager.closeAll();
-        connectionManager.closeAll();
+        try {
+            if(!chatService.awaitTermination(5000) || !connectionTasks.awaitTermination(5000))
+                System.err.println("[spark] Background operations did not stop within deadline");
+        } catch(InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         historyEncryptionService.close();
     }
 }

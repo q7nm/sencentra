@@ -13,8 +13,17 @@ import java.util.function.Consumer;
 
 public class PeerConnection implements AutoCloseable {
 
+    private static final java.util.concurrent.ScheduledThreadPoolExecutor WRITE_DEADLINES=
+            new java.util.concurrent.ScheduledThreadPoolExecutor(1,task->{
+                Thread thread=new Thread(task,"spark-write-deadlines");
+                thread.setDaemon(true);
+                return thread;
+            });
+    static { WRITE_DEADLINES.setRemoveOnCancelPolicy(true); }
+
     private final Socket socket;
     private final boolean outbound;
+    private final long frameDeadlineMillis,writeDeadlineMillis;
     private final FrameCodec codec;
     private final Consumer<Throwable> errorHandler;
     private final TokenBucket inboundFrames = new TokenBucket(
@@ -46,6 +55,15 @@ public class PeerConnection implements AutoCloseable {
             Consumer<Packet> packetHandler,
             Consumer<Throwable> errorHandler,
             boolean outbound) {
+        this(socket,codec,packetHandler,errorHandler,outbound,NetworkLimits.FRAME_DEADLINE_MILLIS,NetworkLimits.WRITE_DEADLINE_MILLIS);
+    }
+
+    PeerConnection(Socket socket,FrameCodec codec,Consumer<Packet> packetHandler,Consumer<Throwable> errorHandler,
+                   boolean outbound,long frameDeadlineMillis,long writeDeadlineMillis) {
+        if(frameDeadlineMillis<=0 || frameDeadlineMillis>60_000 || writeDeadlineMillis<=0 || writeDeadlineMillis>60_000)
+            throw new IllegalArgumentException("Invalid connection deadline");
+        this.frameDeadlineMillis=frameDeadlineMillis;
+        this.writeDeadlineMillis=writeDeadlineMillis;
         if (socket == null || codec == null
                 || packetHandler == null || errorHandler == null) {
             throw new IllegalArgumentException("Arguments must not be null");
@@ -100,14 +118,28 @@ public class PeerConnection implements AutoCloseable {
             throw new IOException("Connection is closed");
         }
 
-        return codec.write(socket.getOutputStream(), packet, admitFrame);
+        var finished=new AtomicBoolean();
+        var timer=WRITE_DEADLINES.schedule(()->{
+            if(finished.compareAndSet(false,true)) {
+                try { socket.close(); }
+                catch(IOException ignored) {}
+            }
+        },writeDeadlineMillis,java.util.concurrent.TimeUnit.MILLISECONDS);
+        try {
+            int written=codec.write(socket.getOutputStream(),packet,admitFrame);
+            if(!finished.compareAndSet(false,true)) throw new java.net.SocketTimeoutException("Frame write deadline exceeded");
+            return written;
+        } finally {
+            finished.set(true);
+            timer.cancel(false);
+        }
     }
 
     private void readLoop() {
         try {
             while (!this.isClosed()) {
-                Packet packet = codec.read(socket.getInputStream(),
-                        length -> inboundFrames.tryConsume(1) && inboundBytes.tryConsume(length));
+                Packet packet = codec.read(socket,
+                        length -> inboundFrames.tryConsume(1) && inboundBytes.tryConsume(length),frameDeadlineMillis);
 
                 if (packet == null) {
                     break;

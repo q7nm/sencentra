@@ -76,6 +76,8 @@ public record MessageContent(String text, String replyToMessageId, String readMe
             }
         } else {
             if (text == null || text.isBlank()) throw new IllegalArgumentException("Message must not be empty");
+            if(text.length()>MAX_BYTES-HEADER_BYTES || !StandardCharsets.UTF_8.newEncoder().canEncode(text))
+                throw new IllegalArgumentException("Invalid message text");
             if (editMessageId != null) {
                 validateUuid(editMessageId);
                 if (revision <= 0 || replyToMessageId != null) {

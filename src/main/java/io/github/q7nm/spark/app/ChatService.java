@@ -47,6 +47,7 @@ public final class ChatService implements AutoCloseable {
         return thread;
     });
     private final AtomicBoolean started = new AtomicBoolean();
+    private final BoundedTasks mutations=new BoundedTasks("spark-chat-mutations",1,32);
     private volatile boolean closed;
     private final java.util.concurrent.ExecutorService historyWorker =
             Executors.newSingleThreadExecutor(task -> {
@@ -104,16 +105,19 @@ public final class ChatService implements AutoCloseable {
                 new IllegalStateException("Chat service is closed"));
 
         CompletableFuture<Void> preparation = new CompletableFuture<>();
-        CompletableFuture<Void> existing = pendingPreparations.putIfAbsent(
-                destinationId,
-                preparation);
-
-        if (existing != null) {
-            return existing;
+        synchronized(pendingPreparations) {
+            if(closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
+            var existing=pendingPreparations.get(destinationId);
+            if(existing!=null) return existing.copy();
+            if(pendingPreparations.size()>=128)
+                return CompletableFuture.failedFuture(new java.util.concurrent.RejectedExecutionException("Conversation preparation limit reached"));
+            pendingPreparations.put(destinationId,preparation);
         }
-
-        ensureRoute(destinationId)
+        preparation.orTimeout(45,TimeUnit.SECONDS).whenComplete((value,error)->pendingPreparations.remove(destinationId,preparation));
+        try {
+            ensureRoute(destinationId)
                 .thenCompose(route -> {
+                    if(closed || preparation.isDone()) return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
                     if (!refreshSession && sessionCoordinator.findSession(destinationId).isPresent()) {
                         return CompletableFuture.completedFuture(null);
                     }
@@ -133,8 +137,11 @@ public final class ChatService implements AutoCloseable {
                         preparation.completeExceptionally(unwrap(error));
                     }
                 });
+        } catch(RuntimeException e) {
+            preparation.completeExceptionally(e);
+        }
 
-        return preparation;
+        return preparation.copy();
     }
 
     public CompletableFuture<String> sendMessage(
@@ -156,7 +163,7 @@ public final class ChatService implements AutoCloseable {
             return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
         }
 
-        return CompletableFuture.supplyAsync(() -> {
+        return mutations.submit(() -> {
             try {
                 return messagingService.enqueueMessage(destinationId, text, replyToMessageId);
             } catch (Exception exception) {
@@ -197,7 +204,7 @@ public final class ChatService implements AutoCloseable {
     public CompletableFuture<Long> editMessage(String destinationId, String messageId, String text) {
         validateNodeId(destinationId);
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
-        return CompletableFuture.supplyAsync(() -> {
+        return mutations.submit(() -> {
             try {
                 return messagingService.editMessage(destinationId, messageId, text);
             } catch (Exception exception) {
@@ -209,7 +216,7 @@ public final class ChatService implements AutoCloseable {
     public CompletableFuture<Boolean> deleteMessage(String peerId, String messageId, boolean forEveryone) {
         validateNodeId(peerId);
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
-        return CompletableFuture.supplyAsync(() -> {
+        return mutations.submit(() -> {
             try {
                 return messagingService.deleteMessage(peerId, messageId, forEveryone);
             } catch (Exception exception) {
@@ -249,7 +256,9 @@ public final class ChatService implements AutoCloseable {
             } catch (Exception directFailure) {
                 if (closed || Thread.currentThread().isInterrupted()
                         || !messagingService.allowPendingSend(message)) return;
-                var placement = offlineDelivery.place(message);
+                Message pending=message;
+                var placement = offlineDelivery.place(message,()->!closed && !Thread.currentThread().isInterrupted()
+                        && messagingService.allowPendingSend(pending));
                 long retryDelay = placement.isPresent() ? 120_000L : 15_000L;
                 messagingService.deferAttempt(message.messageId(),
                         System.currentTimeMillis() + retryDelay);
@@ -282,6 +291,22 @@ public final class ChatService implements AutoCloseable {
         }
         if (abandoned != null) abandoned.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed"));
         outbox.shutdownNow();
+        mutations.close();
+        List<CompletableFuture<Void>> preparations;
+        synchronized(pendingPreparations) {
+            preparations=List.copyOf(pendingPreparations.values());
+            pendingPreparations.clear();
+        }
+        preparations.forEach(f->f.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed")));
+    }
+
+    public boolean awaitTermination(long millis) throws InterruptedException {
+        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(millis);
+        if(!mutations.awaitTermination(millis)) return false;
+        long remaining=Math.max(0,TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()));
+        if(!historyWorker.awaitTermination(remaining,TimeUnit.MILLISECONDS)) return false;
+        remaining=Math.max(0,TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()));
+        return outbox.awaitTermination(remaining,TimeUnit.MILLISECONDS);
     }
 
     public Optional<Route> findRoute(String destinationId) {

@@ -5,15 +5,21 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 final class AppEventBus implements AutoCloseable {
 
     private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();
     private final Set<Class<? extends AppEvent>> pendingRefreshes = new HashSet<>();
-    private final ExecutorService dispatcher = Executors.newSingleThreadExecutor(task -> {
+    static final int DETAIL_LIMIT=128;
+    private static final int MAX_SUBSCRIPTIONS=32;
+    private int pendingDetails;
+    private long droppedDetails;
+    private final ThreadPoolExecutor dispatcher = new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(DETAIL_LIMIT+16),task -> {
         Thread thread = new Thread(task, "spark-events");
         thread.setDaemon(true);
         return thread;
@@ -25,6 +31,7 @@ final class AppEventBus implements AutoCloseable {
         Objects.requireNonNull(listener);
         if (closed) throw new IllegalStateException("Event bus is closed");
 
+        if(subscriptions.size()>=MAX_SUBSCRIPTIONS) throw new IllegalStateException("Event subscription limit reached");
         Subscription subscription = new Subscription(listener);
         subscriptions.add(subscription);
         return () -> subscriptions.remove(subscription);
@@ -39,13 +46,21 @@ final class AppEventBus implements AutoCloseable {
                 && !(event instanceof AppEvent.NotificationRequested);
         Class<? extends AppEvent> type = event.getClass();
         if (refresh && !pendingRefreshes.add(type)) return;
+        if(!refresh) {
+            if(pendingDetails>=DETAIL_LIMIT) {
+                droppedDetails++;
+                publish(new AppEvent.ConversationsChanged());
+                return;
+            }
+            pendingDetails++;
+        }
 
         List<Subscription> targets = List.copyOf(subscriptions);
         dispatcher.execute(() -> {
-            if (refresh) {
-                synchronized (this) {
-                    pendingRefreshes.remove(type);
-                }
+            synchronized (this) {
+                if(closed) return;
+                if(refresh) pendingRefreshes.remove(type);
+                else pendingDetails--;
             }
 
             for (Subscription subscription : targets) {
@@ -61,12 +76,15 @@ final class AppEventBus implements AutoCloseable {
         });
     }
 
+    public synchronized long droppedDetails() { return droppedDetails; }
+
     @Override
     public synchronized void close() {
         if (closed) return;
         closed = true;
         subscriptions.clear();
         pendingRefreshes.clear();
+        pendingDetails=0;
         dispatcher.shutdownNow();
     }
 

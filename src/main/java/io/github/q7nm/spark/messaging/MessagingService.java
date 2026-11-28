@@ -613,6 +613,7 @@ public class MessagingService {
     }
 
     public void sendQueuedMessage(Message message) throws Exception {
+        if(!allowPendingSend(message)) return;
         if (!identity.nodeId().equals(message.sourceId())
                 || !("QUEUED".equals(message.status()) || "SENT".equals(message.status()))) {
             throw new IllegalArgumentException("Message is not pending");
@@ -643,7 +644,7 @@ public class MessagingService {
                 message.destinationId(), message.messageId(), 0, List.of(), 0,
                 objectMapper.valueToTree(payload));
 
-        if (messageStorage.recordTransmission(message.messageId(), encryptedPayload,
+        if (allowPendingSend(message) && messageStorage.recordTransmission(message.messageId(), encryptedPayload,
                 System.currentTimeMillis() + 30_000)) {
             dataRoutingService.sendRoutedPacket(packet);
             if (messageStorage.markSent(message.messageId())) {
