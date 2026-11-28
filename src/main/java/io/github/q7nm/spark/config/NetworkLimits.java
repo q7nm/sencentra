@@ -19,6 +19,24 @@ public final class NetworkLimits {
     public static final int MAX_QUEUED_MESSAGES = 1000;
     public static final long MAX_QUEUED_BYTES = 64L * 1024 * 1024;
 
+    public static final int FRAME_BURST = 256;
+    public static final int FRAMES_PER_SECOND = 128;
+    public static final long INPUT_BYTE_BURST = 8L * 1024 * 1024;
+    public static final long INPUT_BYTES_PER_SECOND = 4L * 1024 * 1024;
+    public static final int INBOUND_CONNECT_BURST = 16;
+    public static final int INBOUND_CONNECTS_PER_SECOND = 2;
+    public static final int GLOBAL_CONNECT_BURST = 64;
+    public static final int GLOBAL_CONNECTS_PER_SECOND = 16;
+    public static final int MAX_RATE_LIMIT_ADDRESSES = 4096;
+    public static final int ROUTE_PACKET_BURST = 64;
+    public static final int ROUTE_PACKETS_PER_SECOND = 16;
+    public static final int HANDSHAKE_PACKET_BURST = 32;
+    public static final int HANDSHAKE_PACKETS_PER_SECOND = 8;
+    public static final int ANNOUNCEMENT_BURST = 96;
+    public static final int ANNOUNCEMENTS_PER_SECOND = 24;
+    public static final long RATE_LIMIT_IDLE_MILLIS = 120_000;
+    public static final long GOSSIP_INTERVAL_MILLIS = 5000;
+
     private NetworkLimits() {
     }
 }

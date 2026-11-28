@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.PeerConnection;
+import io.github.q7nm.spark.network.TokenBucket;
+import io.github.q7nm.spark.config.NetworkLimits;
+import java.util.concurrent.atomic.AtomicBoolean;
 import io.github.q7nm.spark.peer.PeerExchangeService;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.routing.DataRoutingService;
@@ -35,6 +38,11 @@ public class PacketDispatcher {
     private final RouteProbeService routeProbeService;
     private final ObjectMapper objectMapper;
     private final DataRoutingService dataRoutingService;
+    private final TokenBucket globalRoutes = new TokenBucket(512, 256);
+    private final TokenBucket globalHandshakes = new TokenBucket(128, 64);
+    private final TokenBucket globalAnnouncements = new TokenBucket(512, 256);
+    private final AtomicBoolean gossipDirty = new AtomicBoolean();
+    private long lastGossip = System.nanoTime();
 
     private volatile Consumer<Packet> localDeliveryHandler = packet -> {
         throw new IllegalStateException("Local delivery handler is not set");
@@ -136,6 +144,7 @@ public class PacketDispatcher {
             if (session.peerId == null) {
                 handleUnauthenticated(session, packet);
             } else {
+                if (!admitAuthenticated(session, packet.type())) return;
                 handleAuthenticated(session, packet);
             }
         } catch (Exception e) {
@@ -149,6 +158,39 @@ public class PacketDispatcher {
                 session.connection.close();
             }
         }
+    }
+
+    private boolean admitAuthenticated(Session session, PacketType type) {
+        TokenBucket local;
+        TokenBucket global;
+        switch (type) {
+            case ROUTE_REQUEST, ROUTE_REPLY, PROBE, PROBE_ACK -> {
+                local = session.routes;
+                global = globalRoutes;
+            }
+            case E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY -> {
+                local = session.handshakes;
+                global = globalHandshakes;
+            }
+            case PEER_LIST, PEER_ANNOUNCE -> {
+                local = session.announcements;
+                global = globalAnnouncements;
+            }
+            default -> { return true; }
+        }
+
+        if (!local.tryConsume(1)) {
+            long now = System.nanoTime();
+            if (now - session.violationWindow >= java.util.concurrent.TimeUnit.SECONDS.toNanos(10)) {
+                session.violationWindow = now;
+                session.violations = 0;
+            }
+            if (++session.violations >= 32) {
+                session.connection.close();
+            }
+            return false;
+        }
+        return global.tryConsume(1);
     }
 
     private void handleUnauthenticated(Session session, Packet packet)
@@ -218,6 +260,9 @@ public class PacketDispatcher {
                 session.localHello.payload());
 
         String peerId = session.remoteHello.payload().nodeId();
+        if (!peerId.equals(packet.sourceId()) || !identity.nodeId().equals(packet.destinationId())) {
+            throw new SecurityException("AUTH identity mismatch");
+        }
 
         if (!session.allowed.getAsBoolean()) {
             session.connection.close();
@@ -250,7 +295,7 @@ public class PacketDispatcher {
         session.authenticatedHandler.accept(peerId);
         peerChangeHandler.run();
         sendPeerLists(session.connection, peerId);
-        broadcastPeerList(peerId);
+        gossipDirty.set(true);
     }
 
     private void handleAuthenticated(Session session, Packet packet)
@@ -262,13 +307,13 @@ public class PacketDispatcher {
             case PEER_ANNOUNCE -> {
                 if (peerExchangeService.processAnnouncementPacket(packet, peerId)) {
                     peerChangeHandler.run();
-                    broadcastPeerList(peerId);
+                    gossipDirty.set(true);
                 }
             }
             case PEER_LIST -> {
                 if (!peerExchangeService.processPeerListPacket(packet, peerId).isEmpty()) {
                     peerChangeHandler.run();
-                    broadcastPeerList(peerId);
+                    gossipDirty.set(true);
                 }
             }
             case ROUTE_REQUEST -> routeDiscoveryService.processRouteRequest(packet, peerId);
@@ -308,7 +353,21 @@ public class PacketDispatcher {
     }
 
     public void announceToPeers() throws Exception {
-        broadcastPeerList(null);
+        gossipDirty.set(true);
+    }
+
+    public void flushPeerUpdates() {
+        long now = System.nanoTime();
+        if (!gossipDirty.getAndSet(false)
+                && now - lastGossip < java.util.concurrent.TimeUnit.MINUTES.toNanos(5)) return;
+
+        try {
+            broadcastPeerList(null);
+            lastGossip = System.nanoTime();
+        } catch (Exception exception) {
+            gossipDirty.set(true);
+            System.err.println("[spark] Peer list refresh failed: " + exception.getClass().getSimpleName());
+        }
     }
 
     private void broadcastPeerList(String excludedPeerId) throws Exception {
@@ -323,7 +382,11 @@ public class PacketDispatcher {
                 continue;
             }
 
-            sendPeerLists(connection, peerId);
+            try {
+                sendPeerLists(connection, peerId);
+            } catch (IOException exception) {
+                connection.close();
+            }
         }
     }
 
@@ -365,6 +428,14 @@ public class PacketDispatcher {
         private final Consumer<String> authenticatedHandler;
         private volatile VerifiedHello remoteHello;
         private volatile String peerId;
+        private final TokenBucket routes = new TokenBucket(
+                NetworkLimits.ROUTE_PACKET_BURST, NetworkLimits.ROUTE_PACKETS_PER_SECOND);
+        private final TokenBucket handshakes = new TokenBucket(
+                NetworkLimits.HANDSHAKE_PACKET_BURST, NetworkLimits.HANDSHAKE_PACKETS_PER_SECOND);
+        private final TokenBucket announcements = new TokenBucket(
+                NetworkLimits.ANNOUNCEMENT_BURST, NetworkLimits.ANNOUNCEMENTS_PER_SECOND);
+        private long violationWindow = System.nanoTime();
+        private int violations;
 
         private Session(PeerConnection connection, HelloSession localHello, String expectedNodeId,
                 BooleanSupplier allowed, Consumer<String> authenticatedHandler) {

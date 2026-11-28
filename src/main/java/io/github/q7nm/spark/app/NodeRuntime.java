@@ -264,8 +264,12 @@ public final class NodeRuntime implements AutoCloseable {
             routingTable.removeExpiredRoutes();
             routeDiscoveryService.removeExpiredRequests();
             handshakeService.removeExpiredHandshakes();
+            connectionManager.removeExpiredAdmissions();
             packetDispatcher.pingPeers();
         }, 15, 15, TimeUnit.SECONDS);
+        heartbeat.scheduleWithFixedDelay(packetDispatcher::flushPeerUpdates,
+                NetworkLimits.GOSSIP_INTERVAL_MILLIS, NetworkLimits.GOSSIP_INTERVAL_MILLIS,
+                TimeUnit.MILLISECONDS);
         chatService.start();
         events.publish(new AppEvent.NetworkChanged());
     }
@@ -339,6 +343,18 @@ public final class NodeRuntime implements AutoCloseable {
         announcementService.setDisplayName(normalizedName);
         events.publish(new AppEvent.ProfileChanged());
         packetDispatcher.announceToPeers();
+    }
+
+    public long getMaxRelayFileBytes() throws SQLException {
+        return Long.parseLong(settingsStorage.findSetting("max_relay_file_bytes")
+                .orElse("104857600"));
+    }
+
+    public void setMaxRelayFileBytes(long bytes) throws SQLException {
+        if (bytes < 0 || bytes > 1024L * 1024 * 1024 * 1024) {
+            throw new IllegalArgumentException("Invalid relay file limit");
+        }
+        settingsStorage.saveSetting("max_relay_file_bytes", Long.toString(bytes));
     }
 
     public String getProfileName()

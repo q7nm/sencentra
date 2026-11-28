@@ -52,6 +52,11 @@ public class FrameCodec {
     }
 
     public Packet read(InputStream input) throws IOException {
+        return read(input, length -> true);
+    }
+
+    public Packet read(InputStream input, java.util.function.IntPredicate admitFrame)
+            throws IOException {
 
         DataInputStream in = new DataInputStream(input);
 
@@ -70,6 +75,10 @@ public class FrameCodec {
 
         if (frameLength <= 0 || frameLength > MAX_FRAME_SIZE) {
             throw new IOException("Invalid frame size: " + frameLength);
+        }
+
+        if (!admitFrame.test(frameLength + HEADER_SIZE)) {
+            throw new IOException("Inbound frame rate limit exceeded");
         }
 
         byte[] data = new byte[frameLength];

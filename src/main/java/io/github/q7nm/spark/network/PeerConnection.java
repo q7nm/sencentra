@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.network;
 
 import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.protocol.Packet;
 
 import java.io.IOException;
@@ -14,6 +15,10 @@ public class PeerConnection implements AutoCloseable {
     private final boolean outbound;
     private final FrameCodec codec;
     private final Consumer<Throwable> errorHandler;
+    private final TokenBucket inboundFrames = new TokenBucket(
+            NetworkLimits.FRAME_BURST, NetworkLimits.FRAMES_PER_SECOND);
+    private final TokenBucket inboundBytes = new TokenBucket(
+            NetworkLimits.INPUT_BYTE_BURST, NetworkLimits.INPUT_BYTES_PER_SECOND);
 
     private volatile Consumer<Packet> packetHandler;
 
@@ -95,7 +100,8 @@ public class PeerConnection implements AutoCloseable {
     private void readLoop() {
         try {
             while (!this.isClosed()) {
-                Packet packet = codec.read(socket.getInputStream());
+                Packet packet = codec.read(socket.getInputStream(),
+                        length -> inboundFrames.tryConsume(1) && inboundBytes.tryConsume(length));
 
                 if (packet == null) {
                     break;

@@ -79,6 +79,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "address" -> setContactAddress(parts);
                 case "rename" -> renamePeer(parts);
                 case "profile" -> manageProfile(parts);
+                case "relay-limit" -> manageRelayLimit(parts);
                 case "routes" -> printRoutes();
                 case "connect" -> connect(parts);
                 case "disconnect" -> disconnect(parts);
@@ -106,6 +107,22 @@ public final class ConsoleApplication implements AutoCloseable {
         }
 
         return true;
+    }
+
+    private void manageRelayLimit(String[] parts) throws Exception {
+        if (parts.length > 2) {
+            throw new IllegalArgumentException("Usage: relay-limit [MiB]");
+        }
+        if (parts.length == 2) {
+            long mib = Long.parseLong(parts[1]);
+            if (mib < 0 || mib > 1_048_576) {
+                throw new IllegalArgumentException("Invalid relay file limit in MiB");
+            }
+            runtime.setMaxRelayFileBytes(mib * 1024 * 1024);
+        }
+        System.out.println("Configured maximum relay file size: "
+                + runtime.getMaxRelayFileBytes() / (1024 * 1024) + " MiB");
+        System.out.println("File transfer is not implemented yet; this setting is reserved for it.");
     }
 
     private void connect(String[] parts) throws IOException {
@@ -480,6 +497,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("address <nodeId> -", "Clear the manual address");
         printCommand("rename <nodeId> <name|->", "Set or clear a local contact name");
         printCommand("profile [name| -]", "Set, show or clear your public profile name");
+        printCommand("relay-limit [MiB]", "Configure the future relay file limit (0 disables files)");
         printCommand("connect <host> <port>", "Connect and remember the authenticated neighbor");
         printCommand("disconnect <nodeId>", "Disconnect and forget automatic reconnect");
         printCommand("routes", "Show known routes");

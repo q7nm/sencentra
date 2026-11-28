@@ -10,6 +10,9 @@ public class ConnectionManager implements AutoCloseable {
 
     private final Set<PeerConnection> connections = ConcurrentHashMap.newKeySet();
 
+    private final TokenBucket globalAttempts = new TokenBucket(
+            NetworkLimits.GLOBAL_CONNECT_BURST, NetworkLimits.GLOBAL_CONNECTS_PER_SECOND);
+    private final java.util.Map<java.net.InetAddress, Admission> admissions = new java.util.HashMap<>();
     private boolean closed;
 
     public synchronized void addConnection(PeerConnection connection) {
@@ -41,7 +44,42 @@ public class ConnectionManager implements AutoCloseable {
             throw new IllegalStateException("Connection limit for remote IP reached");
         }
 
+        if (!connection.isOutbound() && !admitIncoming(connection.getSocket().getInetAddress())) {
+            throw new IllegalStateException("Incoming connection rate limit exceeded");
+        }
+
         connections.add(connection);
+    }
+
+    private boolean admitIncoming(java.net.InetAddress address) {
+        long now = System.nanoTime();
+        long idle = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(
+                NetworkLimits.RATE_LIMIT_IDLE_MILLIS);
+        Admission admission = admissions.get(address);
+        if (admission == null) {
+            if (admissions.size() >= NetworkLimits.MAX_RATE_LIMIT_ADDRESSES) {
+                admissions.entrySet().removeIf(entry -> now - entry.getValue().lastSeen >= idle);
+                if (admissions.size() >= NetworkLimits.MAX_RATE_LIMIT_ADDRESSES) return false;
+            }
+            admission = new Admission();
+            admissions.put(address, admission);
+        }
+        admission.lastSeen = now;
+
+        return admission.bucket.tryConsume(1) && globalAttempts.tryConsume(1);
+    }
+
+    private static final class Admission {
+        private final TokenBucket bucket = new TokenBucket(
+                NetworkLimits.INBOUND_CONNECT_BURST, NetworkLimits.INBOUND_CONNECTS_PER_SECOND);
+        private long lastSeen;
+    }
+
+    public synchronized void removeExpiredAdmissions() {
+        long now = System.nanoTime();
+        long idle = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(
+                NetworkLimits.RATE_LIMIT_IDLE_MILLIS);
+        admissions.entrySet().removeIf(entry -> now - entry.getValue().lastSeen >= idle);
     }
 
     public void removeConnection(PeerConnection connection) {
