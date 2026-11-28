@@ -102,9 +102,17 @@ public final class FileSpoolCheck {
                     var photo = sender.prepareOutgoing(imageBytes.toByteArray(), "preview.png", b, "image/png");
                     byte[] preview = sender.previewImage(photo.transferId());
                     try (var stream = new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(preview))) {
-                        var decoded = javax.imageio.ImageIO.read(stream);
-                        check(decoded != null && decoded.getWidth() == 768 && decoded.getHeight() <= 100, "bounded preview dimensions");
-                        decoded.flush();
+                        var readers = javax.imageio.ImageIO.getImageReaders(stream);
+                        check(readers.hasNext(), "preview decoder available");
+                        var reader = readers.next();
+                        try {
+                            reader.setInput(stream, true, true);
+                            var decoded = reader.read(0);
+                            try {
+                                check(decoded != null && decoded.getWidth() == 768 && decoded.getHeight() <= 100,
+                                        "bounded preview dimensions");
+                            } finally { if (decoded != null) decoded.flush(); }
+                        } finally { reader.dispose(); }
                     } finally { Arrays.fill(preview,(byte)0); }
                     check(sender.snapshot(photo.transferId()).orElseThrow().exportedAt()==0,"preview marked file exported");
                     check(sender.discard(photo.transferId()),"preview spool cleanup");
