@@ -4,6 +4,7 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.SettingsStorage;
 
 import io.github.q7nm.spark.security.offline.OfflineReceipt;
+import io.github.q7nm.spark.files.offline.FileShardHeader;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -277,6 +278,10 @@ public final class RelayStorage {
     }
 
     public synchronized boolean commit(String ownerId, String id) throws SQLException {
+        return commit(ownerId, id, null);
+    }
+
+    public synchronized boolean commit(String ownerId, String id, String relayId) throws SQLException {
         try (Connection connection = database.getConnection();
                 var update = connection.prepareStatement("""
                         UPDATE relay_reservations SET committed=1
@@ -287,6 +292,7 @@ public final class RelayStorage {
                                     WHERE reservation_id=?)
                         """)) {
             long now = System.currentTimeMillis();
+            if (!validForCommit(connection, ownerId, id, relayId, now)) return false;
             update.setString(1, id);
             update.setString(2, ownerId);
             update.setLong(3, now);
@@ -294,6 +300,55 @@ public final class RelayStorage {
             update.setString(5, id);
             update.setString(6, id);
             return update.executeUpdate() == 1;
+        }
+    }
+
+    private boolean validForCommit(Connection connection, String ownerId, String id, String relayId, long now)
+            throws SQLException {
+        String destination;
+        long bytes, expiresAt;
+        try (var query = connection.prepareStatement("""
+                SELECT kind,destination_id,reserved_bytes,expires_at FROM relay_reservations
+                WHERE reservation_id=? AND owner_id=? AND committed=0 AND upload_deadline>? AND expires_at>?
+                    AND stored_bytes=reserved_bytes
+                """)) {
+            query.setString(1, id);
+            query.setString(2, ownerId);
+            query.setLong(3, now);
+            query.setLong(4, now);
+            try (var row = query.executeQuery()) {
+                if (!row.next()) return false;
+                if ("MESSAGE".equals(row.getString(1))) return true;
+                destination = row.getString(2);
+                bytes = row.getLong(3);
+                expiresAt = row.getLong(4);
+            }
+        }
+        if (relayId == null || bytes > FileShardHeader.ENCODED_BYTES
+                + (long) FileShardHeader.MAX_CHUNKS * (io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_BYTES
+                + io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_OVERHEAD)) return false;
+        try (var query = connection.prepareStatement("""
+                SELECT chunk_index,ciphertext FROM relay_chunks WHERE reservation_id=? ORDER BY chunk_index
+                """)) {
+            query.setString(1, id);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next() || rows.getInt(1) != 0) return false;
+                var header = FileShardHeader.decode(rows.getBytes(2));
+                header.verify();
+                if (!header.sourceId().equals(ownerId) || !header.destinationId().equals(destination)
+                        || !header.relayId().equals(relayId) || !header.reservationId().equals(id)
+                        || header.range().objectBytes() != bytes || header.expiresAt() <= now
+                        || header.expiresAt() > expiresAt || header.createdAt() > now + 300_000
+                        || expiresAt - header.expiresAt() > 45_000) return false;
+                var digest = new FileShardHeader.Digest(header.range());
+                for (int index = 1; index < header.range().objectChunks(); index++) {
+                    if (!rows.next() || rows.getInt(1) != index) return false;
+                    digest.add(header.range().firstChunk() + index - 1, rows.getBytes(2));
+                }
+                return !rows.next() && digest.verifies(header);
+            }
+        } catch (IOException | GeneralSecurityException | IllegalArgumentException exception) {
+            return false;
         }
     }
 

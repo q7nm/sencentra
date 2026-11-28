@@ -146,13 +146,24 @@ public final class FileShardPlacementStorage {
     }
 
     private boolean eligible(Connection connection, FileShardHeader header) throws SQLException {
+        return eligible(connection, header.transferId(), header.sourceId(), header.destinationId());
+    }
+
+    public boolean eligible(FileManifest manifest) throws SQLException {
+        try (var connection = database.getConnection()) {
+            return eligible(connection, manifest.transferId(), manifest.sourceId(), manifest.destinationId());
+        }
+    }
+
+    private boolean eligible(Connection connection, String transferId, String sourceId, String destinationId)
+            throws SQLException {
         try (var query = connection.prepareStatement("""
                 SELECT 1 FROM file_offers WHERE transfer_id=? AND source_id=? AND destination_id=?
                     AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0
                 """)) {
-            query.setString(1, header.transferId());
-            query.setString(2, header.sourceId());
-            query.setString(3, header.destinationId());
+            query.setString(1, transferId);
+            query.setString(2, sourceId);
+            query.setString(3, destinationId);
             try (var result = query.executeQuery()) { return result.next(); }
         }
     }

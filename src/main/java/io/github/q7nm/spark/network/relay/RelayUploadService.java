@@ -165,7 +165,7 @@ public final class RelayUploadService {
             }
             case APPEND -> accepted = storage.append(peerId, command.reservationId(),
                     command.index(), command.ciphertext());
-            case COMMIT -> accepted = storage.commit(peerId, command.reservationId());
+            case COMMIT -> accepted = storage.commit(peerId, command.reservationId(), identity.nodeId());
             case CANCEL -> accepted = storage.cancelUpload(peerId, command.reservationId());
             default -> throw new IllegalArgumentException("Invalid relay operation");
         }

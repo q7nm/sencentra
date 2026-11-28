@@ -1,0 +1,175 @@
+package io.github.q7nm.spark.files.offline;
+
+import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.network.relay.RelayUploadService;
+import io.github.q7nm.spark.network.relay.StorageCapacityService;
+import io.github.q7nm.spark.peer.PeerManager;
+import io.github.q7nm.spark.storage.relay.RelayStorage;
+
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+public final class FileShardUploader {
+    private static final long REQUEST_MARGIN = 35_000;
+    private static final long CLOCK_TOLERANCE = 5_000;
+
+    public enum Outcome { STORED, NO_PLAN, DEFERRED, REFUSED, UNCERTAIN }
+
+    private final NodeIdentity identity;
+    private final PeerManager peers;
+    private final StorageCapacityService capacity;
+    private final RelayUploadService uploads;
+    private final FileSpool spool;
+    private final FileShardPlacementStorage placements;
+
+    public FileShardUploader(NodeIdentity identity, PeerManager peers, StorageCapacityService capacity,
+            FileSpool spool, FileShardPlacementStorage placements) {
+        this.identity = Objects.requireNonNull(identity);
+        this.peers = Objects.requireNonNull(peers);
+        this.capacity = Objects.requireNonNull(capacity);
+        this.uploads = capacity.uploads();
+        this.spool = Objects.requireNonNull(spool);
+        this.placements = Objects.requireNonNull(placements);
+    }
+
+    public synchronized Outcome placeNext(String transferId) throws Exception {
+        placements.cleanup(System.currentTimeMillis());
+        var snapshot = spool.snapshot(transferId);
+        if (snapshot.isEmpty()) return Outcome.NO_PLAN;
+        var file = snapshot.get();
+        FileManifest manifest = file.manifest();
+        if (file.direction() != FileSpool.Direction.OUT || file.state() != FileSpool.State.COMPLETE
+                || !manifest.sourceId().equals(identity.nodeId())) return Outcome.NO_PLAN;
+        if (manifest.chunkCount() == 0) return Outcome.NO_PLAN;
+        if (!placements.eligible(manifest)) return Outcome.DEFERRED;
+
+        var candidates = candidates(manifest);
+        long now = System.currentTimeMillis();
+        var plan = FileShardPlanner.choose(manifest, placements.confirmed(manifest),
+                placements.active(transferId, now), candidates, now);
+        if (plan.isEmpty()) return Outcome.NO_PLAN;
+        var selected = plan.get();
+        var digest = new FileShardHeader.Digest(selected.range());
+        for (int i = selected.range().firstChunk(); i < selected.range().endExclusive(); i++) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            digest.add(i, spool.readCiphertext(transferId, i));
+        }
+        now = System.currentTimeMillis();
+        long retention = selected.retentionMillis();
+        long headerLifetime = retention - CLOCK_TOLERANCE;
+        if (headerLifetime < FileShardPlanner.MIN_RETENTION) return Outcome.NO_PLAN;
+        var header = FileShardHeader.create(identity, manifest, UUID.randomUUID().toString(),
+                selected.relayId(), selected.range(), now, now + headerLifetime, digest.finish());
+        if (!placements.begin(manifest, header, now)) return Outcome.DEFERRED;
+        return upload(header, retention);
+    }
+
+    private Outcome upload(FileShardHeader header, long retention) throws Exception {
+        String relay = header.relayId(), reservation = header.reservationId();
+        boolean reserved = false, commitIntent = false, reserveAttempted = false;
+        try {
+            if (!placements.eligible(header)) {
+                placements.forgetUncommitted(reservation);
+                return Outcome.DEFERRED;
+            }
+            if (System.currentTimeMillis() > header.createdAt() + CLOCK_TOLERANCE) {
+                placements.forgetUncommitted(reservation);
+                return Outcome.DEFERRED;
+            }
+            reserveAttempted = true;
+            var reserve = await(uploads.reserve(relay, header.destinationId(), RelayStorage.Kind.FILE,
+                    header.range().objectBytes(), retention, reservation));
+            if (!reserve.accepted()) {
+                placements.forgetUncommitted(reservation);
+                return Outcome.REFUSED;
+            }
+            reserved = true;
+            long now = System.currentTimeMillis();
+            long deadline = reserve.uploadDeadline() - CLOCK_TOLERANCE;
+            if (reserve.uploadDeadline() > reserve.expiresAt()
+                    || reserve.expiresAt() < header.expiresAt()
+                    || reserve.expiresAt() > header.expiresAt() + REQUEST_MARGIN + 2 * CLOCK_TOLERANCE
+                    || deadline <= now || deadline > now + RelayStorage.UPLOAD_WINDOW_MILLIS + CLOCK_TOLERANCE) {
+                return abandon(header);
+            }
+            if (!mayUpload(header, deadline)) return abandon(header);
+            if (!await(uploads.append(relay, reservation, 0, header.encode())).accepted()) return abandon(header);
+            var digest = new FileShardHeader.Digest(header.range());
+            for (int index = header.range().firstChunk(); index < header.range().endExclusive(); index++) {
+                if (!mayUpload(header, deadline)) return abandon(header);
+                byte[] ciphertext = spool.readCiphertext(header.transferId(), index);
+                digest.add(index, ciphertext);
+                int storageIndex = index - header.range().firstChunk() + 1;
+                if (!await(uploads.append(relay, reservation, storageIndex, ciphertext)).accepted()) return abandon(header);
+            }
+            if (!digest.verifies(header)) return abandon(header);
+            if (!mayUpload(header, deadline) || !placements.markCommitting(reservation, System.currentTimeMillis()))
+                return abandon(header);
+            commitIntent = true;
+            if (!await(uploads.commit(relay, reservation)).accepted()) return Outcome.UNCERTAIN;
+            return placements.markStored(reservation) ? Outcome.STORED : Outcome.UNCERTAIN;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw exception;
+        } catch (ExecutionException | TimeoutException exception) {
+            if (reserved && !commitIntent) return abandon(header);
+            return Outcome.UNCERTAIN;
+        } catch (Exception exception) {
+            if (!commitIntent && reserved) {
+                try { abandon(header); } catch (Exception cleanup) { exception.addSuppressed(cleanup); }
+            } else if (!reserveAttempted) {
+                try { placements.forgetUncommitted(reservation); } catch (Exception cleanup) { exception.addSuppressed(cleanup); }
+            }
+            throw exception;
+        }
+    }
+
+    private boolean mayUpload(FileShardHeader header, long deadline) throws Exception {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        return System.currentTimeMillis() < deadline && placements.eligible(header);
+    }
+
+    private Outcome abandon(FileShardHeader header) throws Exception {
+        try {
+            if (await(uploads.cancel(header.relayId(), header.reservationId())).accepted()) {
+                placements.forgetUncommitted(header.reservationId());
+                return Outcome.REFUSED;
+            }
+            return Outcome.UNCERTAIN;
+        } catch (ExecutionException | TimeoutException exception) {
+            return Outcome.UNCERTAIN;
+        }
+    }
+
+    private List<FileShardPlanner.Candidate> candidates(FileManifest manifest) throws InterruptedException {
+        var ids = new ArrayList<>(peers.getConnectedPeerIds());
+        ids.removeIf(id -> id.equals(identity.nodeId()) || id.equals(manifest.destinationId()));
+        Collections.shuffle(ids);
+        var queries = ids.stream().limit(FileShardPlanner.MAX_CANDIDATES)
+                .map(id -> capacity.query(id).handle((value, error) -> error == null && value != null
+                        ? new FileShardPlanner.Candidate(id, value) : null)).toList();
+        try {
+            CompletableFuture.allOf(queries.toArray(CompletableFuture[]::new)).get(6, TimeUnit.SECONDS);
+        } catch (ExecutionException | TimeoutException ignored) {}
+        return queries.stream().filter(CompletableFuture::isDone)
+                .filter(future -> !future.isCompletedExceptionally() && !future.isCancelled())
+                .map(future -> future.getNow(null)).filter(Objects::nonNull).toList();
+    }
+
+    private static RelayUploadService.Result await(CompletableFuture<RelayUploadService.Result> future)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        return future.get(12, TimeUnit.SECONDS);
+    }
+}

@@ -14,6 +14,7 @@ import java.util.Optional;
 
 public final class FileShardPlanner {
     public static final long MIN_RETENTION = 60_000;
+    public static final long LEASE_MARGIN = 5_000;
     public static final int MAX_CANDIDATES = 8;
 
     public record Candidate(String relayId, StorageCapacityPayload capacity) {
@@ -65,7 +66,7 @@ public final class FileShardPlanner {
             if (!seen.add(candidate.relayId())) throw new IllegalArgumentException("Duplicate relay candidate");
             if (!candidate.relayId().equals(manifest.sourceId()) && !candidate.relayId().equals(manifest.destinationId())
                     && candidate.capacity().availableSlots() > 0
-                    && candidate.capacity().maxRetentionMillis() >= MIN_RETENTION)
+                    && candidate.capacity().maxRetentionMillis() >= MIN_RETENTION + LEASE_MARGIN)
                 ranked.add(candidate);
         }
         ranked.sort(Comparator.comparingLong((Candidate c) -> allocated.getOrDefault(c.relayId(), 0L))
