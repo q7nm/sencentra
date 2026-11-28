@@ -1,0 +1,135 @@
+package io.github.q7nm.spark;
+
+import io.github.q7nm.spark.files.FileManifest;
+import io.github.q7nm.spark.files.FileChunkCipher;
+import io.github.q7nm.spark.files.FileSpool;
+import io.github.q7nm.spark.files.FileStoragePolicy;
+import io.github.q7nm.spark.security.VaultManager;
+import io.github.q7nm.spark.storage.DatabaseManager;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.util.Arrays;
+import java.util.Comparator;
+
+public final class FileSpoolCheck {
+
+    public static void main(String[] args) throws Exception {
+        Path directory = Files.createTempDirectory("spark-spool-check-");
+        try {
+            String a = "a".repeat(64);
+            String b = "b".repeat(64);
+            var senderDb = new DatabaseManager(directory.resolve("sender.db"));
+            var receiverDb = new DatabaseManager(directory.resolve("receiver.db"));
+            senderDb.initialize();
+            receiverDb.initialize();
+            Path source = directory.resolve("example.bin");
+            byte[] original = new byte[FileManifest.CHUNK_BYTES + 31];
+            new java.security.SecureRandom().nextBytes(original);
+            Files.write(source, original);
+            char[] password = "test-spool-password".toCharArray();
+            try (var senderVault = new VaultManager(directory.resolve("sender.vault"));
+                    var receiverVault = new VaultManager(directory.resolve("receiver.vault"))) {
+                senderVault.create(password.clone());
+                receiverVault.create(password.clone());
+                FileManifest manifest;
+                byte[] fileKey;
+                try (var sender = FileSpool.open(senderDb, a, senderVault);
+                        var receiver = FileSpool.open(receiverDb, b, receiverVault)) {
+                    var defaults = receiver.policy();
+                    check(defaults.autoAcceptBytes() == 25 * FileStoragePolicy.MIB, "auto acceptance threshold");
+                    check(defaults.quotaBytes() == 2048 * FileStoragePolicy.MIB && defaults.retentionMillis() == 0,
+                            "default quota/retention");
+                    manifest = sender.prepareOutgoing(source, b, "application/octet-stream");
+                    fileKey = sender.copyFileKey(manifest.transferId());
+                    check(defaults.shouldAutoAccept(manifest, true) && !defaults.shouldAutoAccept(manifest, false),
+                            "contact-only auto acceptance");
+                    receiver.setPolicy(new FileStoragePolicy(defaults.autoAcceptBytes(), 1, 0));
+                    reject(IOException.class, () -> receiver.acceptIncoming(manifest, fileKey));
+                    check(receiver.usage().transfers() == 0, "failed reservation leaked");
+                    receiver.setPolicy(defaults);
+                    receiver.acceptIncoming(manifest, fileKey);
+                    long reserved = receiver.usage().reservedBytes();
+                    receiver.acceptIncoming(manifest, fileKey);
+                    check(receiver.usage().reservedBytes() == reserved && receiver.usage().transfers() == 1,
+                            "duplicate offer consumed quota");
+                    byte[] wrong = FileChunkCipher.generateKey();
+                    reject(GeneralSecurityException.class, () -> receiver.acceptIncoming(manifest, wrong));
+                    Arrays.fill(wrong, (byte) 0);
+                    reject(IOException.class, () -> receiver.complete(manifest.transferId()));
+                    byte[] tail = sender.readCiphertext(manifest.transferId(), 1);
+                    check(receiver.append(manifest.transferId(), 1, tail), "out-of-order chunk rejected");
+                    check(!receiver.append(manifest.transferId(), 1, tail), "duplicate inserted");
+                    check(receiver.snapshot(manifest.transferId()).orElseThrow().confirmedPlaintextBytes() == 31,
+                            "progress counted retry");
+                    byte[] broken = sender.readCiphertext(manifest.transferId(), 0);
+                    broken[broken.length - 1] ^= 1;
+                    reject(GeneralSecurityException.class, () -> receiver.append(manifest.transferId(), 0, broken));
+                    check(receiver.receivedChunks(manifest.transferId()).cardinality() == 1, "tampered chunk stored");
+                    receiver.setPolicy(new FileStoragePolicy(defaults.autoAcceptBytes(), 0, 0));
+                    check(receiver.usage().reservedBytes() == reserved, "quota reduction evicted file");
+                }
+                receiverVault.lock();
+                receiverVault.unlock(password.clone());
+                try (var sender = FileSpool.open(senderDb, a, senderVault);
+                        var receiver = FileSpool.open(receiverDb, b, receiverVault)) {
+                    check(receiver.receivedChunks(manifest.transferId()).get(1), "restart lost chunk");
+                    check(receiver.policy().quotaBytes() == 0, "restart lost settings");
+                    check(Arrays.equals(receiver.copyFileKey(manifest.transferId()), fileKey), "restart lost file key");
+                    check(receiver.append(manifest.transferId(), 0, sender.readCiphertext(manifest.transferId(), 0)),
+                            "quota reduction prevented accepted transfer from finishing");
+                    receiver.complete(manifest.transferId());
+                    check(receiver.snapshot(manifest.transferId()).orElseThrow().state() == FileSpool.State.COMPLETE,
+                            "file not completed");
+                    check(receiver.snapshot(manifest.transferId()).orElseThrow().confirmedPlaintextBytes()
+                            == original.length, "incorrect final byte count");
+                    Path export = directory.resolve("export.bin");
+                    receiver.export(manifest.transferId(), export);
+                    check(Arrays.equals(Files.readAllBytes(export), original), "export mismatch");
+                    reject(java.nio.file.FileAlreadyExistsException.class,
+                            () -> receiver.export(manifest.transferId(), export));
+                    check(receiver.snapshot(manifest.transferId()).isPresent(), "export removed temporary file");
+                    check(receiver.cleanupExpired(Long.MAX_VALUE) == 0, "default retention deleted file");
+                    receiver.setPolicy(new FileStoragePolicy(25 * FileStoragePolicy.MIB, 0, 1000));
+                    check(receiver.cleanupExpired(System.currentTimeMillis() + 2000) == 1, "configured expiry failed");
+                    check(receiver.usage().reservedBytes() == 0 && receiver.usage().transfers() == 0,
+                            "expired quota not released");
+                    check(Arrays.equals(Files.readAllBytes(export), original), "export removed by cleanup");
+                    check(sender.snapshot(manifest.transferId()).isPresent(), "sender spool lost");
+                    check(sender.discard(manifest.transferId()) && sender.usage().reservedBytes() == 0,
+                            "manual discard failed");
+                } finally {
+                    Arrays.fill(fileKey, (byte) 0);
+                }
+            } finally {
+                Arrays.fill(password, '\0');
+            }
+            System.out.println("SPARK encrypted file spool checks passed");
+        } finally {
+            try (var paths = Files.walk(directory)) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+            }
+        }
+    }
+
+    private static void check(boolean condition, String reason) {
+        if (!condition) throw new AssertionError(reason);
+    }
+
+    private static void reject(Class<? extends Exception> expected, Action action) throws Exception {
+        try {
+            action.run();
+        } catch (Exception exception) {
+            if (expected.isInstance(exception)) return;
+            throw exception;
+        }
+        throw new AssertionError("Expected " + expected.getSimpleName());
+    }
+
+    @FunctionalInterface
+    private interface Action {
+        void run() throws Exception;
+    }
+}

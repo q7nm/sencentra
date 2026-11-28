@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.files;
 
 import io.github.q7nm.spark.security.HistoryEncryptionService;
+import io.github.q7nm.spark.security.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.SettingsStorage;
 
@@ -38,7 +39,7 @@ public final class FileSpool implements AutoCloseable {
     public enum State { PREPARING, RECEIVING, COMPLETE }
 
     public record Snapshot(FileManifest manifest, Direction direction, State state,
-            long reservedBytes, long storedBytes, int receivedChunks, long completedAt) {
+            long reservedBytes, long storedBytes, int receivedChunks, long confirmedPlaintextBytes, long completedAt) {
     }
 
     public record Usage(long quotaBytes, long reservedBytes, long storedBytes, int transfers) {
@@ -60,6 +61,16 @@ public final class FileSpool implements AutoCloseable {
         this.localId = localId;
         this.settings = new SettingsStorage(database);
         this.metadataEncryption = new HistoryEncryptionService(metadataKey);
+    }
+
+    public static FileSpool open(DatabaseManager database, String localId, VaultManager vault)
+            throws GeneralSecurityException {
+        byte[] key = vault.deriveKey("file-spool-v1");
+        try {
+            return new FileSpool(database, localId, key);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
     }
 
     public synchronized FileStoragePolicy policy() throws SQLException {
@@ -152,6 +163,17 @@ public final class FileSpool implements AutoCloseable {
             throws IOException, GeneralSecurityException, SQLException {
         ensureOpen();
         if (!localId.equals(manifest.destinationId())) throw new SecurityException("Wrong file recipient");
+        if (key == null || key.length != KEY_BYTES) throw new IllegalArgumentException("Invalid file key");
+        Row existing = findRow(manifest.transferId());
+        if (existing != null) {
+            try (var secret = openSecret(manifest.transferId(), existing)) {
+                if (existing.direction() != Direction.IN || !manifest.equals(secret.manifest())
+                        || !MessageDigest.isEqual(key, secret.key())) {
+                    throw new GeneralSecurityException("Conflicting file offer");
+                }
+            }
+            return;
+        }
         reserve(manifest, key, Direction.IN);
     }
 
@@ -213,19 +235,38 @@ public final class FileSpool implements AutoCloseable {
             throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = requireRow(transferId);
-        if (row.state() == State.COMPLETE) return false;
+        if (ciphertext == null || ciphertext.length > FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD) {
+            throw new IllegalArgumentException("Invalid file chunk length");
+        }
+        ciphertext = ciphertext.clone();
         try (var secret = openSecret(transferId, row); var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
             byte[] plaintext = cipher.decrypt(index, ciphertext);
-            Arrays.fill(plaintext, (byte) 0);
+            try {
+                byte[] existing;
+                try (var connection = database.getConnection()) {
+                    existing = readChunk(connection, transferId, index);
+                }
+                if (existing != null) {
+                    byte[] previous = cipher.decrypt(index, existing);
+                    try {
+                        if (!MessageDigest.isEqual(previous, plaintext)) {
+                            throw new GeneralSecurityException("Conflicting file chunk");
+                        }
+                        return false;
+                    } finally {
+                        Arrays.fill(previous, (byte) 0);
+                    }
+                }
+                if (row.state() == State.COMPLETE) throw new GeneralSecurityException("Completed file has missing chunk");
+            } finally {
+                Arrays.fill(plaintext, (byte) 0);
+            }
         }
         try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
                 byte[] existing = readChunk(connection, transferId, index);
-                if (existing != null) {
-                    transaction.execute("COMMIT");
-                    return false;
-                }
+                if (existing != null) throw new SQLException("Concurrent file spool writer");
                 if (!hasDiskSpace(ciphertext.length)) throw new IOException("Insufficient free disk space");
                 try (var update = connection.prepareStatement("""
                         UPDATE file_spools SET stored_bytes=stored_bytes+?
@@ -275,8 +316,10 @@ public final class FileSpool implements AutoCloseable {
         Row row = findRow(transferId);
         if (row == null) return Optional.empty();
         try (var secret = openSecret(transferId, row)) {
+            int received = receivedChunks(transferId).cardinality();
+            long confirmed = row.stored() - row.metadata().length - (long) received * FileManifest.CHUNK_OVERHEAD;
             return Optional.of(new Snapshot(secret.manifest(), row.direction(), row.state(),
-                    row.reserved(), row.stored(), receivedChunks(transferId).cardinality(), row.completedAt()));
+                    row.reserved(), row.stored(), received, confirmed, row.completedAt()));
         }
     }
 
