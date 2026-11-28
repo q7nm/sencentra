@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.storage;
 
 import io.github.q7nm.spark.config.AppPaths;
+import io.github.q7nm.spark.config.NetworkLimits;
 
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -155,6 +156,21 @@ public class DatabaseManager {
                     CREATE INDEX IF NOT EXISTS idx_peer_addresses_node_id
                     ON peer_addresses(node_id)
                     """);
+
+            statement.execute("""
+                    CREATE TRIGGER IF NOT EXISTS limit_peer_addresses
+                    AFTER INSERT ON peer_addresses
+                    BEGIN
+                        DELETE FROM peer_addresses
+                        WHERE node_id = NEW.node_id
+                          AND id NOT IN (
+                            SELECT id FROM peer_addresses
+                            WHERE node_id = NEW.node_id
+                            ORDER BY announced_at DESC, last_successful DESC, id DESC
+                            LIMIT %d
+                          );
+                    END
+                    """.formatted(NetworkLimits.MAX_ADDRESSES_PER_PEER));
         }
     }
 

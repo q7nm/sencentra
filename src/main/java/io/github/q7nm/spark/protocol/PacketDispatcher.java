@@ -246,6 +246,7 @@ public class PacketDispatcher {
             return;
         }
 
+        session.connection.getSocket().setSoTimeout(45_000);
         session.authenticatedHandler.accept(peerId);
         peerChangeHandler.run();
         sendPeerLists(session.connection, peerId);

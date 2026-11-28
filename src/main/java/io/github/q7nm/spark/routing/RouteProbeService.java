@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.routing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.protocol.Packet;
@@ -74,15 +75,19 @@ public class RouteProbeService {
                 System.currentTimeMillis());
 
         CompletableFuture<Boolean> result = new CompletableFuture<>();
-        result.orTimeout(5, TimeUnit.SECONDS);
-
         PendingProbe pendingProbe = new PendingProbe(
                 destinationId,
                 route.path(),
                 result);
 
-        pendingProbes.put(probeId, pendingProbe);
+        synchronized (pendingProbes) {
+            if (pendingProbes.size() >= NetworkLimits.MAX_PENDING_PROBES) {
+                throw new IOException("Too many pending route probes");
+            }
+            pendingProbes.put(probeId, pendingProbe);
+        }
 
+        result.orTimeout(5, TimeUnit.SECONDS);
         result.whenComplete((success, error) -> pendingProbes.remove(probeId, pendingProbe));
 
         Packet packet = new Packet(
@@ -98,7 +103,7 @@ public class RouteProbeService {
         try {
             sendToPeer(route.nextHopId(), packet);
         } catch (IOException | RuntimeException exception) {
-            pendingProbes.remove(probeId);
+            result.completeExceptionally(exception);
             throw exception;
         }
 

@@ -190,3 +190,14 @@ Listeners run sequentially on a separate daemon event-dispatch thread, not on so
 The network payload remains end-to-end encrypted. A separate local AES-256-GCM key, derived from the vault master key, encrypts message text before it is saved to SQLite. The local history key is different from the identity key and from E2E session keys. The `history <nodeId> [limit]` command displays saved conversation history after restart.
 
 SQLite still contains peer IDs, message IDs, timestamps and delivery statuses as metadata. Existing messages saved before local-history encryption was introduced do not have a recoverable local plaintext copy.
+
+
+## Resource limits
+
+The default resource limits are centralized in `config/NetworkLimits.java`. They apply to admitted TCP connections (64 total, 16 per remote IP), serialized frames (1 MiB), packet paths (32 hops), request identifiers (64 characters), concurrent route discovery and probe requests (128 each), the seen-request cache and routing table (8192 each), pending E2E handshakes (128) and cached session keys (1024). New handshakes are rejected at capacity. E2E handshake state expires after 20 seconds; periodic maintenance and subsequent handshake operations remove expired state. The TCP read inactivity timeout is 10 seconds before authentication and 45 seconds afterward. The timeout is not a hard deadline for a slow sender that continually transmits bytes.
+
+Only the latest eight announced addresses per peer are returned as connection candidates; new insertions prune older address records. New identities learned solely through peer announcements are declined once the stored peer count reaches 4096; already known peers can still update, and identities established through direct authentication or authenticated E2E handshakes can still be saved. Outgoing peer lists are capped at 4096 announcements.
+
+The local outbox accepts at most 1000 pending outgoing messages and 64 MiB of locally encrypted pending message bodies. The check and insert are performed in one SQL statement. This limit excludes transport ciphertext, indexes and database overhead. Messages already stored are not discarded if a limit is reached. History retention and per-peer packet-rate limiting are separate concerns.
+
+Route request flooding continues through other connected neighbors if one socket write fails. The application periodically prunes expired route requests and incomplete E2E handshakes. A full hostile-network audit, bandwidth quotas and hard frame deadlines remain future work.

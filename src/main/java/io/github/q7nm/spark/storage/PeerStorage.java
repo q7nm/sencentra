@@ -2,6 +2,7 @@ package io.github.q7nm.spark.storage;
 
 import io.github.q7nm.spark.peer.PeerAddress;
 import io.github.q7nm.spark.peer.PeerInfo;
+import io.github.q7nm.spark.config.NetworkLimits;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -90,6 +91,14 @@ public class PeerStorage {
 
                 return Optional.empty();
             }
+        }
+    }
+
+    public int countPeers() throws SQLException {
+        try (Connection connection = databaseManager.getConnection();
+                PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) FROM peers");
+                ResultSet result = statement.executeQuery()) {
+            return result.next() ? result.getInt(1) : 0;
         }
     }
 
@@ -208,6 +217,7 @@ public class PeerStorage {
                   AND announced_at >= ?
                   AND signature IS NOT NULL
                 ORDER BY announced_at DESC, last_successful DESC
+                LIMIT ?
                 """;
 
         List<PeerAddress> addresses = new ArrayList<>();
@@ -218,6 +228,7 @@ public class PeerStorage {
             statement.setString(1, nodeId);
             statement.setLong(2, System.currentTimeMillis()
                     - PeerAddress.ADDRESS_TTL_MILLIS);
+            statement.setInt(3, NetworkLimits.MAX_ADDRESSES_PER_PEER);
 
             try (ResultSet resultSet = statement.executeQuery()) {
 

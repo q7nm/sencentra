@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.storage;
 
 import io.github.q7nm.spark.messaging.Message;
+import io.github.q7nm.spark.config.NetworkLimits;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -32,7 +33,14 @@ public class MessageStorage {
                     status,
                     unread
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?
+                WHERE ? = 0 OR (
+                    SELECT COUNT(*) < ?
+                       AND COALESCE(SUM(length(local_payload)), 0) + ? <= ?
+                    FROM messages
+                    WHERE source_id = ?
+                      AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
+                )
                 """;
 
         try (Connection connection = databaseManager.getConnection();
@@ -46,8 +54,17 @@ public class MessageStorage {
             statement.setLong(6, message.createdAt());
             statement.setString(7, message.status());
             statement.setInt(8, message.unread() ? 1 : 0);
+            statement.setInt(9, "QUEUED".equals(message.status()) ? 1 : 0);
+            statement.setInt(10, NetworkLimits.MAX_QUEUED_MESSAGES);
+            byte[] localPayload = message.localPayload();
+            long localBytes = localPayload == null ? 0 : localPayload.length;
+            statement.setLong(11, localBytes);
+            statement.setLong(12, NetworkLimits.MAX_QUEUED_BYTES);
+            statement.setString(13, message.sourceId());
 
-            statement.executeUpdate();
+            if (statement.executeUpdate() == 0) {
+                throw new SQLException("Outgoing message queue is full");
+            }
         }
     }
 

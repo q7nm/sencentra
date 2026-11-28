@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.routing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.protocol.Packet;
@@ -133,7 +134,12 @@ public class RouteDiscoveryService {
 
         CompletableFuture<Route> future = new CompletableFuture<>();
         PendingRequest pending = new PendingRequest(destinationId, future);
-        pendingRequests.put(requestId, pending);
+        synchronized (pendingRequests) {
+            if (pendingRequests.size() >= NetworkLimits.MAX_PENDING_DISCOVERIES) {
+                throw new IOException("Too many pending route discoveries");
+            }
+            pendingRequests.put(requestId, pending);
+        }
 
         future.orTimeout(DISCOVERY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         future.whenComplete((route, error) -> {
@@ -141,9 +147,10 @@ public class RouteDiscoveryService {
             pending.cancelCompletionTask();
         });
 
-        seenRequests.put(
-                requestId,
-                new SeenRequest(1, System.currentTimeMillis() + REQUEST_CACHE_LIFETIME));
+        if (!markRequest(requestId, 1)) {
+            future.completeExceptionally(new IOException("Route request cache is full"));
+            throw new IOException("Route request cache is full");
+        }
 
         try {
             int sentCount = sendToNeighbors(packet, null);
@@ -393,11 +400,20 @@ public class RouteDiscoveryService {
         pending.future().complete(bestRoute);
     }
 
-    private boolean markRequest(String requestId, int pathLength) {
+    private synchronized boolean markRequest(String requestId, int pathLength) {
 
         long currentTime = System.currentTimeMillis();
 
-        seenRequests.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= currentTime);
+        SeenRequest previous = seenRequests.get(requestId);
+        if (previous != null && previous.expiresAt() > currentTime
+                && pathLength >= previous.pathLength()) {
+            return false;
+        }
+
+        if (previous == null && seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS) {
+            seenRequests.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= currentTime);
+            if (seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS) return false;
+        }
 
         AtomicBoolean accepted = new AtomicBoolean(false);
 
@@ -420,6 +436,11 @@ public class RouteDiscoveryService {
         return accepted.get();
     }
 
+    public synchronized void removeExpiredRequests() {
+        long now = System.currentTimeMillis();
+        seenRequests.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+    }
+
     private int sendToNeighbors(Packet packet, String excludedPeerId)
             throws IOException {
 
@@ -439,8 +460,12 @@ public class RouteDiscoveryService {
                 continue;
             }
 
-            connection.send(packet);
-            sentCount++;
+            try {
+                connection.send(packet);
+                sentCount++;
+            } catch (IOException exception) {
+                connection.close();
+            }
         }
 
         return sentCount;

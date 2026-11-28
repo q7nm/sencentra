@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.routing;
 
+import io.github.q7nm.spark.config.NetworkLimits;
+
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -25,7 +27,7 @@ public class RoutingTable {
         this.localNodeId = localNodeId;
     }
 
-    public boolean addRoute(Route route) {
+    public synchronized boolean addRoute(Route route) {
         if (route == null) {
             throw new IllegalArgumentException("Route must not be null");
         }
@@ -40,6 +42,12 @@ public class RoutingTable {
 
         if (route.isExpired()) {
             return false;
+        }
+
+        if (!routes.containsKey(route.destinationId())
+                && routes.size() >= NetworkLimits.MAX_ROUTES) {
+            removeExpiredRoutes();
+            if (routes.size() >= NetworkLimits.MAX_ROUTES) return false;
         }
 
         boolean updated = routes.compute(route.destinationId(), (destination, existing) -> {

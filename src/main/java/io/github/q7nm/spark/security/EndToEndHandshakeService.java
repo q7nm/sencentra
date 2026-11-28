@@ -14,6 +14,10 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import io.github.q7nm.spark.config.NetworkLimits;
 
 public class EndToEndHandshakeService {
 
@@ -27,7 +31,8 @@ public class EndToEndHandshakeService {
 
     private final ConcurrentHashMap<String, E2EHandshakeState> handshakes;
     private final ConcurrentHashMap<String, PendingSession> pendingSessions;
-    private final ConcurrentHashMap<String, SessionKeys> sessions;
+    private final Map<String, SessionKeys> sessions;
+    private final Map<String, Long> handshakeDeadlines = new java.util.HashMap<>();
 
     public EndToEndHandshakeService(
             NodeIdentity localIdentity,
@@ -55,7 +60,7 @@ public class EndToEndHandshakeService {
 
         this.handshakes = new ConcurrentHashMap<>();
         this.pendingSessions = new ConcurrentHashMap<>();
-        this.sessions = new ConcurrentHashMap<>();
+        this.sessions = new LinkedHashMap<>(16, 0.75f, true);
     }
 
     public void setPeerChangeHandler(Runnable handler) {
@@ -69,7 +74,7 @@ public class EndToEndHandshakeService {
         }
     }
 
-    public E2EHandshakeState beginHandshake(String destinationId)
+    public synchronized E2EHandshakeState beginHandshake(String destinationId)
             throws GeneralSecurityException {
 
         if (destinationId == null || destinationId.isBlank()) {
@@ -80,6 +85,7 @@ public class EndToEndHandshakeService {
             throw new IllegalArgumentException("Cannot handshake with self");
         }
 
+        checkHandshakeCapacity();
         HelloSession localSession = helloService.createHello(localIdentity);
 
         E2EHandshakeState state = E2EHandshakeState.createInitiatorState(
@@ -88,11 +94,12 @@ public class EndToEndHandshakeService {
                 localSession);
 
         handshakes.put(state.handshakeId(), state);
+        rememberDeadline(state.handshakeId());
 
         return state;
     }
 
-    public E2EHelloReplyPayload processHello(
+    public synchronized E2EHelloReplyPayload processHello(
             String handshakeId,
             String initiatorId,
             HelloPayload remotePayload) throws GeneralSecurityException, IOException {
@@ -110,6 +117,11 @@ public class EndToEndHandshakeService {
             throw new GeneralSecurityException("Initiator identity mismatch");
         }
 
+        checkHandshakeCapacity();
+        if (handshakes.containsKey(handshakeId)) {
+            throw new GeneralSecurityException("Duplicate handshake ID");
+        }
+
         VerifiedHello remoteHello = helloService.verifyHello(remotePayload);
 
         HelloSession localSession = helloService.createHello(localIdentity);
@@ -121,21 +133,20 @@ public class EndToEndHandshakeService {
                 localSession,
                 remoteHello);
 
-        if (handshakes.putIfAbsent(handshakeId, state) != null) {
-            throw new GeneralSecurityException("Duplicate handshake ID");
-        }
-
         AuthPayload authentication = authService.createAuth(
                 localIdentity,
                 localSession.payload(),
                 remoteHello);
+
+        handshakes.put(handshakeId, state);
+        rememberDeadline(handshakeId);
 
         return new E2EHelloReplyPayload(
                 localSession.payload(),
                 authentication);
     }
 
-    public E2EAuthPayload processHelloReply(
+    public synchronized E2EAuthPayload processHelloReply(
             String handshakeId,
             E2EHelloReplyPayload reply) throws GeneralSecurityException, IOException {
 
@@ -199,7 +210,7 @@ public class EndToEndHandshakeService {
         return new E2EAuthPayload(authentication, confirmation);
     }
 
-    public E2EReadyPayload processAuth(
+    public synchronized E2EReadyPayload processAuth(
             String handshakeId,
             E2EAuthPayload authPayload) throws GeneralSecurityException, IOException, SQLException {
 
@@ -247,13 +258,13 @@ public class EndToEndHandshakeService {
                 KeyConfirmationService.Phase.RESPONDER);
 
         rememberPeer(state);
-        sessions.put(state.initiatorId(), keys);
-        handshakes.remove(handshakeId, state);
+        installSession(state.initiatorId(), keys);
+        abortHandshake(handshakeId);
 
         return new E2EReadyPayload(confirmation);
     }
 
-    public void processReady(
+    public synchronized void processReady(
             String handshakeId,
             E2EReadyPayload readyPayload) throws GeneralSecurityException, SQLException {
 
@@ -287,12 +298,11 @@ public class EndToEndHandshakeService {
         }
 
         rememberPeer(state);
-        sessions.put(pending.remoteNodeId(), pending.keys());
-        pendingSessions.remove(handshakeId, pending);
-        handshakes.remove(handshakeId, state);
+        installSession(pending.remoteNodeId(), pending.keys());
+        abortHandshake(handshakeId);
     }
 
-    public Optional<SessionKeys> findSession(String remoteNodeId) {
+    public synchronized Optional<SessionKeys> findSession(String remoteNodeId) {
         if (remoteNodeId == null || remoteNodeId.isBlank()) {
             throw new IllegalArgumentException("Remote node ID must not be empty");
         }
@@ -300,13 +310,41 @@ public class EndToEndHandshakeService {
         return Optional.ofNullable(sessions.get(remoteNodeId));
     }
 
-    public void abortHandshake(String handshakeId) {
+    public synchronized void abortHandshake(String handshakeId) {
         if (handshakeId == null || handshakeId.isBlank()) {
             return;
         }
 
         handshakes.remove(handshakeId);
         pendingSessions.remove(handshakeId);
+        handshakeDeadlines.remove(handshakeId);
+    }
+
+    public synchronized void removeExpiredHandshakes() {
+        long now = System.nanoTime();
+        var expired = handshakeDeadlines.entrySet().stream()
+                .filter(entry -> now - entry.getValue() >= 0)
+                .map(Map.Entry::getKey).toList();
+        expired.forEach(this::abortHandshake);
+    }
+
+    private void checkHandshakeCapacity() throws GeneralSecurityException {
+        removeExpiredHandshakes();
+        if (handshakes.size() >= NetworkLimits.MAX_PENDING_HANDSHAKES) {
+            throw new GeneralSecurityException("Too many pending end-to-end handshakes");
+        }
+    }
+
+    private void rememberDeadline(String handshakeId) {
+        handshakeDeadlines.put(handshakeId, System.nanoTime()
+                + TimeUnit.SECONDS.toNanos(20));
+    }
+
+    private void installSession(String peerId, SessionKeys keys) {
+        if (!sessions.containsKey(peerId) && sessions.size() >= NetworkLimits.MAX_SESSIONS) {
+            sessions.remove(sessions.keySet().iterator().next());
+        }
+        sessions.put(peerId, keys);
     }
 
     private E2EHandshakeState requireHandshake(String handshakeId) {
@@ -314,6 +352,7 @@ public class EndToEndHandshakeService {
             throw new IllegalArgumentException("Handshake ID must not be empty");
         }
 
+        removeExpiredHandshakes();
         E2EHandshakeState state = handshakes.get(handshakeId);
 
         if (state == null) {

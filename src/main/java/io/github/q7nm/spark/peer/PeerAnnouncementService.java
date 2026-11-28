@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.peer;
 
 import io.github.q7nm.spark.identity.NodeIdentity;
+import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.protocol.PeerAnnouncePayload;
 import io.github.q7nm.spark.storage.PeerStorage;
 
@@ -104,7 +105,7 @@ public class PeerAnnouncementService {
                 signature);
     }
 
-    public List<PeerAnnouncePayload> createKnownAnnouncements()
+    public synchronized List<PeerAnnouncePayload> createKnownAnnouncements()
             throws SQLException, GeneralSecurityException {
 
         List<PeerAnnouncePayload> announcements = new ArrayList<>();
@@ -115,6 +116,7 @@ public class PeerAnnouncementService {
         includedIds.add(localAnnouncement.nodeId());
 
         for (PeerInfo peer : peerStorage.findAllPeers()) {
+            if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS) break;
             if (!includedIds.add(peer.nodeId())) {
                 continue;
             }
@@ -145,7 +147,7 @@ public class PeerAnnouncementService {
         return List.copyOf(announcements);
     }
 
-    public boolean processAnnouncement(PeerAnnouncePayload payload)
+    public synchronized boolean processAnnouncement(PeerAnnouncePayload payload)
             throws Exception {
 
         if (payload == null) {
@@ -169,6 +171,9 @@ public class PeerAnnouncementService {
 
         PeerInfo existingPeer = peerStorage.findPeerById(payload.nodeId()).orElse(null);
         boolean newPeer = existingPeer == null;
+        if (newPeer && peerStorage.countPeers() >= NetworkLimits.MAX_GOSSIP_PEERS) {
+            return false;
+        }
         boolean updatedProfile = existingPeer != null
                 && !Objects.equals(existingPeer.displayName(), payload.displayName());
 
@@ -179,7 +184,7 @@ public class PeerAnnouncementService {
                 .max()
                 .orElse(0);
 
-        if (payload.announcedAt() < latestAnnouncement) {
+        if (payload.announcedAt() <= latestAnnouncement) {
             return false;
         }
 

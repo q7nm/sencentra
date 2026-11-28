@@ -37,6 +37,7 @@ import io.github.q7nm.spark.storage.MessageStorage;
 import io.github.q7nm.spark.storage.PeerStorage;
 import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.config.AppPaths;
+import io.github.q7nm.spark.config.NetworkLimits;
 
 import java.io.IOException;
 import java.sql.SQLException;
@@ -69,6 +70,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final RouteProbeService routeProbeService;
     private final PacketDispatcher packetDispatcher;
     private final E2ESessionCoordinator sessionCoordinator;
+    private final EndToEndHandshakeService handshakeService;
     private final HistoryEncryptionService historyEncryptionService;
     private final ChatService chatService;
     private final ContactStorage contactStorage;
@@ -169,7 +171,7 @@ public final class NodeRuntime implements AutoCloseable {
                 routeProbeService,
                 objectMapper);
 
-        EndToEndHandshakeService handshakeService = new EndToEndHandshakeService(
+        this.handshakeService = new EndToEndHandshakeService(
                 identity,
                 helloService,
                 authService,
@@ -260,6 +262,8 @@ public final class NodeRuntime implements AutoCloseable {
         reconnectService.start();
         heartbeat.scheduleWithFixedDelay(() -> {
             routingTable.removeExpiredRoutes();
+            routeDiscoveryService.removeExpiredRequests();
+            handshakeService.removeExpiredHandshakes();
             packetDispatcher.pingPeers();
         }, 15, 15, TimeUnit.SECONDS);
         chatService.start();
@@ -547,7 +551,7 @@ public final class NodeRuntime implements AutoCloseable {
                 throw new IllegalStateException("Connection no longer requested");
             }
             connection.getSocket().setKeepAlive(true);
-            connection.getSocket().setSoTimeout(45_000);
+            connection.getSocket().setSoTimeout(NetworkLimits.HANDSHAKE_TIMEOUT_MILLIS);
             connection.setCloseHandler(connectionManager::removeConnection);
             connectionManager.addConnection(connection);
             packetDispatcher.attach(connection, expectedNodeId, allowed, authenticated);

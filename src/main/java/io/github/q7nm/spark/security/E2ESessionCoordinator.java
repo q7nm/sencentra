@@ -129,7 +129,12 @@ public class E2ESessionCoordinator {
                 packet.sourceId(),
                 hello);
 
-        respond(packet, PacketType.E2E_HELLO_REPLY, reply);
+        try {
+            respond(packet, PacketType.E2E_HELLO_REPLY, reply);
+        } catch (Exception exception) {
+            handshakeService.abortHandshake(packet.requestId());
+            throw exception;
+        }
     }
 
     private void onHelloReply(Packet packet) throws Exception {

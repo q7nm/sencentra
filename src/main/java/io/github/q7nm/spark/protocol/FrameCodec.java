@@ -1,6 +1,8 @@
 package io.github.q7nm.spark.protocol;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.StreamReadConstraints;
+import io.github.q7nm.spark.config.NetworkLimits;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -13,12 +15,18 @@ import java.nio.ByteBuffer;
 public class FrameCodec {
 
     private static final int HEADER_SIZE = 4;
-    private static final int MAX_FRAME_SIZE = 1024 * 1024;
+    private static final int MAX_FRAME_SIZE = NetworkLimits.MAX_FRAME_BYTES;
 
     private final ObjectMapper objectMapper;
 
     public FrameCodec() {
         this.objectMapper = new ObjectMapper();
+        this.objectMapper.getFactory().setStreamReadConstraints(
+                StreamReadConstraints.builder()
+                        .maxNestingDepth(32)
+                        .maxStringLength(MAX_FRAME_SIZE)
+                        .maxNumberLength(64)
+                        .build());
     }
 
     public void write(OutputStream output, Packet packet)
