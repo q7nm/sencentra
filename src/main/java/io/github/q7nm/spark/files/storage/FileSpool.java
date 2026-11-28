@@ -456,6 +456,21 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
+    public synchronized void verifyComplete(String transferId)
+            throws SQLException, IOException, GeneralSecurityException {
+        ensureOpen();
+        Row row = requireRow(transferId);
+        if (row.state() != State.COMPLETE) throw new IOException("File is incomplete");
+        try (var secret = openSecret(transferId, row)) {
+            if (row.stored() != row.reserved()
+                    || receivedChunks(transferId).cardinality() != secret.manifest().chunkCount()) {
+                throw new IOException("Incomplete file");
+            }
+            streamVerified(transferId, secret, OutputStream.nullOutputStream(),
+                    FileWorkProgress.NONE, Phase.VERIFYING);
+        }
+    }
+
     public synchronized void export(String transferId, Path destination)
             throws SQLException, IOException, GeneralSecurityException {
         export(transferId,destination,FileWorkProgress.NONE);

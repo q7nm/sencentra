@@ -7,6 +7,7 @@ import io.github.q7nm.spark.identity.IdentityStorage;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.config.AppPaths;
+import io.github.q7nm.spark.config.ProfileLock;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.cli.ConsoleColors;
 import io.github.q7nm.spark.cli.PasswordInput;
@@ -32,46 +33,49 @@ public final class SparkApplication {
                 return;
             }
 
-            AppPaths.initialize();
+            try (var profileLock = ProfileLock.acquire(AppPaths.getDataDirectory())) {
+                profileLock.recoverInterruptedReplacement();
+                AppPaths.initialize();
 
-            BufferedReader input = new BufferedReader(
-                    new InputStreamReader(System.in));
+                BufferedReader input = new BufferedReader(
+                        new InputStreamReader(System.in));
 
-            try (VaultManager vaultManager = new VaultManager()) {
-                IdentityStorage identityStorage = new IdentityStorage(vaultManager);
-                IdentityManager identityManager = new IdentityManager(identityStorage);
+                try (VaultManager vaultManager = new VaultManager()) {
+                    IdentityStorage identityStorage = new IdentityStorage(vaultManager);
+                    IdentityManager identityManager = new IdentityManager(identityStorage);
 
-                NodeIdentity identity = loadOrCreateIdentity(
-                        identityManager,
-                        identityStorage,
-                        vaultManager,
-                        input);
+                    NodeIdentity identity = loadOrCreateIdentity(
+                            identityManager,
+                            identityStorage,
+                            vaultManager,
+                            input);
 
-                try (NodeRuntime runtime = new NodeRuntime(
-                        identity,
-                        options.port(),
-                        options.bindHost(),
-                        options.advertisedHost(),
-                        vaultManager)) {
+                    try (NodeRuntime runtime = new NodeRuntime(
+                            identity,
+                            options.port(),
+                            options.bindHost(),
+                            options.advertisedHost(),
+                            vaultManager)) {
 
-                    try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
-                        runtime.start();
+                        try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
+                            runtime.start();
 
-                        System.out.println();
-                        System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
-                        System.out.println(ConsoleColors.green("SPARK is running."));
-                        System.out.println("Node ID: " + ConsoleColors.cyan(identity.nodeId()));
-                        if (runtime.getProfileName() != null) {
-                            System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
+                            System.out.println();
+                            System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
+                            System.out.println(ConsoleColors.green("SPARK is running."));
+                            System.out.println("Node ID: " + ConsoleColors.cyan(identity.nodeId()));
+                            if (runtime.getProfileName() != null) {
+                                System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
+                            }
+                            System.out.println("Listening on port: "
+                                    + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
+                            System.out.println("Bind: " + runtime.getBindHost());
+                            System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
+                            System.out.println("Type " + ConsoleColors.yellow("help")
+                                    + " to see available commands.");
+
+                            console.run();
                         }
-                        System.out.println("Listening on port: "
-                                + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
-                        System.out.println("Bind: " + runtime.getBindHost());
-                        System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
-                        System.out.println("Type " + ConsoleColors.yellow("help")
-                                + " to see available commands.");
-
-                        console.run();
                     }
                 }
             }
