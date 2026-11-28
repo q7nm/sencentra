@@ -97,6 +97,8 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "reply" -> replyMessage(parts);
                 case "edit" -> editMessage(parts);
                 case "delete" -> deleteMessage(parts);
+                case "typing" -> typing(parts);
+                case "typing-status" -> typingStatus(parts);
                 case "history" -> showHistory(parts);
                 case "chats" -> showChats(parts);
                 case "read" -> markRead(parts);
@@ -337,6 +339,21 @@ public final class ConsoleApplication implements AutoCloseable {
                 .get(30, TimeUnit.SECONDS);
         if (!changed) throw new IllegalArgumentException("Message not found or deletion is not permitted");
         System.out.println(ConsoleColors.green(both ? "Deleted locally; remote deletion queued." : "Deleted locally."));
+    }
+
+    private void typing(String[] parts) throws Exception {
+        if (parts.length != 3 || !("on".equals(parts[2]) || "off".equals(parts[2]))) {
+            throw new IllegalArgumentException("Usage: typing <nodeId> <on|off>");
+        }
+        boolean sent = runtime.getChatService().setTyping(parts[1], "on".equals(parts[2]))
+                .get(5, TimeUnit.SECONDS);
+        System.out.println("Typing signal sent: " + sent);
+    }
+
+    private void typingStatus(String[] parts) {
+        if (parts.length != 2) throw new IllegalArgumentException("Usage: typing-status <nodeId>");
+        System.out.println("Typing: " + parts[1] + " "
+                + runtime.getChatService().getTypingPeers().contains(parts[1]));
     }
 
     private void showHistory(String[] parts) throws Exception {
@@ -688,6 +705,8 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("reply <nodeId> <messageId> <text>", "Reply to a message in this conversation");
         printCommand("edit <nodeId> <messageId> <text>", "Edit your own message");
         printCommand("delete <nodeId> <messageId> [local|both]", "Delete locally or revoke your own message");
+        printCommand("typing <nodeId> <on|off>", "Send an ephemeral typing signal");
+        printCommand("typing-status <nodeId>", "Show current typing state");
         printCommand("chats [limit] [offset]", "List conversations and unread counts");
         printCommand("history <nodeId> [limit] [offset]", "Show history and mark displayed messages as read");
         printCommand("read <nodeId>", "Mark the whole conversation as read");

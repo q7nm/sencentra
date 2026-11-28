@@ -175,7 +175,7 @@ public class PacketDispatcher {
                 local = session.routes;
                 global = globalRoutes;
             }
-            case E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY -> {
+            case E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING -> {
                 local = session.handshakes;
                 global = globalHandshakes;
             }
@@ -335,7 +335,7 @@ public class PacketDispatcher {
             case STORAGE_QUERY, STORAGE_CAPACITY, STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
                     STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT -> storageCapacity.handle(packet, peerId,
                     session.connection, session.remoteHello.identityPublicKey());
-            case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY ->
+            case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING ->
                 dataRoutingService.processRoutedPacket(packet, peerId);
             case PING -> {
                 validateHeartbeat(packet, peerId);

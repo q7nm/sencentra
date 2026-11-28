@@ -200,7 +200,8 @@ public class DataRoutingService {
 
         if ((isHandshakePacket(packet.type())
                 || packet.type() == PacketType.DATA
-                || packet.type() == PacketType.DELIVERY_ACK)
+                || packet.type() == PacketType.DELIVERY_ACK
+                || packet.type() == PacketType.TYPING)
                 && (packet.requestId() == null || packet.requestId().isBlank())) {
             throw new IllegalArgumentException("Packet request ID must not be empty");
         }
@@ -209,6 +210,7 @@ public class DataRoutingService {
     private boolean isRoutableType(PacketType type) {
         return type == PacketType.DATA
                 || type == PacketType.DELIVERY_ACK
+                || type == PacketType.TYPING
                 || isHandshakePacket(type);
     }
 

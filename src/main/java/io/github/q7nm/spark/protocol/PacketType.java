@@ -11,6 +11,7 @@ public enum PacketType {
     PROBE_ACK,
     DATA,
     DELIVERY_ACK,
+    TYPING,
     ROUTE_ERROR,
     PING,
     PONG,

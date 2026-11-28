@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.messaging.TypingService;
 import io.github.q7nm.spark.messaging.Message;
 import io.github.q7nm.spark.messaging.ConversationMessage;
 import io.github.q7nm.spark.messaging.ConversationSummary;
@@ -35,6 +36,7 @@ public final class ChatService implements AutoCloseable {
     private final E2ESessionCoordinator sessionCoordinator;
     private final MessagingService messagingService;
     private final OfflineDeliveryService offlineDelivery;
+    private final TypingService typingService;
     private final Function<String, CompletableFuture<Boolean>> directConnectionAttempt;
 
     private final ScheduledExecutorService outbox = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -55,11 +57,12 @@ public final class ChatService implements AutoCloseable {
             E2ESessionCoordinator sessionCoordinator,
             MessagingService messagingService,
             OfflineDeliveryService offlineDelivery,
+            TypingService typingService,
             Function<String, CompletableFuture<Boolean>> directConnectionAttempt) {
 
         if (routeDiscoveryService == null || routingTable == null
                 || routeProbeService == null || sessionCoordinator == null
-                || messagingService == null || offlineDelivery == null || directConnectionAttempt == null) {
+                || messagingService == null || offlineDelivery == null || typingService == null || directConnectionAttempt == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -69,6 +72,7 @@ public final class ChatService implements AutoCloseable {
         this.sessionCoordinator = sessionCoordinator;
         this.messagingService = messagingService;
         this.offlineDelivery = offlineDelivery;
+        this.typingService = typingService;
         this.directConnectionAttempt = directConnectionAttempt;
     }
 
@@ -148,6 +152,16 @@ public final class ChatService implements AutoCloseable {
                 throw new CompletionException(exception);
             }
         });
+    }
+
+    public CompletableFuture<Boolean> setTyping(String peerId, boolean active) {
+        validateNodeId(peerId);
+        if (closed) return CompletableFuture.completedFuture(false);
+        return typingService.setTyping(peerId, active);
+    }
+
+    public java.util.Set<String> getTypingPeers() {
+        return typingService.activePeers();
     }
 
     public CompletableFuture<Long> editMessage(String destinationId, String messageId, String text) {

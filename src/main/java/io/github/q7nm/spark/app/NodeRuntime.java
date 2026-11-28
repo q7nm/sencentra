@@ -3,6 +3,7 @@ package io.github.q7nm.spark.app;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.messaging.TypingService;
 import io.github.q7nm.spark.network.ConnectionManager;
 import io.github.q7nm.spark.network.NetworkStatistics;
 import io.github.q7nm.spark.network.LanDiscoveryService;
@@ -97,6 +98,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final OfflineDeliveryService offlineDelivery;
     private final OfflineInboxService offlineInbox;
     private final ChatService chatService;
+    private final TypingService typingService;
     private final ContactStorage contactStorage;
     private final ContactService contactService;
     private final TcpServer tcpServer;
@@ -248,6 +250,10 @@ public final class NodeRuntime implements AutoCloseable {
                 new MessageSignatureService(),
                 objectMapper);
 
+        this.typingService = new TypingService(identity.nodeId(), sessionCoordinator::findSession,
+                packetDispatcher.getDataRoutingService(), objectMapper,
+                () -> events.publish(new AppEvent.TypingChanged()));
+
         this.chatService = new ChatService(
                 routeDiscoveryService,
                 routingTable,
@@ -255,6 +261,7 @@ public final class NodeRuntime implements AutoCloseable {
                 sessionCoordinator,
                 messagingService,
                 offlineDelivery,
+                typingService,
                 this::connectKnownPeer);
         this.offlineInbox = new OfflineInboxService(peerManager, storageCapacity.downloads(),
                 storageCapacity.receipts(), offlineEncryption, messagingService, new OfflineImportStorage(databaseManager),
@@ -279,7 +286,10 @@ public final class NodeRuntime implements AutoCloseable {
         });
         handshakeService.setPeerChangeHandler(contactService::notifyChanged);
 
-        sessionCoordinator.setDataHandler(messagingService::handleDelivered);
+        sessionCoordinator.setDataHandler(packet -> {
+            if (packet.type() == io.github.q7nm.spark.protocol.PacketType.TYPING) typingService.receive(packet);
+            else messagingService.handleDelivered(packet);
+        });
         packetDispatcher.setLocalDeliveryHandler(sessionCoordinator::handleDelivered);
 
         this.tcpServer = new TcpServer(
@@ -333,6 +343,7 @@ public final class NodeRuntime implements AutoCloseable {
         heartbeat.scheduleWithFixedDelay(packetDispatcher::flushPeerUpdates,
                 NetworkLimits.GOSSIP_INTERVAL_MILLIS, NetworkLimits.GOSSIP_INTERVAL_MILLIS,
                 TimeUnit.MILLISECONDS);
+        heartbeat.scheduleWithFixedDelay(typingService::expire, 1, 1, TimeUnit.SECONDS);
         chatService.start();
         offlineInbox.start();
         events.publish(new AppEvent.NetworkChanged());
@@ -816,6 +827,7 @@ public final class NodeRuntime implements AutoCloseable {
         reconnectService.close();
         heartbeat.shutdownNow();
         chatService.close();
+        typingService.close();
         offlineInbox.close();
         tcpServer.close();
         peerManager.closeAll();
