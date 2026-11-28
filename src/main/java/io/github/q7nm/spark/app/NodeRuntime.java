@@ -5,6 +5,8 @@ import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.network.ConnectionManager;
 import io.github.q7nm.spark.network.NetworkStatistics;
+import io.github.q7nm.spark.network.LanDiscoveryService;
+import io.github.q7nm.spark.network.LanPeer;
 import io.github.q7nm.spark.network.PeerConnection;
 import io.github.q7nm.spark.network.TcpClient;
 import io.github.q7nm.spark.network.ReconnectService;
@@ -84,6 +86,8 @@ public final class NodeRuntime implements AutoCloseable {
     private final TcpServer tcpServer;
     private final TcpClient tcpClient;
     private final ReconnectService reconnectService;
+    private final LanDiscoveryService lanDiscovery;
+    private volatile boolean lanEnabled;
     private final Set<String> connecting = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService heartbeat =
             Executors.newSingleThreadScheduledExecutor(task -> {
@@ -129,6 +133,8 @@ public final class NodeRuntime implements AutoCloseable {
         this.peerStorage.deleteExpiredAddresses(
                 System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         this.settingsStorage = new SettingsStorage(databaseManager);
+        this.lanEnabled = Boolean.parseBoolean(settingsStorage
+                .findSetting("lan_discovery_enabled").orElse("true"));
         this.relayPolicy = new RelayPolicy(Long.parseLong(settingsStorage
                 .findSetting("max_relay_file_bytes")
                 .orElse(Long.toString(RelayPolicy.DEFAULT_FILE_BYTES))));
@@ -262,6 +268,8 @@ public final class NodeRuntime implements AutoCloseable {
 
         this.reconnectService = new ReconnectService(new NeighborStorage(databaseManager),
                 peerManager::isConnected, this::restoreNeighbor);
+        this.lanDiscovery = new LanDiscoveryService(identity, port, peerManager::isConnected,
+                this::connectLanPeer, () -> events.publish(new AppEvent.NetworkChanged()));
     }
 
     public void start() throws IOException {
@@ -270,6 +278,13 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         tcpServer.start();
+        if (lanEnabled) {
+            try {
+                lanDiscovery.start();
+            } catch (IOException | RuntimeException exception) {
+                System.err.println("[spark] LAN discovery unavailable: " + exception.getMessage());
+            }
+        }
         reconnectService.start();
         heartbeat.scheduleWithFixedDelay(() -> {
             routingTable.removeExpiredRoutes();
@@ -305,8 +320,42 @@ public final class NodeRuntime implements AutoCloseable {
         if (peerId == null || !peerId.matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("Invalid node ID");
         }
+        lanDiscovery.suppress(peerId);
         reconnectService.forget(peerId);
         peerManager.unregisterPeer(peerId);
+        events.publish(new AppEvent.NetworkChanged());
+    }
+
+    public boolean isLanDiscoveryEnabled() {
+        return lanEnabled;
+    }
+
+    public boolean isLanDiscoveryRunning() {
+        return lanDiscovery.isRunning();
+    }
+
+    public List<LanPeer> getLanPeers() {
+        return lanDiscovery.getPeers();
+    }
+
+    public synchronized void setLanDiscoveryEnabled(boolean enabled)
+            throws IOException, SQLException {
+        if (closed || !tcpServer.isRunning()) {
+            throw new IllegalStateException("Node is not running");
+        }
+        if (enabled) {
+            lanDiscovery.start();
+            try {
+                settingsStorage.saveSetting("lan_discovery_enabled", "true");
+            } catch (SQLException exception) {
+                if (!lanEnabled) lanDiscovery.stop();
+                throw exception;
+            }
+        } else {
+            settingsStorage.saveSetting("lan_discovery_enabled", "false");
+            lanDiscovery.stop();
+        }
+        lanEnabled = enabled;
         events.publish(new AppEvent.NetworkChanged());
     }
 
@@ -480,6 +529,24 @@ public final class NodeRuntime implements AutoCloseable {
         return CompletableFuture.supplyAsync(() -> connectPeer(destinationId, null));
     }
 
+    private boolean connectLanPeer(LanPeer peer, BooleanSupplier permitted) {
+        String nodeId = peer.nodeId();
+        BooleanSupplier allowed = () -> !closed && permitted.getAsBoolean();
+        if (!allowed.getAsBoolean()) return false;
+        if (peerManager.isConnected(nodeId)) return true;
+        if (!connecting.add(nodeId)) return false;
+
+        try {
+            if (!allowed.getAsBoolean()) return false;
+            PeerAddress address = new PeerAddress(nodeId, peer.host(), peer.port(), null);
+            return tryConnectAddress(nodeId, address,
+                    System.nanoTime() + TimeUnit.SECONDS.toNanos(6),
+                    3000, allowed, authenticatedId -> {});
+        } finally {
+            connecting.remove(nodeId);
+        }
+    }
+
     private boolean restoreNeighbor(Neighbor neighbor) {
         return connectPeer(neighbor.nodeId(), neighbor);
     }
@@ -504,6 +571,13 @@ public final class NodeRuntime implements AutoCloseable {
             if (manual != null && manual.manualHost() != null) {
                 addCandidate(addresses, new PeerAddress(destinationId,
                         manual.manualHost(), manual.manualPort(), null));
+            }
+
+            for (LanPeer peer : lanDiscovery.getPeers()) {
+                if (peer.nodeId().equals(destinationId)) {
+                    addCandidate(addresses, new PeerAddress(destinationId,
+                            peer.host(), peer.port(), null));
+                }
             }
 
             List<PeerAddress> learned = peerStorage.findAddresses(destinationId);
@@ -649,6 +723,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         closed = true;
+        lanDiscovery.close();
         events.close();
         reconnectService.close();
         heartbeat.shutdownNow();

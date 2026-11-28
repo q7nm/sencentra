@@ -74,6 +74,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "stats" -> printStatistics();
                 case "peers" -> printPeers();
                 case "neighbors" -> printNeighbors();
+                case "lan" -> manageLan(parts);
                 case "contacts" -> printDirectory(parts, true);
                 case "search" -> printDirectory(parts, false);
                 case "add" -> addContact(parts);
@@ -110,6 +111,28 @@ public final class ConsoleApplication implements AutoCloseable {
         }
 
         return true;
+    }
+
+    private void manageLan(String[] parts) throws Exception {
+        if (parts.length > 2) throw new IllegalArgumentException("Usage: lan [on|off]");
+        if (parts.length == 2) {
+            switch (parts[1].toLowerCase(Locale.ROOT)) {
+                case "on" -> runtime.setLanDiscoveryEnabled(true);
+                case "off" -> runtime.setLanDiscoveryEnabled(false);
+                default -> throw new IllegalArgumentException("Usage: lan [on|off]");
+            }
+        }
+
+        System.out.println("LAN discovery: " + (runtime.isLanDiscoveryRunning() ? "RUNNING"
+                : runtime.isLanDiscoveryEnabled() ? "UNAVAILABLE" : "DISABLED"));
+        System.out.println("UDP multicast port: " + NetworkLimits.DEFAULT_PORT);
+        var peers = runtime.getLanPeers();
+        for (var peer : peers) {
+            String state = runtime.isConnected(peer.nodeId()) ? "CONNECTED" : "ANNOUNCED";
+            System.out.println(state + "  " + peer.nodeId() + "  "
+                    + peer.host() + ":" + peer.port());
+        }
+        if (peers.isEmpty()) System.out.println(ConsoleColors.gray("No current LAN announcements."));
     }
 
     private void manageRelayLimit(String[] parts) throws Exception {
@@ -556,6 +579,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("stats", "Show network traffic and route probe statistics");
         printCommand("peers", "Show known peers");
         printCommand("neighbors", "Show saved automatic reconnect neighbors");
+        printCommand("lan [on|off]", "Show LAN peers or enable/disable discovery");
         printCommand("contacts [query]", "Show saved contacts");
         printCommand("search [query]", "Search discovered nodes");
         printCommand("add <nodeId> [nickname]", "Save a contact");
