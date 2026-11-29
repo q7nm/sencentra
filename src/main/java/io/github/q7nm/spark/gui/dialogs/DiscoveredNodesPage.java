@@ -53,7 +53,8 @@ final class DiscoveredNodesPage {
         Label title=label("Discovered nodes");title.addCssClass("title-1");title.setHexpand(true);
         header.append(title);root.append(header);
         root.append(search);
-        Label description=label("Choose a known node to fill in its Node ID.");
+        Label description=label("Known nodes, including offline ones.");
+        description.setTooltipText("Green dot: directly connected. No dot: current availability unknown.");
         description.addCssClass("dim-label");root.append(description);
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         scroll.setOverlayScrolling(false);scroll.setSizeRequest(-1,240);
@@ -214,6 +215,7 @@ final class DiscoveredNodesPage {
         final Button button=new Button();
         private final Label name=new Label("");
         private final AvatarView avatar=new AvatarView(40);
+        private final Box connectionDot=new Box(Orientation.HORIZONTAL,0);
         private NodeView current;
 
         NodeRow(){
@@ -223,6 +225,10 @@ final class DiscoveredNodesPage {
             name.setHalign(Align.START);name.setWidthChars(1);name.setMaxWidthChars(24);
             name.setEllipsize(EllipsizeMode.END);name.setHexpand(true);
             name.addCssClass("heading");line.append(name);
+            connectionDot.setSizeRequest(8,8);
+            connectionDot.setHalign(Align.CENTER);connectionDot.setValign(Align.CENTER);
+            connectionDot.addCssClass("spark-connection-dot");
+            line.append(connectionDot);
             line.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
             button.setChild(line);
             button.onClicked(()->{
@@ -237,7 +243,9 @@ final class DiscoveredNodesPage {
             current=value;
             DirectoryEntry entry=value.entry();
             name.setText(entry.label().equals(entry.nodeId())?"Unnamed node":entry.label());
-            button.setTooltipText(entry.nodeId());
+            if(entry.directlyConnected())connectionDot.addCssClass("spark-directly-connected");
+            else connectionDot.removeCssClass("spark-directly-connected");
+            button.setTooltipText(entry.nodeId()+"\n"+(entry.directlyConnected()?"Directly connected":"Known node · availability unknown"));
         }
     }
 
@@ -254,6 +262,12 @@ final class DiscoveredNodesPage {
                     padding: 7px 10px;
                     transition: background-color 160ms ease-out;
                 }
+                .spark-connection-dot {
+                    border-radius: 4px;
+                    background-color: transparent;
+                    transition: background-color 160ms ease-out;
+                }
+                .spark-connection-dot.spark-directly-connected { background-color: #438d67; }
                 .spark-discovery-row:hover { background-color: alpha(currentColor, 0.075); }
                 .spark-discovery-row:active { background-color: alpha(currentColor, 0.15); }
                 """);

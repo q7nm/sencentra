@@ -26,9 +26,17 @@ public final class DirectoryCheck {
             contacts.add(id(2),"Alias");
             contacts.add(id(500),"Offline");
             contacts.setAddress(id(500),"::1",5000);
-            var service=new ContactService(id(1),contacts,peers,p->p.equals(id(3)),null);
+            var directlyConnected=new java.util.concurrent.atomic.AtomicBoolean(true);
+            var service=new ContactService(id(1),contacts,peers,p->p.equals(id(3))&&directlyConnected.get(),null);
             var found=service.searchDiscovered("УЧАСТНИК",100,0);
             check(found.size()==100 && found.getFirst().nodeId().equals(id(3)) && found.getFirst().directlyConnected(),"Page and Unicode search");
+            directlyConnected.set(false);
+            var disconnected=service.discoveredPrefix("участник 003",31);
+            check(disconnected.size()==1&&!disconnected.getFirst().directlyConnected()
+                    &&disconnected.getFirst().discovered(),"Disconnected node remains known but not directly connected");
+            directlyConnected.set(true);
+            check(service.discoveredPrefix("участник 003",31).getFirst().directlyConnected(),
+                    "Reconnected node state refreshed");
             var second=service.searchDiscovered("участник",100,100);
             var third=service.searchDiscovered("участник",100,200);
             var ids=new HashSet<String>();
