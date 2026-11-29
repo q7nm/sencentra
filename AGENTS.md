@@ -6,7 +6,7 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.9 notification polish implemented, pending manual verification and CI.** Next 23.10 design/refactor.
+- **Точка продолжения: 23.9 compilation fix, reply unread semantics and conditional chat progress implemented, pending CI/manual verification.** Next 23.10.
 - **CI:** 3293253 / 46156608668, a5a3935 / 46155634309, 5d1fbd2 / 46155358718, 143ccb4 / 46154863534 success. New commit requires its own CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
@@ -1011,3 +1011,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.9 notification polish (29.11.2026)
 
 - Parent b6f8694. Owner reports duplicate SPARK title, sound setting ineffective, requests Telegram-like sender heading and round photos / initial fallback. Title sender only, generic event if hidden, body preview without redundant prefix for text. Dedicated NotificationSound generates fixed short PCM chime, rate limit 350ms, Linux paplay raw 16k mono then Java Sound/canberra fallback, macOS Java Sound/afplay, Windows Java Sound/beep. Linux suppress-sound hint always on, explicit app sound only when current policy permits; OS may independently play native sounds on other platforms. No user data sent to sound command. Shared AvatarImages renders verified bounded source or initial with stable peer-color and antialiased transparent circle, PNG in memory, no source modification. Used in Linux notifications and own/remote profile dialogs. Anonymous notifications omit avatar. Current Windows/macOS notification adapters cannot show sender avatars. Tests round corners, stable fallback, malformed photo, Unicode initial, audio shape and sender title. Previous 3293253 full CI success; b6f8694 CI pending at start. No local GUI/audio test by agent; verify on Fedora and remaining platforms. Next 23.10 sidebar avatars, UI redesign and decomposition.
+
+
+### Журнал: 23.9 fix build and chat status/unread (29.11.2026)
+
+- Parent e58337f. User compile error GtkPanels line220 missing showRemote name/peer args; fixed missed timer invocation. User wants unread cleared when sending reply and no constant status bar at bottom. GTK new text enqueue opts into atomic MessageStorage.saveOutgoingAndMarkRead transaction, marks preceding incoming unread only for same peer, existing read receipt policy, no reset on failed enqueue/edit/retry/forward or later arrival. Existing CLI/core call semantics retained. Remove bottom progress/status, hide idle context/error labels, show active local file operation bars inside relevant chat history (peer for new offer/image, existing transfer for export/forward/retry/lifecycle) only; real transfer progress remains in attachment widgets. Tests conversations and privacy cover reset and private read receipt suppression. Parent CI failed compilation; latest changes pending full CI, no local GTK run. Next 23.10.

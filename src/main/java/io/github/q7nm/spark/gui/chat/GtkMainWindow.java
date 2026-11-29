@@ -115,7 +115,7 @@ public final class GtkMainWindow {
     private final Button send = Button.withLabel("Send");
     private final Button sendFile = Button.withLabel("Send file");
     private final Button sendImage = Button.withLabel("Compress image");
-    private final ProgressBar localProgress = new ProgressBar();
+    private final Box contextBar = new Box(Orientation.HORIZONTAL, 4);
     private boolean choosingFile;
     private FileDialog activeFileDialog;
     private final Label peerProfileStatus = new Label("");
@@ -260,15 +260,20 @@ public final class GtkMainWindow {
         chat.append(historyPages);
         chat.append(historyView.widget());
         status.setWrap(true);
+        status.setVisible(false);
         chat.append(status);
-        Box contextBar = new Box(Orientation.HORIZONTAL, 4);
         context.setWrap(true);
         context.setHexpand(true);
         context.setHalign(Align.START);
         contextBar.append(context);
         contextBar.append(confirm);
         contextBar.append(cancelContext);
+        contextBar.setVisible(false);
         chat.append(contextBar);
+        actionStatus.setWrap(true);
+        actionStatus.setVisible(false);
+        actionStatus.addCssClass("error");
+        chat.append(actionStatus);
         composer.setWrapMode(WrapMode.WORD_CHAR);
         ScrolledWindow input = new ScrolledWindow();
         input.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
@@ -282,12 +287,6 @@ public final class GtkMainWindow {
         composeRow.append(sendFile);
         composeRow.append(sendImage);
         chat.append(composeRow);
-        localProgress.setShowText(true);
-        localProgress.setText(" ");
-        localProgress.setFraction(0);
-        chat.append(localProgress);
-        actionStatus.setWrap(true);
-        chat.append(actionStatus);
         send.onClicked(this::submit);
         sendFile.onClicked(() -> chooseFile(false));
         sendImage.onClicked(() -> chooseFile(true));
@@ -414,15 +413,15 @@ public final class GtkMainWindow {
         String portText = contactPort.getText().strip();
         Integer port = null;
         if (!id.matches("[0-9a-f]{64}") || id.equals(session.nodeId())) {
-            actionStatus.setText("Enter the other node's 64-character Node ID.");
+            showActionError("Enter the other node's 64-character Node ID.");
             return;
         }
         if (name.length() > 64 || name.chars().anyMatch(Character::isISOControl)) {
-            actionStatus.setText("Invalid nickname.");
+            showActionError("Invalid nickname.");
             return;
         }
         if (host.isEmpty() && !portText.isEmpty()) {
-            actionStatus.setText("Enter the peer address when specifying a port.");
+            showActionError("Enter the peer address when specifying a port.");
             return;
         }
         if (!host.isEmpty()) {
@@ -434,7 +433,7 @@ public final class GtkMainWindow {
                     throw new IllegalArgumentException();
                 }
             } catch (IllegalArgumentException e) {
-                actionStatus.setText("Invalid peer address or TCP port.");
+                showActionError("Invalid peer address or TCP port.");
                 return;
             }
         }
@@ -487,7 +486,7 @@ public final class GtkMainWindow {
         peerProfileStatus.setVisible(false);
         activity.select(selected,window.isActive() && !panels.isOpen());
         lastInput = 0;
-        actionStatus.setText("");
+        showActionError("");
         updateComposer();
         selectedLabel = row.label();
         historyOffset = 0;
@@ -495,6 +494,7 @@ public final class GtkMainWindow {
         typing.setVisible(false);
         activity.requestTypingWork();
         historyView.reset();
+        historyView.renderOperations(selected,List.of(),List.of());
         refresh();
     }
 
@@ -552,6 +552,7 @@ public final class GtkMainWindow {
                 if (requested.equals(request())) {
                     if (failure) {
                         status.setText("Could not load local data.");
+                        status.setVisible(true);
                         previous.setSensitive(offset > 0);
                         newer.setSensitive(selected != null && historyOffset > 0);
                     } else {
@@ -597,7 +598,7 @@ public final class GtkMainWindow {
 
     private void render(Request request, Snapshot snapshot) {
         status.setText("");
-        renderLocalProgress(snapshot.operations());
+        status.setVisible(false);
         self.setText(snapshot.profileName() == null || snapshot.profileName().isBlank() ? "Local profile" : snapshot.profileName());
         if (request.peerId() != null && snapshot.peerLabel() != null) {
             selectedLabel = snapshot.peerLabel();
@@ -638,6 +639,7 @@ public final class GtkMainWindow {
             if (snapshot.rows().isEmpty()) rows.append(new Label(request.mode() == Mode.DISCOVERED ? "No discovered nodes. Add manually below." : "No entries"));
         }
 
+        historyView.renderOperations(request.peerId(),snapshot.history(),snapshot.operations());
         historyView.render(request.peerId(),request.historyOffset(),snapshot.history(),highlightedMessage);
         last = snapshot;
         lastRequest = request;
@@ -678,7 +680,7 @@ public final class GtkMainWindow {
                 source = localPath(dialog.openFinish(result));
             } catch (org.javagi.base.GErrorException dismissed) {
             } catch (IllegalArgumentException invalid) {
-                if (!closed.get()) actionStatus.setText("Choose a local file.");
+                if (!closed.get()) showActionError("Choose a local file.");
             } finally {
                 activeFileDialog = null;
                 choosingFile = false;
@@ -721,7 +723,7 @@ public final class GtkMainWindow {
                 destination = localPath(dialog.saveFinish(result));
             } catch (org.javagi.base.GErrorException dismissed) {
             } catch (IllegalArgumentException invalid) {
-                if (!closed.get()) actionStatus.setText("Choose a local destination.");
+                if (!closed.get()) showActionError("Choose a local destination.");
             } finally {
                 activeFileDialog = null;
                 choosingFile = false;
@@ -732,23 +734,6 @@ public final class GtkMainWindow {
             Path chosen = destination;
             fileAction(() -> runtime.getFileOperations().export(file.transferId(), chosen), "Verified file saved.");
         });
-    }
-
-    private void renderLocalProgress(List<FileOperations.Snapshot> operations) {
-        if (operations.isEmpty()) {
-            localProgress.setFraction(0);
-            localProgress.setText(" ");
-            return;
-        }
-        FileOperations.Snapshot operation = operations.getFirst();
-        if (operation.determinate() && operation.totalBytes() > 0) {
-            localProgress.setFraction((double) operation.processedBytes() / operation.totalBytes());
-        } else {
-            localProgress.pulse();
-        }
-        localProgress.setText(operation.kind() + " · " + operation.phase()
-                + (operation.determinate() ? " · " + AttachmentWidgets.bytes(operation.processedBytes())
-                        + " / " + AttachmentWidgets.bytes(operation.totalBytes()) : ""));
     }
 
     private void addAction(Box box, String label, Runnable action) {
@@ -787,7 +772,7 @@ public final class GtkMainWindow {
             return true;
         }
         if (!drafts.containsKey(selected) && drafts.size() >= 64) {
-            actionStatus.setText("Too many open drafts. Send or clear this draft before switching.");
+            showActionError("Too many open drafts. Send or clear this draft before switching.");
             return false;
         }
         drafts.put(selected, new Draft(text, replyId, editId, originalDraft, description));
@@ -810,6 +795,7 @@ public final class GtkMainWindow {
         cancelContext.setVisible(confirmation != null || editId != null || replyId != null);
         cancelContext.setSensitive(enabled);
         if (confirmation == null) context.setText(description);
+        contextBar.setVisible(confirmation != null || editId != null || replyId != null);
 
     }
 
@@ -859,17 +845,22 @@ public final class GtkMainWindow {
         updateComposer();
     }
 
+    private void showActionError(String message) {
+        actionStatus.setText(message);
+        actionStatus.setVisible(!message.isBlank());
+    }
+
     private void submit() {
         if (selected == null || actionPending || choosingFile || confirmation != null) return;
         String text = composeText();
         if (text.isBlank()) return;
         if (text.length() > 262144) {
-            actionStatus.setText("Message is too long.");
+            showActionError("Message is too long.");
             return;
         }
         String peer = selected, reply = replyId, edit = editId;
         stopTyping();
-        perform(() -> edit == null ? runtime.getChatService().sendMessage(peer, text, reply)
+        perform(() -> edit == null ? runtime.getChatService().sendMessage(peer, text, reply, true)
                         : runtime.getChatService().editMessage(peer, edit, text),
                 edit == null ? "Message queued." : "Edit queued.", () -> {
                     setComposer(edit == null ? "" : originalDraft == null ? "" : originalDraft);
@@ -884,7 +875,7 @@ public final class GtkMainWindow {
         if (actionPending || choosingFile || closed.get()) return;
         actionPending = true;
         updateComposer();
-        actionStatus.setText("Working…");
+        showActionError("");
         worker.execute(() -> {
             try {
                 action.get().whenComplete((value, error) -> finishAction(
@@ -901,7 +892,7 @@ public final class GtkMainWindow {
             if (closed.get()) return false;
             actionPending = false;
             if (success) after.run();
-            actionStatus.setText(success ? message : "Operation failed. Check message state and settings; retry if appropriate.");
+            showActionError(success ? "" : "Operation failed. Check message state and settings; retry if appropriate.");
             updateComposer();
             refresh();
             return false;

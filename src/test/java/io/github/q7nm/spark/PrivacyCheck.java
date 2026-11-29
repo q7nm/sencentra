@@ -73,9 +73,9 @@ public final class PrivacyCheck {
                 var next=encryptor.encrypt(second,local,System.currentTimeMillis(),
                         new MessageContent("second",null).encode(),bundle);
                 messaging.importOfflineMessage(next,receiver);
-                messaging.markConversationRead(peer);
+                messaging.enqueueMessage(peer,"private reply",null,true);
                 check(!storage.findMessageById(second).orElseThrow().unread() && storage.findPendingRead(local).isEmpty(),
-                        "Private read did not clear unread or queued a receipt");
+                        "Private reply did not clear unread or queued a receipt");
                 messaging.blockPeer(peer,true);
                 String third=UUID.randomUUID().toString();
                 var blocked=encryptor.encrypt(third,local,System.currentTimeMillis(),

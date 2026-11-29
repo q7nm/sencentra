@@ -78,8 +78,12 @@ public final class ConversationManagementCheck {
                 check(messaging.conversationState(peer)==ConversationState.NORMAL
                         && messaging.getConversations(10,0,true).isEmpty(),"Incoming did not unarchive");
                 messaging.setConversationState(peer,ConversationState.ARCHIVED);
-                String queued=messaging.enqueueMessage(peer,"queued original");
+                String queued=messaging.enqueueMessage(peer,"queued original",null,true);
                 check(messaging.conversationState(peer)==ConversationState.NORMAL,"Outgoing did not unarchive");
+                check(!storage.findMessageById(incoming).orElseThrow().unread()
+                        && !storage.findMessageById(fresh).orElseThrow().unread(),"Reply did not clear previous unread");
+                check(messaging.getConversations(10,0).stream().filter(chat->chat.peerId().equals(peer))
+                        .findFirst().orElseThrow().unreadCount()==0,"Reply unread counter");
                 messaging.editMessage(peer,queued,"queued edited");
                 messaging.markRead(peer,List.of(incoming,fresh));
                 messaging.queuePendingReadReceipt();
@@ -126,6 +130,7 @@ public final class ConversationManagementCheck {
                 messaging.importOfflineMessage(encryptor.encrypt(after,local,System.currentTimeMillis(),
                         new MessageContent("after clearance",null).encode(),bundle),receiver);
                 check(messaging.getConversationHistory(peer,20).size()==1,"New message rejected after clear");
+                check(storage.findMessageById(after).orElseThrow().unread(),"Later incoming message marked read");
             }
             System.out.println("SPARK conversation pinning, archive and replay-safe history clearance checks passed");
         } finally {

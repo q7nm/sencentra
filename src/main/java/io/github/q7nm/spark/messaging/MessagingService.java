@@ -364,14 +364,23 @@ public class MessagingService {
 
     public synchronized String enqueueMessage(String destinationId, String text, String replyToMessageId)
             throws Exception {
+        return enqueueMessage(destinationId,text,replyToMessageId,false);
+    }
+
+    public synchronized String enqueueMessage(String destinationId, String text, String replyToMessageId,
+                                               boolean markEarlierRead) throws Exception {
         if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
                 || identity.nodeId().equals(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }
-        return enqueueContent(destinationId,new MessageContent(text,replyToMessageId));
+        return enqueueContent(destinationId,new MessageContent(text,replyToMessageId),markEarlierRead);
     }
 
     private String enqueueContent(String destinationId,MessageContent content) throws Exception {
+        return enqueueContent(destinationId,content,false);
+    }
+
+    private String enqueueContent(String destinationId,MessageContent content,boolean markEarlierRead) throws Exception {
         validateConversationPeer(destinationId);
         validateReplyTarget(destinationId,content.replyToMessageId());
 
@@ -383,9 +392,10 @@ public class MessagingService {
         try {
             localPayload = historyEncryptionService.encrypt(
                     plaintext, messageId, identity.nodeId(), destinationId);
-            messageStorage.saveMessage(new Message(
-                    messageId, identity.nodeId(), destinationId,
-                    new byte[0], localPayload, createdAt, "QUEUED"));
+            var message=new Message(messageId, identity.nodeId(), destinationId,
+                    new byte[0], localPayload, createdAt, "QUEUED");
+            if(markEarlierRead) messageStorage.saveOutgoingAndMarkRead(message,readAllowed(destinationId));
+            else messageStorage.saveMessage(message);
             notifyConversationsChanged();
             return messageId;
         } finally {

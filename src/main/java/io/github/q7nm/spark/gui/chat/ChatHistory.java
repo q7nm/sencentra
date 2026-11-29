@@ -20,6 +20,8 @@ final class ChatHistory {
     private final Actions actions;
     private final FileOperations files;
     private final Box messages = new Box(Orientation.VERTICAL, 8);
+    private final Box operationCards = new Box(Orientation.VERTICAL, 4);
+    private final Map<String,ProgressBar> operationBars = new LinkedHashMap<>();
     private final ScrolledWindow historyScroll;
     private final Map<String, Box> messageWidgets = new LinkedHashMap<>();
     private final Map<String, AttachmentWidgets> attachmentWidgets = new LinkedHashMap<>();
@@ -37,12 +39,55 @@ final class ChatHistory {
         historyScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         historyScroll.setOverlayScrolling(false);
         historyScroll.setVexpand(true);
-        historyScroll.setChild(messages);
+        Box content = new Box(Orientation.VERTICAL, 8);
+        content.append(messages);
+        operationCards.setVisible(false);
+        operationCards.setMarginStart(8);
+        operationCards.setMarginEnd(8);
+        content.append(operationCards);
+        historyScroll.setChild(content);
     }
 
     ScrolledWindow widget(){return historyScroll;}
     Map<String,Box> messages(){return messageWidgets;}
     boolean scrollPending(){return pendingScroll!=null;}
+
+    void renderOperations(String peer,List<ConversationMessage> history,List<FileOperations.Snapshot> operations) {
+        Set<String> transfers = new HashSet<>();
+        for (var message : history) if (message.attachment()!=null)
+            transfers.add(message.attachment().transferId());
+        var visible = operations.stream().filter(operation -> peer!=null && switch(operation.kind()) {
+            case OFFER, IMAGE -> peer.equals(operation.target());
+            case FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE -> transfers.contains(operation.target());
+            default -> false;
+        }).toList();
+        Set<String> ids = new HashSet<>();
+        for (var operation : visible) ids.add(operation.operationId());
+        var iterator = operationBars.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry=iterator.next();
+            if (!ids.contains(entry.getKey())) {
+                operationCards.remove(entry.getValue());
+                iterator.remove();
+            }
+        }
+        for (var operation : visible) {
+            ProgressBar bar = operationBars.get(operation.operationId());
+            if (bar==null) {
+                bar=new ProgressBar();
+                bar.setShowText(true);
+                operationBars.put(operation.operationId(),bar);
+                operationCards.append(bar);
+            }
+            if (operation.determinate() && operation.totalBytes()>0)
+                bar.setFraction((double)operation.processedBytes()/operation.totalBytes());
+            else bar.pulse();
+            bar.setText(operation.kind()+" · "+operation.phase()
+                    +(operation.determinate()?" · "+AttachmentWidgets.bytes(operation.processedBytes())
+                        +" / "+AttachmentWidgets.bytes(operation.totalBytes()):""));
+        }
+        operationCards.setVisible(!visible.isEmpty());
+    }
 
     void reset() {
         clear(messages);

@@ -38,6 +38,33 @@ public class MessageStorage {
         }
     }
 
+    public void saveOutgoingAndMarkRead(Message message, boolean receipt) throws SQLException {
+        if (message.control() || message.unread() || !"QUEUED".equals(message.status())
+                || message.sourceId().equals(message.destinationId()))
+            throw new IllegalArgumentException("Expected new outgoing text");
+        try (Connection connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                saveMessage(connection,message);
+                unarchiveOnMessage(connection,message);
+                try (var statement=connection.prepareStatement("""
+                        UPDATE messages SET unread=0,read_receipt_pending=?
+                        WHERE source_id=? AND destination_id=? AND status='RECEIVED'
+                          AND (control=0 OR attachment_metadata IS NOT NULL) AND unread=1
+                        """)) {
+                    statement.setInt(1,receipt?1:0);
+                    statement.setString(2,message.destinationId());
+                    statement.setString(3,message.sourceId());
+                    statement.executeUpdate();
+                }
+                connection.commit();
+            } catch(SQLException | RuntimeException e) {
+                connection.rollback();
+                throw e;
+            }
+        }
+    }
+
     private void saveMessage(Connection connection, Message message) throws SQLException {
         saveMessage(connection, message, null);
     }

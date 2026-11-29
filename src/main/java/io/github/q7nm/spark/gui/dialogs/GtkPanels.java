@@ -217,7 +217,7 @@ public final class GtkPanels {
                 var cached = runtime.getCachedPeerProfile(peer).orElse(null);
                 if (cached != shown[0]) {
                     shown[0] = cached;
-                    showRemote(remote,cached);
+                    showRemote(remote,cached,entry.label(),peer);
                 }
                 return true;
             });
