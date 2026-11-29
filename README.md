@@ -9,11 +9,20 @@ The current development version is controlled through an interactive console; an
 - Java 25
 - Maven 3.9 or newer
 
-## Build
+## Build and test downloads
 
 ```bash
 mvn clean package
 ```
+
+The executable JAR in `target/` contains the Java runtime dependencies (original dependency JARs, including signed Bouncy Castle and SQLite native resources). It defaults to the GTK interface; use `--cli` for the console. Java 25 and native GTK 4.10+ are required when running the JAR directly.
+
+```bash
+java -jar target/spark-p2p-0.1.0-SNAPSHOT.jar
+java -jar target/spark-p2p-0.1.0-SNAPSHOT.jar --cli
+```
+
+Every pushed commit triggers [Desktop packages](https://github.com/q7nm/spark-p2p/actions/workflows/desktop-packages.yml). Download the artifacts from the relevant successful run, extract the GitHub artifact ZIP and choose the matching OS/architecture. Windows x64 EXE and macOS DMG (Apple Silicon and Intel separately) include Java 25 and native GTK; Linux has the executable JAR and an experimental portable tar.gz application image with Java and GTK. The portable Linux image needs a compatible host glibc, graphics drivers and desktop session. Windows/macOS builds are unsigned test packages, not notarized; install only trusted builds and verify the included SHA-256 checksums. Artifacts expire after 14 days and GitHub artifact downloads may require sign-in. These packages do not establish NAT traversal or independent security certification. See `packaging/README.md` for testing and dependency notes.
 
 ## Run
 
