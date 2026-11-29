@@ -79,6 +79,13 @@ public final class DirectoryCheck {
             check(refreshed.size()==61&&refreshed.getFirst().nodeId().equals(id(601))
                     &&refreshed.getLast().nodeId().equals(id(661)),"Scroll prefix refresh after removal");
             check(service.discoveredPrefix(id(900),31).size()==1,"Scroll prefix search by Node ID");
+            service.addContact(id(1200),"Awaiting discovery");
+            check(service.getEntry(id(1200)).contact()&&!service.getEntry(id(1200)).discovered(),
+                    "Unknown saved node should remain distinguishable");
+            peers.savePeer(new PeerInfo(id(1200),new byte[]{1},"Newly discovered",1,1));
+            var discovered=service.getEntry(id(1200));
+            check(discovered.discovered()&&"Awaiting discovery".equals(discovered.nickname()),
+                    "Discovery must clear unknown state and preserve nickname");
             System.out.println("SPARK directory and continuous scroll prefix checks passed");
         } finally {
             try(var paths=Files.walk(root)) {

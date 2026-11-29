@@ -25,8 +25,11 @@ final class AddContactDialog {
     void show(){
         FormFields.install(panel.window);
         Stack pages=new Stack();
-        pages.setVhomogeneous(false);
-        pages.setInterpolateSize(true);
+        pages.setVhomogeneous(true);
+        pages.setHhomogeneous(true);
+        pages.setVexpand(true);
+        panel.body.setVexpand(true);
+        panel.window.setDefaultSize(480,640);
         pages.setTransitionDuration(GtkMotion.PAGE);
         Box body=new Box(Orientation.VERTICAL,12);
         Label title=label("New contact");
@@ -38,6 +41,8 @@ final class AddContactDialog {
         Box identity=FormFields.card();
         Entry id=FormFields.entry(identity,"Node ID","","64-character Node ID",128);
         Entry name=FormFields.entry(identity,"Name (optional)","","Use their display name",64);
+        var preview=new ContactPreview(panel,runtime,worker,id,name);
+        body.append(preview.widget());
         body.append(identity);
 
         Box advanced=new Box(Orientation.VERTICAL,8);
@@ -79,7 +84,7 @@ final class AddContactDialog {
         Runnable submit=()->{
             if(panel.closed||panel.busy||!"form".equals(pages.getVisibleChildName()))return;
             String node=id.getText().strip().toLowerCase(Locale.ROOT);
-            String nickname=name.getText().strip();
+            String nickname=preview.nickname();
             String address=host.getText().strip(),portText=port.getText().strip();
             if(!node.matches("[0-9a-f]{64}")||node.equals(runtime.getNodeId())){
                 invalid(error,id,"Enter another node's complete 64-character hexadecimal ID.");return;
@@ -105,7 +110,7 @@ final class AddContactDialog {
             }
             error.setVisible(false);
             Integer connectionPort=number;
-            panel.run(()->{
+            Runnable save=()->panel.run(()->{
                 var service=runtime.getContactService();
                 service.addContact(node,nickname.isEmpty()?null:nickname,address.isEmpty()?null:address,connectionPort);
                 if(!runtime.getBlockedPeers().contains(node)){
@@ -117,6 +122,8 @@ final class AddContactDialog {
                 panel.close();
                 saved.accept(java.util.Objects.requireNonNull(entry));
             });
+            if(preview.isKnown(node))save.run();
+            else confirm(panel.window,"This Node ID has not been discovered yet. It may be offline or incorrect. Add it anyway?","Add contact",save);
         };
         add.onClicked(submit::run);
         for(Entry input:java.util.List.of(id,name,host,port)){
@@ -139,14 +146,21 @@ final class AddContactDialog {
         };
         var nodes=new DiscoveredNodesPage(panel,runtime,worker,back,entry->{
             String prior=id.getText().strip();
-            if(!prior.isEmpty()&&!prior.equalsIgnoreCase(entry.nodeId())){
+            if(!prior.equalsIgnoreCase(entry.nodeId())){
                 host.setText("");port.setText("");
             }
             id.setText(entry.nodeId());
             back.run();
             name.grabFocus();
         });
-        pages.addNamed(body,"form");
+        ScrolledWindow formScroll=new ScrolledWindow();
+        formScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        formScroll.setPropagateNaturalHeight(false);
+        formScroll.setPropagateNaturalWidth(false);
+        formScroll.setOverlayScrolling(false);
+        formScroll.setVexpand(true);
+        formScroll.setChild(body);
+        pages.addNamed(formScroll,"form");
         pages.addNamed(nodes.widget(),"nodes");
         pages.setVisibleChildName("form");
         panel.body.append(pages);

@@ -411,7 +411,7 @@ public final class GtkMainWindow {
         if (request.mode() == Mode.CONTACTS) {
             List<DirectoryEntry> found = runtime.getContactService().getContacts(request.query(), PAGE_SIZE + 1, request.offset());
             entries = found.stream().<Row>map(entry -> new Row(entry.nodeId(), entry.label(),
-                    entry.directlyConnected() ? "Directly connected" : "Contact",
+                    entry.directlyConnected() ? "Directly connected" : entry.discovered() ? "Contact" : "Not yet discovered",
                     0,false,0,entry.directlyConnected(),avatars.peer(runtime,entry.nodeId(),entry.label()))).toList();
         } else {
             List<ConversationSummary> found = runtime.getChatService().getConversations(
@@ -432,8 +432,13 @@ public final class GtkMainWindow {
                 runtime.getConnectedPeerCount(), runtime.getChatService().archivedUnreadCount(), runtime.getFileOperations().operations(), profileName,
                 avatars.self(runtime,session.nodeId(),profileName),
                 request.peerId() == null ? null : runtime.getPeerLabel(request.peerId()),
-                request.peerId() == null ? null : runtime.getCachedPeerProfile(request.peerId())
-                        .map(profile -> Objects.requireNonNull(profile).status()).orElse(null));
+                request.peerId() == null ? null : peerStatus(request.peerId()));
+    }
+
+    private String peerStatus(String peer) throws Exception {
+        var entry=runtime.getContactService().getEntry(peer);
+        if(!entry.discovered())return "Node not yet discovered";
+        return runtime.getCachedPeerProfile(peer).map(profile->Objects.requireNonNull(profile).status()).orElse(null);
     }
 
     private void render(Request request, Snapshot snapshot) {

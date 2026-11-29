@@ -4,6 +4,7 @@ import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.PeerAvatarCache;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
@@ -20,6 +21,8 @@ final class DiscoveredNodesPage {
     private static final int BATCH_SIZE=30;
     private static final double PREFETCH_DISTANCE=160;
     private record Request(String query,int limit,long generation){}
+    private record NodeView(DirectoryEntry entry,byte[] avatar){}
+    private final PeerAvatarCache avatars=new PeerAvatarCache(44,Integer.MAX_VALUE);
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -31,7 +34,7 @@ final class DiscoveredNodesPage {
     private final ScrolledWindow scroll=new ScrolledWindow();
     private final LinkedHashMap<String,NodeRow> views=new LinkedHashMap<>();
     private static CssProvider styles;
-    private List<DirectoryEntry> renderedEntries=List.of();
+    private List<NodeView> renderedEntries=List.of();
     private Request rendered;
     private int limit=BATCH_SIZE;
     private long generation;
@@ -53,6 +56,7 @@ final class DiscoveredNodesPage {
         description.addCssClass("dim-label");root.append(description);
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         scroll.setOverlayScrolling(false);scroll.setSizeRequest(-1,240);
+        scroll.setPropagateNaturalWidth(false);scroll.setPropagateNaturalHeight(false);
         scroll.setVexpand(true);rows.addCssClass("spark-form-card");
         scroll.setChild(rows);root.append(scroll);
         status.addCssClass("dim-label");status.setVisible(false);root.append(status);
@@ -126,7 +130,12 @@ final class DiscoveredNodesPage {
         try{
             worker.execute(()->{
                 try{
-                    List<DirectoryEntry> result=runtime.getContactService().discoveredPrefix(requested.query(),requested.limit()+1);
+                    List<DirectoryEntry> entries=runtime.getContactService().discoveredPrefix(requested.query(),requested.limit()+1);
+                    var ids=new HashSet<String>();
+                    for(DirectoryEntry entry:entries)ids.add(entry.nodeId());
+                    avatars.retainPeers(ids);
+                    List<NodeView> result=entries.stream().<NodeView>map(entry->new NodeView(entry,
+                            avatars.peer(runtime,entry.nodeId(),entry.label()))).toList();
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{finish(requested,result);return false;});
                 }catch(Exception error){
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{failed(requested);return false;});
@@ -143,13 +152,13 @@ final class DiscoveredNodesPage {
         status.setText("Could not load discovered nodes.");status.setVisible(true);
     }
 
-    private void finish(Request requested,List<DirectoryEntry> result){
+    private void finish(Request requested,List<NodeView> result){
         loading=false;
         if(panel.closed||!active)return;
         if(!requested.equals(request())){load();return;}
         failed=false;
         more=result.size()>requested.limit();
-        List<DirectoryEntry> visible=List.copyOf(result.subList(0,Math.min(requested.limit(),result.size())));
+        List<NodeView> visible=List.copyOf(result.subList(0,Math.min(requested.limit(),result.size())));
         boolean newQuery=!currentQuery();
         boolean changed=newQuery||!visible.equals(renderedEntries);
         rendered=requested;renderedEntries=visible;
@@ -172,9 +181,9 @@ final class DiscoveredNodesPage {
         schedulePrefetch();
     }
 
-    private void renderRows(List<DirectoryEntry> entries){
+    private void renderRows(List<NodeView> entries){
         var ids=new HashSet<String>();
-        for(DirectoryEntry entry:entries)ids.add(entry.nodeId());
+        for(NodeView value:entries)ids.add(value.entry().nodeId());
         var iterator=views.entrySet().iterator();
         while(iterator.hasNext()){
             var item=iterator.next();
@@ -183,14 +192,15 @@ final class DiscoveredNodesPage {
             }
         }
         Widget previousRow=null;
-        for(DirectoryEntry entry:entries){
-            NodeRow row=views.get(entry.nodeId());
+        for(NodeView value:entries){
+            String node=value.entry().nodeId();
+            NodeRow row=views.get(node);
             if(row==null){
                 row=new NodeRow();
-                views.put(entry.nodeId(),row);
+                views.put(node,row);
                 rows.insertChildAfter(row.button,previousRow);
             }
-            row.update(entry);
+            row.update(value);
             if(!Objects.equals(row.button.getPrevSibling(),previousRow))
                 rows.reorderChildAfter(row.button,previousRow);
             previousRow=row.button;
@@ -200,33 +210,32 @@ final class DiscoveredNodesPage {
     private final class NodeRow {
         final Button button=new Button();
         private final Label name=new Label("");
-        private final Label info=label("");
-        private DirectoryEntry entry;
+        private final Picture avatar=new Picture();
+        private NodeView current;
 
         NodeRow(){
             button.addCssClass("spark-discovery-row");button.setHexpand(true);
             Box line=new Box(Orientation.HORIZONTAL,10);
-            line.append(SparkIcons.create(SparkIcons.Kind.NETWORK));
-            Box details=new Box(Orientation.VERTICAL,4);details.setHexpand(true);
-            name.setHalign(Align.START);name.setWidthChars(1);name.setEllipsize(EllipsizeMode.END);
-            name.addCssClass("heading");details.append(name);
-            info.addCssClass("dim-label");details.append(info);line.append(details);
+            avatar.setSizeRequest(44,44);avatar.setHalign(Align.CENTER);avatar.setValign(Align.CENTER);
+            line.append(avatar);
+            name.setHalign(Align.START);name.setWidthChars(1);name.setMaxWidthChars(24);
+            name.setEllipsize(EllipsizeMode.END);name.setHexpand(true);
+            name.addCssClass("heading");line.append(name);
             line.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
             button.setChild(line);
             button.onClicked(()->{
-                if(entry==null||!active||panel.closed||panel.busy||!currentQuery())return;
-                leave();selected.accept(entry);
+                if(current==null||!active||panel.closed||panel.busy||!currentQuery())return;
+                leave();selected.accept(current.entry());
             });
         }
 
-        void update(DirectoryEntry value){
-            if(value.equals(entry))return;
-            entry=value;
-            name.setText(value.label());
-            String id=value.nodeId();
-            String shortId=id.length()>18?id.substring(0,8)+"…"+id.substring(id.length()-8):id;
-            info.setText((value.directlyConnected()?"Directly connected":"Known node")+" · "+shortId);
-            button.setTooltipText(value.label()+"\n"+id);
+        void update(NodeView value){
+            if(value.equals(current))return;
+            if(current==null||current.avatar()!=value.avatar())image(avatar,value.avatar());
+            current=value;
+            DirectoryEntry entry=value.entry();
+            name.setText(entry.label().equals(entry.nodeId())?"Unnamed node":entry.label());
+            button.setTooltipText(entry.nodeId());
         }
     }
 

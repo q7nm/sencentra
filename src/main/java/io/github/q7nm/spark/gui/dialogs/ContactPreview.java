@@ -1,0 +1,155 @@
+package io.github.q7nm.spark.gui.dialogs;
+
+import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.gui.widgets.AvatarImages;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.*;
+import java.util.Locale;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
+
+final class ContactPreview {
+    private record Result(String name,boolean known,boolean shared,byte[] avatar){}
+    private final GtkPanels.Panel panel;
+    private final NodeRuntime runtime;
+    private final ExecutorService worker;
+    private final Entry id,name;
+    private final Box root=new Box(Orientation.VERTICAL,8);
+    private final Picture picture=new Picture();
+    private final Label status=label("Enter a Node ID");
+    private final byte[] placeholder;
+    private byte[] shown;
+    private String node="";
+    private long generation,attempted=-1;
+    private boolean networkPending,known,manualName,changingName;
+
+    ContactPreview(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Entry id,Entry name){
+        this.panel=panel;this.runtime=runtime;this.worker=worker;this.id=id;this.name=name;
+        byte[] empty;
+        try{empty=AvatarImages.render(null,null,null,88);}
+        catch(Exception error){empty=null;}
+        placeholder=empty;
+        picture.setSizeRequest(88,88);picture.setHalign(Align.CENTER);
+        shown=placeholder;
+        image(picture,placeholder);
+        root.append(picture);
+        status.setHalign(Align.CENTER);status.setJustify(Justification.CENTER);
+        status.addCssClass("dim-label");root.append(status);
+        id.onChanged(this::refresh);
+        name.onChanged(()->{
+            if(!changingName)manualName=!name.getText().isBlank();
+        });
+    }
+
+    Box widget(){return root;}
+
+    String nickname(){return manualName?name.getText().strip():"";}
+
+    boolean isKnown(String value){return known&&node.equals(value);}
+
+    private void autoName(String value){
+        String text=value==null?"":value;
+        if(manualName||name.getText().equals(text))return;
+        changingName=true;
+        try{name.setText(text);}
+        finally{changingName=false;}
+    }
+
+    private void refresh(){
+        String value=id.getText().strip().toLowerCase(Locale.ROOT);
+        if(value.equals(node))return;
+        node=value;
+        long expected=++generation;
+        known=false;
+        autoName("");
+        showAvatar(placeholder);
+        if(value.isEmpty()){
+            status.setText("Enter a Node ID");return;
+        }
+        if(!valid(value)){
+            status.setText(value.equals(runtime.getNodeId())?"This is your own Node ID":"Enter the complete Node ID");
+            return;
+        }
+        status.setText("Looking for node…");
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,400,()->{
+            if(current(expected,value))read(expected,value,true);
+            return false;
+        });
+    }
+
+    private boolean valid(String value){return value.matches("[0-9a-f]{64}")&&!value.equals(runtime.getNodeId());}
+
+    private boolean current(long expected,String peer){return !panel.closed&&expected==generation&&node.equals(peer);}
+
+    private void read(long expected,String peer,boolean allowNetwork){
+        try{
+            worker.execute(()->{
+                try{
+                    var entry=runtime.getContactService().getEntry(peer);
+                    var profile=runtime.getCachedPeerProfile(peer).orElse(null);
+                    boolean found=entry.discovered()||entry.directlyConnected()||profile!=null;
+                    String display=entry.displayName();
+                    if(entry.nickname()!=null&&!entry.nickname().isBlank())display=entry.nickname();
+                    if(peer.equals(display))display=null;
+                    byte[] avatar=found?AvatarImages.render(profile==null?null:profile.avatar(),display,peer,88):placeholder;
+                    Result result=new Result(display,found,profile!=null,avatar);
+                    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                        if(current(expected,peer))apply(expected,peer,result,allowNetwork);
+                        return false;
+                    });
+                }catch(Exception error){
+                    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                        if(current(expected,peer)){
+                            status.setText("Node lookup unavailable");
+                            if(allowNetwork)request(expected,peer);
+                        }
+                        return false;
+                    });
+                }
+            });
+        }catch(RuntimeException error){if(current(expected,peer))status.setText("Node lookup unavailable");}
+    }
+
+    private void apply(long expected,String peer,Result result,boolean allowNetwork){
+        known=result.known();
+        autoName(result.name());
+        showAvatar(result.avatar());
+        if(result.shared())status.setText("Profile found");
+        else if(allowNetwork&&attempted!=expected){
+            status.setText(known?"Known node · looking for profile…":"Looking for node…");
+            request(expected,peer);
+        }else status.setText(known?"Known node · profile unavailable":"Node not found yet");
+    }
+
+    private void showAvatar(byte[] avatar){
+        if(Arrays.equals(shown,avatar))return;
+        shown=avatar;
+        image(picture,avatar);
+        GtkMotion.fadeIn(picture,GtkMotion.SHORT);
+    }
+
+    private void request(long expected,String peer){
+        if(networkPending||attempted==expected||!current(expected,peer))return;
+        attempted=expected;
+        networkPending=true;
+        try{
+            worker.execute(()->{
+                try{
+                    runtime.requestPeerProfile(peer).whenComplete((value,error)->complete(expected,peer));
+                }catch(RuntimeException error){complete(expected,peer);}
+            });
+        }catch(RuntimeException error){complete(expected,peer);}
+    }
+
+    private void complete(long expected,String peer){
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+            networkPending=false;
+            if(panel.closed)return false;
+            if(current(expected,peer))read(expected,peer,false);
+            else if(valid(node)&&attempted!=generation)read(generation,node,true);
+            return false;
+        });
+    }
+}
