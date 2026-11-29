@@ -625,8 +625,14 @@ public final class GtkMainWindow {
                 if(!iterator.hasNext())return false;
                 Path source=localPath(iterator.next());
                 if(iterator.hasNext()){showActionError("Drop one file at a time.");return false;}
-                choosingFile=true;updateComposer();
-                prepareAttachment(source,selected,replyId,composeText());
+                String peer=selected,reply=replyId,caption=composeText();
+                choosingFile=true;
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                    if(closed.get())return false;
+                    updateComposer();
+                    prepareAttachment(source,peer,reply,caption);
+                    return false;
+                });
                 return true;
             }catch(RuntimeException invalid){finishFileChoice("Choose a local file.");return false;}
         });

@@ -57,6 +57,8 @@ public final class GtkPanels {
         private boolean backgroundPending;
         Runnable onDismiss=()->{};
         Panel(String title,boolean settings,boolean compact) {
+            io.github.q7nm.spark.gui.widgets.FormFields.install(window);
+            body.addCssClass("spark-dialog");
             window.setTitle(title);
             window.setTransientFor(parent);
             window.setDestroyWithParent(true);
@@ -71,12 +73,13 @@ public final class GtkPanels {
             status.setMarginStart(14);
             status.setMarginEnd(14);
             status.setMarginBottom(10);
+            status.addCssClass("dim-label");
+            status.setVisible(false);
+            status.onNotify("label",ignored->status.setVisible(!status.getText().isBlank()));
             if(compact) {
                 body.setMarginTop(20);body.setMarginBottom(16);
                 body.setMarginStart(20);body.setMarginEnd(20);
                 outer.append(body);outer.append(status);
-                status.setVisible(false);
-                status.onNotify("label",ignored->status.setVisible(!status.getText().isBlank()));
                 window.setChild(outer);
             } else {
                 var contentScroll=scroll(body);
@@ -217,9 +220,12 @@ public final class GtkPanels {
     public void forward(ConversationMessage message) {
         Panel panel = open("Forward message");
         if (panel == null) return;
-        panel.body.append(label("Choose a saved contact. A new encrypted copy will be sent."));
-        Entry query = entry(panel.body,"Search contacts","",256);
-        Box results = new Box(Orientation.VERTICAL,4);
+        Label heading=label("Forward message");heading.addCssClass("title-2");panel.body.append(heading);
+        Label intro=label("Choose a saved contact. A new encrypted copy will be sent.");
+        intro.addCssClass("dim-label");panel.body.append(intro);
+        Entry query=io.github.q7nm.spark.gui.widgets.FormFields.input("","Search contacts",256);
+        panel.body.append(query);
+        Box results=io.github.q7nm.spark.gui.widgets.FormFields.card();
         panel.body.append(results);
         final int[] offset = {0};
         Button previous = Button.withLabel("Previous");
@@ -233,19 +239,29 @@ public final class GtkPanels {
                 next.setSensitive(entries.size()>50);
                 if (entries.isEmpty()) results.append(label("No contacts."));
                 for (var recipient : entries.subList(0,Math.min(50,entries.size()))) {
-                    button(results,recipient.label()+" · "+recipient.nodeId().substring(0,12),() -> {
+                    Button recipientButton=new Button();recipientButton.addCssClass("spark-list-action");
+                    Box row=new Box(Orientation.HORIZONTAL,10);
+                    row.append(io.github.q7nm.spark.gui.widgets.SparkIcons.create(io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.CONTACTS));
+                    Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);
+                    Label name=label(recipient.label());name.addCssClass("heading");details.append(name);
+                    Label id=label(recipient.nodeId().substring(0,12));id.addCssClass("dim-label");details.append(id);
+                    row.append(details);row.append(io.github.q7nm.spark.gui.widgets.SparkIcons.create(io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.RIGHT));
+                    recipientButton.setChild(row);
+                    recipientButton.onClicked(() -> {
                         panel.stage(() -> message.attachment()==null
                                 ? runtime.getChatService().forwardText(message.peerId(),message.messageId(),recipient.nodeId())
                                 : runtime.getFileOperations().forward(message.peerId(),message.messageId(),recipient.nodeId()).completion(),
-                                id -> { changed.run(); panel.close(); });
+                                sentId -> { changed.run(); panel.close(); });
                     });
+                    io.github.q7nm.spark.gui.widgets.FormFields.append(results,recipientButton);
                 }
             });
         };
-        button(panel.body,"Search",() -> { offset[0]=0; load.run(); });
+        button(panel.body,"Search",() -> { offset[0]=0; load.run(); }).addCssClass("suggested-action");
         query.onActivate(() -> { offset[0]=0; load.run(); });
         Box paging = new Box(Orientation.HORIZONTAL,5);
-        paging.append(previous); paging.append(next); panel.body.append(paging);
+        previous.addCssClass("flat");next.addCssClass("flat");
+        paging.setHalign(Align.CENTER);paging.append(previous);paging.append(next);panel.body.append(paging);
         previous.onClicked(() -> { offset[0]=Math.max(0,offset[0]-50);load.run(); });
         next.onClicked(() -> { offset[0]+=50;load.run(); });
         load.run();

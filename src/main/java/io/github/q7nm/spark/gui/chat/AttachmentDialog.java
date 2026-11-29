@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.GtkWidgets;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import org.gnome.gtk.*;
@@ -50,21 +51,36 @@ final class AttachmentDialog {
         dialog.setTitle(photo?"Send an image":"Send a file");
         dialog.setTransientFor(parent);dialog.setModal(true);dialog.setDestroyWithParent(true);
         dialog.setResizable(false);dialog.setDefaultSize(420,-1);
+        FormFields.install(dialog);
         Box body=new Box(Orientation.VERTICAL,12);
+        body.addCssClass("spark-dialog");
         body.setMarginStart(20);body.setMarginEnd(20);body.setMarginTop(20);body.setMarginBottom(20);
         Label title=label(photo?"Send an image":"Send a file");title.addCssClass("title-2");
         body.append(title);
         Stack views=new Stack();
+        views.setVhomogeneous(false);
+        views.setInterpolateSize(true);
+        views.setVexpand(false);
         views.setTransitionDuration(GtkMotion.SHORT);views.setTransitionType(StackTransitionType.CROSSFADE);
         Box file=new Box(Orientation.HORIZONTAL,10);file.addCssClass("spark-attachment-summary");
-        file.append(SparkIcons.create(SparkIcons.Kind.DOWNLOAD,28));
-        Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);
+        file.setValign(Align.CENTER);
+        var fileIcon=SparkIcons.create(SparkIcons.Kind.DOCUMENT,28);
+        fileIcon.setValign(Align.CENTER);file.append(fileIcon);
+        Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);details.setValign(Align.CENTER);
         Label filename=label(preview.name());filename.addCssClass("heading");details.append(filename);
         Label size=label(AttachmentWidgets.bytes(preview.size()));size.addCssClass("dim-label");details.append(size);
         file.append(details);views.addNamed(file,"file");
         if(photo){
-            Picture picture=new Picture();picture.setCanShrink(true);picture.setSizeRequest(340,220);
-            image(picture,preview.image());views.addNamed(picture,"photo");
+            Picture picture=new Picture();picture.setCanShrink(true);
+            try{
+                var texture=org.gnome.gdk.Texture.fromBytes(preview.image());
+                double scale=Math.min(340.0/texture.getWidth(),300.0/texture.getHeight());
+                picture.setSizeRequest(Math.max(1,(int)Math.round(texture.getWidth()*scale)),
+                        Math.max(1,(int)Math.round(texture.getHeight()*scale)));
+                picture.setPaintable(texture);
+            }finally{Arrays.fill(preview.image(),(byte)0);}
+            picture.setHalign(Align.CENTER);picture.setValign(Align.CENTER);
+            views.addNamed(picture,"photo");
         }
         views.setVisibleChildName(photo?"photo":"file");
         body.append(views);
@@ -75,6 +91,7 @@ final class AttachmentDialog {
             views.setVisibleChildName(original?"file":"photo");
             UiUpdatesTitle(title,original?"Send a file":"Send an image");
             dialog.setTitle(original?"Send a file":"Send an image");
+            dialog.setDefaultSize(420,-1);
         });
         body.append(label("Caption"));
         TextView caption=new TextView();caption.setWrapMode(WrapMode.WORD_CHAR);
@@ -85,6 +102,7 @@ final class AttachmentDialog {
         Box buttons=new Box(Orientation.HORIZONTAL,8);buttons.setHalign(Align.END);
         boolean[] confirmed={false},finished={false};
         Button cancel=button(buttons,"Cancel",dialog::close);
+        cancel.addCssClass("flat");
         Runnable submit=()->{
             if(finished[0])return;
             Selection result=new Selection(photo&&!asFile.getActive(),text(caption));

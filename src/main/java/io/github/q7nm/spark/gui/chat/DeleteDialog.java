@@ -15,7 +15,9 @@ final class DeleteDialog {
         dialog.setTransientFor(parent);dialog.setModal(true);
         dialog.setDestroyWithParent(true);dialog.setResizable(false);
         dialog.setDefaultSize(400,-1);
+        io.github.q7nm.spark.gui.widgets.FormFields.install(dialog);
         Box body=new Box(Orientation.VERTICAL,14);
+        body.addCssClass("spark-dialog");
         body.setMarginStart(20);body.setMarginEnd(20);body.setMarginTop(20);body.setMarginBottom(20);
         Label heading=label("Delete message?");heading.addCssClass("title-2");
         body.append(heading);
@@ -30,7 +32,7 @@ final class DeleteDialog {
         everyone.onToggled(()->detail.setRevealChild(outgoing&&everyone.getActive()));
         Box buttons=new Box(Orientation.HORIZONTAL,8);buttons.setHalign(Align.END);
         boolean[] confirmed={false},finished={false};
-        Button cancel=button(buttons,"Cancel",dialog::close);
+        Button cancel=button(buttons,"Cancel",dialog::close);cancel.addCssClass("flat");
         Button delete=button(buttons,"Delete",()->{
             if(finished[0])return;
             boolean remote=outgoing&&everyone.getActive();

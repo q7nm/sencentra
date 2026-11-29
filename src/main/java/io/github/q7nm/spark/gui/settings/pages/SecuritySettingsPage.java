@@ -20,16 +20,19 @@ public final class SecuritySettingsPage {
         this.form=form;this.panel=form.panel();this.runtime=form.runtime();
     }
 
+    private PasswordEntry password(String title){
+        Box row=new Box(Orientation.VERTICAL,5);
+        Label caption=label(title);caption.addCssClass("dim-label");row.append(caption);
+        PasswordEntry field=new PasswordEntry();row.append(field);form.append(row);return field;
+    }
+
     public void show() {
         form.page("Security");
         form.section("Master password");
         form.info("Change the master password used to unlock your local encrypted profile. Identity and history remain unchanged.");
-        form.append(label("Current password"));
-        PasswordEntry current = new PasswordEntry(); form.append(current);
-        form.append(label("New password (at least 8 characters)"));
-        PasswordEntry next = new PasswordEntry(); form.append(next);
-        form.append(label("Repeat new password"));
-        PasswordEntry repeat = new PasswordEntry(); form.append(repeat);
+        PasswordEntry current=password("Current password");
+        PasswordEntry next=password("New password (at least 8 characters)");
+        PasswordEntry repeat=password("Repeat new password");
         form.button("Change master password",() -> {
             if (panel.busy || panel.closed) return;
             char[] oldSecret = current.getText().toCharArray(), newSecret = next.getText().toCharArray(),

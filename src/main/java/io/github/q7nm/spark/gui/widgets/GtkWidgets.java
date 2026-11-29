@@ -25,6 +25,7 @@ public final class GtkWidgets {
         var scroll = new ScrolledWindow();
         scroll.setPolicy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
         scroll.setOverlayScrolling(false);
+        scroll.addCssClass("spark-contact-scroll");
         scroll.setVexpand(true);
         child.setMarginEnd(child.getMarginEnd() + 6);
         scroll.setChild(child);
@@ -66,7 +67,9 @@ public final class GtkWidgets {
         dialog.setDestroyWithParent(true);
         dialog.setResizable(false);
         dialog.setDefaultSize(420,-1);
+        FormFields.install(dialog);
         Box content=new Box(Orientation.VERTICAL,16);
+        content.addCssClass("spark-dialog");
         content.setMarginTop(20);content.setMarginBottom(20);
         content.setMarginStart(20);content.setMarginEnd(20);
         Label heading=label("Confirm action");
@@ -77,7 +80,7 @@ public final class GtkWidgets {
         actions.setHalign(Align.END);
         boolean[] accepted={false},finished={false};
         Button cancel=button(actions,"Cancel",dialog::close);
-        cancel.addCssClass("destructive-action");
+        cancel.addCssClass("flat");
         Button agree=button(actions,accept,()->{
             if(finished[0])return;
             accepted[0]=true;
@@ -109,9 +112,7 @@ public final class GtkWidgets {
 
     public static Entry entry(Box box, String title, String value, int max) {
         box.append(label(title));
-        Entry entry = new Entry();
-        entry.setMaxLength(max);
-        entry.setText(value == null ? "" : value);
+        Entry entry=FormFields.input(value,null,max);
         box.append(entry);
         return entry;
     }

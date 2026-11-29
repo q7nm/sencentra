@@ -17,6 +17,7 @@ final class MessageBubble {
     final Box bubble=new Box(Orientation.VERTICAL,4);
     private final Label date=new Label(""),quote=new Label("");
     private final Label unreadDivider=new Label("Unread messages");
+    private final Revealer unreadReveal=new Revealer();
     private final ConversationMessage message;
     private Label selectableText;
     final MessageMenu menu;
@@ -27,8 +28,11 @@ final class MessageBubble {
         date.addCssClass("spark-chat-date");date.setHalign(Align.CENTER);date.setVisible(false);
         row.append(date);
         unreadDivider.addCssClass("spark-unread-divider");
-        unreadDivider.setHalign(Align.FILL);unreadDivider.setVisible(false);
-        row.append(unreadDivider);
+        unreadDivider.setHalign(Align.FILL);
+        unreadReveal.setChild(unreadDivider);
+        unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
+        unreadReveal.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.SHORT);
+        row.append(unreadReveal);
         bubble.addCssClass("spark-message");
         bubble.addCssClass(message.outgoing()?"spark-outgoing":"spark-incoming");
         bubble.setHalign(message.outgoing()?Align.END:Align.START);
@@ -105,7 +109,7 @@ final class MessageBubble {
     }
 
     void context(ConversationMessage previous,ConversationMessage original,boolean unreadBoundary){
-        UiUpdates.visible(unreadDivider,unreadBoundary);
+        UiUpdates.reveal(unreadReveal,unreadBoundary);
         boolean newDay=previous==null||!at(previous).toLocalDate().equals(at(message).toLocalDate());
         if(newDay)UiUpdates.text(date,DATE.format(at(message)));
         UiUpdates.visible(date,newDay);

@@ -191,7 +191,7 @@ final class ChatHistory {
         boolean boundaryChanged=!Objects.equals(unreadBoundary,firstUnread);
         unreadBoundary=firstUnread;
         if(force||newConversation||boundaryChanged||!sameDisplay(history,lastHistory)){
-            updateHistory(peer,history,force);
+            updateHistory(peer,history,force,boundaryChanged&&!newConversation);
             if(force)forceBottomPeer=null;
             lastPeer=peer;initialized=true;
         }
@@ -230,7 +230,7 @@ final class ChatHistory {
         });
     }
 
-    private void updateHistory(String peer,List<ConversationMessage> history,boolean force) {
+    private void updateHistory(String peer,List<ConversationMessage> history,boolean force,boolean animateBoundary) {
         boolean samePage = initialized && Objects.equals(lastPeer,peer);
         var adjustment = historyScroll.getVadjustment();
         double position = pendingScroll != null && samePage ? pendingScroll : adjustment.getValue();
@@ -318,7 +318,7 @@ final class ChatHistory {
         long generation = ++scrollGeneration;
         String anchor=anchorId;
         double delta=anchorDelta;
-        GLib.timeoutAdd(GLib.PRIORITY_LOW, 32, () -> {
+        GLib.timeoutAdd(GLib.PRIORITY_LOW,animateBoundary?GtkMotion.SHORT+48:32, () -> {
             if (closed.get() || generation != scrollGeneration || pendingScroll == null) return false;
             var value = historyScroll.getVadjustment();
             double max = Math.max(value.getLower(), value.getUpper() - value.getPageSize());

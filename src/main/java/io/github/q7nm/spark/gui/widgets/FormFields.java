@@ -11,6 +11,24 @@ public final class FormFields {
         if(styles!=null)return;
         styles=new CssProvider();
         styles.loadFromString("""
+                .spark-dialog button, .spark-form-card button, .spark-dialog passwordentry,
+                .spark-form-card passwordentry, .spark-form-card dropdown {
+                    border-radius: 9px;
+                    transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
+                }
+                .spark-dialog button.suggested-action {
+                    background-image: none; background-color: #4879c5; color: white;
+                }
+                .spark-dialog button.suggested-action:hover { background-color: #398de5; }
+                .spark-dialog button.suggested-action:disabled { opacity: 0.6; }
+                .spark-dialog button.flat, .spark-dialog button.spark-list-action {
+                    background-image: none; background-color: transparent; box-shadow: none; border: none;
+                }
+                .spark-dialog button.flat:hover, .spark-dialog button.spark-list-action:hover {
+                    background-color: alpha(currentColor,0.075);
+                }
+                .spark-dialog button.spark-list-action { padding: 10px 12px; }
+                .spark-form-card passwordentry { min-height: 28px; padding: 4px 8px; }
                 .spark-form-card {
                     background-color: alpha(currentColor, 0.055);
                     border: 1px solid alpha(currentColor, 0.10);

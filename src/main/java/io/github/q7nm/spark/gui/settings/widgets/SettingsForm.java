@@ -77,6 +77,7 @@ public final class SettingsForm {
     }
     public Button button(String title,Runnable action) {
         Button button=new Button();
+        button.addCssClass("spark-list-action");
         button.setChild(label(title));
         button.setHalign(Align.START);
         button.onClicked(action::run);
