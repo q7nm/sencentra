@@ -9,11 +9,8 @@ import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState;
-import org.gnome.gdk.Texture;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -23,7 +20,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.nio.file.Path;
 import java.net.URI;
-import java.lang.foreign.Arena;
 import java.time.Instant;
 
 public final class GtkPanels {
@@ -106,11 +102,21 @@ public final class GtkPanels {
             try {
                 worker.execute(() -> {
                     try {
-                        action.get().whenComplete((value,error) -> finish(value,error,done));
-                    } catch (Exception error) { finish(null,error,done); }
+                        Objects.requireNonNull(action.get()).whenComplete((value,error) -> finish(value,error,done));
+                    } catch (Exception error) { finishError(); }
                     finally { cleanup.run(); }
                 });
-            } catch (RuntimeException error) { cleanup.run(); finish(null,error,done); }
+            } catch (RuntimeException error) { cleanup.run(); finishError(); }
+        }
+        private void finishError() {
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+                if (closed) return false;
+                busy = false;
+                body.setSensitive(true);
+                navigation.setSensitive(true);
+                status.setText("Operation failed. Check input, availability and permissions.");
+                return false;
+            });
         }
         private <T> void finish(T value, Throwable error, Consumer<T> done) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
@@ -155,13 +161,13 @@ public final class GtkPanels {
             about.getBuffer().setText(details.description() == null ? "" : details.description(),-1);
             panel.body.append(about);
             panel.body.append(label("Profile details visibility (display name is announced separately)"));
-            ComboBoxText visibility = new ComboBoxText();
-            for (var value : ProfileDetails.Visibility.values()) visibility.appendText(value.name());
-            visibility.setActive(details.visibility().ordinal());
+            DropDown visibility = DropDown.fromStrings(java.util.Arrays.stream(ProfileDetails.Visibility.values())
+                    .map(value -> value.name()).toArray(String[]::new));
+            visibility.setSelected(details.visibility().ordinal());
             panel.body.append(visibility);
             button(panel.body,"Save details",() -> {
                 String description = text(about), state = status.getText();
-                int index = visibility.getActive();
+                int index = visibility.getSelected();
                 if (index < 0 || index >= ProfileDetails.Visibility.values().length) return;
                 var access = ProfileDetails.Visibility.values()[index];
                 panel.run(() -> runtime.getProfileService().updateText(description,state,access), saved -> {

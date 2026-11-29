@@ -8,7 +8,6 @@ import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import org.gnome.gtk.FileDialog;
-import org.gnome.gtk.ProgressBar;
 import java.nio.file.Path;
 import java.net.URI;
 import io.github.q7nm.spark.app.NodeRuntime;
@@ -39,20 +38,13 @@ import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Paned;
 import org.gnome.pango.EllipsizeMode;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.Set;
 
 public final class GtkMainWindow {
     private static final int PAGE_SIZE = 50;
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd MMM HH:mm")
-            .withZone(ZoneId.systemDefault());
 
     private enum Mode { CHATS, CONTACTS, ARCHIVE, DISCOVERED }
 
@@ -117,7 +109,6 @@ public final class GtkMainWindow {
     private final Button sendImage = Button.withLabel("Compress image");
     private final Box contextBar = new Box(Orientation.HORIZONTAL, 4);
     private boolean choosingFile;
-    private FileDialog activeFileDialog;
     private final Label peerProfileStatus = new Label("");
     private final Label typing = new Label("");
     private final Label context = new Label("");
@@ -603,7 +594,7 @@ public final class GtkMainWindow {
                 runtime.getConnectedPeerCount(), runtime.getFileOperations().operations(), runtime.getProfileName(),
                 request.peerId() == null ? null : runtime.getPeerLabel(request.peerId()),
                 request.peerId() == null ? null : runtime.getCachedPeerProfile(request.peerId())
-                        .map(io.github.q7nm.spark.app.profile.ProfileDetails::status).orElse(null));
+                        .map(profile -> Objects.requireNonNull(profile).status()).orElse(null));
     }
 
     private void render(Request request, Snapshot snapshot) {
@@ -657,7 +648,7 @@ public final class GtkMainWindow {
     }
 
     private void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String message) {
-        perform(() -> operation.get().completion(), message, () -> {}, true);
+        perform(() -> Objects.requireNonNull(operation.get()).completion(), message, () -> {}, true);
     }
 
     private void confirmFile(String prompt, Supplier<? extends FileOperations.Operation<?>> operation, String message) {
@@ -681,7 +672,6 @@ public final class GtkMainWindow {
         FileDialog dialog = new FileDialog();
         dialog.setTitle(compressed ? "Choose PNG or JPEG to compress and send" : "Choose file to send as original");
         dialog.setModal(true);
-        activeFileDialog = dialog;
         choosingFile = true;
         updateComposer();
         dialog.open(window, null, result -> {
@@ -692,7 +682,6 @@ public final class GtkMainWindow {
             } catch (IllegalArgumentException invalid) {
                 if (!closed.get()) showActionError("Choose a local file.");
             } finally {
-                activeFileDialog = null;
                 choosingFile = false;
             }
             if (closed.get()) return;
@@ -729,7 +718,6 @@ public final class GtkMainWindow {
                 && name.chars().noneMatch(c -> c == '/' || c == '\\' || Character.isISOControl(c))) {
             dialog.setInitialName(name);
         }
-        activeFileDialog = dialog;
         choosingFile = true;
         updateComposer();
         dialog.save(window, null, result -> {
@@ -740,7 +728,6 @@ public final class GtkMainWindow {
             } catch (IllegalArgumentException invalid) {
                 if (!closed.get()) showActionError("Choose a local destination.");
             } finally {
-                activeFileDialog = null;
                 choosingFile = false;
             }
             if (closed.get()) return;
@@ -918,7 +905,7 @@ public final class GtkMainWindow {
         showActionError("");
         worker.execute(() -> {
             try {
-                action.get().whenComplete((value, error) -> finishAction(
+                Objects.requireNonNull(action.get()).whenComplete((value, error) -> finishAction(
                         error == null && !Boolean.FALSE.equals(value), success, after, restoreFocus));
             } catch (Exception exception) {
                 finishAction(false, success, after, restoreFocus);

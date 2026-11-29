@@ -93,7 +93,7 @@ public final class GtkRestoreWindow {
             char[] next=recover?newPassword.getText().toCharArray():null;
             char[] repeated=recover?repeat.getText().toCharArray():null;
             password.setText("");newPassword.setText("");repeat.setText("");
-            if(recover&&(next.length<8||!Arrays.equals(next,repeated))){
+            if(recover&&(next==null||next.length<8||!Arrays.equals(next,repeated))){
                 wipe(next);wipe(repeated);status.setText("New passwords must match and have at least 8 characters.");return;
             }
             wipe(repeated);

@@ -42,7 +42,7 @@ public final class SettingsLayout {
     private static void installStyle(Window window) {
         if(styles!=null)return;
         styles=new CssProvider();
-        styles.loadFromData("""
+        styles.loadFromString("""
                 .spark-settings-sidebar {
                     background-color: alpha(currentColor, 0.045);
                 }
@@ -67,7 +67,7 @@ public final class SettingsLayout {
                     background-color: alpha(currentColor, 0.09);
                     min-height: 1px;
                 }
-                """,-1);
+                """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
     }
 }

@@ -2,19 +2,8 @@ package io.github.q7nm.spark.gui.settings.pages;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 
 import io.github.q7nm.spark.app.NodeRuntime;
-import io.github.q7nm.spark.app.privacy.PrivacyService;
-import io.github.q7nm.spark.app.notifications.NotificationPreferences;
 import io.github.q7nm.spark.config.NetworkPreferences;
-import io.github.q7nm.spark.files.storage.FileStoragePolicy;
-import io.github.q7nm.spark.routing.RelayPolicy;
 import org.gnome.gtk.*;
-import java.math.BigDecimal;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Set;
-import java.util.Locale;
-import java.util.concurrent.CompletableFuture;
-import java.util.function.Supplier;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 

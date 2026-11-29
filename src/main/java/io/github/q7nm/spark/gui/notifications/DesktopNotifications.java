@@ -2,7 +2,6 @@ package io.github.q7nm.spark.gui.notifications;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.notifications.NotificationNotice;
-import io.github.q7nm.spark.app.profile.ProfileDetails;
 import java.util.Arrays;
 import io.github.q7nm.spark.gui.widgets.AvatarImages;
 import io.github.q7nm.spark.app.notifications.NotificationService;
@@ -55,7 +54,7 @@ public final class DesktopNotifications implements AutoCloseable {
                         catch(Exception ignored) {}
                         title=senderTitle(name,notice.peerId());
                         if("linux".equals(os)) {
-                            original=runtime.getCachedPeerProfile(notice.peerId()).map(ProfileDetails::avatar).orElse(null);
+                            original=runtime.getCachedPeerProfile(notice.peerId()).map(profile -> java.util.Objects.requireNonNull(profile).avatar()).orElse(null);
                             try { avatar=AvatarImages.render(original,"Unknown sender".equals(title)?null:title,notice.peerId()); }
                             catch(java.io.IOException|RuntimeException ignored) {}
                         }

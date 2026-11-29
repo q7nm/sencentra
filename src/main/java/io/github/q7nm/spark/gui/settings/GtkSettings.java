@@ -31,7 +31,7 @@ public final class GtkSettings {
         add("Notifications",new NotificationsSettingsPage(form)::show);
         add("Relay",new RelaySettingsPage(form)::show);
         add("Files and storage",new StorageSettingsPage(form)::show);
-        add("Backups",()->new BackupSettingsPage(panel,runtime,()->{}).show());
+        add("Backups",()->new BackupSettingsPage(panel,runtime).show());
         add("Security",new SecuritySettingsPage(form)::show);
         select(sections.keySet().iterator().next());
     }

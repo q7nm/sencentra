@@ -147,7 +147,7 @@ final class ChatHistory {
         if (!history.isEmpty()) {
             var old = new java.util.HashMap<String, ConversationMessage>();
             if (samePage) for (var message : lastHistory) old.put(message.messageId(), message);
-            var ids = history.stream().map(ConversationMessage::messageId).collect(java.util.stream.Collectors.toSet());
+            var ids = history.stream().map(message -> java.util.Objects.requireNonNull(message).messageId()).collect(java.util.stream.Collectors.toSet());
             var iterator = messageWidgets.entrySet().iterator();
             while (iterator.hasNext()) {
                 var item = iterator.next();

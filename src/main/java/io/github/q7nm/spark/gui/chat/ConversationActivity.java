@@ -63,7 +63,7 @@ final class ConversationActivity {
                 && adjustment.getUpper() - adjustment.getPageSize() - adjustment.getValue() <= 24;
         runtime.getNotificationService().setFocusedPeer(atBottom ? selected : null);
 
-        if (!currentPage || adjustment.getPageSize() <= 0) {
+        if (selected == null || !currentPage || adjustment.getPageSize() <= 0) {
             previouslyVisibleUnread = Set.of();
             return;
         }

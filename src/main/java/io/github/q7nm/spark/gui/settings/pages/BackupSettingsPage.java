@@ -22,8 +22,6 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 public final class BackupSettingsPage {
     private final GtkPanels.Panel panel;
-    private final NodeRuntime runtime;
-    private final Runnable back;
     private final Box body;
     private final SettingsForm form;
     private long pageGeneration;
@@ -31,10 +29,8 @@ public final class BackupSettingsPage {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 
-    public BackupSettingsPage(GtkPanels.Panel panel, NodeRuntime runtime, Runnable back) {
+    public BackupSettingsPage(GtkPanels.Panel panel, NodeRuntime runtime) {
         this.panel = panel;
-        this.runtime = runtime;
-        this.back = back;
         body = panel.body;
         form=new SettingsForm(panel,runtime,()->{});
         service = runtime.getBackupService();
@@ -128,11 +124,9 @@ public final class BackupSettingsPage {
         form.section("Include in archive");
         Selection selection = new Selection(form,BackupSelection.defaults());
         form.section("Recovery");
-        ComboBoxText recovery = new ComboBoxText();
-        recovery.appendText("Password only");
-        recovery.appendText("Use configured recovery key");
-        recovery.appendText("Use a separate recovery key file");
-        recovery.setActive(0);
+        DropDown recovery = DropDown.fromStrings(new String[]{
+                "Password only", "Use configured recovery key", "Use a separate recovery key file"});
+        recovery.setSelected(0);
         form.append(recovery);
         Path[] key = {null};
         Label keyLabel = label("Recovery key: not selected");
@@ -142,13 +136,14 @@ public final class BackupSettingsPage {
                     key[0]=path; keyLabel.setText("Recovery key: "+pathText(path));
                 }));
         Runnable recoveryChanged = () -> {
-            keyButton.setVisible(recovery.getActive()==2);
-            keyLabel.setVisible(recovery.getActive()==2);
+            keyButton.setVisible(recovery.getSelected()==2);
+            keyLabel.setVisible(recovery.getSelected()==2);
         };
-        recovery.onChanged(recoveryChanged::run);
+        recovery.onNotify("selected", ignored -> recoveryChanged.run());
         recoveryChanged.run();
         form.button("Save backup…",() -> {
-            int mode=recovery.getActive();
+            int mode=recovery.getSelected();
+            if (mode < 0 || mode > 2) return;
             if (mode==1 && !service.policy().recoveryEnabled()) {
                 panel.status.setText("No configured recovery key.");return;
             }
@@ -182,10 +177,9 @@ public final class BackupSettingsPage {
             directory[0]=path;directoryLabel.setText(pathText(path));
         }));
         form.append(label("Backup interval"));
-        ComboBoxText interval=new ComboBoxText();
         int[] hours={6,12,24,168};
-        for(int h:hours) interval.appendText(h==168 ? "Weekly" : "Every "+h+" hours");
-        for(int i=0;i<hours.length;i++) if(hours[i]==old.intervalHours()) interval.setActive(i);
+        DropDown interval=DropDown.fromStrings(new String[]{"Every 6 hours", "Every 12 hours", "Every 24 hours", "Weekly"});
+        for(int i=0;i<hours.length;i++) if(hours[i]==old.intervalHours()) interval.setSelected(i);
         form.append(interval);
         Entry retention=form.entry("Keep latest versions (1–30)",Integer.toString(old.retention()),2);
         form.section("Include in archive");
@@ -201,7 +195,7 @@ public final class BackupSettingsPage {
             BackupPolicy next;
             Path keyPath=recovery.getActive()?key[0]:null;
             try {
-                next=new BackupPolicy(enabled.getActive(),directory[0],hours[interval.getActive()],
+                next=new BackupPolicy(enabled.getActive(),directory[0],hours[interval.getSelected()],
                         Integer.parseInt(retention.getText().strip()),selection.value(),recovery.getActive());
                 if (next.recoveryEnabled() && !old.recoveryEnabled() && keyPath==null)
                     throw new IllegalArgumentException("Recovery key required");
