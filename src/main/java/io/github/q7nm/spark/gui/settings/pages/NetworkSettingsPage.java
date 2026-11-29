@@ -51,14 +51,19 @@ public final class NetworkSettingsPage {
             form.append(addresses);
             Box metrics=new Box(Orientation.HORIZONTAL,8);
             metrics.setHomogeneous(true);
-            metrics.append(SettingsMetrics.metric("Connected",view.connected()));
-            metrics.append(SettingsMetrics.metric("Known nodes",view.known()));
-            metrics.append(SettingsMetrics.metric("Routes",view.routes()));
+            var connected=new SettingsMetrics.Metric("Connected");
+            var known=new SettingsMetrics.Metric("Known nodes");
+            var routes=new SettingsMetrics.Metric("Routes");
+            connected.set(view.connected());known.set(view.known());routes.set(view.routes());
+            metrics.append(connected.widget());
+            metrics.append(known.widget());
+            metrics.append(routes.widget());
             form.append(metrics);
             var lan = form.toggle("Discover nodes on the local network",view.lan());
             Label discovery=label(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
             form.append(discovery);
-            Label freshness=label("Updates automatically every 3 seconds");
+            Label freshness=label("");
+            freshness.setVisible(false);
             freshness.addCssClass("dim-label");
             form.append(freshness);
             ConnectionView[] previous={new ConnectionView(view.bind(),view.port(),view.host(),view.connected(),view.known(),view.routes(),view.lanRunning())};
@@ -67,14 +72,13 @@ public final class NetworkSettingsPage {
                     previous[0]=value;
                     listener.setText(value.bind()+" · TCP "+value.port());
                     addresses.setText(value.host());
-                    clear(metrics);
-                    metrics.append(SettingsMetrics.metric("Connected",value.connected()));
-                    metrics.append(SettingsMetrics.metric("Known nodes",value.known()));
-                    metrics.append(SettingsMetrics.metric("Routes",value.routes()));
+                    connected.set(value.connected());
+                    known.set(value.known());
+                    routes.set(value.routes());
                     discovery.setText(value.lanRunning()?"LAN discovery running":"LAN discovery not running");
                 }
-                freshness.setText("Updates automatically every 3 seconds");
-            },()->freshness.setText("Network statistics unavailable; retrying automatically"));
+                freshness.setVisible(false);
+            },()->{freshness.setText("Network statistics unavailable");freshness.setVisible(true);});
             form.button("Apply LAN discovery",() -> {
                 boolean enabled = lan.getActive();
                 panel.run(() -> { runtime.setLanDiscoveryEnabled(enabled); return null; },

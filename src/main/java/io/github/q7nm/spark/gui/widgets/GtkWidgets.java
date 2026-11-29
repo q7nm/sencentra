@@ -94,6 +94,7 @@ public final class GtkWidgets {
             return false;
         });
         dialog.present();
+        GtkMotion.fadeIn(content,160);
         cancel.grabFocus();
     }
 

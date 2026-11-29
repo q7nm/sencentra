@@ -35,6 +35,7 @@ public final class SettingsLayout {
         body.setSizeRequest(420,-1);
         body.setHalign(Align.FILL);
         body.setHexpand(true);
+        body.addCssClass("spark-settings-page");
         contentScroll.setPropagateNaturalWidth(false);
         shell.append(outer);
         window.setSizeRequest(760,440);
@@ -55,6 +56,10 @@ public final class SettingsLayout {
                     min-height: 24px;
                     box-shadow: none;
                     background-image: none;
+                    transition: background-color 160ms ease-out;
+                }
+                .spark-settings .spark-settings-nav:hover {
+                    background-color: alpha(currentColor, 0.075);
                 }
                 .spark-settings .spark-settings-nav.spark-selected {
                     background-color: alpha(currentColor, 0.13);
@@ -64,6 +69,12 @@ public final class SettingsLayout {
                     border: 1px solid alpha(currentColor, 0.10);
                     border-radius: 12px;
                     padding: 0;
+                }
+                .spark-settings .spark-settings-card button,
+                .spark-settings .spark-settings-card switch,
+                .spark-settings .spark-settings-card switch slider,
+                .spark-settings .spark-settings-card entry {
+                    transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                 }
                 .spark-settings .spark-settings-card entry {
                     border-radius: 8px;
@@ -75,6 +86,7 @@ public final class SettingsLayout {
                 }
                 .spark-settings .spark-usage progress {
                     min-width: 0;
+                    transition: background-color 200ms ease-out;
                     min-height: 8px;
                     border-radius: 5px;
                 }

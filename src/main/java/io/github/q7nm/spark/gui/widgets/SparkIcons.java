@@ -1,0 +1,90 @@
+package io.github.q7nm.spark.gui.widgets;
+
+import org.gnome.gdk.Texture;
+import org.gnome.gtk.Image;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.geom.Ellipse2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.EnumMap;
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
+
+public final class SparkIcons {
+    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY }
+    private static final EnumMap<Kind,Texture> CACHE=new EnumMap<>(Kind.class);
+    private SparkIcons() {}
+
+    public static Image create(Kind kind) {
+        Texture texture=CACHE.get(kind);
+        if(texture==null) {
+            try {
+                texture=Texture.fromBytes(render(kind));
+                CACHE.put(kind,texture);
+            } catch(Exception error) {
+                throw new IllegalStateException("Cannot create bundled icon",error);
+            }
+        }
+        Image icon=Image.fromPaintable(texture);
+        icon.setSizeRequest(18,18);
+        return icon;
+    }
+
+    private static byte[] render(Kind kind) throws IOException {
+        var image=new BufferedImage(36,36,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+            g.scale(1.5,1.5);
+            g.setColor(new Color(0x858c97));
+            g.setStroke(new BasicStroke(1.9f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            switch(kind) {
+                case NETWORK -> {
+                    round(g,3,3,18,12,2);line(g,12,15,12,20);line(g,7,20,17,20);
+                }
+                case PRIVACY -> {
+                    round(g,5,10,14,11,2);
+                    var p=new Path2D.Double();p.moveTo(8,10);p.lineTo(8,7);p.curveTo(8,2,16,2,16,7);p.lineTo(16,10);g.draw(p);
+                    line(g,12,14,12,17);
+                }
+                case BELL -> {
+                    var p=new Path2D.Double();p.moveTo(4,17);p.curveTo(7,14,6,12,6,9);p.curveTo(6,1,18,1,18,9);
+                    p.curveTo(18,12,17,14,20,17);p.closePath();g.draw(p);
+                    p.reset();p.moveTo(10,20);p.quadTo(12,23,14,20);g.draw(p);
+                }
+                case RELAY -> {
+                    line(g,3,7,21,7);line(g,17,3,21,7);line(g,17,11,21,7);
+                    line(g,21,17,3,17);line(g,7,13,3,17);line(g,7,21,3,17);
+                }
+                case STORAGE -> {
+                    round(g,3,4,18,16,3);line(g,3,13,21,13);
+                    g.fill(new Ellipse2D.Double(6,15.5,2.5,2.5));line(g,12,17,17,17);
+                }
+                case BACKUP -> {
+                    round(g,3,7,18,13,2);round(g,2,3,20,4,1);
+                    line(g,9,11,15,11);line(g,12,11,12,16);
+                }
+                case SECURITY -> {
+                    var p=new Path2D.Double();p.moveTo(12,2);p.lineTo(21,6);p.lineTo(21,11);
+                    p.curveTo(21,16,17,19,12,22);p.curveTo(7,19,3,16,3,11);p.lineTo(3,6);p.closePath();g.draw(p);
+                    line(g,8,12,11,15);line(g,11,15,16,9);
+                }
+            }
+        } finally {g.dispose();}
+        try {
+            var output=new ByteArrayOutputStream();
+            try(var stream=new MemoryCacheImageOutputStream(output)) {
+                if(!ImageIO.write(image,"png",stream))throw new IOException("PNG encoder unavailable");
+            }
+            return output.toByteArray();
+        } finally {image.flush();}
+    }
+    private static void line(Graphics2D g,int x1,int y1,int x2,int y2){g.drawLine(x1,y1,x2,y2);}
+    private static void round(Graphics2D g,int x,int y,int w,int h,int r){g.draw(new RoundRectangle2D.Double(x,y,w,h,r,r));}
+}

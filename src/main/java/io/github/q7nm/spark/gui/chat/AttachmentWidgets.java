@@ -15,6 +15,7 @@ final class AttachmentWidgets {
         final Label state = new Label("");
         final Label pauseOwner = new Label(" ");
         final ProgressBar progress = new ProgressBar();
+        final io.github.q7nm.spark.gui.widgets.GtkMotion.Progress progressMotion = new io.github.q7nm.spark.gui.widgets.GtkMotion.Progress(progress);
         final Label local = new Label(" ");
         final Button accept = Button.withLabel("Accept");
         final Button reject = Button.withLabel("Reject");
@@ -80,7 +81,7 @@ final class AttachmentWidgets {
                     : file.localPaused() && file.remotePaused() ? "Paused by both sides"
                     : file.localPaused() ? "Paused by you" : "Paused by the other peer");
             double fraction = file.size() == 0 ? 0 : (double) file.confirmedBytes() / file.size();
-            progress.setFraction(file.delivered() ? 1 : Math.min(0.99, fraction));
+            progressMotion.set(file.delivered() ? 1 : Math.min(0.99, fraction));
             progress.setText(file.delivered() ? "Verified delivery · " + bytes(file.size())
                     : file.phase() == FileAttachment.Phase.VERIFYING ? "Awaiting verification"
                     : bytes(file.confirmedBytes()) + " / " + bytes(file.size()));

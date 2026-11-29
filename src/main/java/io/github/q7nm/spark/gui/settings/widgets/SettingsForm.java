@@ -29,6 +29,7 @@ public final class SettingsForm {
         header.addCssClass("title-1");
         header.setMarginBottom(12);
         panel.body.append(header);
+        io.github.q7nm.spark.gui.widgets.GtkMotion.fadeIn(panel.body,180);
     }
     public void section(String title) {
         Label heading=label(title);
@@ -47,11 +48,19 @@ public final class SettingsForm {
     }
     public void append(Widget widget) {
         Box box=group();
-        if(box.getFirstChild()!=null)box.append(new Separator(Orientation.HORIZONTAL));
+        Separator separator=new Separator(Orientation.HORIZONTAL);
+        boolean hasPrevious=box.getFirstChild()!=null;
+        if(hasPrevious)box.append(separator);
         Box row=new Box(Orientation.VERTICAL,4);
         row.setMarginStart(16);row.setMarginEnd(16);row.setMarginTop(12);row.setMarginBottom(12);
         row.append(widget);
         box.append(row);
+        Runnable visibility=()->{
+            row.setVisible(widget.getVisible());
+            if(hasPrevious)separator.setVisible(widget.getVisible());
+        };
+        widget.onNotify("visible",ignored->visibility.run());
+        visibility.run();
     }
     private void row(String title,Widget control) {
         Box line=new Box(Orientation.HORIZONTAL,12);

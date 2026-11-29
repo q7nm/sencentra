@@ -215,6 +215,6 @@ public final class BackupSettingsPage {
         form.append(usage);
         panel.watchValue(usage,10000,service::usage,value -> usage.setText(value.available()
                 ? value.files()+" automatic archives · "+String.format(Locale.ROOT,"%.2f MiB",value.bytes()/1048576.0)
-                : "Backup directory unavailable"),()->usage.setText("Usage unavailable; retrying automatically"));
+                : "Backup directory unavailable"),()->usage.setText("Usage unavailable"));
     }
 }

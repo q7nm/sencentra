@@ -4,6 +4,7 @@ import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.settings.pages.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import org.gnome.gtk.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,31 +27,22 @@ public final class GtkSettings {
         title.addCssClass("title-2");
         title.setMarginBottom(16);
         panel.navigation.append(title);
-        add("Network","network-wired-symbolic",new NetworkSettingsPage(form)::show);
-        add("Privacy","changes-prevent-symbolic",new PrivacySettingsPage(form)::show);
-        add("Notifications","notification-active-symbolic",new NotificationsSettingsPage(form)::show,"notifications-symbolic","notification-symbolic","bell-symbolic","alarm-symbolic","notification-active","preferences-desktop-notification","dialog-information-symbolic");
-        add("Relay","network-transmit-receive-symbolic",new RelaySettingsPage(form)::show,"network-workgroup-symbolic","network-server-symbolic","network-transmit-receive","network-workgroup","network-server","network-wired-symbolic");
-        add("Files and storage","drive-harddisk-symbolic",new StorageSettingsPage(form)::show);
-        add("Backups","document-save-symbolic",()->new BackupSettingsPage(panel,runtime).show());
-        add("Security","security-high-symbolic",new SecuritySettingsPage(form)::show);
+        add("Network",SparkIcons.Kind.NETWORK,new NetworkSettingsPage(form)::show);
+        add("Privacy",SparkIcons.Kind.PRIVACY,new PrivacySettingsPage(form)::show);
+        add("Notifications",SparkIcons.Kind.BELL,new NotificationsSettingsPage(form)::show);
+        add("Relay",SparkIcons.Kind.RELAY,new RelaySettingsPage(form)::show);
+        add("Files and storage",SparkIcons.Kind.STORAGE,new StorageSettingsPage(form)::show);
+        add("Backups",SparkIcons.Kind.BACKUP,()->new BackupSettingsPage(panel,runtime).show());
+        add("Security",SparkIcons.Kind.SECURITY,new SecuritySettingsPage(form)::show);
         select(sections.keySet().iterator().next());
     }
-    private void add(String title,String iconName,Runnable page,String... alternatives) {
+    private void add(String title,SparkIcons.Kind kind,Runnable page) {
         Button button=new Button();
         Label caption=label(title);
         caption.setXalign(0);
         caption.setHexpand(true);
         Box row=new Box(Orientation.HORIZONTAL,10);
-        var theme=IconTheme.getForDisplay(panel.window.getDisplay());
-        String chosen=iconName;
-        if(!theme.hasIcon(chosen)) {
-            for(String alternative:alternatives) {
-                if(theme.hasIcon(alternative)) { chosen=alternative; break; }
-            }
-        }
-        Image icon=Image.fromIconName(theme.hasIcon(chosen)?chosen:"image-missing-symbolic");
-        icon.setPixelSize(18);
-        icon.setSizeRequest(18,18);
+        var icon=SparkIcons.create(kind);
         row.append(icon);
         row.append(caption);
         button.setChild(row);
