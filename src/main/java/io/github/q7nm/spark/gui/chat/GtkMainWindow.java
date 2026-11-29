@@ -253,6 +253,7 @@ public final class GtkMainWindow {
             stopTyping();
             activity.clearFocus();
             closed.set(true);
+            historyView.clearPhotos();
             unsubscribe.run();
             notifications.close();
             worker.execute(activity::stopTypingOnWorker);
@@ -818,6 +819,7 @@ public final class GtkMainWindow {
         activity.tick(selected,active,currentHistory,historyView.widget(),historyView.content(),
                 currentHistory?last.history():List.of(),historyView.messages());
         historyView.updateLatest(selected!=null);
+        if(selected!=null&&historyView.ready(selected))historyView.updatePhotos();
         if(currentHistory&&!loading&&!historyPrefetchFailed&&!actionPending&&!confirmationOpen
                 &&last.older()&&lastRequest.historyLimit()==historyLimit
                 &&historyLimit<Integer.MAX_VALUE-PAGE_SIZE-1&&historyView.nearTop()){

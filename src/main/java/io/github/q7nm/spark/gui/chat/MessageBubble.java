@@ -75,8 +75,11 @@ final class MessageBubble {
             });
             meta.append(mark);
         }
-        bubble.append(meta);row.append(bubble);
-        menu=new MessageMenu(bubble,()->actions.available(message),items->{
+        bubble.append(meta);
+        Box line=new Box(Orientation.VERTICAL,0);
+        line.setHexpand(true);line.setHalign(Align.FILL);line.setCanTarget(true);
+        line.append(bubble);row.append(line);
+        menu=new MessageMenu(line,bubble,()->actions.available(message),items->{
             items.add(REPLY,"Reply",()->actions.reply(message));
             if(message.text()!=null&&!message.text().isEmpty())
                 items.add(COPY,"Copy text",()->bubble.getClipboard().setText(message.text()));

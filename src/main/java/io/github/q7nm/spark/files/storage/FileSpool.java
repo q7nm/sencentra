@@ -690,6 +690,11 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized byte[] previewImage(String transferId)
             throws SQLException, IOException, GeneralSecurityException {
+        return previewImage(transferId,768);
+    }
+
+    public synchronized byte[] previewImage(String transferId,int maxEdge)
+            throws SQLException,IOException,GeneralSecurityException {
         ensureOpen();
         Row row = requireRow(transferId);
         if (row.state() != State.COMPLETE) throw new IOException("File is incomplete");
@@ -714,7 +719,7 @@ public final class FileSpool implements AutoCloseable {
                     }
                 };
                 streamVerified(transferId, secret, output, FileWorkProgress.NONE, Phase.VERIFYING);
-                return io.github.q7nm.spark.files.image.ImageCompression.preview(plain);
+                return io.github.q7nm.spark.files.image.ImageCompression.preview(plain,maxEdge);
             } finally { Arrays.fill(plain, (byte) 0); }
         }
     }

@@ -12,7 +12,12 @@ import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
 import java.util.function.Supplier;
 
 final class AttachmentWidgets {
-        final Button info=new Button();
+        final Box info=new Box(Orientation.VERTICAL,5);
+        private final Button card=new Button();
+        private final Button photo=new Button();
+        private final Stack photoContent=new Stack();
+        private final Picture picture=new Picture();
+        private org.gnome.gdk.Texture shown;
         private final Stack symbols=new Stack();
         private Runnable menuAction=()->{};
         final Label name = new Label("");
@@ -28,8 +33,24 @@ final class AttachmentWidgets {
 
         AttachmentWidgets(ConversationMessage message, Actions host, FileOperations files) {
             this.message=message;this.host=host;this.files=files;
-            info.addCssClass("spark-file-card");info.setHalign(Align.FILL);
-            info.setFocusOnClick(false);
+            card.addCssClass("spark-file-card");card.setHalign(Align.FILL);
+            card.setFocusOnClick(false);
+            if(message.attachment().photo()){
+                photo.addCssClass("spark-photo-card");photo.setFocusOnClick(false);
+                photo.setHalign(Align.FILL);photo.setTooltipText("Open photo");
+                picture.setCanShrink(true);picture.setSizeRequest(244,244);
+                Label loading=new Label("Loading photo…");
+                loading.addCssClass("dim-label");loading.setSizeRequest(244,244);
+                photoContent.setTransitionType(StackTransitionType.CROSSFADE);
+                photoContent.setTransitionDuration(GtkMotion.SHORT);
+                photoContent.addNamed(loading,"loading");photoContent.addNamed(picture,"image");
+                photoContent.setVisibleChildName("loading");
+                photo.setChild(photoContent);photo.setVisible(false);
+                photo.onClicked(()->{
+                    if(host.available(currentMessage())&&photoEligible())host.preview(currentMessage());
+                });
+                info.append(photo);
+            }
             Box row=new Box(Orientation.HORIZONTAL,10);
             Box symbol=new Box(Orientation.VERTICAL,0);
             symbol.addCssClass("spark-file-symbol");symbol.setSizeRequest(42,42);
@@ -54,11 +75,12 @@ final class AttachmentWidgets {
             progress.setShowText(true);progress.setHexpand(true);
             details.append(name);details.append(state);details.append(pauseOwner);
             details.append(progress);details.append(local);row.append(details);
-            info.setChild(row);info.onClicked(this::activate);
+            card.setChild(row);card.onClicked(this::activate);info.append(card);
             update(message.attachment());
         }
 
         void update(FileAttachment next) {
+            boolean previouslyEligible=file!=null&&photoEligible();
             file = next;
             UiUpdates.text(name,file.fileName());
             UiUpdates.text(state,switch(file.phase()){
@@ -73,7 +95,7 @@ final class AttachmentWidgets {
             }+" · "+bytes(file.size()));
             SparkIcons.Kind kind=primaryIcon();
             if(!kind.name().equals(symbols.getVisibleChildName()))symbols.setVisibleChildName(kind.name());
-            UiUpdates.tooltip(info,file.fileName()+" · "+primaryLabel());
+            UiUpdates.tooltip(card,file.fileName()+" · "+primaryLabel());
             pauseOwner.setText(file.phase() != FileAttachment.Phase.PAUSED ? " "
                     : file.localPaused() && file.remotePaused() ? "Paused by both sides"
                     : file.localPaused() ? "Paused by you" : "Paused by the other peer");
@@ -88,7 +110,43 @@ final class AttachmentWidgets {
             UiUpdates.visible(local,file.exported()||file.delivered()&&!file.localCopyAvailable());
             UiUpdates.visible(progress,file.phase()==FileAttachment.Phase.TRANSFERRING||file.phase()==FileAttachment.Phase.PAUSED
                     ||file.phase()==FileAttachment.Phase.VERIFYING);
+            if(!photoEligible()){
+                releasePhoto();
+                UiUpdates.visible(photo,false);UiUpdates.visible(card,true);
+            }else{
+                if(!previouslyEligible){
+                    photoContent.setVisibleChildName("loading");
+                    UiUpdates.visible(photo,true);
+                }
+                UiUpdates.visible(card,!photo.getVisible()||!file.delivered());
+            }
         }
+
+    boolean photoEligible(){return file.photo()&&GtkPanels.previewable(file);}
+    String photoId(){return file.transferId();}
+
+    void displayPhoto(PhotoCache cache,boolean visible){
+        if(!photoEligible())return;
+        if(!visible){releasePhoto();return;}
+        var texture=cache.get(file.transferId());
+        boolean failed=texture==null&&cache.failed(file.transferId());
+        UiUpdates.visible(photo,!failed);
+        UiUpdates.visible(card,failed||!file.delivered());
+        if(failed){releasePhoto();return;}
+        if(texture!=null){
+            if(!Objects.equals(shown,texture)){
+                picture.setPaintable(texture);shown=texture;
+            }
+            if(!"image".equals(photoContent.getVisibleChildName()))photoContent.setVisibleChildName("image");
+        }else{
+            if(!"loading".equals(photoContent.getVisibleChildName()))photoContent.setVisibleChildName("loading");
+            cache.request(message.peerId(),file.transferId());
+        }
+    }
+
+    void releasePhoto(){
+        if(shown!=null){picture.setPaintable(null);shown=null;}
+    }
 
     void onMenu(Runnable action){menuAction=Objects.requireNonNull(action);}
 
@@ -178,7 +236,8 @@ final class AttachmentWidgets {
                 && old.revision() == next.revision() && old.outgoing() == next.outgoing()
                 && old.forwarded() == next.forwarded()
                 && Objects.equals(old.replyToMessageId(), next.replyToMessageId())
-                && old.attachment().transferId().equals(next.attachment().transferId());
+                && old.attachment().transferId().equals(next.attachment().transferId())
+                && old.attachment().presentation()==next.attachment().presentation();
     }
 
 

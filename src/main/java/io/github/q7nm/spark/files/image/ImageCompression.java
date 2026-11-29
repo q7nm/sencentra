@@ -67,12 +67,17 @@ public final class ImageCompression {
     }
 
     public static byte[] preview(byte[] input) throws IOException {
+        return preview(input,768);
+    }
+
+    public static byte[] preview(byte[] input,int maxEdge) throws IOException {
+        if(maxEdge<32||maxEdge>MAX_EDGE)throw new IOException("Invalid preview size");
         if (input == null || input.length == 0 || input.length > MAX_INPUT_BYTES)
             throw new IOException("Image exceeds preview limit");
         Format format = inspect(input);
         BufferedImage decoded = decode(input, format.name());
         try {
-            BufferedImage scaled = scale(decoded, 768);
+            BufferedImage scaled = scale(decoded,maxEdge);
             try {
                 BufferedImage oriented = orient(scaled, format.orientation());
                 try {

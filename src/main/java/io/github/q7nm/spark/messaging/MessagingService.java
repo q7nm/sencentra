@@ -204,9 +204,14 @@ public class MessagingService {
     }
 
     public synchronized void queueFileOffer(FileManifest manifest,byte[] key,String caption,String replyToMessageId,boolean forwarded) throws Exception {
+        queueFileOffer(manifest,key,caption,replyToMessageId,forwarded,FileAttachmentMetadata.Presentation.DOCUMENT);
+    }
+
+    public synchronized void queueFileOffer(FileManifest manifest,byte[] key,String caption,String replyToMessageId,
+            boolean forwarded,FileAttachmentMetadata.Presentation presentation) throws Exception {
         if (!identity.nodeId().equals(manifest.sourceId())) throw new SecurityException("Wrong file author");
         validateReplyTarget(manifest.destinationId(), replyToMessageId);
-        try (var control = FileControl.offer(new FileAttachmentMetadata(manifest, caption, replyToMessageId,forwarded), key)) {
+        try (var control = FileControl.offer(new FileAttachmentMetadata(manifest,caption,replyToMessageId,forwarded,presentation), key)) {
             queueFileControl(manifest.destinationId(), manifest.transferId(), control);
         }
     }
@@ -638,6 +643,7 @@ public class MessagingService {
         try {
             plaintext = historyEncryptionService.decrypt(localPayload,
                     message.messageId(), message.sourceId(), message.destinationId());
+            if(!message.control())MessageContent.normalizeStoredForward(plaintext);
             encryptedPayload = encryptionService.encrypt(keys,
                     message.messageId(), message.sourceId(), message.destinationId(), plaintext);
         } finally {
@@ -1031,23 +1037,24 @@ public class MessagingService {
         byte[] plain=null;
         try {
             plain=historyEncryptionService.decrypt(sealed,transferId,row.sourceId(),row.destinationId());
-            var manifest=FileAttachmentMetadata.decode(plain).manifest();
-            if(!transferId.equals(manifest.transferId())) throw new GeneralSecurityException("Invalid attachment context");
-            return java.util.Optional.of(attachmentView(row,manifest));
+            var metadata=FileAttachmentMetadata.decode(plain);
+            if(!transferId.equals(metadata.manifest().transferId())) throw new GeneralSecurityException("Invalid attachment context");
+            return java.util.Optional.of(attachmentView(row,metadata));
         } finally {
             Arrays.fill(sealed,(byte)0);
             if(plain!=null) Arrays.fill(plain,(byte)0);
         }
     }
 
-    private FileAttachment attachmentView(MessageStorage.AttachmentRow row,FileManifest manifest) throws GeneralSecurityException {
+    private FileAttachment attachmentView(MessageStorage.AttachmentRow row,FileAttachmentMetadata metadata) throws GeneralSecurityException {
+        var manifest=metadata.manifest();
         if(!manifest.sourceId().equals(row.sourceId()) || !manifest.destinationId().equals(row.destinationId()))
             throw new GeneralSecurityException("Invalid attachment participants");
         boolean outgoing=identity.nodeId().equals(manifest.sourceId());
         return new FileAttachment(manifest.transferId(),manifest.fileName(),manifest.mediaType(),manifest.size(),
                 row.state(),row.delivered(),outgoing,outgoing?row.sourcePaused():row.destinationPaused(),
                 outgoing?row.destinationPaused():row.sourcePaused(),row.spoolState(),
-                row.confirmedBytes(manifest,outgoing),row.exported());
+                row.confirmedBytes(manifest,outgoing),row.exported(),metadata.presentation());
     }
 
     private ConversationMessage toAttachmentMessage(Message message, String peerId) throws Exception {
@@ -1081,7 +1088,7 @@ public class MessagingService {
                     Arrays.fill(encrypted, (byte) 0);
                 }
             }
-            var attachment = attachmentView(row,manifest);
+            var attachment = attachmentView(row,metadata);
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(), caption,
                     message.createdAt(), message.status(), identity.nodeId().equals(message.sourceId()), message.unread(),
                     metadata.replyToMessageId(), revision, attachment,metadata.forwarded());

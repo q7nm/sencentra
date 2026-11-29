@@ -20,6 +20,7 @@ final class ChatHistory {
     private final AtomicBoolean closed;
     private final Actions actions;
     private final FileOperations files;
+    private final PhotoCache photos;
     private final Box messages = new Box(Orientation.VERTICAL, 4);
     private final Box content=new Box(Orientation.VERTICAL,8);
     private final Map<String,MessageBubble> bubbles=new LinkedHashMap<>();
@@ -40,6 +41,7 @@ final class ChatHistory {
 
     ChatHistory(AtomicBoolean closed,Actions actions,FileOperations files) {
         this.closed=closed;this.actions=actions;this.files=files;
+        photos=new PhotoCache(files,closed);
         historyScroll=new ScrolledWindow();
         historyScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         historyScroll.setOverlayScrolling(false);
@@ -141,6 +143,7 @@ final class ChatHistory {
     }
 
     void reset() {
+        clearPhotos();
         clearMessages();
         pendingScroll=null;scrollGeneration++;
         initialized=false;lastHistory=List.of();forceBottomPeer=null;jumpMessage=null;
@@ -157,6 +160,29 @@ final class ChatHistory {
         forceBottomPeer=null;
     }
 
+    void updatePhotos(){
+        if(closed.get()||!initialized||!historyScroll.getMapped()||scrollPending())return;
+        var adjustment=historyScroll.getVadjustment();
+        double top=adjustment.getValue()-adjustment.getLower(),height=adjustment.getPageSize();
+        if(height<=0)return;
+        try(var arena=java.lang.foreign.Arena.ofConfined()){
+            var bounds=new org.gnome.graphene.Rect(arena);
+            for(var entry:attachmentWidgets.entrySet()){
+                AttachmentWidgets attachment=entry.getValue();
+                if(!attachment.photoEligible())continue;
+                MessageBubble bubble=bubbles.get(entry.getKey());
+                boolean visible=bubble!=null&&bubble.bubble.getMapped()&&bubble.bubble.computeBounds(content,bounds)
+                        &&bounds.getY()+bounds.getHeight()>=top-160&&bounds.getY()<=top+height+160;
+                attachment.displayPhoto(photos,visible);
+            }
+        }
+    }
+
+    void clearPhotos(){
+        photos.clear();
+        for(AttachmentWidgets widget:attachmentWidgets.values())widget.releasePhoto();
+    }
+
     void render(String peer,List<ConversationMessage> history,String highlight) {
         boolean force=peer!=null&&peer.equals(forceBottomPeer);
         if(force || !initialized || !Objects.equals(lastPeer,peer) || !sameDisplay(history,lastHistory)){
@@ -165,6 +191,10 @@ final class ChatHistory {
             lastPeer=peer;initialized=true;
         }
         lastHistory=List.copyOf(history);
+        Set<String> eligible=new HashSet<>();
+        for(AttachmentWidgets attachment:attachmentWidgets.values())
+            if(attachment.photoEligible())eligible.add(attachment.photoId());
+        photos.retain(eligible);
         if(jumpMessage!=null){
             String target=jumpMessage;jumpMessage=null;
             jumpToMessage(target);
@@ -239,7 +269,8 @@ final class ChatHistory {
                     var removed=bubbles.remove(item.getKey());
                     if(removed!=null)removed.menu.dispose();
                     messages.remove(item.getValue());
-                    attachmentWidgets.remove(item.getKey());
+                    var oldAttachment=attachmentWidgets.remove(item.getKey());
+                    if(oldAttachment!=null)oldAttachment.releasePhoto();
                     iterator.remove();
                 }
             }
@@ -255,7 +286,8 @@ final class ChatHistory {
                 if (widget != null && attachment != null && AttachmentWidgets.canUpdateAttachment(prior, message)) {
                     if(prior!=null&&!Objects.equals(prior.attachment(),message.attachment()))attachment.update(message.attachment());
                 } else if (widget == null || !sameDisplay(message,prior)) {
-                    attachmentWidgets.remove(id);
+                    var oldAttachment=attachmentWidgets.remove(id);
+                    if(oldAttachment!=null)oldAttachment.releasePhoto();
                     var removed=bubbles.remove(id);
                     if(removed!=null)removed.menu.dispose();
                     if (widget != null) messages.remove(widget);
@@ -333,6 +365,7 @@ final class ChatHistory {
 
     private void clearMessages(){
         for(MessageBubble bubble:bubbles.values())bubble.menu.dispose();
+        for(AttachmentWidgets attachment:attachmentWidgets.values())attachment.releasePhoto();
         bubbles.clear();clear(messages);
         messageWidgets.clear();attachmentWidgets.clear();
     }

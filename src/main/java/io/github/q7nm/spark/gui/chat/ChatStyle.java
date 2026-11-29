@@ -71,6 +71,14 @@ final class ChatStyle {
                     border-radius: 22px; padding: 5px;
                 }
                 .spark-file-name { font-weight: 600; }
+                .spark-photo-card {
+                    border: none; box-shadow: none; background-image: none;
+                    background-color: alpha(currentColor,0.055);
+                    border-radius: 10px; padding: 3px;
+                    transition: background-color 160ms ease-out;
+                }
+                .spark-photo-card:hover { background-color: alpha(currentColor,0.12); }
+                .spark-photo-card picture { border-radius: 8px; }
                 .spark-chat-latest {
                     border-radius: 24px; padding: 8px;
                     transition: background-color 160ms ease-out, box-shadow 160ms ease-out;

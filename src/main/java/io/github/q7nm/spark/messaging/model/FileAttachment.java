@@ -1,12 +1,23 @@
 package io.github.q7nm.spark.messaging.model;
 
+import io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation;
+
 public record FileAttachment(String transferId, String fileName, String mediaType, long size,
         String state, boolean delivered, boolean outgoing, boolean localPaused, boolean remotePaused,
-        String spoolState, long confirmedBytes, boolean exported) {
+        String spoolState, long confirmedBytes, boolean exported,Presentation presentation) {
+    public FileAttachment(String transferId,String fileName,String mediaType,long size,String state,
+            boolean delivered,boolean outgoing,boolean localPaused,boolean remotePaused,
+            String spoolState,long confirmedBytes,boolean exported){
+        this(transferId,fileName,mediaType,size,state,delivered,outgoing,localPaused,remotePaused,
+                spoolState,confirmedBytes,exported,Presentation.DOCUMENT);
+    }
+
+    public boolean photo(){return presentation==Presentation.PHOTO;}
 
     public enum Phase { PENDING, TRANSFERRING, PAUSED, VERIFYING, DELIVERED, REJECTED, CANCELLED, EXPIRED }
 
     public FileAttachment {
+        java.util.Objects.requireNonNull(presentation);
         if(size<0 || confirmedBytes<0 || confirmedBytes>size || delivered && confirmedBytes!=size)
             throw new IllegalArgumentException("Invalid file progress");
     }

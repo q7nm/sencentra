@@ -91,6 +91,7 @@ public final class OfflineDeliveryService {
         byte[] serialized;
         try {
             plaintext = history.decrypt(localPayload, message.messageId(), localId, message.destinationId());
+            if(!message.control())io.github.q7nm.spark.messaging.model.MessageContent.normalizeStoredForward(plaintext);
             var envelope = encryption.encrypt(message.messageId(), message.destinationId(),
                     message.createdAt(), plaintext, recipient.get());
             serialized = mapper.writeValueAsBytes(envelope);

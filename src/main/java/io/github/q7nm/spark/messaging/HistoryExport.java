@@ -20,7 +20,7 @@ import java.util.Objects;
 public final class HistoryExport {
     public enum Format { TXT, JSON }
     public record Result(Path path, long messages) {}
-    private record Attachment(String fileName,String mediaType,long size) {}
+    private record Attachment(String fileName,String mediaType,long size,String presentation) {}
     private record Entry(String id,String source,String destination,long createdAt,String status,
                          String text,String replyTo,long revision,Attachment attachment,boolean forwarded) {}
 
@@ -82,7 +82,7 @@ public final class HistoryExport {
                 text=metadata.caption();
                 reply=metadata.replyToMessageId();
                 forwarded=metadata.forwarded();
-                file=new Attachment(manifest.fileName(),manifest.mediaType(),manifest.size());
+                file=new Attachment(manifest.fileName(),manifest.mediaType(),manifest.size(),metadata.presentation().name());
             } else {
                 plain=crypto.decrypt(row.payload(),row.messageId(),row.sourceId(),row.destinationId());
                 var content=MessageContent.decode(plain).validateFor(row.messageId());
@@ -150,6 +150,7 @@ public final class HistoryExport {
             json.writeStringField("fileName",entry.attachment().fileName());
             json.writeStringField("mediaType",entry.attachment().mediaType());
             json.writeNumberField("size",entry.attachment().size());
+            json.writeStringField("presentation",entry.attachment().presentation());
             json.writeEndObject();
         }
         json.writeEndObject();

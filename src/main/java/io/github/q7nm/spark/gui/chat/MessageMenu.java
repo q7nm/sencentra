@@ -12,12 +12,13 @@ final class MessageMenu {
     interface Items {void add(SparkIcons.Kind icon,String title,Runnable action);}
 
     private final Box anchor;
+    private final Box popupAnchor;
     private final BooleanSupplier available;
     private final Consumer<Items> populate;
     private Popover active;
 
-    MessageMenu(Box anchor,BooleanSupplier available,Consumer<Items> populate){
-        this.anchor=anchor;this.available=available;this.populate=populate;
+    MessageMenu(Box anchor,Box popupAnchor,BooleanSupplier available,Consumer<Items> populate){
+        this.anchor=anchor;this.popupAnchor=popupAnchor;this.available=available;this.populate=populate;
         anchor.setFocusable(true);
         GestureClick click=new GestureClick();
         click.setButton(3);click.setPropagationPhase(PropagationPhase.CAPTURE);
@@ -61,7 +62,7 @@ final class MessageMenu {
         });
         if(items.getFirstChild()==null)return;
         active=popup;
-        popup.setChild(items);popup.setParent(anchor);
+        popup.setChild(items);popup.setParent(popupAnchor);
         popup.onClosed(()->{
             if(active==popup){
                 active=null;

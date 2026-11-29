@@ -18,7 +18,13 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     private static final byte READ = 2;
     private static final byte EDIT = 3;
     private static final byte DELETE = 4;
-    private static final byte FORWARDED = 5;
+    private static final byte LEGACY_FORWARDED=5;
+    private static final byte FORWARDED=12;
+
+    public static void normalizeStoredForward(byte[] data){
+        if(data!=null&&data.length>HEADER_BYTES&&data[0]==(byte)0xff&&data[1]=='S'&&data[2]=='P'
+                &&data[3]==LEGACY_FORWARDED)data[3]=FORWARDED;
+    }
 
     public MessageContent(String text,String replyToMessageId,String readMessageId,String editMessageId,long revision,String deleteMessageId) {
         this(text,replyToMessageId,readMessageId,editMessageId,revision,deleteMessageId,false);
@@ -121,7 +127,7 @@ public record MessageContent(String text, String replyToMessageId, String readMe
         }
         byte type = buffer.get();
         if (type == TEXT) return new MessageContent(decodeText(buffer), null);
-        if (type == FORWARDED) return forwarded(decodeText(buffer));
+        if (type == FORWARDED || type == LEGACY_FORWARDED) return forwarded(decodeText(buffer));
         if (type != READ && type != REPLY && type != EDIT && type != DELETE) {
             throw new IllegalArgumentException("Unknown message content type");
         }

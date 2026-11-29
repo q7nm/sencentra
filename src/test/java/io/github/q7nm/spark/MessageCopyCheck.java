@@ -75,6 +75,13 @@ public final class MessageCopyCheck {
                         && copy.sourceId().equals(local) && !forwarded.equals(edited),"Forward semantics");
                 byte[] plain=history.decrypt(storage.findMessageById(forwarded).orElseThrow().localPayload(),forwarded,local,other);
                 check(MessageContent.decode(plain).forwarded(),"Forward wire flag");
+                check(!io.github.q7nm.spark.protocol.payload.files.FileControl.matches(plain),"Forward collides with file control");
+                byte[] legacy=plain.clone();
+                legacy[3]=5;
+                check(MessageContent.decode(legacy).forwarded(),"Legacy local forwarded history");
+                MessageContent.normalizeStoredForward(legacy);
+                check(Arrays.equals(legacy,plain),"Legacy queued forward normalization");
+                Arrays.fill(legacy,(byte)0);
                 Arrays.fill(plain,(byte)0);
                 String fromPeer=messaging.forwardText(peer,incoming,other);
                 check(messaging.messageForCopy(other,fromPeer).forwarded(),"Incoming forward");
@@ -101,8 +108,27 @@ public final class MessageCopyCheck {
                     try { check(!Arrays.equals(key,copiedKey),"File key reused"); }
                     finally { Arrays.fill(copiedKey,(byte)0); }
                     var copied=messaging.messageForCopy(other,forwardedFile.transferId());
-                    check(copied.forwarded() && copied.text().equals("caption") && copied.attachment().fileName().equals("image.png"),
-                            "Forwarded attachment metadata");
+                    check(copied.forwarded() && copied.text().equals("caption") && copied.attachment().fileName().equals("image.png")
+                            && !copied.attachment().photo(),"Forwarded attachment metadata");
+                    var png=root.resolve("valid.png");
+                    var raster=new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB);
+                    javax.imageio.ImageIO.write(raster,"png",png.toFile());raster.flush();
+                    var photo=transfers.offerImage(peer,png,io.github.q7nm.spark.files.image.ImageCompression.Mode.COMPRESSED,"photo caption",null);
+                    var document=transfers.offerImage(peer,png,io.github.q7nm.spark.files.image.ImageCompression.Mode.ORIGINAL,"document caption",null);
+                    check(messaging.messageForCopy(peer,photo.transferId()).attachment().photo(),"Photo presentation lost in history");
+                    check(!messaging.messageForCopy(peer,document.transferId()).attachment().photo(),"Original image is not document");
+                    try(var offer=messaging.readFileOffer(photo.transferId())){
+                        check(offer.attachment().presentation()==io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation.PHOTO,"Photo wire metadata");
+                        byte[] encoded=offer.encode();
+                        try(var decoded=io.github.q7nm.spark.protocol.payload.files.FileControl.decode(encoded)){
+                            check(decoded.attachment().equals(offer.attachment()),"Photo offer round trip");
+                        }finally{Arrays.fill(encoded,(byte)0);}
+                    }
+                    var photoCopy=transfers.copyAttachment(peer,photo.transferId(),other,false,FileWorkProgress.NONE);
+                    check(messaging.messageForCopy(other,photoCopy.transferId()).attachment().photo(),"Forward photo presentation");
+                    var photoBytes=transfers.previewImage(other,photoCopy.transferId());
+                    check(photoBytes.length>0,"Verified photo preview");
+                    Arrays.fill(photoBytes,(byte)0);
                     Path output=root.resolve("forwarded.png");
                     spool.export(forwardedFile.transferId(),output);
                     check(Arrays.equals(data,Files.readAllBytes(output)),"Forwarded bytes changed");

@@ -109,7 +109,8 @@ public final class FileTransferService implements AutoCloseable {
         FileWorkProgress.report(progress,FileWorkProgress.Phase.COMPRESSING,0,-1);
         try(var image=ImageCompression.compress(source)) {
             return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType(),progress),
-                    caption,replyToMessageId,progress);
+                    caption,replyToMessageId,progress,false,
+                    io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation.PHOTO);
         }
     }
 
@@ -129,7 +130,7 @@ public final class FileTransferService implements AutoCloseable {
         var manifest=spool.copyOutgoing(id,destination,progress);
         try {
             messaging.messageForCopy(peer,id);
-            return publish(manifest,original.text(),null,progress,!retry || original.forwarded());
+            return publish(manifest,original.text(),null,progress,!retry||original.forwarded(),original.attachment().presentation());
         } catch(Exception e) {
             try { spool.discard(manifest.transferId()); }
             catch(SQLException cleanup) { e.addSuppressed(cleanup); }
@@ -138,15 +139,17 @@ public final class FileTransferService implements AutoCloseable {
     }
 
     private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress) throws Exception {
-        return publish(manifest,caption,replyToMessageId,progress,false);
+        return publish(manifest,caption,replyToMessageId,progress,false,
+                io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation.DOCUMENT);
     }
 
-    private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress,boolean forwarded) throws Exception {
+    private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress,
+            boolean forwarded,io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation presentation) throws Exception {
         byte[] key = null;
         try {
             FileWorkProgress.report(progress,FileWorkProgress.Phase.PUBLISHING,0,-1);
             key = spool.copyFileKey(manifest.transferId());
-            messaging.queueFileOffer(manifest, key, caption, replyToMessageId,forwarded);
+            messaging.queueFileOffer(manifest,key,caption,replyToMessageId,forwarded,presentation);
             return manifest;
         } catch (Exception exception) {
             try { spool.discard(manifest.transferId()); }
@@ -157,14 +160,18 @@ public final class FileTransferService implements AutoCloseable {
         }
     }
 
-    public synchronized byte[] previewImage(String peer, String transferId) throws Exception {
+    public synchronized byte[] previewImage(String peer,String transferId) throws Exception {
+        return previewImage(peer,transferId,768);
+    }
+
+    public synchronized byte[] previewImage(String peer,String transferId,int maxEdge) throws Exception {
         ensureOpen();
         var original = messaging.messageForCopy(peer, transferId);
         var attachment = original.attachment();
         if (attachment == null || !attachment.localCopyAvailable()
                 || (!attachment.outgoing() && !attachment.delivered()))
             throw new IllegalArgumentException("Verified image copy unavailable");
-        return spool.previewImage(transferId);
+        return spool.previewImage(transferId,maxEdge);
     }
 
     public java.util.Optional<io.github.q7nm.spark.messaging.model.FileAttachment> attachment(String transferId) throws Exception {

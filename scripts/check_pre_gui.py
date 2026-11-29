@@ -1261,7 +1261,14 @@ def run_text_relay(classpath):
                 node.command("connect 127.0.0.1 "+str(r.port))
             wait("recipient known",lambda:a.scalar(
                 "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?",b.node_id)==1)
-            delivered(a,b,send(a,b,"before-relay-change"))
+            original=send(a,b,"before-relay-change")
+            delivered(a,b,original)
+            before={row[0] for row in b.rows("SELECT message_id FROM messages WHERE control=0")}
+            b.command("forward "+a.node_id+" "+original+" "+a.node_id)
+            forwarded=wait("forwarded text queued",lambda:next((row[0] for row in b.rows(
+                "SELECT message_id FROM messages WHERE control=0 AND destination_id=?",a.node_id)
+                if row[0] not in before),None))
+            delivered(b,a,forwarded)
             r.command("text-relay off")
             wait("relay disabled",lambda:r.scalar("SELECT setting_value FROM settings WHERE setting_key='text_relay_policy'")=="1:0:0:0")
             delivered(r,a,send(r,a,"own-message-still-works"))
