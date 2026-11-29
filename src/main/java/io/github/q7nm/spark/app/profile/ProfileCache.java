@@ -29,7 +29,7 @@ public final class ProfileCache {
             profiles.remove(peer);
             states.put(peer,AvatarState.WITHDRAWN);
         }else{
-            ProfileDetails value=result.orElseThrow();
+            ProfileDetails value=Objects.requireNonNull(result.orElseThrow());
             if(!Objects.equals(before.details().orElse(null),value))profiles.put(peer,value);
             if(value.hasAvatar())states.put(peer,AvatarState.HAS_AVATAR);
             else states.put(peer,AvatarState.NO_AVATAR);
