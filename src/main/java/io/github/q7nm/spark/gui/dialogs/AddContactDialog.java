@@ -46,6 +46,7 @@ final class AddContactDialog {
 
         Box advanced=new Box(Orientation.VERTICAL,4);
         Box connection=FormFields.card();
+        connection.setMarginTop(8);
         Box addressRow=new Box(Orientation.HORIZONTAL,10);
         Box addressField=new Box(Orientation.VERTICAL,4);
         addressField.setHexpand(true);

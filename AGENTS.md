@@ -1108,3 +1108,7 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.10.2D discovery connection indicator
 
 - Parent 4062724. Owner noticed disconnected nodes remain in Discovered nodes. Existing poll reads local persisted directory with live directlyConnected flag; absence of visual indicator hid state changes. Keep known/offline nodes; do not claim remote online status from absence/presence of a direct link. Add fixed-size green dot for authenticated direct connection, smoothly animated via CSS, and explicit tooltip plus short list description. No direct or remote probing added. DirectoryCheck now tests disconnect/reconnect without removing persisted identity. Native appearance and CI still need verification.
+
+### Журнал: 23.10.2D advanced connection spacing
+
+- Parent 2d04e7b. Add 8 px top margin to the connection settings card inside the animated Revealer child, matching the form's vertical spacing. Keep the collapsed section compact without an external spacer. No logic changes. Native visual verification pending.
