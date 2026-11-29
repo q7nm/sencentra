@@ -7,7 +7,7 @@ import shutil
 import cairosvg
 from PIL import Image
 
-APP_ID = "io.github.q7nm.spark"
+APP_ID = "io.github.q7nm.spark-p2p"
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src/main/resources/icons/hicolor"
 COLOR = SOURCE / "scalable/apps" / f"{APP_ID}.svg"

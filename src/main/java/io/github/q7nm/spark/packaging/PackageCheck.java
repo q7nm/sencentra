@@ -37,7 +37,7 @@ public final class PackageCheck {
         }
         if(Arrays.asList(args).contains("--gui")){
             var clicked=new java.util.concurrent.atomic.AtomicBoolean();
-            Application application=new Application("io.github.q7nm.spark.packagecheck",ApplicationFlags.NON_UNIQUE);
+            Application application=new Application(io.github.q7nm.spark.gui.GtkApplication.APPLICATION_ID,ApplicationFlags.NON_UNIQUE);
             application.onActivate(()->{
                 ApplicationWindow window=new ApplicationWindow(application);
                 window.setTitle("SPARK package check");

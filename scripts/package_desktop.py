@@ -379,7 +379,7 @@ def main():
         "--dest", image_root, "--runtime-image", runtime,
         "--java-options", "-Dspark.bundle.root=$APPDIR"]
     if args.platform == "macos":
-        command += ["--mac-package-name", "SPARK", "--mac-package-identifier", "io.github.q7nm.spark"]
+        command += ["--mac-package-name", "SPARK", "--mac-package-identifier", "io.github.q7nm.spark-p2p"]
     run(*command)
 
     image = image_root / ("SPARK.app" if args.platform == "macos" else "SPARK")

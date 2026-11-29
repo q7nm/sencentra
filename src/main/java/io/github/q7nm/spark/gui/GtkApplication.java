@@ -29,6 +29,8 @@ import java.util.function.BooleanSupplier;
 
 public final class GtkApplication {
 
+    public static final String APPLICATION_ID = "io.github.q7nm.spark-p2p";
+
     private GtkApplication() {
     }
 
@@ -47,7 +49,7 @@ public final class GtkApplication {
     }
 
     public static void run(BooleanSupplier vaultExists, Startup startup, Restore restore) throws Exception {
-        Application application = new Application("io.github.q7nm.spark", ApplicationFlags.NON_UNIQUE);
+        Application application = new Application(APPLICATION_ID, ApplicationFlags.NON_UNIQUE);
         AtomicReference<Session> session = new AtomicReference<>();
         ApplicationWindow[] active = new ApplicationWindow[1];
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SPARK
+Comment=Decentralized peer-to-peer messaging
+Exec=spark-p2p
+Icon=io.github.q7nm.spark-p2p
+Terminal=false
+Categories=Network;InstantMessaging;
+Keywords=Chat;Messaging;P2P;Encryption;File sharing;

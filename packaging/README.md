@@ -29,3 +29,7 @@ The original Java dependency JARs remain intact in SPARK.jar, including their up
 - Maven dependencies: https://repo.maven.apache.org/maven2/
 
 Before public distribution, review all third-party license/source obligations and verify the corresponding source for the exact shipped versions is available. These packages do not claim independent security certification or compatibility with all host versions.
+
+## Future Linux desktop integration
+
+The application ID is `io.github.q7nm.spark-p2p`. Upstream AppStream metadata, desktop entry and icon resources are documented in [linux/README.md](linux/README.md) and [icons/README.md](icons/README.md). These files are not yet installed by the portable package.
