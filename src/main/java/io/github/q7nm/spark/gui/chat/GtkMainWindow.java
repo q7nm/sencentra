@@ -241,6 +241,11 @@ public final class GtkMainWindow {
             updateConversationActivity();
             return true;
         });
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,10000,()->{
+            if(closed.get())return false;
+            if(last!=null)prioritizeProfiles(last);
+            return true;
+        });
         updateComposer();
         root.setEndChild(chat);
         root.setResizeStartChild(false);
@@ -474,7 +479,15 @@ public final class GtkMainWindow {
         historyView.render(request.peerId(),request.historyOffset(),snapshot.history(),highlightedMessage);
         last = snapshot;
         lastRequest = request;
+        prioritizeProfiles(snapshot);
         updateComposer();
+    }
+
+    private void prioritizeProfiles(Snapshot snapshot){
+        var peers=new java.util.ArrayList<String>();
+        if(selected!=null)peers.add(selected);
+        for(Row row:snapshot.rows())peers.add(row.peerId());
+        runtime.prioritizePeerProfiles(peers);
     }
 
     private void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String message) {

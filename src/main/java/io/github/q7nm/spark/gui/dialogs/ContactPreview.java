@@ -120,8 +120,10 @@ final class ContactPreview {
         known=result.known();
         autoName(result.name());
         showAvatar(result.avatar());
-        if(result.shared())status.setText("Profile found");
-        else if(allowNetwork&&attempted!=expected){
+        if(result.shared()){
+            status.setText("Profile found");
+            if(allowNetwork)request(expected,peer);
+        }else if(allowNetwork&&attempted!=expected){
             status.setText(known?"Known node · looking for profile…":"Looking for node…");
             request(expected,peer);
         }else status.setText(known?"Known node · profile unavailable":"Node not found yet");

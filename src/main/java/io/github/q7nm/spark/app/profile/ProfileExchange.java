@@ -40,6 +40,9 @@ public final class ProfileExchange implements AutoCloseable {
     private final MessageSignatureService signatures=new MessageSignatureService();
     private final Map<String,Pending> pending=new HashMap<>();
     private final ProfileCache cache=new ProfileCache(256,8192);
+    private final ProfileCacheStorage storage;
+    private final Object persistenceLock=new Object();
+    private final LinkedHashSet<String> persisted=new LinkedHashSet<>();
     private final Map<String,Long> recent=new HashMap<>();
     private final Map<String,Long> requested=new HashMap<>();
     private final ArrayDeque<Long> replies=new ArrayDeque<>();
@@ -54,12 +57,19 @@ public final class ProfileExchange implements AutoCloseable {
 
     public void setPrivacy(io.github.q7nm.spark.app.privacy.PrivacyService value) {
         privacy=Objects.requireNonNull(value);
+        try{
+            var saved=storage.load(value::isBlocked);
+            for(var entry:saved.entrySet()){
+                cache.update(entry.getKey(),Optional.of(entry.getValue()));
+                persisted.add(entry.getKey());
+            }
+        }catch(Exception error){System.err.println("[spark] Remote profile cache could not be loaded");}
     }
 
     private boolean blocked(String peer) { return privacy!=null && privacy.isBlocked(peer); }
 
     public ProfileExchange(NodeIdentity identity,ProfileService profile,ContactStorage contacts,PeerStorage peers,
-                           E2ESessionAccess sessions,DataRoutingService routing,ObjectMapper mapper,Runnable changed) {
+                           E2ESessionAccess sessions,DataRoutingService routing,ObjectMapper mapper,ProfileCacheStorage storage,Runnable changed) {
         this.identity=Objects.requireNonNull(identity);
         this.profile=Objects.requireNonNull(profile);
         this.contacts=Objects.requireNonNull(contacts);
@@ -67,6 +77,7 @@ public final class ProfileExchange implements AutoCloseable {
         this.sessions=Objects.requireNonNull(sessions);
         this.routing=Objects.requireNonNull(routing);
         this.mapper=Objects.requireNonNull(mapper);
+        this.storage=Objects.requireNonNull(storage);
         this.changed=Objects.requireNonNull(changed);
     }
 
@@ -159,8 +170,34 @@ public final class ProfileExchange implements AutoCloseable {
             pending.remove(packet.sourceId());
             updated=cache.update(packet.sourceId(),result);
         }
+        persist(packet.sourceId(),result,updated);
         item.future().complete(result);
         if(updated)try { changed.run(); } catch(RuntimeException ignored) {}
+    }
+
+    public void forgetBlocked(String peer){
+        if(!valid(peer))return;
+        synchronized(this){cache.update(peer,Optional.empty());}
+        persist(peer,Optional.empty(),true);
+    }
+
+    private void persist(String peer,Optional<ProfileDetails> result,boolean updated){
+        synchronized(persistenceLock){
+            if(closed)return;
+            try{
+                if(blocked(peer)||result.isEmpty()){
+                    storage.remove(peer);
+                    persisted.remove(peer);
+                }else if(updated||!persisted.contains(peer)){
+                    storage.save(peer,result.orElseThrow());
+                    persisted.remove(peer);persisted.add(peer);
+                    while(persisted.size()>256)persisted.removeFirst();
+                }
+            }catch(Exception error){
+                persisted.remove(peer);
+                System.err.println("[spark] Remote profile cache could not be updated");
+            }
+        }
     }
 
     private void send(String peer,String id,PacketType type,byte[] plain,List<String> path) throws Exception {
@@ -244,6 +281,7 @@ public final class ProfileExchange implements AutoCloseable {
             pending.clear();cache.clear();recent.clear();requested.clear();replies.clear();
             worker.shutdownNow();
         }
+        synchronized(persistenceLock){persisted.clear();}
         for(var item:items) item.future().completeExceptionally(new CancellationException("Profile exchange closed"));
     }
 }

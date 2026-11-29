@@ -115,7 +115,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final TypingService typingService;
     private final io.github.q7nm.spark.app.profile.ProfileExchange profileExchange;
     private int profileRefreshOffset;
-    private java.util.concurrent.CompletionStage<?> contactProfileRefresh;
+    private final io.github.q7nm.spark.app.profile.ProfileRefreshQueue profileRefresh=new io.github.q7nm.spark.app.profile.ProfileRefreshQueue();
     private final FileTransferService fileTransfers;
     private final FileOperations fileOperations;
     private final LiveFileTransferService liveFiles;
@@ -337,6 +337,7 @@ public final class NodeRuntime implements AutoCloseable {
         typingService.setPrivacy(privacy);
         this.profileExchange = new io.github.q7nm.spark.app.profile.ProfileExchange(identity,profileService,contactStorage,peerStorage,
                 sessionCoordinator::findSession,packetDispatcher.getDataRoutingService(),objectMapper,
+                new io.github.q7nm.spark.app.profile.ProfileCacheStorage(databaseManager,vaultManager,identity.nodeId()),
                 () -> events.publish(new AppEvent.ProfileChanged()));
 
         profileExchange.setPrivacy(privacy);
@@ -448,7 +449,7 @@ public final class NodeRuntime implements AutoCloseable {
                 TimeUnit.MILLISECONDS);
         heartbeat.scheduleWithFixedDelay(typingService::expire, 1, 1, TimeUnit.SECONDS);
         heartbeat.scheduleWithFixedDelay(profileExchange::expire, 1, 1, TimeUnit.SECONDS);
-        heartbeat.scheduleWithFixedDelay(this::refreshContactProfiles, 15, 10, TimeUnit.SECONDS);
+        heartbeat.scheduleWithFixedDelay(this::refreshContactProfiles, 1, 3, TimeUnit.SECONDS);
         chatService.start();
         offlineInbox.start();
         fileTransfers.start();
@@ -458,26 +459,25 @@ public final class NodeRuntime implements AutoCloseable {
         events.publish(new AppEvent.NetworkChanged());
     }
 
+    public void prioritizePeerProfiles(java.util.Collection<String> peers){
+        if(!closed)profileRefresh.offer(peers);
+    }
+
     private void refreshContactProfiles() {
-        if (closed || (contactProfileRefresh != null && !contactProfileRefresh.toCompletableFuture().isDone())) return;
-        try {
-            var page = contactService.getContacts("", 16, profileRefreshOffset);
-            if (page.isEmpty()) {
-                profileRefreshOffset = 0;
-                return;
+        if(closed)return;
+        try{
+            profileRefresh.offerBackground(getConnectedPeerIds());
+            var page=contactService.getContacts("",16,profileRefreshOffset);
+            var reachable=new ArrayList<String>();
+            for(var contact:page){
+                String peer=contact.nodeId();
+                if(!privacy.isBlocked(peer)&&(contact.directlyConnected()||chatService.findRoute(peer).isPresent()))
+                    reachable.add(peer);
             }
-            for (var contact : page) {
-                profileRefreshOffset++;
-                String peer = contact.nodeId();
-                if (privacy.isBlocked(peer)) continue;
-                if (!contact.directlyConnected() && chatService.findRoute(peer).isEmpty()) continue;
-                contactProfileRefresh = requestPeerProfile(peer);
-                return;
-            }
-            if (page.size() < 16) profileRefreshOffset = 0;
-        } catch (Exception ignored) {
-            profileRefreshOffset = 0;
-        }
+            profileRefreshOffset=page.size()<16?0:profileRefreshOffset+page.size();
+            profileRefresh.offerBackground(reachable);
+        }catch(Exception ignored){profileRefreshOffset=0;}
+        profileRefresh.tick(peer->!privacy.isBlocked(peer)&&!identity.nodeId().equals(peer),this::requestPeerProfile);
     }
 
     public io.github.q7nm.spark.backup.BackupService getBackupService() {
@@ -779,7 +779,7 @@ public final class NodeRuntime implements AutoCloseable {
 
     public void setBlocked(String peer,boolean blocked) throws Exception {
         chatService.blockPeer(peer,blocked);
-        if(blocked) profileExchange.cached(peer);
+        if(blocked) profileExchange.forgetBlocked(peer);
         events.publish(new AppEvent.DirectoryChanged());
         events.publish(new AppEvent.ProfileChanged());
     }
@@ -1061,6 +1061,7 @@ public final class NodeRuntime implements AutoCloseable {
         reconnectService.close();
         fileOperations.close();
         typingService.close();
+        profileRefresh.close();
         profileExchange.close();
         offlineInbox.close();
         offlineFiles.close();

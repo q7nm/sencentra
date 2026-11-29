@@ -81,7 +81,7 @@ final class DiscoveredNodesPage {
         });
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,3000,()->{
             if(panel.closed)return false;
-            if(active)load();
+            if(active){prioritizeVisibleProfiles();load();}
             return true;
         });
     }
@@ -90,7 +90,7 @@ final class DiscoveredNodesPage {
 
     void enter(){
         active=true;
-        search.grabFocus();load();
+        search.grabFocus();prioritizeVisibleProfiles();load();
     }
 
     private void leave(){
@@ -114,6 +114,7 @@ final class DiscoveredNodesPage {
     }
 
     private void maybePrefetch(){
+        prioritizeVisibleProfiles();
         if(!active||panel.closed||loading||rendering||failed||!more||!currentQuery()
                 ||!scroll.getMapped()||limit>Integer.MAX_VALUE-BATCH_SIZE-1)return;
         var adjustment=scroll.getVadjustment();
@@ -122,6 +123,17 @@ final class DiscoveredNodesPage {
         if(remaining>PREFETCH_DISTANCE)return;
         limit+=BATCH_SIZE;
         load();
+    }
+
+    private void prioritizeVisibleProfiles(){
+        if(!active||panel.closed||!currentQuery()||renderedEntries.isEmpty())return;
+        var adjustment=scroll.getVadjustment();
+        double rowHeight=Math.max(40,adjustment.getUpper()/renderedEntries.size());
+        int first=Math.max(0,Math.min(renderedEntries.size()-1,(int)(adjustment.getValue()/rowHeight)));
+        int end=Math.min(renderedEntries.size(),first+Math.min(16,Math.max(4,(int)Math.ceil(adjustment.getPageSize()/rowHeight)+3)));
+        var peers=new java.util.ArrayList<String>();
+        for(int i=first;i<end;i++)peers.add(renderedEntries.get(i).entry().nodeId());
+        runtime.prioritizePeerProfiles(peers);
     }
 
     private void load(){

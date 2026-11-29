@@ -77,7 +77,51 @@ public final class ProfileCheck {
                 new ProfileService(id,settings,vault,()->{});
                 throw new AssertionError("Damaged profile accepted");
             } catch(java.io.IOException | java.security.GeneralSecurityException expected) {}
-            System.out.println("SPARK encrypted local profile, avatar bounds and persistence checks passed");
+            String peer="b".repeat(64);
+            var cacheStorage=new ProfileCacheStorage(database,vault,id);
+            cacheStorage.save(peer,imported);
+            var cached=new ProfileCacheStorage(database,vault,id).load(p->false).get(peer);
+            check(cached!=null&&Arrays.equals(cached.avatar(),original)
+                    &&cached.revision()==imported.revision(),"Remote profile cache restart");
+            String cacheKey="profile_cache_v1_"+peer;
+            String encrypted=settings.findSetting(cacheKey).orElseThrow();
+            check(!encrypted.contains("Available"),"Remote profile cache plaintext");
+            settings.saveSetting("profile_cache_v1_"+"c".repeat(64),encrypted);
+            check(cacheStorage.load(p->false).size()==1,"Remote cache identity binding");
+            cacheStorage.remove(peer);
+            check(cacheStorage.load(p->false).isEmpty(),"Remote profile withdrawal persisted");
+            cacheStorage.save(peer,imported);
+            check(cacheStorage.load(p->p.equals(peer)).isEmpty()
+                    &&!settings.containsSetting(cacheKey),"Blocked cached profile survived startup");
+            for(int i=1;i<=257;i++)
+                cacheStorage.save(String.format(Locale.ROOT,"%064x",i),ProfileDetails.defaults());
+            var bounded=cacheStorage.load(p->false);
+            check(bounded.size()==256&&!bounded.containsKey(String.format(Locale.ROOT,"%064x",1))
+                    &&bounded.containsKey(String.format(Locale.ROOT,"%064x",257)),"Persistent cache capacity");
+
+            var queue=new ProfileRefreshQueue();
+            String first="1".repeat(64),second="2".repeat(64),third="3".repeat(64),denied="4".repeat(64);
+            var requested=new ArrayList<String>();
+            var futures=new HashMap<String,java.util.concurrent.CompletableFuture<Void>>();
+            java.util.function.Function<String,java.util.concurrent.CompletionStage<Void>> request=p->{
+                requested.add(p);
+                var future=new java.util.concurrent.CompletableFuture<Void>();
+                futures.put(p,future);
+                return future;
+            };
+            queue.offerBackground(List.of(third));
+            queue.offer(List.of(denied,first,second,first));
+            for(int i=0;i<3;i++)queue.tick(p->!p.equals(denied),request);
+            check(requested.equals(List.of(first,second)),"Profile refresh priority or concurrency");
+            futures.get(first).complete(null);
+            queue.offer(List.of(first));
+            queue.tick(p->true,request);
+            check(requested.equals(List.of(first,second,third)),"Profile refresh cooldown");
+            queue.close();
+            queue.offer(List.of(denied));
+            queue.tick(p->true,request);
+            check(requested.size()==3,"Closed profile refresh queue");
+            System.out.println("SPARK encrypted profile persistence and bounded background refresh checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try(var paths=Files.walk(root)) {
