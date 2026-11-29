@@ -1,0 +1,49 @@
+package io.github.q7nm.spark.gui.chat;
+
+import org.gnome.gtk.*;
+
+final class ChatStyle {
+    private static CssProvider styles;
+    private ChatStyle(){}
+
+    static void install(Window window){
+        if(styles!=null)return;
+        styles=new CssProvider();
+        styles.loadFromString("""
+                .spark-chat-header { padding: 8px 10px; }
+                .spark-chat-action, .spark-message-menu button {
+                    border: none; box-shadow: none; background-image: none;
+                    background-color: transparent; border-radius: 9px;
+                    transition: background-color 160ms ease-out;
+                }
+                .spark-chat-action { padding: 6px 8px; }
+                .spark-chat-action:hover, .spark-message-menu button:hover {
+                    background-color: alpha(currentColor, 0.075);
+                }
+                .spark-chat-action:active, .spark-message-menu button:active {
+                    background-color: alpha(currentColor, 0.15);
+                }
+                .spark-chat-history { background-color: alpha(currentColor, 0.035); }
+                .spark-message {
+                    padding: 9px 12px; border-radius: 14px;
+                    background-color: alpha(currentColor, 0.075);
+                    transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
+                }
+                .spark-message.spark-outgoing { background-color: alpha(#4879c5, 0.22); }
+                .spark-message.spark-outgoing.spark-grouped { border-top-right-radius: 5px; }
+                .spark-message.spark-incoming.spark-grouped { border-top-left-radius: 5px; }
+                .spark-message.spark-highlight { box-shadow: inset 0 0 0 2px #4879c5; }
+                .spark-message-meta { font-size: 0.85em; }
+                .spark-message-quote {
+                    border-left: 3px solid #4879c5; border-radius: 5px;
+                    padding: 5px 8px; background-color: alpha(currentColor, 0.05);
+                }
+                .spark-chat-date {
+                    background-color: alpha(currentColor, 0.075);
+                    border-radius: 12px; padding: 4px 10px; font-size: 0.85em;
+                }
+                .spark-message-menu button { padding: 7px 10px; }
+                """);
+        Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
+    }
+}

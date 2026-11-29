@@ -52,7 +52,7 @@ public final class GtkMainWindow {
 
     private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
-                            boolean older, int connected, long archiveUnread, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus) {}
+                            boolean older, int connected, long archiveUnread, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus, byte[] peerAvatar) {}
 
     private final ApplicationWindow window;
     private final GtkApplication.Session session;
@@ -64,15 +64,15 @@ public final class GtkMainWindow {
     private final ChatSidebar sidebar = new ChatSidebar();
     private final SidebarAvatars avatars = new SidebarAvatars();
     private final GlobalSearchPage globalSearch;
-    private final Button peerDetails = Button.withLabel("Contact / chat");
-    private final Button searchChat = Button.withLabel("Search chat");
+    private final ChatHeader chatHeader=new ChatHeader();
+    private final Button peerDetails=chatHeader.profile;
+    private final Button searchChat=chatHeader.search;
     private String highlightedMessage;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean idleScheduled = new AtomicBoolean();
     private final ChatHistory historyView;
     private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
-        public void addAction(Box box,String label,Runnable action) { GtkMainWindow.this.addAction(box,label,action); }
-        public boolean available(ConversationMessage message) { return current(message) && !choosingFile && !actionPending; }
+        public boolean available(ConversationMessage message) { return current(message) && !choosingFile && !confirmationOpen && !panels.isOpen() && !closed.get(); }
         public void reply(ConversationMessage message) { chooseReply(message); }
         public void edit(ConversationMessage message) { chooseEdit(message); }
         public void forward(ConversationMessage message) { panels.forward(message); }
@@ -86,7 +86,6 @@ public final class GtkMainWindow {
         }
     };
     private final AtomicBoolean fileDirty = new AtomicBoolean();
-    private final Label header = new Label("Select a conversation");
     private final Label status = new Label("");
     private final Entry search = sidebar.search;
     private final Button previous = sidebar.previous;
@@ -103,8 +102,10 @@ public final class GtkMainWindow {
     private final Button sendImage = Button.withLabel("Compress image");
     private final Box contextBar = new Box(Orientation.HORIZONTAL, 4);
     private boolean choosingFile;
-    private final Label peerProfileStatus = new Label("");
-    private final Label typing = new Label("");
+    private final Label peerProfileStatus=chatHeader.status;
+    private final Label typing=chatHeader.typing;
+    private final Box composeRow=new Box(Orientation.HORIZONTAL,6);
+    private final Box historyPages=new Box(Orientation.HORIZONTAL,4);
     private final Label context = new Label("");
     private final Label actionStatus = new Label("");
     private final Button cancelContext = Button.withLabel("Cancel");
@@ -149,29 +150,17 @@ public final class GtkMainWindow {
                 window::close,()->switchMode(Mode.CHATS),globalSearch);
         root.setStartChild(sidebar.widget());
 
-        Box chat = new Box(Orientation.VERTICAL, 8);
+        ChatStyle.install(window);
+        Box chat = new Box(Orientation.VERTICAL, 6);
         chat.setHexpand(true);
-        chat.setMarginStart(12);
-        chat.setMarginEnd(12);
-        chat.setMarginTop(12);
-        chat.setMarginBottom(12);
-        header.addCssClass("title-2");
-        header.setWrap(true);
-        header.setHalign(Align.START);
-        chat.append(header);
-        peerProfileStatus.setHalign(Align.START);
-        peerProfileStatus.setWrap(true);
-        UiUpdates.visible(peerProfileStatus,false);
-        chat.append(peerProfileStatus);
-        typing.setHalign(Align.START);
-        typing.addCssClass("accent");
-        UiUpdates.visible(typing,false);
-        chat.append(typing);
-        Box historyPages = new Box(Orientation.HORIZONTAL, 4);
+        chat.append(chatHeader.widget());
+        typing.onNotify("visible",ignored->UiUpdates.visible(peerProfileStatus,
+                !typing.getVisible()&&!peerProfileStatus.getText().isBlank()));
+        historyPages.setMarginStart(12);historyPages.setMarginEnd(12);
+        historyPages.setHalign(Align.CENTER);
+        older.addCssClass("flat");newer.addCssClass("flat");
         historyPages.append(older);
         historyPages.append(newer);
-        historyPages.append(peerDetails);
-        historyPages.append(searchChat);
         peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
         searchChat.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.search(selected, this::jumpTo); });
         chat.append(historyPages);
@@ -196,7 +185,7 @@ public final class GtkMainWindow {
         input.setOverlayScrolling(false);
         input.setSizeRequest(-1, 84);
         input.setChild(composer);
-        Box composeRow = new Box(Orientation.HORIZONTAL, 6);
+        composeRow.setMarginStart(12);composeRow.setMarginEnd(12);composeRow.setMarginBottom(12);
         input.setHexpand(true);
         composeRow.append(input);
         composeRow.append(send);
@@ -261,6 +250,7 @@ public final class GtkMainWindow {
         EventControllerKey searchKeys=new EventControllerKey();
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key,code,modifiers)->{
+            if(key==0xff1b&&historyView.dismissMenu())return true;
             if(key==0xff1b&&globalSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
                 closeGlobalSearch();return true;
             }
@@ -357,6 +347,7 @@ public final class GtkMainWindow {
         highlightedMessage = null;
         selected = row.peerId();
         sidebar.select(selected);
+        UiUpdates.text(peerProfileStatus,"");
         UiUpdates.visible(peerProfileStatus,false);
         activity.select(selected,window.isActive() && !panels.isOpen());
         lastInput = 0;
@@ -364,7 +355,7 @@ public final class GtkMainWindow {
         updateComposer();
         selectedLabel = row.label();
         historyOffset = 0;
-        UiUpdates.text(header,selectedLabel);
+        chatHeader.select(selectedLabel,row.avatar());
         UiUpdates.visible(typing,false);
         activity.requestTypingWork();
         historyView.reset();
@@ -464,12 +455,13 @@ public final class GtkMainWindow {
         boolean more = entries.size() > PAGE_SIZE;
         boolean older = history.size() > PAGE_SIZE;
         String profileName=runtime.getProfileName();
+        String peerLabel=request.peerId()==null?null:runtime.getPeerLabel(request.peerId());
         return new Snapshot(List.copyOf(entries.subList(0, Math.min(PAGE_SIZE, entries.size()))),
                 more, List.copyOf(history.subList(older ? 1 : 0, history.size())), older,
                 runtime.getConnectedPeerCount(), runtime.getChatService().archivedUnreadCount(), runtime.getFileOperations().operations(), profileName,
                 avatars.self(runtime,session.nodeId(),profileName),
-                request.peerId() == null ? null : runtime.getPeerLabel(request.peerId()),
-                request.peerId() == null ? null : peerStatus(request.peerId()));
+                peerLabel,request.peerId() == null ? null : peerStatus(request.peerId()),
+                request.peerId()==null?null:avatars.peer(runtime,request.peerId(),peerLabel));
     }
 
     private String peerStatus(String peer) throws Exception {
@@ -484,10 +476,8 @@ public final class GtkMainWindow {
         sidebar.profile(snapshot.profileName(),snapshot.selfAvatar());
         if (request.peerId() != null && snapshot.peerLabel() != null) {
             selectedLabel = snapshot.peerLabel();
-            UiUpdates.text(header,selectedLabel);
+            chatHeader.update(selectedLabel,snapshot.peerAvatar(),snapshot.peerStatus());
         }
-        UiUpdates.text(peerProfileStatus,snapshot.peerStatus() == null ? "" : snapshot.peerStatus());
-        UiUpdates.visible(peerProfileStatus,snapshot.peerStatus() != null && !snapshot.peerStatus().isBlank());
         sidebar.connection(snapshot.connected(),session.port());
         sidebar.archiveUnread(snapshot.archiveUnread());
         sidebar.pagination(request.offset(),PAGE_SIZE,snapshot.more());
@@ -635,14 +625,6 @@ public final class GtkMainWindow {
         });
     }
 
-    private void addAction(Box box, String label, Runnable action) {
-        Button button = Button.withLabel(label);
-        button.onClicked(() -> {
-            if (!actionPending && !choosingFile) action.run();
-        });
-        box.append(button);
-    }
-
     private String composeText() {
         try (Arena arena = Arena.ofConfined()) {
             TextIter start = new TextIter(arena);
@@ -680,6 +662,8 @@ public final class GtkMainWindow {
 
     private void updateComposer() {
         boolean enabled = selected != null && !actionPending && !choosingFile && !confirmationOpen;
+        UiUpdates.visible(composeRow,selected!=null);
+        UiUpdates.visible(historyPages,selected!=null);
         UiUpdates.sensitive(peerDetails,enabled);
         UiUpdates.sensitive(searchChat,enabled);
         UiUpdates.sensitive(sendFile,enabled && editId == null);

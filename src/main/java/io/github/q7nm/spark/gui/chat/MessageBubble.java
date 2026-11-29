@@ -1,0 +1,110 @@
+package io.github.q7nm.spark.gui.chat;
+
+import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import org.gnome.gtk.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.Objects;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
+
+final class MessageBubble {
+    private static final DateTimeFormatter TIME=DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("dd MMM yyyy");
+    final Box row=new Box(Orientation.VERTICAL,5);
+    final Box bubble=new Box(Orientation.VERTICAL,4);
+    private final Label date=new Label(""),quote=new Label("");
+    private final ConversationMessage message;
+    final MessageMenu menu;
+
+    MessageBubble(ConversationMessage message,AttachmentWidgets attachment,ChatHistory.Actions actions){
+        this.message=message;
+        row.setHexpand(true);
+        date.addCssClass("spark-chat-date");date.setHalign(Align.CENTER);date.setVisible(false);
+        row.append(date);
+        bubble.addCssClass("spark-message");
+        bubble.addCssClass(message.outgoing()?"spark-outgoing":"spark-incoming");
+        bubble.setHalign(message.outgoing()?Align.END:Align.START);
+        bubble.setMarginStart(message.outgoing()?42:0);
+        bubble.setMarginEnd(message.outgoing()?0:42);
+        if(message.forwarded()){
+            Label forwarded=label("Forwarded message");
+            forwarded.addCssClass("accent");forwarded.addCssClass("caption");bubble.append(forwarded);
+        }
+        if(message.replyToMessageId()!=null){
+            quote.addCssClass("spark-message-quote");
+            quote.setHalign(Align.FILL);quote.setXalign(0);
+            quote.setEllipsize(org.gnome.pango.EllipsizeMode.END);
+            quote.setMaxWidthChars(45);bubble.append(quote);
+        }
+        if(attachment!=null)bubble.append(attachment.info);
+        if(message.text()!=null&&!message.text().isEmpty()){
+            Label text=label(message.text());
+            text.setMaxWidthChars(52);text.setSelectable(true);text.setXalign(0);
+            bubble.append(text);
+        }
+        Box meta=new Box(Orientation.HORIZONTAL,5);meta.setHalign(Align.END);
+        Label time=new Label((message.edited()?"edited · ":"")+TIME.format(at(message)));
+        time.addCssClass("dim-label");time.addCssClass("spark-message-meta");meta.append(time);
+        if(message.outgoing()){
+            String status=message.status();
+            Label mark=new Label(switch(status){
+                case "QUEUED" -> "◷";
+                case "SENT" -> "✓";
+                case "DELIVERED","READ" -> "✓✓";
+                case "EXPIRED" -> "!";
+                default -> "·";
+            });
+            mark.addCssClass("spark-message-meta");
+            mark.addCssClass("READ".equals(status)?"accent":"EXPIRED".equals(status)?"error":"dim-label");
+            mark.setTooltipText(switch(status){
+                case "QUEUED" -> "Waiting to send";
+                case "SENT" -> "Sent, awaiting delivery";
+                case "DELIVERED" -> "Delivered";
+                case "READ" -> "Read";
+                case "EXPIRED" -> "Delivery expired";
+                default -> status;
+            });
+            meta.append(mark);
+        }
+        bubble.append(meta);row.append(bubble);
+        menu=new MessageMenu(bubble,()->actions.available(message),items->{
+            items.add("Reply",()->actions.reply(message));
+            if(message.text()!=null&&!message.text().isEmpty())
+                items.add("Copy text",()->bubble.getClipboard().setText(message.text()));
+            if(message.outgoing())items.add(attachment==null?"Edit":"Edit caption",()->actions.edit(message));
+            if(attachment==null){
+                items.add("Forward",()->actions.forward(message));
+                if(message.outgoing()&&"EXPIRED".equals(message.status()))items.add("Retry",()->actions.retry(message));
+                items.add("Delete locally",()->actions.delete(message,false));
+                if(message.outgoing())items.add("Delete for all",()->actions.delete(message,true));
+            }else attachment.populateMenu(items);
+        });
+    }
+
+    private static ZonedDateTime at(ConversationMessage item){
+        return Instant.ofEpochMilli(item.createdAt()).atZone(ZoneId.systemDefault());
+    }
+
+    void context(ConversationMessage previous,ConversationMessage original){
+        boolean newDay=previous==null||!at(previous).toLocalDate().equals(at(message).toLocalDate());
+        if(newDay)UiUpdates.text(date,DATE.format(at(message)));
+        UiUpdates.visible(date,newDay);
+        boolean grouped=!newDay&&previous.outgoing()==message.outgoing()
+                &&Objects.equals(previous.sourceId(),message.sourceId())
+                &&message.createdAt()>=previous.createdAt()&&message.createdAt()-previous.createdAt()<=120_000;
+        UiUpdates.css(bubble,"spark-grouped",grouped);
+        int margin=grouped?0:4;
+        if(row.getMarginTop()!=margin)row.setMarginTop(margin);
+        if(message.replyToMessageId()!=null){
+            String preview=original==null?"Original message not loaded":
+                    original.attachment()!=null?original.attachment().fileName():Objects.toString(original.text(),"");
+            preview=preview.replace('\n',' ').replace('\r',' ');
+            if(preview.codePointCount(0,preview.length())>100)
+                preview=preview.substring(0,preview.offsetByCodePoints(0,100))+"…";
+            UiUpdates.text(quote,original==null?preview:(original.outgoing()?"You: ":"Reply: ")+preview);
+        }
+    }
+
+    void highlight(boolean value){UiUpdates.css(bubble,"spark-highlight",value);}
+}

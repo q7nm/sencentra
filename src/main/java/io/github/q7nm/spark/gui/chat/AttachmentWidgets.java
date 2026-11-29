@@ -4,36 +4,29 @@ import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import org.gnome.gtk.*;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
 final class AttachmentWidgets {
         final Box info = new Box(Orientation.VERTICAL, 3);
-        final Box actions = new Box(Orientation.HORIZONTAL, 3);
         final Label name = new Label("");
         final Label state = new Label("");
         final Label pauseOwner = new Label(" ");
         final ProgressBar progress = new ProgressBar();
         final io.github.q7nm.spark.gui.widgets.GtkMotion.Progress progressMotion = new io.github.q7nm.spark.gui.widgets.GtkMotion.Progress(progress);
         final Label local = new Label(" ");
-        final Button accept = Button.withLabel("Accept");
-        final Button reject = Button.withLabel("Reject");
-        final Button toggle = Button.withLabel("Pause");
-        final Button cancel = Button.withLabel("Cancel transfer");
-        final Button export = Button.withLabel("Save as…");
-        final Button remove = Button.withLabel("Remove copy");
-        final Button retry = Button.withLabel("Retry");
-        final Button forward = Button.withLabel("Forward");
-        final Button previewImage = Button.withLabel("Preview");
+        private final ConversationMessage message;
+        private final Actions host;
+        private final FileOperations files;
         FileAttachment file;
 
         AttachmentWidgets(ConversationMessage message, Actions host, FileOperations files) {
-            String id = message.attachment().transferId();
+            this.message=message;this.host=host;this.files=files;
             name.setWrap(true);
             name.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
             name.setMaxWidthChars(56);
-            state.setWrap(true);
+            state.setWrap(true);state.addCssClass("dim-label");state.addCssClass("caption");
+            name.addCssClass("heading");
             pauseOwner.setWrap(true);
             local.setWrap(true);
             progress.setShowText(true);
@@ -43,40 +36,22 @@ final class AttachmentWidgets {
             info.append(progress);
             info.append(local);
 
-            host.addAction(actions, "Reply", () -> host.reply(message));
-            if (message.outgoing()) host.addAction(actions, "Edit caption", () -> host.edit(message));
-            for (Button button : List.of(accept, reject, toggle, cancel, export, remove, retry, forward, previewImage)) actions.append(button);
-            forward.onClicked(() -> {
-                if (host.available(message) && file.localCopyAvailable()) host.forward(message);
-            });
-            previewImage.onClicked(() -> {
-                if (host.available(message) && GtkPanels.previewable(file)) host.preview(message);
-            });
-            accept.onClicked(() -> { if (file.canDecide()) host.fileAction(() -> files.decide(id, true), "File accepted."); });
-            reject.onClicked(() -> { if (file.canDecide()) host.confirmFile("Reject this file?", () -> files.decide(id, false), "File rejected."); });
-            toggle.onClicked(() -> {
-                if (file.canResume()) host.fileAction(() -> files.resume(id), "Local pause released.");
-                else if (file.canPause()) host.fileAction(() -> files.pause(id), "Transfer paused locally.");
-            });
-            cancel.onClicked(() -> { if (file.canCancel()) host.confirmFile("Cancel this transfer?", () -> files.cancel(id), "Transfer cancelled."); });
-            export.onClicked(() -> {
-                if (file.canExport()) host.export(new ConversationMessage(message.messageId(), message.peerId(),
-                        message.sourceId(), message.text(), message.createdAt(), message.status(), message.outgoing(),
-                        message.unread(), message.replyToMessageId(), message.revision(), file, message.forwarded()));
-            });
-            remove.onClicked(() -> { if (file.delivered() && file.localCopyAvailable())
-                host.confirmFile("Remove the local stored copy? Exported files and history are retained.",
-                        () -> files.remove(id), "Local copy removed."); });
-            retry.onClicked(() -> { if (file.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable())
-                host.fileAction(() -> files.retry(message.peerId(), id), "New file offer queued."); });
-            toggle.setSizeRequest(92, -1);
             update(message.attachment());
         }
 
         void update(FileAttachment next) {
             file = next;
             name.setText("File: " + file.fileName());
-            state.setText(file.phase().toString());
+            state.setText(switch(file.phase()){
+                case PENDING -> file.outgoing()?"Waiting for acceptance":"Waiting for your acceptance";
+                case TRANSFERRING -> "Transferring";
+                case PAUSED -> "Paused";
+                case VERIFYING -> "Awaiting verification";
+                case DELIVERED -> "Verified delivery";
+                case REJECTED -> "Rejected";
+                case CANCELLED -> "Cancelled";
+                case EXPIRED -> "Expired";
+            }+" · "+bytes(file.size()));
             pauseOwner.setText(file.phase() != FileAttachment.Phase.PAUSED ? " "
                     : file.localPaused() && file.remotePaused() ? "Paused by both sides"
                     : file.localPaused() ? "Paused by you" : "Paused by the other peer");
@@ -87,20 +62,41 @@ final class AttachmentWidgets {
                     : bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
             local.setText(file.delivered() && !file.localCopyAvailable() ? "Local copy unavailable"
                     : file.exported() ? "Saved previously" : " ");
-            accept.setVisible(file.canDecide());
-            reject.setVisible(file.canDecide());
-            toggle.setVisible(file.canPause() || file.canResume());
-            toggle.setLabel(file.localPaused() ? "Resume" : "Pause");
-            cancel.setVisible(file.canCancel());
-            export.setVisible(file.canExport());
-            remove.setVisible(file.delivered() && file.localCopyAvailable());
-            retry.setVisible(file.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable());
-            forward.setVisible(file.localCopyAvailable() && (file.outgoing() || file.delivered()));
-            previewImage.setVisible(GtkPanels.previewable(file));
+            pauseOwner.setVisible(file.phase()==FileAttachment.Phase.PAUSED);
+            local.setVisible(file.exported()||file.delivered()&&!file.localCopyAvailable());
+            progress.setVisible(file.phase()==FileAttachment.Phase.TRANSFERRING||file.phase()==FileAttachment.Phase.PAUSED
+                    ||file.phase()==FileAttachment.Phase.VERIFYING);
+
         }
 
+    void populateMenu(MessageMenu.Items items){
+        String id=file.transferId();
+        if(file.canDecide()){
+            items.add("Accept file",()->{if(file.canDecide())host.fileAction(()->files.decide(id,true),"File accepted.");});
+            items.add("Reject file",()->{if(file.canDecide())host.confirmFile("Reject this file?",()->files.decide(id,false),"File rejected.");});
+        }
+        if(file.canResume())items.add("Resume",()->{if(file.canResume())host.fileAction(()->files.resume(id),"Local pause released.");});
+        else if(file.canPause())items.add("Pause",()->{if(file.canPause())host.fileAction(()->files.pause(id),"Transfer paused locally.");});
+        if(file.canCancel())items.add("Cancel transfer",()->{if(file.canCancel())host.confirmFile("Cancel this transfer?",()->files.cancel(id),"Transfer cancelled.");});
+        if(GtkPanels.previewable(file))items.add("Preview",()->{if(GtkPanels.previewable(file))host.preview(currentMessage());});
+        if(file.canExport())items.add("Save as…",()->{if(file.canExport())host.export(currentMessage());});
+        if(file.localCopyAvailable()&&(file.outgoing()||file.delivered()))
+            items.add("Forward",()->{if(file.localCopyAvailable()&&(file.outgoing()||file.delivered()))host.forward(currentMessage());});
+        if(file.outgoing()&&"EXPIRED".equals(file.state())&&file.localCopyAvailable())
+            items.add("Retry",()->{if("EXPIRED".equals(file.state())&&file.localCopyAvailable())host.fileAction(()->files.retry(message.peerId(),id),"New file offer queued.");});
+        if(file.delivered()&&file.localCopyAvailable())items.add("Remove copy",()->{
+            if(file.delivered()&&file.localCopyAvailable())host.confirmFile("Remove the local stored copy? Exported files and history are retained.",
+                    ()->files.remove(id),"Local copy removed.");
+        });
+    }
+
+    private ConversationMessage currentMessage(){
+        return new ConversationMessage(message.messageId(),message.peerId(),message.sourceId(),message.text(),
+                message.createdAt(),message.status(),message.outgoing(),message.unread(),message.replyToMessageId(),
+                message.revision(),file,message.forwarded());
+    }
+
     interface Actions {
-        void addAction(Box box,String label,Runnable action);
         boolean available(ConversationMessage message);
         void reply(ConversationMessage message);
         void edit(ConversationMessage message);

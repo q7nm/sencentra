@@ -1,0 +1,82 @@
+package io.github.q7nm.spark.gui.chat;
+
+import org.gnome.gdk.ModifierType;
+import org.gnome.gtk.*;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
+
+final class MessageMenu {
+    @FunctionalInterface
+    interface Items {void add(String title,Runnable action);}
+
+    private final Box anchor;
+    private final BooleanSupplier available;
+    private final Consumer<Items> populate;
+    private Popover active;
+
+    MessageMenu(Box anchor,BooleanSupplier available,Consumer<Items> populate){
+        this.anchor=anchor;this.available=available;this.populate=populate;
+        anchor.setFocusable(true);
+        GestureClick click=new GestureClick();
+        click.setButton(3);click.setPropagationPhase(PropagationPhase.CAPTURE);
+        click.onPressed((count,x,y)->{
+            if(!available.getAsBoolean())return;
+            click.setState(EventSequenceState.CLAIMED);
+            open();
+        });
+        anchor.addController(click);
+        EventControllerKey keys=new EventControllerKey();
+        keys.setPropagationPhase(PropagationPhase.CAPTURE);
+        keys.onKeyPressed((key,code,modifiers)->{
+            if(key!=0xff67 && !(key==0xffc7 && modifiers.contains(ModifierType.SHIFT_MASK)))return false;
+            if(!available.getAsBoolean())return false;
+            open();return true;
+        });
+        anchor.addController(keys);
+        anchor.onUnmap(this::dispose);
+    }
+
+    private void open(){
+        if(active!=null)return;
+        Popover popup=new Popover();
+        popup.setHasArrow(false);
+        popup.addCssClass("spark-message-menu");
+        Box items=new Box(Orientation.VERTICAL,2);
+        items.setMarginTop(4);items.setMarginBottom(4);items.setMarginStart(4);items.setMarginEnd(4);
+        populate.accept((title,action)->{
+            Button button=new Button();
+            button.setChild(label(title));button.setHalign(Align.FILL);
+            if(title.startsWith("Delete")||title.startsWith("Reject")||title.startsWith("Cancel transfer"))
+                button.addCssClass("destructive-action");
+            button.onClicked(()->{
+                dispose();
+                if(available.getAsBoolean())action.run();
+            });
+            items.append(button);
+        });
+        if(items.getFirstChild()==null)return;
+        active=popup;
+        popup.setChild(items);popup.setParent(anchor);
+        popup.onClosed(()->{
+            if(active==popup){
+                active=null;
+                popup.unparent();
+            }
+        });
+        popup.popup();
+    }
+
+    boolean dismiss(){
+        if(active==null)return false;
+        active.popdown();return true;
+    }
+
+    void dispose(){
+        Popover popup=active;
+        if(popup==null)return;
+        active=null;
+        popup.popdown();
+        if(popup.getParent()!=null)popup.unparent();
+    }
+}

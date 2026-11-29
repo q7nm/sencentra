@@ -7,8 +7,6 @@ import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.time.*;
-import java.time.format.DateTimeFormatter;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
 
 final class ChatHistory {
@@ -16,12 +14,12 @@ final class ChatHistory {
         void retry(ConversationMessage message);
         void delete(ConversationMessage message,boolean everyone);
     }
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd MMM HH:mm")
-            .withZone(ZoneId.systemDefault());
     private final AtomicBoolean closed;
     private final Actions actions;
     private final FileOperations files;
-    private final Box messages = new Box(Orientation.VERTICAL, 8);
+    private final Box messages = new Box(Orientation.VERTICAL, 4);
+    private final Box content=new Box(Orientation.VERTICAL,8);
+    private final Map<String,MessageBubble> bubbles=new LinkedHashMap<>();
     private final Box operationCards = new Box(Orientation.VERTICAL, 4);
     private final Map<String,ProgressBar> operationBars = new LinkedHashMap<>();
     private final ScrolledWindow historyScroll;
@@ -42,7 +40,9 @@ final class ChatHistory {
         historyScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         historyScroll.setOverlayScrolling(false);
         historyScroll.setVexpand(true);
-        Box content = new Box(Orientation.VERTICAL, 8);
+        historyScroll.addCssClass("spark-chat-history");
+        messages.setMarginStart(14);messages.setMarginEnd(14);
+        messages.setMarginTop(12);messages.setMarginBottom(12);
         content.append(messages);
         UiUpdates.visible(operationCards,false);
         operationCards.setMarginStart(8);
@@ -52,7 +52,11 @@ final class ChatHistory {
     }
 
     ScrolledWindow widget(){return historyScroll;}
-    Map<String,Box> messages(){return messageWidgets;}
+    Map<String,Box> messages(){
+        Map<String,Box> visible=new LinkedHashMap<>();
+        bubbles.forEach((id,bubble)->visible.put(id,bubble.bubble));
+        return visible;
+    }
     boolean scrollPending(){return pendingScroll!=null;}
 
     void renderOperations(String peer,List<ConversationMessage> history,List<FileOperations.Snapshot> operations) {
@@ -93,8 +97,7 @@ final class ChatHistory {
     }
 
     void reset() {
-        clear(messages);
-        messageWidgets.clear();attachmentWidgets.clear();
+        clearMessages();
         pendingScroll=null;scrollGeneration++;
         initialized=false;lastHistory=List.of();forceBottomPeer=null;jumpMessage=null;
     }
@@ -117,9 +120,7 @@ final class ChatHistory {
             String target=jumpMessage;jumpMessage=null;
             jumpToMessage(target);
         }
-        for(var entry:messageWidgets.entrySet()){
-            UiUpdates.css(entry.getValue(),"accent",entry.getKey().equals(highlight));
-        }
+        for(var entry:bubbles.entrySet())entry.getValue().highlight(entry.getKey().equals(highlight));
     }
 
     private void jumpToMessage(String id){
@@ -133,7 +134,7 @@ final class ChatHistory {
             var adjustment=historyScroll.getVadjustment();
             try(var arena=java.lang.foreign.Arena.ofConfined()){
                 var bounds=new org.gnome.graphene.Rect(arena);
-                if(widget.computeBounds(messages,bounds)){
+                if(widget.computeBounds(content,bounds)){
                     double target=bounds.getY()+(bounds.getHeight()-adjustment.getPageSize())/2;
                     double max=Math.max(adjustment.getLower(),adjustment.getUpper()-adjustment.getPageSize());
                     adjustment.setValue(Math.max(adjustment.getLower(),Math.min(target,max)));
@@ -157,7 +158,7 @@ final class ChatHistory {
                 var bounds=new org.gnome.graphene.Rect(arena);
                 for(var item:lastHistory) {
                     var widget=messageWidgets.get(item.messageId());
-                    if(widget!=null && widget.computeBounds(messages,bounds) &&
+                    if(widget!=null && widget.computeBounds(content,bounds) &&
                             bounds.getY()+bounds.getHeight()>position) {
                         anchorId=item.messageId();
                         anchorDelta=position-bounds.getY();
@@ -167,11 +168,12 @@ final class ChatHistory {
             }
         }
         if (!samePage || history.isEmpty() || messageWidgets.isEmpty()) {
-            clear(messages);
-            messageWidgets.clear();
-        attachmentWidgets.clear();
-            if (peer == null) messages.append(new Label("Choose a chat or contact."));
-            else if (history.isEmpty()) messages.append(new Label("No messages on this page."));
+            clearMessages();
+            if (peer == null || history.isEmpty()) {
+                Label empty=new Label(peer==null?"Select a conversation":"No messages yet");
+                empty.addCssClass("dim-label");empty.setHalign(Align.CENTER);empty.setMarginTop(32);
+                messages.append(empty);
+            }
         }
         if (!history.isEmpty()) {
             var old = new java.util.HashMap<String, ConversationMessage>();
@@ -181,12 +183,17 @@ final class ChatHistory {
             while (iterator.hasNext()) {
                 var item = iterator.next();
                 if (!ids.contains(item.getKey())) {
+                    var removed=bubbles.remove(item.getKey());
+                    if(removed!=null)removed.menu.dispose();
                     messages.remove(item.getValue());
                     attachmentWidgets.remove(item.getKey());
                     iterator.remove();
                 }
             }
             Box previous = null;
+            ConversationMessage preceding=null;
+            Map<String,ConversationMessage> byId=new HashMap<>();
+            for(var item:history)byId.put(item.messageId(),item);
             for (var message : history) {
                 String id = message.messageId();
                 Box widget = messageWidgets.get(id);
@@ -196,16 +203,24 @@ final class ChatHistory {
                     if(prior!=null&&!Objects.equals(prior.attachment(),message.attachment()))attachment.update(message.attachment());
                 } else if (widget == null || !sameDisplay(message,prior)) {
                     attachmentWidgets.remove(id);
-                    Box replacement = createMessage(message);
+                    var removed=bubbles.remove(id);
+                    if(removed!=null)removed.menu.dispose();
                     if (widget != null) messages.remove(widget);
+                    Box replacement = createMessage(message);
                     messages.insertChildAfter(replacement, previous);
                     messageWidgets.put(id, replacement);
                     widget = replacement;
+                    if(samePage&&prior==null)
+                        io.github.q7nm.spark.gui.widgets.GtkMotion.fadeIn(widget,io.github.q7nm.spark.gui.widgets.GtkMotion.SHORT);
                 }
                 if (!Objects.equals(widget.getPrevSibling(), previous)) messages.reorderChildAfter(widget, previous);
                 previous = widget;
+                bubbles.get(id).context(preceding,byId.get(message.replyToMessageId()));
+                preceding=message;
             }
         }
+        if(!samePage&&peer!=null&&!Objects.equals(lastPeer,peer))
+            io.github.q7nm.spark.gui.widgets.GtkMotion.fadeIn(messages,io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
         pendingScroll = samePage ? position : 0.0;
         pendingBottom = bottom;
         long generation = ++scrollGeneration;
@@ -220,7 +235,7 @@ final class ChatHistory {
                 var widget=messageWidgets.get(anchor);
                 if(widget!=null)try(var arena=java.lang.foreign.Arena.ofConfined()) {
                     var bounds=new org.gnome.graphene.Rect(arena);
-                    if(widget.computeBounds(messages,bounds))target=bounds.getY()+delta;
+                    if(widget.computeBounds(content,bounds))target=bounds.getY()+delta;
                 }
             }
             double next=pendingBottom ? max : Math.max(value.getLower(), Math.min(target,max));
@@ -245,49 +260,25 @@ final class ChatHistory {
                 &&Objects.equals(a.attachment(),b.attachment())&&a.forwarded()==b.forwarded();
     }
 
-    private Box createMessage(ConversationMessage message) {
-        Box bubble = new Box(Orientation.VERTICAL, 3);
-        bubble.setHalign(message.outgoing() ? Align.END : Align.START);
-        Label text = new Label(message.text() == null ? "" : message.text());
-        text.setWrap(true);
-        text.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
-        text.setMaxWidthChars(56);
-        text.setSelectable(true);
-        text.setHalign(Align.START);
-        if (message.attachment() != null) {
-            var attachment = new AttachmentWidgets(message, actions, files);
-            attachmentWidgets.put(message.messageId(), attachment);
-            bubble.append(attachment.info);
+    private Box createMessage(ConversationMessage message){
+        AttachmentWidgets attachment=null;
+        if(message.attachment()!=null){
+            attachment=new AttachmentWidgets(message,actions,files);
+            attachmentWidgets.put(message.messageId(),attachment);
         }
-        bubble.append(text);
-        Label meta = new Label(TIME.format(Instant.ofEpochMilli(message.createdAt()))
-                + (message.outgoing() ? " · " + message.status() : "")
-                + (message.edited() ? " · edited" : ""));
-        meta.addCssClass("dim-label");
-        bubble.append(meta);
-        if (message.replyToMessageId() != null) {
-            Label reply = new Label("Reply to " + message.replyToMessageId().substring(0, Math.min(12,message.replyToMessageId().length())));
-            reply.addCssClass("dim-label");
-            bubble.prepend(reply);
-        }
-        if (message.forwarded()) bubble.prepend(new Label("Forwarded"));
-        if (message.attachment() == null) {
-            Box buttons = new Box(Orientation.HORIZONTAL, 3);
-            actions.addAction(buttons, "Reply", () -> actions.reply(message));
-            actions.addAction(buttons, "Forward", () -> { if (actions.available(message)) actions.forward(message); });
-            if (message.outgoing()) {
-                actions.addAction(buttons, "Edit", () -> actions.edit(message));
-                if ("EXPIRED".equals(message.status()))
-                    actions.addAction(buttons, "Retry", () -> actions.retry(message));
-            }
-            actions.addAction(buttons, "Delete locally", () -> actions.delete(message, false));
-            if (message.outgoing()) actions.addAction(buttons, "Delete for all", () -> actions.delete(message, true));
-            bubble.append(buttons);
-        } else {
-            bubble.append(attachmentWidgets.get(message.messageId()).actions);
-        }
-        return bubble;
+        MessageBubble bubble=new MessageBubble(message,attachment,actions);
+        bubbles.put(message.messageId(),bubble);
+        return bubble.row;
     }
 
+    boolean dismissMenu(){
+        for(MessageBubble bubble:bubbles.values())if(bubble.menu.dismiss())return true;
+        return false;
+    }
 
+    private void clearMessages(){
+        for(MessageBubble bubble:bubbles.values())bubble.menu.dispose();
+        bubbles.clear();clear(messages);
+        messageWidgets.clear();attachmentWidgets.clear();
+    }
 }
