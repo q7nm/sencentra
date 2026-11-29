@@ -134,7 +134,7 @@ public final class RelayReceiptService {
         if (packet.type() == PacketType.STORAGE_RECEIPT_RESULT) {
             var entry = pending.get(packet.requestId());
             if (entry == null || !entry.peerId().equals(peerId)) return;
-            var reply = mapper.treeToValue(packet.payload(), Reply.class);
+            var reply = mapper.<Reply>treeToValue(packet.payload(), Reply.class);
             validateReply(entry.request(), reply, peerId);
             if (!verify(peerKey, replyData(peerId, identity.nodeId(), packet.requestId(), reply),
                     reply.signature())) throw new SecurityException("Invalid receipt reply signature");
@@ -144,7 +144,7 @@ public final class RelayReceiptService {
         if (packet.type() != PacketType.STORAGE_RECEIPT) {
             throw new IllegalArgumentException("Invalid receipt packet type");
         }
-        var request = mapper.treeToValue(packet.payload(), Request.class);
+        var request = mapper.<Request>treeToValue(packet.payload(), Request.class);
         validate(request);
         long now = System.currentTimeMillis();
         if (request.expiresAt() <= now || request.expiresAt() > now + REQUEST_LIFETIME + CLOCK_TOLERANCE

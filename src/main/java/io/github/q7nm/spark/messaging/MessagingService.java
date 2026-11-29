@@ -683,7 +683,7 @@ public class MessagingService {
     private void receiveMessage(Packet packet) throws Exception {
         validateDestination(packet);
 
-        DataPayload payload = objectMapper.treeToValue(
+        DataPayload payload = objectMapper.<DataPayload>treeToValue(
                 packet.payload(),
                 DataPayload.class);
 
@@ -1131,7 +1131,7 @@ public class MessagingService {
     private void receiveDeliveryAck(Packet packet) throws Exception {
         validateDestination(packet);
 
-        DeliveryAckPayload payload = objectMapper.treeToValue(
+        DeliveryAckPayload payload = objectMapper.<DeliveryAckPayload>treeToValue(
                 packet.payload(),
                 DeliveryAckPayload.class);
 

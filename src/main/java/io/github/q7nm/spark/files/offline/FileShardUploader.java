@@ -174,7 +174,8 @@ public final class FileShardUploader {
         } catch (ExecutionException | TimeoutException ignored) {}
         return queries.stream().filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).isDone())
                 .filter(future -> !future.isCompletedExceptionally() && !future.isCancelled())
-                .map(future -> future.getNow(null)).filter(Objects::nonNull).toList();
+                .<FileShardPlanner.Candidate>map(future -> future.getNow(null)).filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.<FileShardPlanner.Candidate>toUnmodifiableList());
     }
 
     private static RelayUploadService.Result await(CompletableFuture<RelayUploadService.Result> future)

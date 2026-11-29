@@ -24,7 +24,7 @@ public final class SettingsLayout {
         shell.append(navScroll);
         shell.append(new Separator(Orientation.VERTICAL));
 
-        contentScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        contentScroll.setPolicy(PolicyType.NEVER,PolicyType.ALWAYS);
         contentScroll.setMinContentWidth(480);
         contentScroll.setHexpand(true);
         outer.setHexpand(true);
@@ -33,7 +33,9 @@ public final class SettingsLayout {
         body.setMarginStart(24);
         body.setMarginEnd(30);
         body.setSizeRequest(420,-1);
-        body.setHalign(Align.CENTER);
+        body.setHalign(Align.FILL);
+        body.setHexpand(true);
+        contentScroll.setPropagateNaturalWidth(false);
         shell.append(outer);
         window.setSizeRequest(760,440);
         return shell;
@@ -62,6 +64,28 @@ public final class SettingsLayout {
                     border: 1px solid alpha(currentColor, 0.10);
                     border-radius: 12px;
                     padding: 0;
+                }
+                .spark-settings .spark-settings-card entry {
+                    border-radius: 8px;
+                    min-height: 28px;
+                    padding: 4px 8px;
+                }
+                .spark-settings .spark-metric {
+                    padding: 4px 8px;
+                }
+                .spark-settings .spark-usage progress {
+                    min-height: 8px;
+                    border-radius: 5px;
+                }
+                .spark-settings .spark-usage trough {
+                    min-height: 8px;
+                    border-radius: 5px;
+                }
+                .spark-settings .spark-usage.warning progress {
+                    background-color: #c58a27;
+                }
+                .spark-settings .spark-usage.error progress {
+                    background-color: #d34b4b;
                 }
                 .spark-settings .spark-settings-card separator {
                     background-color: alpha(currentColor, 0.09);

@@ -57,7 +57,7 @@ public final class ProfileWire {
                     ImageCompression.validateProfileAvatar(avatar);
                 }
                 if(in.read()!=-1) throw new IOException("Trailing profile response");
-                return Optional.of(new ProfileDetails(description,status,avatar,ProfileDetails.Visibility.LOCAL,revision));
+                return Optional.<ProfileDetails>of(new ProfileDetails(description,status,avatar,ProfileDetails.Visibility.LOCAL,revision));
             } finally { if(avatar!=null) Arrays.fill(avatar,(byte)0); }
         } catch(IllegalArgumentException e) {
             throw new IOException("Invalid profile response",e);

@@ -201,7 +201,7 @@ public class RouteDiscoveryService {
         RouteRequestPayload payload;
 
         try {
-            payload = objectMapper.treeToValue(
+            payload = objectMapper.<RouteRequestPayload>treeToValue(
                     packet.payload(),
                     RouteRequestPayload.class);
         } catch (Exception exception) {
@@ -315,7 +315,7 @@ public class RouteDiscoveryService {
         RouteReplyPayload reply;
 
         try {
-            reply = objectMapper.treeToValue(
+            reply = objectMapper.<RouteReplyPayload>treeToValue(
                     packet.payload(),
                     RouteReplyPayload.class);
         } catch (Exception exception) {

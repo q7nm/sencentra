@@ -29,7 +29,7 @@ public final class OfflineImportStorage {
             query.setLong(3, now);
             try (var result = query.executeQuery()) {
                 return result.next()
-                        ? Optional.of(new Imported(result.getString(1), result.getString(2)))
+                        ? Optional.<Imported>of(new Imported(result.getString(1), result.getString(2)))
                         : Optional.empty();
             }
         }

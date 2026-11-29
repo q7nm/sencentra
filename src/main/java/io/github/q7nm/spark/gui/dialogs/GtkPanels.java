@@ -161,8 +161,9 @@ public final class GtkPanels {
             about.getBuffer().setText(details.description() == null ? "" : details.description(),-1);
             panel.body.append(about);
             panel.body.append(label("Profile details visibility (display name is announced separately)"));
-            DropDown visibility = DropDown.fromStrings(java.util.Arrays.stream(ProfileDetails.Visibility.values())
-                    .map(value -> value.name()).toArray(String[]::new));
+            StringList visibilityOptions=new StringList();
+            for(var value:ProfileDetails.Visibility.values()) visibilityOptions.append(value.name());
+            DropDown visibility=new DropDown(visibilityOptions,null);
             visibility.setSelected(details.visibility().ordinal());
             panel.body.append(visibility);
             button(panel.body,"Save details",() -> {

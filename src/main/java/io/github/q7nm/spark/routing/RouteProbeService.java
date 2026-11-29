@@ -152,7 +152,7 @@ public class RouteProbeService {
             throw new SecurityException("Unauthenticated PROBE sender");
         }
 
-        ProbePayload payload = objectMapper.treeToValue(
+        ProbePayload payload = objectMapper.<ProbePayload>treeToValue(
                 packet.payload(),
                 ProbePayload.class);
 
@@ -248,7 +248,7 @@ public class RouteProbeService {
             throw new SecurityException("Unauthenticated PROBE_ACK sender");
         }
 
-        ProbeAckPayload payload = objectMapper.treeToValue(
+        ProbeAckPayload payload = objectMapper.<ProbeAckPayload>treeToValue(
                 packet.payload(),
                 ProbeAckPayload.class);
 

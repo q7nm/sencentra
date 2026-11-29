@@ -86,7 +86,7 @@ public final class ContactService {
 
     private List<DirectoryEntry> directoryPage(boolean saved,String query,int limit,int offset) throws SQLException {
         return peers.directoryPage(localNodeId,saved,query,limit,offset).stream()
-                .map(e->new DirectoryEntry(e.nodeId(),e.displayName(),e.nickname(),e.contact(),e.discovered(),
+                .<DirectoryEntry>map(e->new DirectoryEntry(e.nodeId(),e.displayName(),e.nickname(),e.contact(),e.discovered(),
                         connected.test(e.nodeId()),e.manualHost(),e.manualPort())).toList();
     }
 

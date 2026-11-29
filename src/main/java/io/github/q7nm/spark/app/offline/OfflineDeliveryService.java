@@ -187,9 +187,9 @@ public final class OfflineDeliveryService {
 
         return queries.stream().filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).isDone())
                 .filter(future -> !future.isCompletedExceptionally() && !future.isCancelled())
-                .map(future -> future.getNow(null)).filter(Objects::nonNull)
+                .<Candidate>map(future -> future.getNow(null)).filter(Objects::nonNull)
                 .sorted(Comparator.comparingLong((Candidate c) -> c.capacity().availableBytes()).reversed())
-                .toList();
+                .collect(java.util.stream.Collectors.<Candidate>toUnmodifiableList());
     }
 
     private boolean cancel(String messageId, String relayId, String reservationId) throws Exception {

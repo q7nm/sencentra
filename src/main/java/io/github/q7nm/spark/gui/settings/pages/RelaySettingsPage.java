@@ -5,6 +5,7 @@ import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.routing.RelayPolicy;
 import org.gnome.gtk.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
+import io.github.q7nm.spark.gui.settings.widgets.SettingsMetrics;
 
 
 
@@ -48,8 +49,10 @@ public final class RelaySettingsPage {
                     runtime::setAvoidedRelay,this::show,"Exclude","Allow"));
             form.section("Offline relay storage");
             var capacity = view.capacity();
-            form.info("Allocated: "+size(capacity.allocated())+" · file allocation: "+size(capacity.fileAllocated()));
-            form.info("Available: "+size(capacity.available())+" · file available: "+size(capacity.fileAvailable()));
+            form.append(SettingsMetrics.usage("Total relay quota",capacity.allocated(),capacity.quota()));
+            form.append(SettingsMetrics.usage("File relay quota (included in total)",capacity.fileAllocated(),capacity.fileQuota()));
+            form.info("Available for relay: "+size(capacity.available())+" · files: "+size(capacity.fileAvailable()));
+            form.info("Reservations: "+capacity.reservations()+" · available slots: "+capacity.availableSlots());
             Entry total = form.entry("Total relay quota (MiB)",units(capacity.quota(),MIB),32);
             Entry files = form.entry("File relay quota (MiB; part of total)",units(capacity.fileQuota(),MIB),32);
             form.button("Save relay storage limits",() -> {

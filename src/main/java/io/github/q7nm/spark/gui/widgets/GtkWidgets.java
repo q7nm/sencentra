@@ -43,6 +43,12 @@ public final class GtkWidgets {
         return button;
     }
 
+    public static DropDown choices(String... options) {
+        StringList model=new StringList();
+        for(String option:options) model.append(java.util.Objects.requireNonNull(option));
+        return new DropDown(model,null);
+    }
+
     public static Entry entry(Box box, String title, String value, int max) {
         box.append(label(title));
         Entry entry = new Entry();

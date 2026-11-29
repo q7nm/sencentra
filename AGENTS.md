@@ -6,7 +6,7 @@
 
 Состояние на 29.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний известный успешный полный CI: `4a80ecc1c8e5a1db40e637b0d3975270edb0b71a`; родитель текущего исправления 23.10.1 — `9d0a3d0d292b5852f2e44552b73ab3a21e922a87`.
 
-- **Точка продолжения: 23.10.1 исправления компиляции, фокуса и диагностики JDT реализованы; ожидают CI и ручной проверки.** Проверить оформление настроек и отправку нескольких сообщений подряд (Enter/Send), смену чата, редактирование и поиск. Next 23.10.2 only after settings and focus verified.
+- **Точка продолжения: 23.10.1 визуальная полировка настроек и обработка всех 53 оставшихся диагностик JDT реализованы; ожидают CI и ручной проверки.** Проверить оформление настроек и отправку нескольких сообщений подряд (Enter/Send), смену чата, редактирование и поиск. Next 23.10.2 only after settings and focus verified.
 - **CI:** 4a80ecc / 46228494451 success; 686e742 / 46229263170 failed constructor rename; cbd66d8 / 46229498550 in_progress at review; 9d0a3d0 / 46229769322 failed CSS method compilation (confirmed job log 141242748938). Current fix requires own full CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
@@ -234,7 +234,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
 | 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.9 функционально реализованы; 23.10.1 редизайн настроек, автопрокрутка, фокус ввода и устранение предупреждений JDT, ожидают CI и ручной проверки |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.9 функционально реализованы; 23.10.1 единая ширина, иконки, статистика настроек, автопрокрутка, фокус и JDT cleanup, ожидают CI и ручной проверки |
 
 **Правила подсчёта:**
 
@@ -1043,3 +1043,11 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.10.1 core warning cleanup (29.11.2026)
 
 - Parent GUI cleanup 1a093fb5. Address severity-4 diagnostics in supplied IDE export (164 total): null receiver method references use explicit checked lambdas, nullable values guarded, generic asynchronous tasks preserve cleanup-before-completion and exceptional completion without assigning null to unconstrained T, unnamed try-with-resources variables in tests, FrameCodec retains null JSON packet rejection. No suppression, no protocol/schema changes. Remaining 50 severity-2 JDT hints concern unannotated Jackson generic return values and collection element annotations; not considered resolved, no new null-annotation dependency introduced. Maven exposes deprecated API diagnostics. Local compile/JDT verification unavailable (environment Java21, no Maven); full CI on push and manual GUI check required. Next stage 23.10.2 only after verification.
+
+### Журнал: 23.10.1 settings visual polish (29.11.2026)
+
+- Parent e614981. Owner accepted running build and settings style, wants uniform content width, theme icons at left, consistent entries and visual statistics, polish before next GUI stage. SettingsLayout fills same available content width, cards expand, entries use same native rounded style, symbolic icons with theme fallback, Network metric counts and storage/relay quota progress bars with exact numbers and warning colors (not invented network quality). StringList with append instead of nullable-array DropDown APIs addresses 3 new JDT warnings. Owner supplied 53 diagnostics (3 warnings, 50 informational generic null type hints); no deprecated diagnostics. No native GTK verification here. CI 28d5362 passed, e614981 pending at start. Full regression on push. Next further null-contract cleanup and 23.10.2 after manual verification.
+
+### Журнал: 23.10.1 final diagnostic pass and quality policy (29.11.2026)
+
+- Owner confirms e614981 builds/runs, supplied new IDE export: 53 diagnostics (3 warnings, 32 Jackson inference hints, 18 collection/Optional inference hints). Explicit type parameters at all listed generic call sites retain original types and decoding semantics; no suppressions, no changes to compiler null checking, no new dependencies. GTK StringList avoids array annotation mismatch. The report quota uses actual reserved bytes (includes stored bytes); outstanding reservations displayed separately, not double counted. Permanent scrollbar gutter keeps content width stable across pages. Native theme and keyboard focus indication retained; settings icons symbolic with fallback if unavailable. User expects near-ideal polish; resolve new warnings before moving to next functional UI stage, preserve exact semantics, verify JDT export and CI before asserting clean diagnostics. Full CI runs on each push, owner test `mvn compile exec:exec@gtk`; verify all seven settings pages, narrow/wide sizes, light/dark theme, profile and backup dropdowns, storage/relay limits including zero. No native run or JDT scan by agent. Next 23.10.2 main window redesign after owner acceptance.

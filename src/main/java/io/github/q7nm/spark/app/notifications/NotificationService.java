@@ -91,7 +91,7 @@ public final class NotificationService {
                 || (kind==NotificationNotice.Kind.FILE_OFFER && !policy.fileAlerts()))
             return Optional.empty();
         if(!allowBurst()) return Optional.empty();
-        return Optional.of(new NotificationNotice(peer,id,kind,
+        return Optional.<NotificationNotice>of(new NotificationNotice(peer,id,kind,
                 policy.previews()?preview(text):null,policy.sound()));
     }
 

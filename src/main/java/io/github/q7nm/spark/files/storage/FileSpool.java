@@ -633,7 +633,7 @@ public final class FileSpool implements AutoCloseable {
         try (var secret = openSecret(transferId, row)) {
             int received = receivedChunks(transferId).cardinality();
             long confirmed = row.stored() - row.metadata().length - (long) received * FileManifest.CHUNK_OVERHEAD;
-            return Optional.of(new Snapshot(secret.manifest(), row.direction(), row.state(),
+            return Optional.<Snapshot>of(new Snapshot(secret.manifest(), row.direction(), row.state(),
                     row.reserved(), row.stored(), received, confirmed, row.completedAt(), row.exportedAt()));
         }
     }

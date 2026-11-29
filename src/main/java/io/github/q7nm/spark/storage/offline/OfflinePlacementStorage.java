@@ -31,7 +31,7 @@ public final class OfflinePlacementStorage {
             query.setLong(2, now);
             try (var result = query.executeQuery()) {
                 if (!result.next()) return Optional.empty();
-                return Optional.of(new Placement(result.getString("message_id"),
+                return Optional.<Placement>of(new Placement(result.getString("message_id"),
                         result.getString("relay_id"), result.getString("reservation_id"),
                         State.valueOf(result.getString("state")), result.getLong("retry_after")));
             }

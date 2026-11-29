@@ -31,7 +31,7 @@ public final class ProfileWireCheck {
             }
         }
         var profile=new ProfileDetails("secret",null,null,ProfileDetails.Visibility.PUBLIC,1);
-        byte[] response=ProfileWire.encode(Optional.of(profile));
+        byte[] response=ProfileWire.encode(Optional.<ProfileDetails>of(profile));
         try {
             ProfileWire.decode(Arrays.copyOf(response,response.length+1));
             throw new AssertionError("Trailing bytes accepted");

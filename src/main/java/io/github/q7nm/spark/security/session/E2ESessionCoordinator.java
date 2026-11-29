@@ -120,7 +120,7 @@ public class E2ESessionCoordinator {
     }
 
     private void onHello(Packet packet) throws Exception {
-        HelloPayload hello = objectMapper.treeToValue(
+        HelloPayload hello = objectMapper.<HelloPayload>treeToValue(
                 packet.payload(),
                 HelloPayload.class);
 
@@ -141,7 +141,7 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EHelloReplyPayload reply = objectMapper.treeToValue(
+            E2EHelloReplyPayload reply = objectMapper.<E2EHelloReplyPayload>treeToValue(
                     packet.payload(),
                     E2EHelloReplyPayload.class);
 
@@ -161,7 +161,7 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EAuthPayload auth = objectMapper.treeToValue(
+            E2EAuthPayload auth = objectMapper.<E2EAuthPayload>treeToValue(
                     packet.payload(),
                     E2EAuthPayload.class);
 
@@ -181,7 +181,7 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EReadyPayload ready = objectMapper.treeToValue(
+            E2EReadyPayload ready = objectMapper.<E2EReadyPayload>treeToValue(
                     packet.payload(),
                     E2EReadyPayload.class);
 

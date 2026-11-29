@@ -84,7 +84,7 @@ public final class FileShardPlanner {
                     if (range.objectBytes() > candidate.capacity().availableFileBytes()) break;
                     count++;
                 }
-                if (count > 0) return Optional.of(new Plan(candidate.relayId(),
+                if (count > 0) return Optional.<Plan>of(new Plan(candidate.relayId(),
                         new FileShardHeader.Range(manifest.size(), first, count),
                         Math.min(FileShardHeader.DEFAULT_RETENTION, candidate.capacity().maxRetentionMillis()), primaryComplete));
             }

@@ -6,6 +6,7 @@ import io.github.q7nm.spark.config.NetworkPreferences;
 import org.gnome.gtk.*;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
+import io.github.q7nm.spark.gui.settings.widgets.SettingsMetrics;
 
 
 
@@ -38,7 +39,12 @@ public final class NetworkSettingsPage {
             form.append(copyableLabel(view.bind()+" · TCP "+view.port()));
             form.info("Advertised addresses");
             form.append(copyableLabel(view.host()));
-            form.info(view.connected()+" directly connected · "+view.known()+" known · "+view.routes()+" routes");
+            Box metrics=new Box(Orientation.HORIZONTAL,8);
+            metrics.setHomogeneous(true);
+            metrics.append(SettingsMetrics.metric("Connected",view.connected()));
+            metrics.append(SettingsMetrics.metric("Known nodes",view.known()));
+            metrics.append(SettingsMetrics.metric("Routes",view.routes()));
+            form.append(metrics);
             var lan = form.toggle("Discover nodes on the local network",view.lan());
             form.info(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
             form.button("Apply LAN discovery",() -> {

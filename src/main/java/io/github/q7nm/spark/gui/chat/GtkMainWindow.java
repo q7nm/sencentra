@@ -574,12 +574,12 @@ public final class GtkMainWindow {
             List<DirectoryEntry> found = request.mode() == Mode.CONTACTS
                     ? runtime.getContactService().getContacts(request.query(), PAGE_SIZE + 1, request.offset())
                     : runtime.getContactService().searchDiscovered(request.query(), PAGE_SIZE + 1, request.offset());
-            entries = found.stream().map(entry -> new Row(entry.nodeId(), entry.label(),
+            entries = found.stream().<Row>map(entry -> new Row(entry.nodeId(), entry.label(),
                     entry.directlyConnected() ? "Directly connected" : request.mode() == Mode.DISCOVERED ? "Known node" : "Contact")).toList();
         } else {
             List<ConversationSummary> found = runtime.getChatService().getConversations(
                     PAGE_SIZE + 1, request.offset(), request.mode() == Mode.ARCHIVE);
-            entries = found.stream().map(entry -> new Row(entry.peerId(), entry.label(),
+            entries = found.stream().<Row>map(entry -> new Row(entry.peerId(), entry.label(),
                     (entry.pinned() ? "Pinned · " : "")
                     + (entry.unreadCount() > 0 ? entry.unreadCount() + " unread · " : "")
                     + preview(entry.lastMessage()))).toList();

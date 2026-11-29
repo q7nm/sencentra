@@ -228,7 +228,7 @@ public class PacketDispatcher {
             throw new SecurityException("Duplicate HELLO");
         }
 
-        HelloPayload payload = objectMapper.treeToValue(
+        HelloPayload payload = objectMapper.<HelloPayload>treeToValue(
                 packet.payload(),
                 HelloPayload.class);
 
@@ -267,7 +267,7 @@ public class PacketDispatcher {
             throw new SecurityException("AUTH before HELLO");
         }
 
-        AuthPayload auth = objectMapper.treeToValue(
+        AuthPayload auth = objectMapper.<AuthPayload>treeToValue(
                 packet.payload(),
                 AuthPayload.class);
 

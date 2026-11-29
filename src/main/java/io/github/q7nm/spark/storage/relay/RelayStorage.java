@@ -229,7 +229,7 @@ public final class RelayStorage {
                     insert.executeUpdate();
                 }
                 transaction.execute("COMMIT");
-                return Optional.of(reservation);
+                return Optional.<Reservation>of(reservation);
             } catch (SQLException | IOException | RuntimeException exception) {
                 try { transaction.execute("ROLLBACK"); }
                 catch (SQLException rollback) { exception.addSuppressed(rollback); }

@@ -37,6 +37,8 @@ public final class SettingsForm {
         panel.body.append(heading);
         group=new Box(Orientation.VERTICAL,0);
         group.addCssClass("spark-settings-card");
+        group.setHexpand(true);
+        group.setHalign(Align.FILL);
         panel.body.append(group);
     }
     private Box group() {
@@ -81,8 +83,12 @@ public final class SettingsForm {
         field.setText(value==null?"":value);
         field.setWidthChars(10);
         field.setMaxWidthChars(18);
+        field.setHexpand(true);
+        field.setHalign(Align.FILL);
         Box contents=new Box(Orientation.VERTICAL,5);
-        contents.append(label(title));
+        Label caption=label(title);
+        caption.addCssClass("dim-label");
+        contents.append(caption);
         contents.append(field);
         append(contents);
         return field;

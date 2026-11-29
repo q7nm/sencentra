@@ -712,7 +712,7 @@ public class MessageStorage {
                 """)) {
             query.setString(1, messageId);
             try (var row = query.executeQuery()) {
-                return row.next() ? Optional.of(new AttachmentRow(row.getBytes(1),row.getString(2),row.getString(3),
+                return row.next() ? Optional.<AttachmentRow>of(new AttachmentRow(row.getBytes(1),row.getString(2),row.getString(3),
                         row.getString(4),row.getInt(5)!=0,row.getInt(6)!=0,row.getInt(7)!=0,row.getString(8),
                         row.getInt(9)!=0,row.getInt(10),row.getInt(11),row.getInt(12),row.getLong(13))) : Optional.empty();
             }
@@ -1149,7 +1149,7 @@ public class MessageStorage {
                         """)) {
             query.setString(1, localId);
             try (var result = query.executeQuery()) {
-                return result.next() ? Optional.of(new PendingRead(result.getString(1), result.getString(2)))
+                return result.next() ? Optional.<PendingRead>of(new PendingRead(result.getString(1), result.getString(2)))
                         : Optional.empty();
             }
         }
@@ -1241,7 +1241,7 @@ public class MessageStorage {
                         "SELECT revision, local_payload FROM message_edits WHERE message_id=?")) {
             query.setString(1, messageId);
             try (var result = query.executeQuery()) {
-                return result.next() ? Optional.of(new Edit(result.getLong(1), result.getBytes(2)))
+                return result.next() ? Optional.<Edit>of(new Edit(result.getLong(1), result.getBytes(2)))
                         : Optional.empty();
             }
         }

@@ -328,10 +328,10 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void receiveDirectBatch(List<Packet> packets) throws Exception {
-        var first = mapper.treeToValue(packets.getFirst().payload(), FileChunkPayload.class);
+        var first = mapper.<FileChunkPayload>treeToValue(packets.getFirst().payload(), FileChunkPayload.class);
         var chunks = new ArrayList<FileSpool.IncomingChunk>(packets.size());
         for (Packet packet : packets) {
-            var chunk = mapper.treeToValue(packet.payload(), FileChunkPayload.class);
+            var chunk = mapper.<FileChunkPayload>treeToValue(packet.payload(), FileChunkPayload.class);
             if (!first.transferId().equals(chunk.transferId()) || first.fileBytes() != chunk.fileBytes())
                 throw new SecurityException("Inconsistent direct file batch");
             chunks.add(new FileSpool.IncomingChunk(chunk.index(), chunk.ciphertext()));
@@ -374,7 +374,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void receiveChunk(Packet packet) throws Exception {
-        var chunk = mapper.treeToValue(packet.payload(), FileChunkPayload.class);
+        var chunk = mapper.<FileChunkPayload>treeToValue(packet.payload(), FileChunkPayload.class);
         var row = authorize(packet, chunk.transferId(), false);
         if (row.paused() && !row.delivered()) return;
         FileManifest manifest = spool.incomingManifest(row.transferId()).orElseThrow();
@@ -389,7 +389,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void receiveFinish(Packet packet) throws Exception {
-        var finish = mapper.treeToValue(packet.payload(), FileProofPayload.class);
+        var finish = mapper.<FileProofPayload>treeToValue(packet.payload(), FileProofPayload.class);
         var row = authorize(packet, finish.transferId(), false);
         if (row.paused() && !row.delivered()) return;
         if (finish.index() != -1) throw new SecurityException("Invalid finish proof");
@@ -414,7 +414,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void receiveAck(Packet packet) throws Exception {
-        var ack = mapper.treeToValue(packet.payload(), FileProofPayload.class);
+        var ack = mapper.<FileProofPayload>treeToValue(packet.payload(), FileProofPayload.class);
         var row = authorize(packet, ack.transferId(), true);
         if (row.delivered()) return;
         FileManifest manifest = spool.outgoingManifest(row.transferId()).orElseThrow();

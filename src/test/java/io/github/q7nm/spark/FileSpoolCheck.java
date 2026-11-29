@@ -145,7 +145,7 @@ public final class FileSpoolCheck {
                     byte[] corrupt = sender.readCiphertext(manifest.transferId(), 0);
                     corrupt[corrupt.length-1] ^= 1;
                     reject(GeneralSecurityException.class, () -> receiver.appendDirectBatch(manifest.transferId(), a,
-                            manifest.size(), List.of(new FileSpool.IncomingChunk(1, tail),
+                            manifest.size(), List.<FileSpool.IncomingChunk>of(new FileSpool.IncomingChunk(1, tail),
                                     new FileSpool.IncomingChunk(0, corrupt))));
                     check(receiver.receivedChunks(manifest.transferId()).isEmpty(), "invalid batch committed");
                     check(receiver.append(manifest.transferId(), 1, tail), "out-of-order chunk rejected");
@@ -167,7 +167,7 @@ public final class FileSpoolCheck {
                     check(receiver.policy().quotaBytes() == 0, "restart lost settings");
                     check(Arrays.equals(receiver.copyFileKey(manifest.transferId()), fileKey), "restart lost file key");
                     var received = receiver.appendDirectBatch(manifest.transferId(), a, manifest.size(),
-                            List.of(new FileSpool.IncomingChunk(0, sender.readCiphertext(manifest.transferId(), 0)),
+                            List.<FileSpool.IncomingChunk>of(new FileSpool.IncomingChunk(0, sender.readCiphertext(manifest.transferId(), 0)),
                                     new FileSpool.IncomingChunk(1, sender.readCiphertext(manifest.transferId(), 1))));
                     check(received.inserted()==1 && received.proofs().size()==2, "batch duplicate or quota accounting");
                     check(FileProof.verify(manifest,fileKey,true,0,received.proofs().get(0))

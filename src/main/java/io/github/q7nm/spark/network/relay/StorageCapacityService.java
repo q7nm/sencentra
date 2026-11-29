@@ -118,7 +118,7 @@ public final class StorageCapacityService {
 
         Pending request = pending.get(packet.requestId());
         if (request == null || !request.peerId().equals(peerId)) return;
-        var response = mapper.treeToValue(packet.payload(), StorageCapacityPayload.class);
+        var response = mapper.<StorageCapacityPayload>treeToValue(packet.payload(), StorageCapacityPayload.class);
         Signature verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(peerKey);
         verifier.update(signedData(peerId, identity.nodeId(), packet.requestId(),

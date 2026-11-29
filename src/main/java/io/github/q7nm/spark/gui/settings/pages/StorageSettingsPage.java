@@ -6,6 +6,7 @@ import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import org.gnome.gtk.*;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
+import io.github.q7nm.spark.gui.settings.widgets.SettingsMetrics;
 
 
 
@@ -45,15 +46,25 @@ public final class StorageSettingsPage {
                 panel.stage(() -> files.setPolicy(next).completion(),ignored -> { show(); changed.run(); });
             });
             form.section("Storage usage");
-            Label report = label("Loading storage report…");
+            Box report=new Box(Orientation.VERTICAL,10);
+            report.append(label("Loading storage report…"));
             form.append(report);
-            Runnable refresh = () -> panel.stage(files::storageReport, value -> report.setText(
-                    "Database: "+size(value.databaseBytes())+"\nDatabase sidecars: "+size(value.sidecarBytes())
-                    +"\nOther profile data: "+size(value.profileOtherBytes())+"\nFree disk: "+size(value.freeDiskBytes())
-                    +"\nReusable database space: "+size(value.reusableDatabaseBytes())+"\nEncrypted history: "+size(value.historyPayloadBytes())
-                    +"\nLocal files: "+size(value.localStoredBytes())+" · reserved: "+size(value.localReservedBytes())
-                    +"\nRelay text: "+size(value.relayMessageBytes())+" · files: "+size(value.relayFileBytes())
-                    +"\nLocal transfers: "+value.localTransfers()+" · relay reservations: "+value.relayReservations()));
+            Runnable refresh = () -> panel.stage(files::storageReport, value -> {
+                clear(report);
+                report.append(SettingsMetrics.usage("Allocated local quota",value.localReservedBytes(),value.localQuotaBytes()));
+                report.append(SettingsMetrics.detail("Stored local files",size(value.localStoredBytes())));
+                report.append(SettingsMetrics.detail("Outstanding reservations",size(Math.max(0,value.localReservedBytes()-value.localStoredBytes()))));
+                report.append(SettingsMetrics.detail("Database",size(value.databaseBytes())));
+                report.append(SettingsMetrics.detail("Database sidecars",size(value.sidecarBytes())));
+                report.append(SettingsMetrics.detail("Reusable database space",size(value.reusableDatabaseBytes())));
+                report.append(SettingsMetrics.detail("Encrypted history",size(value.historyPayloadBytes())));
+                report.append(SettingsMetrics.detail("Other profile data",size(value.profileOtherBytes())));
+                report.append(SettingsMetrics.detail("Free disk",size(value.freeDiskBytes())));
+                report.append(SettingsMetrics.detail("Relay text / files",size(value.relayMessageBytes())+" / "+size(value.relayFileBytes())));
+                report.append(SettingsMetrics.detail("Relay allocation",size(value.relayReservedBytes())));
+                report.append(SettingsMetrics.detail("Local transfers",Long.toString(value.localTransfers())));
+                report.append(SettingsMetrics.detail("Relay reservations",Long.toString(value.relayReservations())));
+            });
             form.button("Refresh usage",refresh);
             form.section("Maintenance");
             Entry age = form.entry("Clean completed copies older than (days)","30",6);
@@ -68,7 +79,8 @@ public final class StorageSettingsPage {
                 confirmClean.setActive(false);
                 panel.stage(() -> files.cleanStorage(before,include,true).completion(),result -> {
                     changed.run();
-                    report.setText("Removed "+result.transfers()+" copies. Refresh usage for current totals.");
+                    clear(report);
+                    report.append(label("Removed "+result.transfers()+" copies. Refresh usage for current totals."));
                     panel.status.setText("Cleanup complete.");
                 });
             });
@@ -78,7 +90,8 @@ public final class StorageSettingsPage {
                 confirmOptimize.setActive(false);
                 panel.stage(() -> files.optimizeStorage(true).completion(),result -> {
                     changed.run();
-                    report.setText("Database: "+size(result.beforeBytes())+" → "+size(result.afterBytes()));
+                    clear(report);
+                    report.append(label("Database: "+size(result.beforeBytes())+" → "+size(result.afterBytes())));
                     panel.status.setText("Optimization complete.");
                 });
             });

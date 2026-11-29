@@ -95,7 +95,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Announcement payload is missing");
         }
 
-        PeerAnnouncePayload announcement = objectMapper.treeToValue(
+        PeerAnnouncePayload announcement = objectMapper.<PeerAnnouncePayload>treeToValue(
                 packet.payload(),
                 PeerAnnouncePayload.class);
 
@@ -120,7 +120,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Peer list payload is missing");
         }
 
-        PeerListPayload payload = objectMapper.treeToValue(
+        PeerListPayload payload = objectMapper.<PeerListPayload>treeToValue(
                 packet.payload(),
                 PeerListPayload.class);
 

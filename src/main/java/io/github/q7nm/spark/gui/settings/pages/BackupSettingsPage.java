@@ -124,8 +124,7 @@ public final class BackupSettingsPage {
         form.section("Include in archive");
         Selection selection = new Selection(form,BackupSelection.defaults());
         form.section("Recovery");
-        DropDown recovery = DropDown.fromStrings(new String[]{
-                "Password only", "Use configured recovery key", "Use a separate recovery key file"});
+        DropDown recovery = choices("Password only", "Use configured recovery key", "Use a separate recovery key file");
         recovery.setSelected(0);
         form.append(recovery);
         Path[] key = {null};
@@ -178,7 +177,7 @@ public final class BackupSettingsPage {
         }));
         form.append(label("Backup interval"));
         int[] hours={6,12,24,168};
-        DropDown interval=DropDown.fromStrings(new String[]{"Every 6 hours", "Every 12 hours", "Every 24 hours", "Weekly"});
+        DropDown interval=choices("Every 6 hours", "Every 12 hours", "Every 24 hours", "Weekly");
         for(int i=0;i<hours.length;i++) if(hours[i]==old.intervalHours()) interval.setSelected(i);
         form.append(interval);
         Entry retention=form.entry("Keep latest versions (1–30)",Integer.toString(old.retention()),2);

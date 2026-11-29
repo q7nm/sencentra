@@ -26,21 +26,29 @@ public final class GtkSettings {
         title.addCssClass("title-2");
         title.setMarginBottom(16);
         panel.navigation.append(title);
-        add("Network",new NetworkSettingsPage(form)::show);
-        add("Privacy",new PrivacySettingsPage(form)::show);
-        add("Notifications",new NotificationsSettingsPage(form)::show);
-        add("Relay",new RelaySettingsPage(form)::show);
-        add("Files and storage",new StorageSettingsPage(form)::show);
-        add("Backups",()->new BackupSettingsPage(panel,runtime).show());
-        add("Security",new SecuritySettingsPage(form)::show);
+        add("Network","network-wired-symbolic",new NetworkSettingsPage(form)::show);
+        add("Privacy","changes-prevent-symbolic",new PrivacySettingsPage(form)::show);
+        add("Notifications","preferences-system-notifications-symbolic",new NotificationsSettingsPage(form)::show);
+        add("Relay","network-transmit-receive-symbolic",new RelaySettingsPage(form)::show);
+        add("Files and storage","drive-harddisk-symbolic",new StorageSettingsPage(form)::show);
+        add("Backups","document-save-symbolic",()->new BackupSettingsPage(panel,runtime).show());
+        add("Security","security-high-symbolic",new SecuritySettingsPage(form)::show);
         select(sections.keySet().iterator().next());
     }
-    private void add(String title,Runnable page) {
+    private void add(String title,String iconName,Runnable page) {
         Button button=new Button();
         Label caption=label(title);
         caption.setXalign(0);
         caption.setHexpand(true);
-        button.setChild(caption);
+        Box row=new Box(Orientation.HORIZONTAL,10);
+        var theme=IconTheme.getForDisplay(panel.window.getDisplay());
+        Image icon=Image.fromIconName(theme.hasIcon(iconName)?iconName:
+                theme.hasIcon("preferences-system-symbolic")?"preferences-system-symbolic":null);
+        icon.setPixelSize(18);
+        icon.setSizeRequest(18,18);
+        row.append(icon);
+        row.append(caption);
+        button.setChild(row);
         button.setHexpand(true);
         button.addCssClass("flat");
         button.addCssClass("spark-settings-nav");

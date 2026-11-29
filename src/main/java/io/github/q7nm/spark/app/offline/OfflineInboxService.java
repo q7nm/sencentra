@@ -158,7 +158,7 @@ public final class OfflineInboxService implements AutoCloseable {
             offset += expected;
         }
 
-        var envelope = mapper.readValue(data, OfflineEncryptionService.Envelope.class);
+        var envelope = mapper.<OfflineEncryptionService.Envelope>readValue(data, OfflineEncryptionService.Envelope.class);
         if (!object.ownerId().equals(envelope.sourceId())) {
             throw new SecurityException("Offline sender does not match reservation owner");
         }

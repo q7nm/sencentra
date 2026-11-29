@@ -100,7 +100,7 @@ public final class FileRouteRefusal {
             if (!id.isTextual() || !id.textValue().matches("[0-9a-f]{64}"))
                 throw new IllegalArgumentException("Invalid refusal path");
         }
-        Payload payload = mapper.treeToValue(node, Payload.class);
+        Payload payload = mapper.<Payload>treeToValue(node, Payload.class);
         Attempt attempt = attempt(packet, payload);
         if (!packet.destinationId().equals(attempt.path().getFirst())
                 || !packet.path().equals(reversePrefix(attempt.path(), packet.sourceId()))) {

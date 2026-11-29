@@ -184,7 +184,7 @@ public final class ProfileExchange implements AutoCloseable {
 
     private byte[] open(Packet packet) throws Exception {
         var keys=sessions.findSession(packet.sourceId()).orElseThrow(()->new GeneralSecurityException("No profile session"));
-        var payload=mapper.treeToValue(packet.payload(),ProfilePayload.class);
+        var payload=mapper.<ProfilePayload>treeToValue(packet.payload(),ProfilePayload.class);
         byte[] encoded=peers.findPeerById(packet.sourceId()).orElseThrow().publicKey();
         if(!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded)).equals(packet.sourceId()))
             throw new GeneralSecurityException("Invalid profile identity");
