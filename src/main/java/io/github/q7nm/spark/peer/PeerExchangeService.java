@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.peer;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.protocol.Packet;
@@ -95,7 +97,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Announcement payload is missing");
         }
 
-        PeerAnnouncePayload announcement = objectMapper.<PeerAnnouncePayload>treeToValue(
+        PeerAnnouncePayload announcement = JsonDecoding.tree(objectMapper, 
                 packet.payload(),
                 PeerAnnouncePayload.class);
 
@@ -120,7 +122,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Peer list payload is missing");
         }
 
-        PeerListPayload payload = objectMapper.<PeerListPayload>treeToValue(
+        PeerListPayload payload = JsonDecoding.tree(objectMapper, 
                 packet.payload(),
                 PeerListPayload.class);
 

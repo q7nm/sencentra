@@ -187,7 +187,7 @@ final class ChatHistory {
         boolean force=peer!=null&&peer.equals(forceBottomPeer);
         boolean newConversation=!initialized||!Objects.equals(lastPeer,peer);
         String firstUnread=history.stream().filter(item->!item.outgoing()&&item.unread())
-                .map(ConversationMessage::messageId).findFirst().orElse(null);
+                .map(item->Objects.requireNonNull(item).messageId()).findFirst().orElse(null);
         boolean boundaryChanged=!Objects.equals(unreadBoundary,firstUnread);
         unreadBoundary=firstUnread;
         if(force||newConversation||boundaryChanged||!sameDisplay(history,lastHistory)){

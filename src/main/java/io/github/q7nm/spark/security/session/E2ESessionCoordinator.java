@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.security.session;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.protocol.payload.handshake.E2EAuthPayload;
@@ -120,7 +122,7 @@ public class E2ESessionCoordinator {
     }
 
     private void onHello(Packet packet) throws Exception {
-        HelloPayload hello = objectMapper.<HelloPayload>treeToValue(
+        HelloPayload hello = JsonDecoding.tree(objectMapper, 
                 packet.payload(),
                 HelloPayload.class);
 
@@ -141,7 +143,7 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EHelloReplyPayload reply = objectMapper.<E2EHelloReplyPayload>treeToValue(
+            E2EHelloReplyPayload reply = JsonDecoding.tree(objectMapper, 
                     packet.payload(),
                     E2EHelloReplyPayload.class);
 
@@ -161,7 +163,7 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EAuthPayload auth = objectMapper.<E2EAuthPayload>treeToValue(
+            E2EAuthPayload auth = JsonDecoding.tree(objectMapper, 
                     packet.payload(),
                     E2EAuthPayload.class);
 
@@ -181,7 +183,7 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EReadyPayload ready = objectMapper.<E2EReadyPayload>treeToValue(
+            E2EReadyPayload ready = JsonDecoding.tree(objectMapper, 
                     packet.payload(),
                     E2EReadyPayload.class);
 

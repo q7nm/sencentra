@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.app.profile;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService.E2ESessionAccess;
@@ -214,7 +216,7 @@ public final class ProfileExchange implements AutoCloseable {
 
     private byte[] open(Packet packet) throws Exception {
         var keys=sessions.findSession(packet.sourceId()).orElseThrow(()->new GeneralSecurityException("No profile session"));
-        var payload=mapper.<ProfilePayload>treeToValue(packet.payload(),ProfilePayload.class);
+        var payload=JsonDecoding.tree(mapper, packet.payload(),ProfilePayload.class);
         byte[] encoded=peers.findPeerById(packet.sourceId()).orElseThrow().publicKey();
         if(!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded)).equals(packet.sourceId()))
             throw new GeneralSecurityException("Invalid profile identity");

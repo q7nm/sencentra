@@ -37,7 +37,11 @@ public final class AvatarView {
         images.onNotify("transition-running",ignored->{
             if(!images.getTransitionRunning())scheduleCompletion();
         });
-        byte[] fallback=DEFAULTS.computeIfAbsent(size,AvatarView::defaultImage);
+        byte[] fallback=DEFAULTS.get(size);
+        if(fallback==null){
+            fallback=defaultImage(size);
+            if(fallback!=null)DEFAULTS.put(size,fallback);
+        }
         setImage(fallback);
     }
 

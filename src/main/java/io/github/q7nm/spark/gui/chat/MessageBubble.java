@@ -139,7 +139,7 @@ final class MessageBubble {
         boolean newDay=previous==null||!at(previous).toLocalDate().equals(at(message).toLocalDate());
         if(newDay)UiUpdates.text(date,DATE.format(at(message)));
         UiUpdates.visible(date,newDay);
-        boolean grouped=!unreadBoundary&&!newDay&&previous.outgoing()==message.outgoing()
+        boolean grouped=previous!=null&&!unreadBoundary&&!newDay&&previous.outgoing()==message.outgoing()
                 &&Objects.equals(previous.sourceId(),message.sourceId())
                 &&message.createdAt()>=previous.createdAt()&&message.createdAt()-previous.createdAt()<=120_000;
         UiUpdates.css(bubble,"spark-grouped",grouped);

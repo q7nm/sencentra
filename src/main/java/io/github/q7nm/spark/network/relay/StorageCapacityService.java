@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.network.relay;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import io.github.q7nm.spark.network.transport.PeerConnection;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -118,7 +120,7 @@ public final class StorageCapacityService {
 
         Pending request = pending.get(packet.requestId());
         if (request == null || !request.peerId().equals(peerId)) return;
-        var response = mapper.<StorageCapacityPayload>treeToValue(packet.payload(), StorageCapacityPayload.class);
+        var response = JsonDecoding.tree(mapper, packet.payload(), StorageCapacityPayload.class);
         Signature verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(peerKey);
         verifier.update(signedData(peerId, identity.nodeId(), packet.requestId(),

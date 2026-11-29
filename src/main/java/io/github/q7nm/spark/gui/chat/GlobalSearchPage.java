@@ -36,7 +36,7 @@ final class GlobalSearchPage {
     private final PeerAvatarCache avatars=new PeerAvatarCache(80);
     private final Box header=new Box(Orientation.HORIZONTAL,6),root=new Box(Orientation.VERTICAL,8);
     private final Stack pages=new Stack();
-    private final java.util.EnumMap<Scope,ResultPane> panes=new java.util.EnumMap<>(Scope.class);
+    private final java.util.Map<Scope,ResultPane> panes=new java.util.LinkedHashMap<>();
     private static final class ResultPane {
         final Box root=new Box(Orientation.VERTICAL,8),rows=new Box(Orientation.VERTICAL,4);
         final Label status=new Label("Search messages or contacts");

@@ -151,9 +151,7 @@ public class FrameCodec {
 
         statistics.frameReceived(frameLength + HEADER_SIZE);
         try {
-            Object decoded = objectMapper.<Packet>readValue(data, Packet.class);
-            if (!(decoded instanceof Packet packet)) throw new IOException("Null packet");
-            return packet;
+            return JsonDecoding.read(objectMapper, data, Packet.class);
         } catch (IOException | RuntimeException exception) {
             statistics.invalidPacket();
             throw exception;

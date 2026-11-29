@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.network.relay;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import io.github.q7nm.spark.network.transport.PeerConnection;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -126,7 +128,7 @@ public final class RelayUploadService {
         if (packet.type() == PacketType.STORAGE_UPLOAD_RESULT) {
             var entry = pending.get(packet.requestId());
             if (entry == null || !entry.peerId().equals(peerId)) return;
-            var result = mapper.<Result>treeToValue(packet.payload(), Result.class);
+            var result = JsonDecoding.tree(mapper, packet.payload(), Result.class);
             if (result.operation() != entry.operation()
                     || !entry.reservationId().equals(result.reservationId())
                     || !verify(peerKey, resultData(peerId, identity.nodeId(), packet.requestId(), result),
@@ -139,7 +141,7 @@ public final class RelayUploadService {
         if (packet.type() != PacketType.STORAGE_UPLOAD) {
             throw new IllegalArgumentException("Invalid relay upload type");
         }
-        var command = mapper.<Command>treeToValue(packet.payload(), Command.class);
+        var command = JsonDecoding.tree(mapper, packet.payload(), Command.class);
         validate(command);
         long now = System.currentTimeMillis();
         if (command.expiresAt() <= now || command.expiresAt() > now + REQUEST_LIFETIME + CLOCK_TOLERANCE

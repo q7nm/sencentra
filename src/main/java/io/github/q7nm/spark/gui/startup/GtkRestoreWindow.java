@@ -4,7 +4,6 @@ import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
-import io.github.q7nm.spark.gui.widgets.UiUpdates;
 
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;

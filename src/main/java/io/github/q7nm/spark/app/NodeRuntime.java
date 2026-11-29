@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.app;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import io.github.q7nm.spark.app.offline.OfflineDeliveryService;
 import io.github.q7nm.spark.app.offline.OfflineInboxService;
 
@@ -266,7 +268,7 @@ public final class NodeRuntime implements AutoCloseable {
                 if(!java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(encoded))
                         .equals(packet.sourceId())) return false;
                 var key=java.security.KeyFactory.getInstance("Ed25519").generatePublic(new java.security.spec.X509EncodedKeySpec(encoded));
-                var payload=objectMapper.<io.github.q7nm.spark.protocol.payload.messaging.DataPayload>treeToValue(packet.payload(),io.github.q7nm.spark.protocol.payload.messaging.DataPayload.class);
+                var payload=JsonDecoding.tree(objectMapper, packet.payload(),io.github.q7nm.spark.protocol.payload.messaging.DataPayload.class);
                 return packet.requestId().equals(payload.messageId())
                         && new MessageSignatureService().verify(key,payload.messageId(),packet.sourceId(),
                             packet.destinationId(),payload.encryptedPayload(),payload.signature());

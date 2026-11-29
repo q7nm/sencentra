@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.files.transfer;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.network.metrics.TokenBucket;
@@ -328,10 +330,10 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void receiveDirectBatch(List<Packet> packets) throws Exception {
-        var first = mapper.<FileChunkPayload>treeToValue(packets.getFirst().payload(), FileChunkPayload.class);
+        var first = JsonDecoding.tree(mapper, packets.getFirst().payload(), FileChunkPayload.class);
         var chunks = new ArrayList<FileSpool.IncomingChunk>(packets.size());
         for (Packet packet : packets) {
-            var chunk = mapper.<FileChunkPayload>treeToValue(packet.payload(), FileChunkPayload.class);
+            var chunk = JsonDecoding.tree(mapper, packet.payload(), FileChunkPayload.class);
             if (!first.transferId().equals(chunk.transferId()) || first.fileBytes() != chunk.fileBytes())
                 throw new SecurityException("Inconsistent direct file batch");
             chunks.add(new FileSpool.IncomingChunk(chunk.index(), chunk.ciphertext()));
@@ -374,7 +376,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void receiveChunk(Packet packet) throws Exception {
-        var chunk = mapper.<FileChunkPayload>treeToValue(packet.payload(), FileChunkPayload.class);
+        var chunk = JsonDecoding.tree(mapper, packet.payload(), FileChunkPayload.class);
         var row = authorize(packet, chunk.transferId(), false);
         if (row.paused() && !row.delivered()) return;
         FileManifest manifest = spool.incomingManifest(row.transferId()).orElseThrow();
@@ -389,7 +391,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void receiveFinish(Packet packet) throws Exception {
-        var finish = mapper.<FileProofPayload>treeToValue(packet.payload(), FileProofPayload.class);
+        var finish = JsonDecoding.tree(mapper, packet.payload(), FileProofPayload.class);
         var row = authorize(packet, finish.transferId(), false);
         if (row.paused() && !row.delivered()) return;
         if (finish.index() != -1) throw new SecurityException("Invalid finish proof");
@@ -414,7 +416,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void receiveAck(Packet packet) throws Exception {
-        var ack = mapper.<FileProofPayload>treeToValue(packet.payload(), FileProofPayload.class);
+        var ack = JsonDecoding.tree(mapper, packet.payload(), FileProofPayload.class);
         var row = authorize(packet, ack.transferId(), true);
         if (row.delivered()) return;
         FileManifest manifest = spool.outgoingManifest(row.transferId()).orElseThrow();

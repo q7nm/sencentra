@@ -54,8 +54,11 @@ public final class ProfileRefreshQueue {
             while(attempts.size()>MAX_TRACKED)attempts.pollFirstEntry();
         }
         String target=peer;
-        try{request.apply(target).whenComplete((value,error)->complete(target));}
-        catch(RuntimeException error){complete(target);}
+        try{
+            CompletionStage<?> stage=request.apply(target);
+            if(stage==null){complete(target);return;}
+            stage.whenComplete((value,error)->complete(target));
+        }catch(RuntimeException error){complete(target);}
     }
 
     private synchronized void complete(String peer){pending.remove(peer);}

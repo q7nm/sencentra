@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.routing;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.peer.PeerManager;
@@ -201,7 +203,7 @@ public class RouteDiscoveryService {
         RouteRequestPayload payload;
 
         try {
-            payload = objectMapper.<RouteRequestPayload>treeToValue(
+            payload = JsonDecoding.tree(objectMapper, 
                     packet.payload(),
                     RouteRequestPayload.class);
         } catch (Exception exception) {
@@ -315,7 +317,7 @@ public class RouteDiscoveryService {
         RouteReplyPayload reply;
 
         try {
-            reply = objectMapper.<RouteReplyPayload>treeToValue(
+            reply = JsonDecoding.tree(objectMapper, 
                     packet.payload(),
                     RouteReplyPayload.class);
         } catch (Exception exception) {

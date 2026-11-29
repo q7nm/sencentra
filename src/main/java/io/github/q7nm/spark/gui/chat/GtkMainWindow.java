@@ -27,7 +27,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.gnome.gtk.Align;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;

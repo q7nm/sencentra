@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.messaging;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
@@ -690,7 +692,7 @@ public class MessagingService {
     private void receiveMessage(Packet packet) throws Exception {
         validateDestination(packet);
 
-        DataPayload payload = objectMapper.<DataPayload>treeToValue(
+        DataPayload payload = JsonDecoding.tree(objectMapper, 
                 packet.payload(),
                 DataPayload.class);
 
@@ -1149,7 +1151,7 @@ public class MessagingService {
     private void receiveDeliveryAck(Packet packet) throws Exception {
         validateDestination(packet);
 
-        DeliveryAckPayload payload = objectMapper.<DeliveryAckPayload>treeToValue(
+        DeliveryAckPayload payload = JsonDecoding.tree(objectMapper, 
                 packet.payload(),
                 DeliveryAckPayload.class);
 

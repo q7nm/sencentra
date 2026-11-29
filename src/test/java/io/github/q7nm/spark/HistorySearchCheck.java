@@ -81,10 +81,10 @@ public final class HistorySearchCheck {
                 var prefix=storage.findMessagesWithPeerPrefix(LOCAL,PEER,501);
                 var expanded=storage.findMessagesWithPeerPrefix(LOCAL,PEER,601);
                 check(prefix.size()==501&&expanded.size()==553,"Prefix crosses former 500 row cap");
-                check(prefix.stream().map(Message::messageId).toList().equals(
-                        expanded.subList(0,501).stream().map(Message::messageId).toList()),"Prefix stable newest ordering");
+                check(prefix.stream().map(item->java.util.Objects.requireNonNull(item).messageId()).toList().equals(
+                        expanded.subList(0,501).stream().map(item->java.util.Objects.requireNonNull(item).messageId()).toList()),"Prefix stable newest ordering");
                 check(expanded.getLast().messageId().equals(original),"Oldest message preserved");
-                check(expanded.stream().map(Message::messageId).distinct().count()==553,"Duplicate prefix messages");
+                check(expanded.stream().map(item->java.util.Objects.requireNonNull(item).messageId()).distinct().count()==553,"Duplicate prefix messages");
                 String newest=insert(storage,crypto,PEER,LOCAL,"new arrival",2000,"RECEIVED",true,false);
                 var refreshed=storage.findMessagesWithPeerPrefix(LOCAL,PEER,554);
                 check(refreshed.getFirst().messageId().equals(newest)&&refreshed.getLast().messageId().equals(original),

@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.app.offline;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.network.relay.RelayDownloadService;
@@ -158,7 +160,7 @@ public final class OfflineInboxService implements AutoCloseable {
             offset += expected;
         }
 
-        var envelope = mapper.<OfflineEncryptionService.Envelope>readValue(data, OfflineEncryptionService.Envelope.class);
+        var envelope = JsonDecoding.read(mapper, data, OfflineEncryptionService.Envelope.class);
         if (!object.ownerId().equals(envelope.sourceId())) {
             throw new SecurityException("Offline sender does not match reservation owner");
         }

@@ -121,6 +121,17 @@ public final class ProfileCheck {
             queue.offer(List.of(denied));
             queue.tick(p->true,request);
             check(requested.size()==3,"Closed profile refresh queue");
+            var failedQueue=new ProfileRefreshQueue();
+            var recovered=new ArrayList<String>();
+            failedQueue.offer(List.of(first,second,third,denied));
+            failedQueue.tick(p->true,p->null);
+            failedQueue.tick(p->true,p->{throw new IllegalStateException("Request failed");});
+            var pending=new java.util.concurrent.CompletableFuture<Void>();
+            failedQueue.tick(p->true,p->{recovered.add(p);return pending;});
+            failedQueue.tick(p->true,p->{recovered.add(p);return pending;});
+            check(recovered.equals(List.of(third,denied)),"Failed profile requests leaked pending slots");
+            pending.complete(null);
+            failedQueue.close();
             System.out.println("SPARK encrypted profile persistence and bounded background refresh checks passed");
         } finally {
             Arrays.fill(password,'\0');

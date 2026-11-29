@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.files.transit;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.files.crypto.FileManifest;
@@ -100,7 +102,7 @@ public final class FileRouteRefusal {
             if (!id.isTextual() || !id.textValue().matches("[0-9a-f]{64}"))
                 throw new IllegalArgumentException("Invalid refusal path");
         }
-        Payload payload = mapper.<Payload>treeToValue(node, Payload.class);
+        Payload payload = JsonDecoding.tree(mapper, node, Payload.class);
         Attempt attempt = attempt(packet, payload);
         if (!packet.destinationId().equals(attempt.path().getFirst())
                 || !packet.path().equals(reversePrefix(attempt.path(), packet.sourceId()))) {

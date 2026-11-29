@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.routing;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.peer.PeerManager;
@@ -152,7 +154,7 @@ public class RouteProbeService {
             throw new SecurityException("Unauthenticated PROBE sender");
         }
 
-        ProbePayload payload = objectMapper.<ProbePayload>treeToValue(
+        ProbePayload payload = JsonDecoding.tree(objectMapper, 
                 packet.payload(),
                 ProbePayload.class);
 
@@ -248,7 +250,7 @@ public class RouteProbeService {
             throw new SecurityException("Unauthenticated PROBE_ACK sender");
         }
 
-        ProbeAckPayload payload = objectMapper.<ProbeAckPayload>treeToValue(
+        ProbeAckPayload payload = JsonDecoding.tree(objectMapper, 
                 packet.payload(),
                 ProbeAckPayload.class);
 

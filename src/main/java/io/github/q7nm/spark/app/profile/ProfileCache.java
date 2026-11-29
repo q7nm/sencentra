@@ -23,7 +23,7 @@ public final class ProfileCache {
                 state==AvatarState.WITHDRAWN||state==AvatarState.NO_AVATAR||profile!=null&&!profile.hasAvatar(),state==AvatarState.HAS_AVATAR||profile!=null&&profile.hasAvatar());
     }
 
-    public synchronized boolean update(String peer,Optional<ProfileDetails> result){
+    public synchronized boolean update(String peer,Optional<? extends ProfileDetails> result){
         Observation before=observe(peer);
         if(result.isEmpty()){
             profiles.remove(peer);

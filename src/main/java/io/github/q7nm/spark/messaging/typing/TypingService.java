@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.messaging.typing;
 
+import io.github.q7nm.spark.protocol.JsonDecoding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.messaging.MessagingService.E2ESessionAccess;
 import io.github.q7nm.spark.protocol.Packet;
@@ -128,7 +130,7 @@ public final class TypingService implements AutoCloseable {
             if (requestId == null || !UUID.fromString(requestId).toString().equals(requestId)) return;
             var keys = sessions.findSession(packet.sourceId());
             if (keys.isEmpty()) return;
-            var payload = mapper.<TypingPayload>treeToValue(packet.payload(), TypingPayload.class);
+            var payload = JsonDecoding.tree(mapper, packet.payload(), TypingPayload.class);
             byte[] plaintext = encryption.decrypt(keys.get(), "typing:" + requestId,
                     packet.sourceId(), localId, payload.ciphertext());
             if (plaintext.length != 9) return;
