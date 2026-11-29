@@ -44,7 +44,6 @@ final class ProfileEditor {
     private void build(){
         Self self=Objects.requireNonNull(current);
         Box form=new Box(Orientation.VERTICAL,12);
-        form.setMarginEnd(8);
         Box header=new Box(Orientation.HORIZONTAL,12);
         header.append(avatar.widget());avatar.setImage(self.image());
         Box heading=new Box(Orientation.VERTICAL,5);heading.setHexpand(true);
@@ -87,8 +86,16 @@ final class ProfileEditor {
         Box access=new Box(Orientation.VERTICAL,5);
         Label caption=label("Who can see your photo, status and about");caption.addCssClass("dim-label");
         access.append(caption);
-        DropDown visibility=choices("Only me","My contacts","Everyone");
-        visibility.setSelected(self.details().visibility().ordinal());
+        Box visibility=new Box(Orientation.HORIZONTAL,12);
+        CheckButton onlyMe=check(visibility,"Only me",false);
+        CheckButton contacts=check(visibility,"My contacts",false);
+        CheckButton everyone=check(visibility,"Everyone",false);
+        contacts.setGroup(onlyMe);everyone.setGroup(onlyMe);
+        switch(self.details().visibility()){
+            case LOCAL -> onlyMe.setActive(true);
+            case CONTACTS -> contacts.setActive(true);
+            case PUBLIC -> everyone.setActive(true);
+        }
         access.append(visibility);
         Label explanation=label("Your display name is shared separately with the network.");
         explanation.addCssClass("dim-label");access.append(explanation);
@@ -102,11 +109,10 @@ final class ProfileEditor {
         Label id=copyableLabel(runtime.getNodeId());id.addCssClass("monospace");
         idRow.append(id);FormFields.append(identity,idRow);form.append(identity);
 
-        ScrolledWindow scroll=new ScrolledWindow();
+        ScrolledWindow scroll=scroll(form);
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);scroll.setPropagateNaturalHeight(false);
-        scroll.setPropagateNaturalWidth(false);scroll.setVexpand(true);
-        scroll.addCssClass("spark-contact-scroll");scroll.setChild(form);
+        scroll.setPropagateNaturalHeight(false);
+        scroll.setPropagateNaturalWidth(false);
         panel.body.append(scroll);
 
         Box actions=new Box(Orientation.HORIZONTAL,8);actions.setHalign(Align.END);
@@ -116,13 +122,16 @@ final class ProfileEditor {
         Runnable submit=()->{
             if(panel.busy||panel.closed)return;
             String newName=name.getText().strip(),newStatus=status.getText(),newAbout=text(about);
-            int index=visibility.getSelected();
-            if(index<0||index>=ProfileDetails.Visibility.values().length)return;
+            ProfileDetails.Visibility selected;
+            if(onlyMe.getActive())selected=ProfileDetails.Visibility.LOCAL;
+            else if(contacts.getActive())selected=ProfileDetails.Visibility.CONTACTS;
+            else if(everyone.getActive())selected=ProfileDetails.Visibility.PUBLIC;
+            else return;
             Self before=Objects.requireNonNull(current);
             ProfileDetails desired;
             try{
                 if(newName.chars().anyMatch(Character::isISOControl))throw new IllegalArgumentException();
-                desired=new ProfileDetails(newAbout,newStatus,null,ProfileDetails.Visibility.values()[index],0);
+                desired=new ProfileDetails(newAbout,newStatus,null,selected,0);
             }catch(IllegalArgumentException error){panel.status.setText("Check the profile text and character limits.");return;}
             panel.run(()->{
                 var previous=before.details();
