@@ -1,6 +1,7 @@
-package io.github.q7nm.spark.gui.settings;
+package io.github.q7nm.spark.gui.settings.pages;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
+import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.backup.BackupPolicy;
@@ -19,11 +20,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
-public final class GtkBackupSettings {
+public final class BackupSettingsPage {
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final Runnable back;
     private final Box body;
+    private final SettingsForm form;
+    private long pageGeneration;
     private final BackupService service;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
@@ -33,27 +36,27 @@ public final class GtkBackupSettings {
         this.runtime = runtime;
         this.back = back;
         body = panel.body;
+        form=new SettingsForm(panel,runtime,()->{});
         service = runtime.getBackupService();
     }
 
     public void show() {
-        clear(body);
-        panel.status.setText("");
-        button(body,"‹ Settings",back);
-        heading("Backups");
-        body.append(label("Archives are encrypted. The identity and vault are always included. Restore requires the password used when the archive was made, or its separate recovery key."));
-        body.append(label("A recovery key is an optional secret 32-byte file. It can unlock only backups created with that key if you forget the original password. Generating a key alone does not protect an existing archive. Anyone with the matching key and archive can restore your identity and data. Store them separately."));
-        button(body,"Create backup",this::manual);
-        button(body,"Automatic backups",this::automatic);
-        button(body,"Generate recovery key file",() -> choose("Save private recovery key",GtkFileChoice.Mode.SAVE,
+        long generation=++pageGeneration;
+        form.page("Backups");
+        form.section("Encrypted archives");
+        form.append(label("Archives are encrypted. The identity and vault are always included. Restore requires the password used when the archive was made, or its separate recovery key."));
+        form.append(label("A recovery key is an optional secret 32-byte file. It can unlock only backups created with that key if you forget the original password. Generating a key alone does not protect an existing archive. Anyone with the matching key and archive can restore your identity and data. Store them separately."));
+        form.button("Create backup",this::manual);
+        form.button("Automatic backups",this::automatic);
+        form.button("Generate recovery key file",() -> choose("Save private recovery key",GtkFileChoice.Mode.SAVE,
                 "spark-recovery.key",path -> panel.run(() -> {
                     BackupRecoveryKeyFile.generate(path);
                     return path;
                 },saved -> panel.status.setText("Recovery key saved. Keep it separate from backups."))));
-        heading("Restore");
-        body.append(label("To restore a backup, close SPARK and reopen it. Choose Restore from backup on the unlock screen. The current profile is retained separately if replaced."));
+        form.section("Restore");
+        form.append(label("To restore a backup, close SPARK and reopen it. Choose Restore from backup on the unlock screen. The current profile is retained separately if replaced."));
         Label status = label("");
-        body.append(status);
+        form.append(status);
         Runnable update = () -> {
             var state = service.status();
             status.setText((state.running() ? "Automatic backup running" : service.operationPending() ? "Backup operation pending" : "Backup service ready")
@@ -62,36 +65,28 @@ public final class GtkBackupSettings {
         };
         update.run();
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,1000,() -> {
-            if (panel.closed || status.getParent()==null) return false;
+            if (panel.closed || generation!=pageGeneration || status.getRoot()==null) return false;
             update.run();
             return true;
         });
     }
 
-    private void heading(String text) {
-        Label title = label(text);
-        title.addCssClass("title-2");
-        body.append(title);
-    }
-
     private void section(String text) {
-        clear(body);
-        panel.status.setText("");
-        button(body,"‹ Backups",this::show);
-        heading(text);
+        pageGeneration++;
+        form.page(text);
+        form.section("Backup options");
+        form.button("‹ Backups",this::show);
     }
-
-
 
     private static final class Selection {
         final CheckButton contacts,settings,profile,directory,history,attachments;
-        Selection(Box body,BackupSelection saved) {
-            contacts=check(body,"Contacts",saved.contacts());
-            settings=check(body,"Settings",saved.settings());
-            profile=check(body,"Profile",saved.profile());
-            directory=check(body,"Known node directory",saved.directory());
-            history=check(body,"Message history",saved.history());
-            attachments=check(body,"Completed local attachments",saved.attachments());
+        Selection(SettingsForm form,BackupSelection saved) {
+            contacts=form.check("Contacts",saved.contacts());
+            settings=form.check("Settings",saved.settings());
+            profile=form.check("Profile",saved.profile());
+            directory=form.check("Known node directory",saved.directory());
+            history=form.check("Message history",saved.history());
+            attachments=form.check("Completed local attachments",saved.attachments());
             attachments.setSensitive(saved.history());
             history.onToggled(() -> {
                 if (!history.getActive()) attachments.setActive(false);
@@ -127,17 +122,19 @@ public final class GtkBackupSettings {
 
     private void manual() {
         section("Create backup");
-        Selection selection = new Selection(body,BackupSelection.defaults());
+        form.section("Include in archive");
+        Selection selection = new Selection(form,BackupSelection.defaults());
+        form.section("Recovery");
         ComboBoxText recovery = new ComboBoxText();
         recovery.appendText("Password only");
         recovery.appendText("Use configured recovery key");
         recovery.appendText("Use a separate recovery key file");
         recovery.setActive(0);
-        body.append(recovery);
+        form.append(recovery);
         Path[] key = {null};
         Label keyLabel = label("Recovery key: not selected");
-        body.append(keyLabel);
-        Button keyButton = button(body,"Choose recovery key…",() ->
+        form.append(keyLabel);
+        Button keyButton = form.button("Choose recovery key…",() ->
                 choose("Select private recovery key",GtkFileChoice.Mode.OPEN,null,path -> {
                     key[0]=path; keyLabel.setText("Recovery key: "+pathText(path));
                 }));
@@ -147,7 +144,7 @@ public final class GtkBackupSettings {
         };
         recovery.onChanged(recoveryChanged::run);
         recoveryChanged.run();
-        button(body,"Save backup…",() -> {
+        form.button("Save backup…",() -> {
             int mode=recovery.getActive();
             if (mode==1 && !service.policy().recoveryEnabled()) {
                 panel.status.setText("No configured recovery key.");return;
@@ -172,29 +169,32 @@ public final class GtkBackupSettings {
     private void automatic() {
         section("Automatic backups");
         BackupPolicy old=service.policy();
-        CheckButton enabled=check(body,"Enable scheduled backups",old.enabled());
-        body.append(label("Archives are created while SPARK is running. Only its own older automatic backups are rotated."));
+        form.section("Schedule");
+        Switch enabled=form.toggle("Enable scheduled backups",old.enabled());
+        form.append(label("Archives are created while SPARK is running. Only its own older automatic backups are rotated."));
         Path[] directory={old.directory()}, key={null};
         Label directoryLabel=label(pathText(directory[0]));
-        body.append(directoryLabel);
-        button(body,"Choose backup directory…",() -> choose("Choose existing backup directory",GtkFileChoice.Mode.DIRECTORY,null,path -> {
+        form.append(directoryLabel);
+        form.button("Choose backup directory…",() -> choose("Choose existing backup directory",GtkFileChoice.Mode.DIRECTORY,null,path -> {
             directory[0]=path;directoryLabel.setText(pathText(path));
         }));
-        body.append(label("Backup interval"));
+        form.append(label("Backup interval"));
         ComboBoxText interval=new ComboBoxText();
         int[] hours={6,12,24,168};
         for(int h:hours) interval.appendText(h==168 ? "Weekly" : "Every "+h+" hours");
         for(int i=0;i<hours.length;i++) if(hours[i]==old.intervalHours()) interval.setActive(i);
-        body.append(interval);
-        Entry retention=entry(body,"Keep latest versions (1–30)",Integer.toString(old.retention()),2);
-        Selection selection=new Selection(body,old.selection());
-        CheckButton recovery=check(body,"Enable recovery key for new backups",old.recoveryEnabled());
+        form.append(interval);
+        Entry retention=form.entry("Keep latest versions (1–30)",Integer.toString(old.retention()),2);
+        form.section("Include in archive");
+        Selection selection=new Selection(form,old.selection());
+        form.section("Recovery");
+        Switch recovery=form.toggle("Enable recovery key for new backups",old.recoveryEnabled());
         Label keyLabel=label(old.recoveryEnabled() ? "Existing configured key retained unless replaced." : "No recovery key selected.");
-        body.append(keyLabel);
-        button(body,"Choose / replace recovery key…",() -> choose("Choose private recovery key",GtkFileChoice.Mode.OPEN,null,path -> {
+        form.append(keyLabel);
+        form.button("Choose / replace recovery key…",() -> choose("Choose private recovery key",GtkFileChoice.Mode.OPEN,null,path -> {
             key[0]=path;recovery.setActive(true);keyLabel.setText(pathText(path));
         }));
-        button(body,"Save automatic backup policy",() -> {
+        form.button("Save automatic backup policy",() -> {
             BackupPolicy next;
             Path keyPath=recovery.getActive()?key[0]:null;
             try {
@@ -214,8 +214,9 @@ public final class GtkBackupSettings {
                 finally { if(secret!=null) Arrays.fill(secret,(byte)0); }
             },ignored -> { show(); panel.status.setText("Automatic backup policy saved."); });
         });
+        form.section("Usage");
         Label usage=label("Loading usage…");
-        body.append(usage);
+        form.append(usage);
         panel.run(service::usage,value -> usage.setText(value.available()
                 ? value.files()+" automatic archives · "+String.format(Locale.ROOT,"%.2f MiB",value.bytes()/1048576.0)
                 : "Backup directory unavailable"));

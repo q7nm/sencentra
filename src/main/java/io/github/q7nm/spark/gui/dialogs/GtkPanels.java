@@ -45,8 +45,12 @@ public final class GtkPanels {
     public boolean isOpen() { return active != null; }
 
     private Panel open(String title) {
+        return open(title,false);
+    }
+
+    private Panel open(String title,boolean settings) {
         if (active != null) { active.window.present(); return null; }
-        active = new Panel(title);
+        active = new Panel(title,settings);
         return active;
     }
 
@@ -54,13 +58,14 @@ public final class GtkPanels {
         public final Window window = new Window();
         public final Box body = new Box(Orientation.VERTICAL, 8);
         public final Label status = label("");
+        public final Box navigation = new Box(Orientation.VERTICAL, 4);
         public boolean closed, busy, profilePending;
-        Panel(String title) {
+        Panel(String title,boolean settings) {
             window.setTitle(title);
             window.setTransientFor(parent);
             window.setDestroyWithParent(true);
             window.setModal(true);
-            window.setDefaultSize(480, 560);
+            window.setDefaultSize(settings ? 920 : 480, settings ? 680 : 560);
             body.setMarginTop(14);
             body.setMarginBottom(14);
             body.setMarginStart(14);
@@ -71,7 +76,24 @@ public final class GtkPanels {
             status.setMarginEnd(14);
             status.setMarginBottom(10);
             outer.append(status);
-            window.setChild(outer);
+            if(settings) {
+                Box shell=new Box(Orientation.HORIZONTAL,0);
+                navigation.setSizeRequest(200,-1);
+                navigation.setMarginTop(14);
+                navigation.setMarginStart(10);
+                navigation.setMarginEnd(10);
+                navigation.setMarginBottom(14);
+                var navScroll=scroll(navigation);
+                navScroll.setVexpand(true);
+                shell.append(navScroll);
+                shell.append(new Separator(Orientation.VERTICAL));
+                outer.setHexpand(true);
+                body.setMarginTop(24);
+                body.setMarginStart(32);
+                body.setMarginEnd(32);
+                shell.append(outer);
+                window.setChild(shell);
+            } else window.setChild(outer);
             window.onCloseRequest(() -> {
                 if (busy) return true;
                 closed = true;
@@ -93,6 +115,7 @@ public final class GtkPanels {
             if (busy || closed) { cleanup.run(); return; }
             busy = true;
             body.setSensitive(false);
+            navigation.setSensitive(false);
             status.setText("Working…");
             try {
                 worker.execute(() -> {
@@ -108,6 +131,7 @@ public final class GtkPanels {
                 if (closed) return false;
                 busy = false;
                 body.setSensitive(true);
+                navigation.setSensitive(true);
                 if (error != null) status.setText("Operation failed. Check input, availability and permissions.");
                 else {
                     status.setText("");
@@ -121,7 +145,7 @@ public final class GtkPanels {
     }
 
     public void settings() {
-        Panel panel = open("Settings");
+        Panel panel = open("Settings",true);
         if (panel != null) new GtkSettings(panel,runtime,changed).show();
     }
 

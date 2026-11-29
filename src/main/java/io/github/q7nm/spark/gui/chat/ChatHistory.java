@@ -29,6 +29,7 @@ final class ChatHistory {
     private long scrollGeneration;
     private Double pendingScroll;
     private boolean pendingBottom,initialized;
+    private String forceBottomPeer;
     private String lastPeer;
     private int lastOffset;
     private List<ConversationMessage> lastHistory=List.of();
@@ -93,12 +94,18 @@ final class ChatHistory {
         clear(messages);
         messageWidgets.clear();attachmentWidgets.clear();
         pendingScroll=null;scrollGeneration++;
-        initialized=false;lastHistory=List.of();
+        initialized=false;lastHistory=List.of();forceBottomPeer=null;
+    }
+
+    void followNextRender(String peer) {
+        forceBottomPeer=peer;
     }
 
     void render(String peer,int offset,List<ConversationMessage> history,String highlight) {
-        if(!initialized || !Objects.equals(lastPeer,peer) || lastOffset!=offset || !lastHistory.equals(history)){
-            updateHistory(peer,offset,history);
+        boolean force=peer!=null && offset==0 && peer.equals(forceBottomPeer);
+        if(force || !initialized || !Objects.equals(lastPeer,peer) || lastOffset!=offset || !lastHistory.equals(history)){
+            updateHistory(peer,offset,history,force);
+            if(force)forceBottomPeer=null;
             lastPeer=peer;lastOffset=offset;lastHistory=List.copyOf(history);initialized=true;
         }
         for(var entry:messageWidgets.entrySet()){
@@ -107,13 +114,29 @@ final class ChatHistory {
         }
     }
 
-    private void updateHistory(String peer, int offset, List<ConversationMessage> history) {
+    private void updateHistory(String peer, int offset, List<ConversationMessage> history, boolean force) {
         boolean samePage = initialized && Objects.equals(lastPeer,peer) && lastOffset==offset;
         var adjustment = historyScroll.getVadjustment();
         double position = pendingScroll != null && samePage ? pendingScroll : adjustment.getValue();
-        boolean bottom = samePage && pendingScroll != null ? pendingBottom
+        boolean bottom = force || (samePage && pendingScroll != null ? pendingBottom
                 : samePage ? adjustment.getUpper() - adjustment.getPageSize() - position <= 24
-                : offset == 0;
+                : offset == 0);
+        String anchorId=null;
+        double anchorDelta=0;
+        if (samePage && !bottom) {
+            try(var arena=java.lang.foreign.Arena.ofConfined()) {
+                var bounds=new org.gnome.graphene.Rect(arena);
+                for(var item:lastHistory) {
+                    var widget=messageWidgets.get(item.messageId());
+                    if(widget!=null && widget.computeBounds(messages,bounds) &&
+                            bounds.getY()+bounds.getHeight()>position) {
+                        anchorId=item.messageId();
+                        anchorDelta=position-bounds.getY();
+                        break;
+                    }
+                }
+            }
+        }
         if (!samePage || history.isEmpty() || messageWidgets.isEmpty()) {
             clear(messages);
             messageWidgets.clear();
@@ -157,11 +180,21 @@ final class ChatHistory {
         pendingScroll = samePage ? position : 0.0;
         pendingBottom = bottom;
         long generation = ++scrollGeneration;
-        GLib.idleAdd(GLib.PRIORITY_LOW, () -> {
+        String anchor=anchorId;
+        double delta=anchorDelta;
+        GLib.timeoutAdd(GLib.PRIORITY_LOW, 32, () -> {
             if (closed.get() || generation != scrollGeneration || pendingScroll == null) return false;
             var value = historyScroll.getVadjustment();
             double max = Math.max(value.getLower(), value.getUpper() - value.getPageSize());
-            value.setValue(pendingBottom ? max : Math.max(value.getLower(), Math.min(pendingScroll, max)));
+            double target=pendingScroll;
+            if(!pendingBottom && anchor!=null) {
+                var widget=messageWidgets.get(anchor);
+                if(widget!=null)try(var arena=java.lang.foreign.Arena.ofConfined()) {
+                    var bounds=new org.gnome.graphene.Rect(arena);
+                    if(widget.computeBounds(messages,bounds))target=bounds.getY()+delta;
+                }
+            }
+            value.setValue(pendingBottom ? max : Math.max(value.getLower(), Math.min(target, max)));
             pendingScroll = null;
             return false;
         });

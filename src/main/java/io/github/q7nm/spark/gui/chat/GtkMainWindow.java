@@ -699,6 +699,8 @@ public final class GtkMainWindow {
                 replyId = editId = originalDraft = null;
                 description = "";
                 historyOffset = 0;
+                highlightedMessage=null;
+                historyView.followNextRender(peer);
             });
         });
     }
@@ -866,7 +868,11 @@ public final class GtkMainWindow {
                     setComposer(edit == null ? "" : originalDraft == null ? "" : originalDraft);
                     replyId = editId = originalDraft = null;
                     description = "";
-                    historyOffset = 0;
+                    if(edit==null) {
+                        historyOffset = 0;
+                        highlightedMessage=null;
+                        historyView.followNextRender(peer);
+                    }
                     lastInput = 0;
                 });
     }
