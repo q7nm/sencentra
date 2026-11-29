@@ -827,14 +827,15 @@ public final class ConsoleApplication implements AutoCloseable {
         var p=service.preferences();
         if(parts.length!=1) {
             if(parts.length!=3 || !("on".equals(parts[2]) || "off".equals(parts[2])))
-                throw new IllegalArgumentException("Usage: notifications [all|messages|files|previews|sound on|off]");
+                throw new IllegalArgumentException("Usage: notifications [all|messages|files|previews|sound|sender on|off]");
             boolean v="on".equals(parts[2]);
             var next=switch(parts[1]) {
-                case "all" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(v,p.messageAlerts(),p.fileAlerts(),p.previews(),p.sound());
-                case "messages" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),v,p.fileAlerts(),p.previews(),p.sound());
-                case "files" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),v,p.previews(),p.sound());
-                case "previews" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),v,p.sound());
-                case "sound" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),p.previews(),v);
+                case "all" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(v,p.messageAlerts(),p.fileAlerts(),p.previews(),p.sound(),p.sender());
+                case "messages" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),v,p.fileAlerts(),p.previews(),p.sound(),p.sender());
+                case "files" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),v,p.previews(),p.sound(),p.sender());
+                case "previews" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),v,p.sound(),p.sender());
+                case "sound" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),p.previews(),v,p.sender());
+                case "sender" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),p.previews(),p.sound(),v);
                 default -> throw new IllegalArgumentException("Unknown notification preference");
             };
             service.configure(next);
@@ -1362,7 +1363,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("profile-cached <nodeId>", "Check cached peer profile");
         printCommand("profile-visibility <local|contacts|public>", "Set expanded profile visibility");
         printCommand("profile-fetch <nodeId>", "Request an authenticated peer profile");
-        printCommand("notifications [all|messages|files|previews|sound on|off]", "Configure desktop notification preferences");
+        printCommand("notifications [all|messages|files|previews|sound|sender on|off]", "Configure desktop notification preferences");
         printCommand("privacy [incoming all|contacts | read on|off | typing on|off]", "Configure incoming and outgoing privacy");
         printCommand("block <nodeId>", "Block new incoming messages and file offers from a peer");
         printCommand("unblock <nodeId>", "Unblock a peer");

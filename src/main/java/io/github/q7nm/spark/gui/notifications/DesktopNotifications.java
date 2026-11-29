@@ -1,6 +1,9 @@
 package io.github.q7nm.spark.gui.notifications;
 
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.notifications.NotificationNotice;
+import io.github.q7nm.spark.app.profile.ProfileDetails;
+import java.util.Arrays;
 import io.github.q7nm.spark.app.notifications.NotificationService;
 import java.util.Locale;
 import java.util.concurrent.*;
@@ -8,11 +11,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class DesktopNotifications implements AutoCloseable {
     interface Backend extends AutoCloseable {
-        void show(String title,String body,boolean sound) throws Throwable;
+        void show(String title,String body,boolean sound,byte[] avatar) throws Throwable;
         default void close() {}
     }
 
     private final NotificationService policy;
+    private final NodeRuntime runtime;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(16),task -> {
                 Thread thread=new Thread(task,"spark-desktop-notifications");
@@ -23,7 +27,7 @@ public final class DesktopNotifications implements AutoCloseable {
     private Backend backend;
     private boolean reported;
 
-    public DesktopNotifications(NotificationService policy) { this.policy=policy; }
+    public DesktopNotifications(NodeRuntime runtime) { this.runtime=runtime; this.policy=runtime.getNotificationService(); }
 
     public void offer(NotificationNotice notice) {
         if(closed.get())return;
@@ -37,15 +41,30 @@ public final class DesktopNotifications implements AutoCloseable {
                 String body=notice.kind()==NotificationNotice.Kind.MESSAGE ? "New message" : "Incoming file offer";
                 if(prefs.previews() && notice.preview()!=null && !notice.preview().isBlank())
                     body += ": "+clean(notice.preview());
+                byte[] avatar=null;
                 try {
+                    String title="SPARK";
+                    if(prefs.sender()) {
+                        String name=null;
+                        try { name=runtime.getPeerLabel(notice.peerId()); }
+                        catch(Exception ignored) {}
+                        title=senderTitle(name,notice.peerId());
+                        avatar=runtime.getCachedPeerProfile(notice.peerId()).map(ProfileDetails::avatar).orElse(null);
+                    }
                     if(backend==null)backend=create(System.getProperty("os.name",""));
-                    backend.show("SPARK",body,notice.sound()&&prefs.sound());
+                    if(!closed.get()) backend.show(title,body,notice.sound()&&prefs.sound(),avatar);
                 } catch(Throwable error) {
                     if(error instanceof VirtualMachineError fatal)throw fatal;
                     if(!reported){reported=true;System.err.println("[spark] Desktop notification unavailable");}
-                }
+                } finally { if(avatar!=null)Arrays.fill(avatar,(byte)0); }
             });
         } catch(RejectedExecutionException ignored) {}
+    }
+
+    static String senderTitle(String label,String peer) {
+        String name=label==null?"":clean(label);
+        return name.isBlank() || name.equals(peer) || name.matches("[0-9a-fA-F]{64}")
+                ? "SPARK · Unknown sender" : "SPARK · "+name;
     }
 
     static String clean(String text) {

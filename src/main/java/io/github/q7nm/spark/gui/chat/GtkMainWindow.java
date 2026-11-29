@@ -147,7 +147,7 @@ public final class GtkMainWindow {
         this.runtime = session.runtime();
         this.worker = worker;
         this.panels = new GtkPanels(window, runtime, worker, this::refresh);
-        this.notifications = new DesktopNotifications(runtime.getNotificationService());
+        this.notifications = new DesktopNotifications(runtime);
         this.activity = new ConversationActivity(runtime,worker,closed,() -> selected,typing);
         this.historyView = new ChatHistory(closed,attachmentActions,runtime.getFileOperations());
     }

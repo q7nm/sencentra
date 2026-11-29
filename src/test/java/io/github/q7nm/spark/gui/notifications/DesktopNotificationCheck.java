@@ -5,6 +5,9 @@ public final class DesktopNotificationCheck {
         if(!value)throw new AssertionError(message);
     }
     public static void run() {
+        check(DesktopNotifications.senderTitle("Alice","a".repeat(64)).equals("SPARK · Alice"),"Sender title");
+        check(DesktopNotifications.senderTitle("a".repeat(64),"a".repeat(64)).equals("SPARK · Unknown sender"),"Raw ID leaked");
+        check(DesktopNotifications.senderTitle(null,"a".repeat(64)).equals("SPARK · Unknown sender"),"Unknown sender");
         check(DesktopNotifications.platform("Windows 11").equals("windows"),"Windows backend");
         check(DesktopNotifications.platform("Mac OS X").equals("mac"),"macOS backend");
         check(DesktopNotifications.platform("Darwin").equals("mac"),"Darwin not Windows");

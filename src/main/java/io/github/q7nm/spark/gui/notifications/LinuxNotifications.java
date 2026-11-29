@@ -7,12 +7,13 @@ import static java.lang.foreign.ValueLayout.*;
 
 final class LinuxNotifications implements DesktopNotifications.Backend {
     private final Arena libraries = Arena.ofShared();
-    private final MethodHandle create,show,unref,hint,bool,string;
+    private final MethodHandle create,show,unref,hint,bool,string,loaderNew,loaderWrite,loaderClose,loaderPixbuf,setImage;
     LinuxNotifications() throws Throwable {
         try {
             var notify=SymbolLookup.libraryLookup("libnotify.so.4",libraries);
             var object=SymbolLookup.libraryLookup("libgobject-2.0.so.0",libraries);
             var glib=SymbolLookup.libraryLookup("libglib-2.0.so.0",libraries);
+            var pixbuf=SymbolLookup.libraryLookup("libgdk_pixbuf-2.0.so.0",libraries);
             var init=bind(notify,"notify_init",FunctionDescriptor.of(JAVA_INT,ADDRESS));
             try(var call=Arena.ofConfined()){
                 if((int)init.invokeExact(call.allocateFrom("SPARK"))==0)throw new IOException("libnotify init failed");
@@ -23,6 +24,11 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
             hint=bind(notify,"notify_notification_set_hint",FunctionDescriptor.ofVoid(ADDRESS,ADDRESS,ADDRESS));
             bool=bind(glib,"g_variant_new_boolean",FunctionDescriptor.of(ADDRESS,JAVA_INT));
             string=bind(glib,"g_variant_new_string",FunctionDescriptor.of(ADDRESS,ADDRESS));
+            loaderNew=bind(pixbuf,"gdk_pixbuf_loader_new",FunctionDescriptor.of(ADDRESS));
+            loaderWrite=bind(pixbuf,"gdk_pixbuf_loader_write",FunctionDescriptor.of(JAVA_INT,ADDRESS,ADDRESS,JAVA_LONG,ADDRESS));
+            loaderClose=bind(pixbuf,"gdk_pixbuf_loader_close",FunctionDescriptor.of(JAVA_INT,ADDRESS,ADDRESS));
+            loaderPixbuf=bind(pixbuf,"gdk_pixbuf_loader_get_pixbuf",FunctionDescriptor.of(ADDRESS,ADDRESS));
+            setImage=bind(notify,"notify_notification_set_image_from_pixbuf",FunctionDescriptor.ofVoid(ADDRESS,ADDRESS));
         } catch(Throwable error) {
             libraries.close();
             throw error;
@@ -37,12 +43,31 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
         return text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
     }
 
-    @Override public void show(String title,String body,boolean sound) throws Throwable {
+    @Override public void show(String title,String body,boolean sound,byte[] avatar) throws Throwable {
         try(var call=Arena.ofConfined()) {
             MemorySegment notification=(MemorySegment)create.invokeExact(call.allocateFrom(title),
                     call.allocateFrom(escapeBody(body)),call.allocateFrom("dialog-information"));
             if(notification.equals(MemorySegment.NULL))throw new IOException("Could not create notification");
+            MemorySegment loader=MemorySegment.NULL;
             try {
+                if(avatar!=null && avatar.length>0 && avatar.length<=128*1024) {
+                    try {
+                        io.github.q7nm.spark.files.image.ImageCompression.validateProfileAvatar(avatar);
+                        loader=(MemorySegment)loaderNew.invokeExact();
+                        if(!loader.equals(MemorySegment.NULL)) {
+                            var data=call.allocate(avatar.length);
+                            data.copyFrom(MemorySegment.ofArray(avatar));
+                            int written;
+                            try { written=(int)loaderWrite.invokeExact(loader,data,(long)avatar.length,MemorySegment.NULL); }
+                            finally { data.fill((byte)0); }
+                            int complete=(int)loaderClose.invokeExact(loader,MemorySegment.NULL);
+                            if(written!=0 && complete!=0) {
+                                var image=(MemorySegment)loaderPixbuf.invokeExact(loader);
+                                if(!image.equals(MemorySegment.NULL))setImage.invokeExact(notification,image);
+                            }
+                        }
+                    } catch(Exception | LinkageError ignored) {}
+                }
                 MemorySegment value=(MemorySegment)bool.invokeExact(sound?0:1);
                 hint.invokeExact(notification,call.allocateFrom("suppress-sound"),value);
                 if(sound) {
@@ -51,7 +76,10 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
                 }
                 if((int)show.invokeExact(notification,MemorySegment.NULL)==0)
                     throw new IOException("Notification server unavailable");
-            } finally { unref.invokeExact(notification); }
+            } finally {
+                unref.invokeExact(notification);
+                if(!loader.equals(MemorySegment.NULL))unref.invokeExact(loader);
+            }
         }
     }
 

@@ -117,15 +117,16 @@ public final class NotificationService {
     }
 
     private static String encode(NotificationPreferences p) {
-        return "1:"+(p.enabled()?"1":"0")+(p.messageAlerts()?"1":"0")+(p.fileAlerts()?"1":"0")
-                +(p.previews()?"1":"0")+(p.sound()?"1":"0");
+        return "2:"+(p.enabled()?"1":"0")+(p.messageAlerts()?"1":"0")+(p.fileAlerts()?"1":"0")
+                +(p.previews()?"1":"0")+(p.sound()?"1":"0")+(p.sender()?"1":"0");
     }
 
     private static NotificationPreferences decode(String value) {
         if(value==null) return NotificationPreferences.defaults();
-        if(!value.matches("1:[01]{5}"))
-            return new NotificationPreferences(false,false,false,false,false);
+        boolean legacy=value.matches("1:[01]{5}");
+        if(!legacy && !value.matches("2:[01]{6}"))
+            return new NotificationPreferences(false,false,false,false,false,false);
         return new NotificationPreferences(value.charAt(2)=='1',value.charAt(3)=='1',value.charAt(4)=='1',
-                value.charAt(5)=='1',value.charAt(6)=='1');
+                value.charAt(5)=='1',value.charAt(6)=='1',legacy ? value.charAt(5)=='1' : value.charAt(7)=='1');
     }
 }

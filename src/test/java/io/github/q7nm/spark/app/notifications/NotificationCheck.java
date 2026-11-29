@@ -53,6 +53,13 @@ public final class NotificationCheck {
             check(restored.incomingFile(file).isEmpty(),"Burst not bounded");
             clock.addAndGet(TimeUnit.SECONDS.toNanos(10));
             check(restored.incomingFile(file).isPresent(),"Burst did not recover");
+            settings.saveSetting("notification_preferences","1:11100");
+            var legacy=new NotificationService(settings,clock::get);
+            check(!legacy.preferences().sender() && !legacy.preferences().previews(),"Legacy anonymous policy disclosed sender");
+            legacy.configure(new NotificationPreferences(true,true,true,false,false,true));
+            var named=new NotificationService(settings,clock::get);
+            check(named.preferences().sender() && !named.preferences().previews(),"Sender visibility not independent");
+            check(named.incomingMessage(message).orElseThrow().preview()==null,"Named notification leaked text");
             settings.saveSetting("notification_preferences","invalid");
             check(!new NotificationService(settings,clock::get).preferences().enabled(),"Invalid settings failed open");
             check(!settings.findAllSettings().values().contains("private message"),"Preview persisted");

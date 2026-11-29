@@ -293,11 +293,12 @@ public final class GtkSettings {
         var enabled = check(body,"Enable notifications",prefs.enabled());
         var messages = check(body,"New messages",prefs.messageAlerts());
         var files = check(body,"Incoming file offers",prefs.fileAlerts());
+        var sender = check(body,"Show sender name and avatar",prefs.sender());
         var previews = check(body,"Show message previews (may expose text on screen)",prefs.previews());
         var sound = check(body,"Play notification sound",prefs.sound());
         info("Desktop notifications use your operating system. Sound and visibility also depend on system notification permissions and settings.");
         button(body,"Save notifications",() -> {
-            var next = new NotificationPreferences(enabled.getActive(),messages.getActive(),files.getActive(),previews.getActive(),sound.getActive());
+            var next = new NotificationPreferences(enabled.getActive(),messages.getActive(),files.getActive(),previews.getActive(),sound.getActive(),sender.getActive());
             panel.run(() -> { service.configure(next); return null; },ignored -> saved("Notification preferences saved."));
         });
         button(body,"Muted conversations…",() -> manageIds("Muted conversations",service::mutedPeers,service::setMuted,
