@@ -15,6 +15,8 @@
 
 - Branding assets (29.11.2026): color and symbolic SVGs added for future desktop/Flatpak integration; see `packaging/icons/README.md`. Current GTK ID unchanged. Native icon/tray wiring and owner review pending. At parent `0622027` both Desktop packages and Pre-GTK verification succeeded; new CI not yet verified.
 
+**Branding refinement:** owner approved the revised symbolic star and symmetric relay segments; color SVG unchanged. Parent `e39618a` full regression succeeded; desktop packages succeeded on Linux, Windows and macOS ARM64, but Intel macOS GUI smoke aborted after success marker (Objective-C autorelease pool corruption, exit 134). Separate native issue remains open; no runtime changes in icon refinement.
+
 ## 2. Правила работы с репозиторием
 
 - Репозиторий: `q7nm/spark-p2p`. Рабочая ветка: **`work/console-bootstrap`**. Владелец прямо разрешил агенту самостоятельно делать коммиты согласованных изменений. Не запрашивать повторное разрешение на каждый такой коммит.
@@ -1248,3 +1250,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: SPARK branding assets and future Flathub preparation (29.11.2026)
 
 - Parent 0622027ba0d966ad030cc6944cc5c709b1a24a89; Desktop packages 46261079222 and Pre-GTK verification 46261079226 completed successfully at parent. Owner selected the spark between teal relay paths on an indigo base. Added AI-assisted vector adaptation (128px, solid fills, four-pixel bottom profile) and simplified 16px monochrome symbolic SVG in Maven resources, optional scripts/export_icons.py to export color PNG, ICO, ICNS, dark/light tray PNG and SVG; packaging/icons/README.md documents naming, export and future hicolor installation. Local export using CairoSVG 2.8.2 and Pillow 12.3.0 produced 23 RGBA PNGs with transparent corners; ICO/ICNS frame directories inspected, visual preview checked. No Maven/native build run for this asset-only change; full CI on push. Current GTK ID io.github.q7nm.spark retained provisionally; repository-name mismatch and Flathub AI disclosure/manifest/submission restrictions documented for owner review before first publication. No tray backend, app/window/installer icon wiring, Flatpak manifest or submission, core, protocol, schema or runtime changes. Stage 23 status unchanged; next verify native macOS input and pending GUI polish as above, and review branding before actual desktop integration.
+
+
+### Журнал: symbolic icon refinement
+
+- Parent e39618a60939443ff72214f5910553438be9ba79. Owner approved the revised symbolic preview: retain the exact five-point star path from the color SVG with uniform scaling and translation, use identical 1.5px rounded relay strokes rotated 180 degrees, omit background and tiny fragments. Existing exporter unchanged, both tray colors inherit the revised artwork. Local CairoSVG/Pillow rendering checked 14 transparent RGBA PNGs at 16, 20, 22, 24, 32, 48, 64 px. No native build executed locally. Parent regression 46274059156 passed. Desktop 46274059107 passed on Linux, Windows, macOS ARM64; Intel macOS job 141381198771 aborted with exit 134 after the GUI success marker and Objective-C autorelease pool corruption; native root cause unresolved, unrelated runtime code not modified here. New CI pending. No stage, schema, protocol, app ID or packaging integration change.

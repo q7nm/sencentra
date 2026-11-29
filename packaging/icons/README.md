@@ -1,6 +1,6 @@
 # SPARK icon assets
 
-The two SVG sources in `src/main/resources/icons/hicolor/` are the canonical artwork. They are included by the existing Maven resources configuration. The full-color icon uses a 128×128 canvas, solid surfaces, a four-pixel lower profile, two teal relay paths and an amber spark; the 16×16 symbolic version retains the path and spark without background, secondary nodes or depth. The artwork is an AI-assisted vector adaptation of the owner's selected concept, not a traced raster image. Trademark clearance and formal GNOME template comparison have not been completed.
+The two SVG sources in `src/main/resources/icons/hicolor/` are the canonical artwork. They are included by the existing Maven resources configuration. The full-color icon uses a 128×128 canvas, solid surfaces, a four-pixel lower profile, two teal relay paths and an amber spark; the 16×16 symbolic version retains the exact five-point spark silhouette from the color source with uniform scaling and two identical 1.5px rounded relay strokes rotated 180 degrees, without background, secondary nodes or depth. The artwork is an AI-assisted vector adaptation of the owner's selected concept, not a traced raster image. Trademark clearance and formal GNOME template comparison have not been completed.
 
 ## Export
 
@@ -30,5 +30,7 @@ References:
 - https://docs.flathub.org/docs/for-app-authors/requirements
 
 ## Verification
+
+The revised symbolic artwork was approved by the owner; both monochrome variants were rendered and checked for dimensions and corner transparency at all seven tray sizes (14 PNGs).
 
 The source variants were rendered and visually inspected at 256, 128, 64, 32 and 16 px and as light/dark tray previews. Exported 23 PNGs were checked for RGBA, square dimensions and transparent corners; ICO and ICNS frame directories were read using Pillow. Native shell integration and Flathub validation have not been run.
