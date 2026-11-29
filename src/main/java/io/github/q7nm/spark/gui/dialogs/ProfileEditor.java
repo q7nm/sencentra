@@ -1,0 +1,173 @@
+package io.github.q7nm.spark.gui.dialogs;
+
+import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.profile.ProfileDetails;
+import io.github.q7nm.spark.gui.widgets.*;
+import org.gnome.gtk.*;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.Objects;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
+
+final class ProfileEditor {
+    private record Self(String name,ProfileDetails details,byte[] image){}
+    private final GtkPanels.Panel panel;
+    private final NodeRuntime runtime;
+    private final Runnable changed;
+    private final AvatarView avatar=new AvatarView(64);
+    private final Button remove=Button.withLabel("Remove photo");
+    private Self current;
+
+    ProfileEditor(GtkPanels.Panel panel,NodeRuntime runtime,Runnable changed){
+        this.panel=panel;this.runtime=runtime;this.changed=changed;
+    }
+
+    void show(){
+        FormFields.install(panel.window);
+        panel.window.setDefaultSize(460,620);
+        panel.body.setMarginStart(16);panel.body.setMarginEnd(16);
+        panel.body.setMarginTop(14);panel.body.setMarginBottom(12);
+        panel.body.setVexpand(true);
+        panel.window.present();
+        panel.run(this::read,self->{
+            current=Objects.requireNonNull(self);
+            build();
+        });
+    }
+
+    private Self read() throws Exception{
+        String name=runtime.getProfileName();
+        var details=runtime.getProfileService().get();
+        return new Self(name,details,AvatarImages.render(details.avatar(),name,runtime.getNodeId(),128));
+    }
+
+    private void build(){
+        Self self=Objects.requireNonNull(current);
+        Box form=new Box(Orientation.VERTICAL,12);
+        form.setMarginEnd(8);
+        Box header=new Box(Orientation.HORIZONTAL,12);
+        header.append(avatar.widget());avatar.setImage(self.image());
+        Box heading=new Box(Orientation.VERTICAL,5);heading.setHexpand(true);
+        heading.setValign(Align.CENTER);
+        Label title=label("Your profile");title.addCssClass("title-2");heading.append(title);
+        Box photoActions=new Box(Orientation.HORIZONTAL,6);
+        Button choose=Button.withLabel("Change photo");choose.addCssClass("flat");
+        remove.addCssClass("flat");
+        photoActions.append(choose);photoActions.append(remove);heading.append(photoActions);
+        Label photoNote=label("Photo changes are saved immediately.");
+        photoNote.addCssClass("dim-label");photoNote.addCssClass("caption");heading.append(photoNote);
+        header.append(heading);form.append(header);
+        choose.onClicked(this::choosePhoto);
+        remove.onClicked(()->{
+            if(panel.busy||panel.closed)return;
+            confirm(panel.window,"Remove your profile photo?","Remove photo",()->{
+                if(panel.busy||panel.closed)return;
+                panel.run(()->{runtime.getProfileService().clearAvatar();return read();},saved->accept(saved,"Photo removed."));
+            });
+        });
+        UiUpdates.sensitive(remove,self.details().hasAvatar());
+
+        section(form,"Personal information");
+        Box personal=FormFields.card();
+        Entry name=FormFields.entry(personal,"Display name",self.name(),"Your name",64);
+        Entry status=FormFields.entry(personal,"Status",self.details().status(),"Optional status",80);
+        Label count=label("");count.setHalign(Align.END);count.addCssClass("dim-label");
+        TextView about=FormFields.multiline(personal,"About",self.details().description(),84,count);
+        Runnable updateCount=()->{
+            String value=text(about);
+            int length=value.codePointCount(0,value.length());
+            UiUpdates.text(count,length+" / 500");
+            UiUpdates.css(count,"error",length>500);
+        };
+        about.getBuffer().onChanged(updateCount::run);updateCount.run();
+        form.append(personal);
+
+        section(form,"Privacy");
+        Box privacy=FormFields.card();
+        Box access=new Box(Orientation.VERTICAL,5);
+        Label caption=label("Who can see your photo, status and about");caption.addCssClass("dim-label");
+        access.append(caption);
+        DropDown visibility=choices("Only me","My contacts","Everyone");
+        visibility.setSelected(self.details().visibility().ordinal());
+        access.append(visibility);
+        Label explanation=label("Your display name is shared separately with the network.");
+        explanation.addCssClass("dim-label");access.append(explanation);
+        FormFields.append(privacy,access);form.append(privacy);
+
+        section(form,"Identity");
+        Box identity=FormFields.card();
+        Label idLabel=label("Node ID");idLabel.addCssClass("dim-label");
+        Box idRow=new Box(Orientation.VERTICAL,4);
+        idRow.append(idLabel);
+        Label id=copyableLabel(runtime.getNodeId());id.addCssClass("monospace");
+        idRow.append(id);FormFields.append(identity,idRow);form.append(identity);
+
+        ScrolledWindow scroll=new ScrolledWindow();
+        scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        scroll.setOverlayScrolling(false);scroll.setPropagateNaturalHeight(false);
+        scroll.setPropagateNaturalWidth(false);scroll.setVexpand(true);
+        scroll.addCssClass("spark-contact-scroll");scroll.setChild(form);
+        panel.body.append(scroll);
+
+        Box actions=new Box(Orientation.HORIZONTAL,8);actions.setHalign(Align.END);
+        Button close=Button.withLabel("Close");close.addCssClass("flat");close.onClicked(panel::close);
+        Button save=Button.withLabel("Save changes");save.addCssClass("suggested-action");
+        actions.append(close);actions.append(save);panel.body.append(actions);
+        Runnable submit=()->{
+            if(panel.busy||panel.closed)return;
+            String newName=name.getText().strip(),newStatus=status.getText(),newAbout=text(about);
+            int index=visibility.getSelected();
+            if(index<0||index>=ProfileDetails.Visibility.values().length)return;
+            Self before=Objects.requireNonNull(current);
+            ProfileDetails desired;
+            try{
+                if(newName.chars().anyMatch(Character::isISOControl))throw new IllegalArgumentException();
+                desired=new ProfileDetails(newAbout,newStatus,null,ProfileDetails.Visibility.values()[index],0);
+            }catch(IllegalArgumentException error){panel.status.setText("Check the profile text and character limits.");return;}
+            panel.run(()->{
+                var previous=before.details();
+                if(!Objects.equals(previous.description(),desired.description())||!Objects.equals(previous.status(),desired.status())
+                        ||previous.visibility()!=desired.visibility())
+                    runtime.getProfileService().updateText(desired.description(),desired.status(),desired.visibility());
+                if(!Objects.equals(before.name(),newName.isEmpty()?null:newName))runtime.setProfileName(newName);
+                return read();
+            },saved->accept(saved,"Profile saved."));
+        };
+        save.onClicked(submit::run);name.onActivate(submit::run);status.onActivate(submit::run);
+        panel.window.setDefaultWidget(save);
+        GtkMotion.fadeIn(form,GtkMotion.SHORT);
+        name.grabFocus();
+    }
+
+    private static void section(Box form,String value){
+        Label heading=label(value);heading.addCssClass("heading");form.append(heading);
+    }
+
+    private void accept(Self saved,String message){
+        current=Objects.requireNonNull(saved);
+        avatar.setImage(saved.image());
+        UiUpdates.sensitive(remove,saved.details().hasAvatar());
+        changed.run();panel.status.setText(message);
+    }
+
+    private void choosePhoto(){
+        if(panel.busy||panel.closed)return;
+        FileDialog dialog=new FileDialog();
+        dialog.setTitle("Choose PNG or JPEG");dialog.setModal(true);
+        panel.busy=true;panel.body.setSensitive(false);
+        dialog.open(panel.window,null,result->{
+            Path selected=null;
+            try{
+                var file=dialog.openFinish(result);
+                if(file!=null){
+                    URI uri=URI.create(file.getUri());
+                    if("file".equalsIgnoreCase(uri.getScheme()))selected=Path.of(uri);
+                }
+            }catch(Exception ignored){}
+            panel.busy=false;panel.body.setSensitive(true);
+            if(selected==null||panel.closed)return;
+            Path path=selected;
+            panel.run(()->{runtime.getProfileService().importAvatar(path);return read();},saved->accept(saved,"Photo saved."));
+        });
+    }
+}

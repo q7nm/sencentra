@@ -37,7 +37,7 @@ final class ChatSidebar {
     private final Label archiveUnread=new Label("");
     private final Revealer archiveUnreadReveal=new Revealer();
     private final Button back=new Button();
-    private final Revealer searchReveal=new Revealer(),paginationReveal=new Revealer();
+    private final Revealer paginationReveal=new Revealer();
     private final Label self=new Label("");
     private final Label connection=new Label("");
     private final Label page=new Label("");
@@ -80,7 +80,7 @@ final class ChatSidebar {
         modes.append(chats);modes.append(contacts);top.append(modes);
         search.setPlaceholderText("Search contacts");search.setMaxLength(256);
         search.setWidthChars(8);search.setMaxWidthChars(18);
-        reveal(searchReveal,search);top.append(searchReveal);
+        search.setMarginStart(4);search.setMarginEnd(4);
         normal.append(top);
 
         pages.setVexpand(true);pages.setHexpand(true);
@@ -89,6 +89,7 @@ final class ChatSidebar {
             SidebarList list=new SidebarList(mode);
             lists.put(mode,list);pages.addNamed(list.widget(),mode);
         }
+        Objects.requireNonNull(lists.get("CONTACTS")).prepend(search);
         Box archiveRow=new Box(Orientation.HORIZONTAL,10);
         archiveRow.append(SparkIcons.create(SparkIcons.Kind.ARCHIVE));
         Label archiveTitle=new Label("Archived chats");
@@ -147,7 +148,7 @@ final class ChatSidebar {
         String name=open?"search":"normal";
         if(name.equals(sections.getVisibleChildName()))return;
         headers.setVisibleChildFull(name,StackTransitionType.CROSSFADE);
-        sections.setVisibleChildFull(name,open?StackTransitionType.SLIDE_LEFT:StackTransitionType.SLIDE_RIGHT);
+        GtkMotion.slide(sections,name,open);
         if(!open)history.grabFocus();
     }
 
@@ -179,7 +180,6 @@ final class ChatSidebar {
         currentMode=mode;
         selectedClass(chats,"CHATS".equals(mode)||"ARCHIVE".equals(mode));
         selectedClass(contacts,"CONTACTS".equals(mode));
-        UiUpdates.reveal(searchReveal,"CONTACTS".equals(mode));
         if(changed){
             for(SidebarList list:lists.values())list.setActionsEnabled(false);
             UiUpdates.reveal(paginationReveal,false);
@@ -226,9 +226,8 @@ final class ChatSidebar {
         list.render(data,selected,action,actionsEnabled);
         String previous=pages.getVisibleChildName();
         if(!mode.equals(previous)){
-            StackTransitionType transition="ARCHIVE".equals(mode)?StackTransitionType.SLIDE_LEFT:
-                    "ARCHIVE".equals(previous)&&"CHATS".equals(mode)?StackTransitionType.SLIDE_RIGHT:StackTransitionType.CROSSFADE;
-            pages.setVisibleChildFull(mode,transition);
+            List<String> order=List.of("CHATS","ARCHIVE","CONTACTS");
+            GtkMotion.slide(pages,mode,order.indexOf(mode)>order.indexOf(previous));
         }
     }
 

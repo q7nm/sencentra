@@ -1,12 +1,9 @@
 package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.gui.settings.GtkSettings;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
-import io.github.q7nm.spark.gui.widgets.AvatarView;
-import io.github.q7nm.spark.gui.widgets.AvatarImages;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
-import io.github.q7nm.spark.app.profile.ProfileDetails;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.peer.DirectoryEntry;
@@ -20,13 +17,10 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.nio.file.Path;
-import java.net.URI;
 import java.time.Instant;
 
 public final class GtkPanels {
     public record Jump(String peer, String label, int offset, String messageId) {}
-    private record Self(String name, ProfileDetails details) {}
     private record ContactView(DirectoryEntry entry, boolean blocked, ConversationState state) {}
     private final ApplicationWindow parent;
     private final NodeRuntime runtime;
@@ -215,74 +209,8 @@ public final class GtkPanels {
     }
 
     public void profile() {
-        Panel panel = open("Your profile");
-        if (panel == null) return;
-        panel.run(() -> new Self(runtime.getProfileName(), runtime.getProfileService().get()), self -> {
-            var details = self.details();
-            Entry name = entry(panel.body,"Display name",self.name(),64);
-            button(panel.body,"Save name",() -> {
-                String value = name.getText();
-                panel.run(() -> { runtime.setProfileName(value); return null; }, ignored -> {
-                    changed.run(); panel.status.setText("Name saved.");
-                });
-            });
-            Entry status = entry(panel.body,"Status",details.status(),80);
-            panel.body.append(label("About (up to 500 characters)"));
-            TextView about = new TextView();
-            about.setWrapMode(WrapMode.WORD_CHAR);
-            about.setSizeRequest(-1,100);
-            about.getBuffer().setText(details.description() == null ? "" : details.description(),-1);
-            panel.body.append(about);
-            panel.body.append(label("Profile details visibility (display name is announced separately)"));
-            StringList visibilityOptions=new StringList();
-            for(var value:ProfileDetails.Visibility.values()) visibilityOptions.append(value.name());
-            DropDown visibility=new DropDown(visibilityOptions,null);
-            visibility.setSelected(details.visibility().ordinal());
-            panel.body.append(visibility);
-            button(panel.body,"Save details",() -> {
-                String description = text(about), state = status.getText();
-                int index = visibility.getSelected();
-                if (index < 0 || index >= ProfileDetails.Visibility.values().length) return;
-                var access = ProfileDetails.Visibility.values()[index];
-                panel.run(() -> runtime.getProfileService().updateText(description,state,access), saved -> {
-                    changed.run(); panel.status.setText("Details saved.");
-                });
-            });
-            AvatarView avatar = new AvatarView(96);
-            avatar.widget().setHalign(Align.START);
-            setProfileAvatar(avatar,details.avatar(),self.name(),runtime.getNodeId());
-            panel.body.append(avatar.widget());
-            button(panel.body,"Choose avatar…",() -> {
-                if (panel.busy || panel.closed) return;
-                FileDialog dialog = new FileDialog();
-                dialog.setTitle("Choose PNG or JPEG");
-                dialog.setModal(true);
-                panel.busy = true;
-                panel.body.setSensitive(false);
-                dialog.open(panel.window,null,result -> {
-                    Path selected = null;
-                    try {
-                        var file = dialog.openFinish(result);
-                        if (file != null) {
-                            URI uri = URI.create(file.getUri());
-                            if ("file".equalsIgnoreCase(uri.getScheme())) selected = Path.of(uri);
-                        }
-                    } catch (Exception ignored) {}
-                    panel.busy = false;
-                    panel.body.setSensitive(true);
-                    if (selected == null || panel.closed) return;
-                    Path path = selected;
-                    panel.run(() -> runtime.getProfileService().importAvatar(path), saved -> {
-                        setProfileAvatar(avatar,saved.avatar(),name.getText(),runtime.getNodeId()); changed.run(); panel.status.setText("Avatar saved.");
-                    });
-                });
-            });
-            button(panel.body,"Remove avatar",() -> panel.run(() -> runtime.getProfileService().clearAvatar(), saved -> {
-                setProfileAvatar(avatar,saved.avatar(),name.getText(),runtime.getNodeId()); changed.run(); panel.status.setText("Avatar removed.");
-            }));
-            panel.body.append(label("Node ID"));
-            panel.body.append(copyableLabel(runtime.getNodeId()));
-        });
+        Panel panel=open("Your profile",false,true);
+        if(panel!=null)new ProfileEditor(panel,runtime,changed).show();
     }
 
     public void contact(String peer) {
@@ -381,12 +309,6 @@ public final class GtkPanels {
         io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm(panel.window,prompt,"Confirm",()->{
             if(!panel.closed&&!panel.busy)action.run();
         });
-    }
-
-    private static void setProfileAvatar(AvatarView avatar,byte[] bytes,String name,String peer){
-        try{
-            avatar.setImage(AvatarImages.render(bytes,name,peer));
-        }catch(Exception ignored){}
     }
 
     public void forward(ConversationMessage message) {

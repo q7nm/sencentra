@@ -23,6 +23,14 @@ public final class FormFields {
                     padding: 4px 8px;
                     transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                 }
+                .spark-form-text {
+                    background-color: alpha(currentColor, 0.035);
+                    border: 1px solid alpha(currentColor, 0.16);
+                    border-radius: 8px;
+                    transition: border-color 160ms ease-out;
+                }
+                .spark-form-text:focus-within { border-color: alpha(currentColor, 0.48); }
+                .spark-form-text textview, .spark-form-text textview text { background-color: transparent; }
                 .spark-contact-scroll scrollbar.vertical {
                     background-color: transparent;
                     border: none;
@@ -84,6 +92,23 @@ public final class FormFields {
         field.setWidthChars(10);field.setMaxWidthChars(18);
         field.setHexpand(true);field.setHalign(Align.FILL);
         return field;
+    }
+
+    public static TextView multiline(Box card,String title,String value,int height,Widget accessory){
+        Box contents=new Box(Orientation.VERTICAL,5);
+        Box heading=new Box(Orientation.HORIZONTAL,8);
+        Label caption=label(title);caption.addCssClass("dim-label");caption.setHexpand(true);
+        heading.append(caption);heading.append(accessory);
+        TextView field=new TextView();
+        field.setWrapMode(WrapMode.WORD_CHAR);
+        field.setLeftMargin(8);field.setRightMargin(8);field.setTopMargin(8);field.setBottomMargin(8);
+        field.getBuffer().setText(value==null?"":value,-1);
+        ScrolledWindow scroll=new ScrolledWindow();
+        scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);scroll.setOverlayScrolling(false);
+        scroll.setPropagateNaturalHeight(false);
+        scroll.setSizeRequest(-1,height);scroll.addCssClass("spark-form-text");
+        scroll.setChild(field);contents.append(heading);contents.append(scroll);
+        append(card,contents);return field;
     }
 
     public static Entry entry(Box card,String title,String value,String placeholder,int max){

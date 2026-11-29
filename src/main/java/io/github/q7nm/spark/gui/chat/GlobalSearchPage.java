@@ -32,11 +32,16 @@ final class GlobalSearchPage {
     private final Consumer<ChatSidebar.Row> select;
     private final BooleanSupplier canSelect;
     private final PeerAvatarCache avatars=new PeerAvatarCache(80);
-    private final Box header=new Box(Orientation.HORIZONTAL,6),root=new Box(Orientation.VERTICAL,8),rows=new Box(Orientation.VERTICAL,4);
+    private final Box header=new Box(Orientation.HORIZONTAL,6),root=new Box(Orientation.VERTICAL,8);
+    private final Stack pages=new Stack();
+    private final java.util.EnumMap<Scope,ResultPane> panes=new java.util.EnumMap<>(Scope.class);
+    private static final class ResultPane {
+        final Box root=new Box(Orientation.VERTICAL,8),rows=new Box(Orientation.VERTICAL,4);
+        final Label status=new Label("Search messages or contacts");
+        final ScrolledWindow scroll=new ScrolledWindow();
+    }
     private final Entry query=FormFields.input("","Search",256);
     private final Button messages=Button.withLabel("Messages"),contacts=Button.withLabel("Contacts");
-    private final Label status=new Label("Search messages or contacts");
-    private final ScrolledWindow scroll=new ScrolledWindow();
     private final HashSet<String> seen=new HashSet<>();
     private boolean open,loading,more,ready,jumping,prefetchQueued;
     private long generation;
@@ -58,20 +63,29 @@ final class GlobalSearchPage {
         messages.addCssClass("spark-sidebar-mode");contacts.addCssClass("spark-sidebar-mode");
         tabs.append(messages);tabs.append(contacts);root.append(tabs);
         root.setMarginStart(8);root.setMarginEnd(8);root.setMarginBottom(8);root.setVexpand(true);
-        scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);scroll.setPropagateNaturalWidth(false);
-        scroll.setVexpand(true);scroll.setChild(rows);root.append(scroll);
-        scroll.addCssClass("spark-contact-scroll");rows.setMarginEnd(4);
-        status.setWrap(true);status.setHalign(Align.CENTER);status.addCssClass("dim-label");
-        root.append(status);
+        pages.setVexpand(true);pages.setHexpand(true);
+        pages.setTransitionDuration(GtkMotion.PAGE);
+        for(Scope value:Scope.values()){
+            ResultPane pane=new ResultPane();
+            panes.put(value,pane);
+            pane.scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+            pane.scroll.setOverlayScrolling(false);pane.scroll.setPropagateNaturalWidth(false);
+            pane.scroll.setVexpand(true);pane.scroll.setChild(pane.rows);pane.root.append(pane.scroll);
+            pane.scroll.addCssClass("spark-contact-scroll");pane.rows.setMarginEnd(4);
+            pane.status.setWrap(true);pane.status.setHalign(Align.CENTER);pane.status.addCssClass("dim-label");
+            pane.root.append(pane.status);
+            var adjustment=pane.scroll.getVadjustment();
+            adjustment.onNotify("value",ignored->{if(scope==value)schedulePrefetch();});
+            adjustment.onNotify("upper",ignored->{if(scope==value)schedulePrefetch();});
+            adjustment.onNotify("page-size",ignored->{if(scope==value)schedulePrefetch();});
+            pages.addNamed(pane.root,value.name());
+        }
+        pages.setVisibleChildName(scope.name());
+        root.append(pages);
         messages.onClicked(()->switchScope(Scope.MESSAGES));
         contacts.onClicked(()->switchScope(Scope.CONTACTS));
         query.onChanged(this::restart);
         query.onActivate(()->{if(open&&!ready&&!query.getText().isBlank()){ready=true;more=true;load();}});
-        var adjustment=scroll.getVadjustment();
-        adjustment.onNotify("value",ignored->schedulePrefetch());
-        adjustment.onNotify("upper",ignored->schedulePrefetch());
-        adjustment.onNotify("page-size",ignored->schedulePrefetch());
         updateTabs();
     }
 
@@ -80,7 +94,7 @@ final class GlobalSearchPage {
     boolean isOpen(){return open;}
 
     void open(){
-        if(!open){query.setText("");open=true;scope=Scope.MESSAGES;updateTabs();restart();}
+        if(!open){query.setText("");open=true;scope=Scope.MESSAGES;pages.setVisibleChildName(scope.name());updateTabs();restart();}
         query.grabFocus();
     }
 
@@ -88,14 +102,15 @@ final class GlobalSearchPage {
         if(!open)return;
         open=false;long expected=++generation;ready=false;more=false;jumping=false;
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,GtkMotion.PAGE+40,()->{
-            if(!open&&generation==expected){query.setText("");clearResults();}
+            if(!open&&generation==expected){query.setText("");clearResults();for(ResultPane pane:panes.values())GtkWidgets.clear(pane.rows);}
             return false;
         });
     }
 
     private void switchScope(Scope value){
         if(scope==value)return;
-        scope=value;updateTabs();restart();query.grabFocus();
+        boolean forward=value.ordinal()>scope.ordinal();
+        scope=value;updateTabs();restart();GtkMotion.slide(pages,value.name(),forward);query.grabFocus();
     }
 
     private void updateTabs(){
@@ -103,9 +118,12 @@ final class GlobalSearchPage {
         UiUpdates.css(contacts,"spark-selected",scope==Scope.CONTACTS);
     }
 
+    private ResultPane pane(){return java.util.Objects.requireNonNull(panes.get(scope));}
+
     private void clearResults(){
-        GtkWidgets.clear(rows);seen.clear();cursor=null;offset=0;
-        var adjustment=scroll.getVadjustment();adjustment.setValue(adjustment.getLower());
+        ResultPane pane=pane();
+        GtkWidgets.clear(pane.rows);seen.clear();cursor=null;offset=0;
+        var adjustment=pane.scroll.getVadjustment();adjustment.setValue(adjustment.getLower());
     }
 
     private void restart(){
@@ -123,6 +141,7 @@ final class GlobalSearchPage {
     }
 
     private void showStatus(String text){
+        Label status=pane().status;
         UiUpdates.text(status,text);UiUpdates.visible(status,!text.isBlank());
     }
 
@@ -132,7 +151,7 @@ final class GlobalSearchPage {
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,60,()->{
             prefetchQueued=false;
             if(open&&ready&&more&&!loading){
-                var adj=scroll.getVadjustment();
+                var adj=pane().scroll.getVadjustment();
                 if(seen.isEmpty()||adj.getUpper()-adj.getPageSize()-adj.getValue()<160)load();
             }
             return false;
@@ -218,8 +237,9 @@ final class GlobalSearchPage {
         preview.addCssClass("dim-label");details.append(preview);line.append(details);
         button.setChild(line);
         button.setTooltipText(result.label()+"\n"+result.detail());
-        button.onClicked(()->activate(result));
-        rows.append(button);
+        long expected=generation;
+        button.onClicked(()->{if(expected==generation)activate(result);});
+        pane().rows.append(button);
     }
 
     private static Label compact(String text){

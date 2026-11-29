@@ -2,6 +2,8 @@ package io.github.q7nm.spark.gui.widgets;
 
 import org.gnome.gtk.ProgressBar;
 import org.gnome.gtk.Widget;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
 import java.util.WeakHashMap;
 
 public final class GtkMotion {
@@ -11,6 +13,11 @@ public final class GtkMotion {
     private static final WeakHashMap<Widget,Integer> fades=new WeakHashMap<>();
     private static final WeakHashMap<Widget,Boolean> fadeHooks=new WeakHashMap<>();
     private GtkMotion() {}
+
+    public static void slide(Stack stack,String page,boolean forward){
+        if(page.equals(stack.getVisibleChildName()))return;
+        stack.setVisibleChildFull(page,forward?StackTransitionType.SLIDE_LEFT:StackTransitionType.SLIDE_RIGHT);
+    }
 
     private static boolean enabled(Widget widget) {
         try {

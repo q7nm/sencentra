@@ -149,7 +149,7 @@ final class AddContactDialog {
         body.append(discover);
 
         Runnable back=()->{
-            pages.setVisibleChildFull("form",StackTransitionType.SLIDE_RIGHT);
+            GtkMotion.slide(pages,"form",false);
             panel.window.setDefaultWidget(add);
             discover.grabFocus();
         };
@@ -181,7 +181,7 @@ final class AddContactDialog {
         discover.onClicked(()->{
             if(panel.closed||panel.busy)return;
             panel.window.setDefaultWidget(null);
-            pages.setVisibleChildFull("nodes",StackTransitionType.SLIDE_LEFT);
+            GtkMotion.slide(pages,"nodes",true);
             nodes.enter();
         });
         panel.window.setDefaultWidget(add);
