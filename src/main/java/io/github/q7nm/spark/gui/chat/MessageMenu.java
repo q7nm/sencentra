@@ -71,6 +71,8 @@ final class MessageMenu {
         popup.popup();
     }
 
+    boolean isOpen(){return active!=null;}
+
     boolean dismiss(){
         if(active==null)return false;
         active.popdown();return true;

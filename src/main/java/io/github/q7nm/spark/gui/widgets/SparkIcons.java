@@ -17,11 +17,13 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class SparkIcons {
-    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE }
+    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR }
     private static final EnumMap<Kind,Texture> CACHE=new EnumMap<>(Kind.class);
     private SparkIcons() {}
 
-    public static Image create(Kind kind) {
+    public static Image create(Kind kind) {return create(kind,18);}
+
+    public static Image create(Kind kind,int size) {
         Texture texture=CACHE.get(kind);
         if(texture==null) {
             try {
@@ -32,8 +34,8 @@ public final class SparkIcons {
             }
         }
         Image icon=Image.fromPaintable(texture);
-        icon.setPixelSize(18);
-        icon.setSizeRequest(18,18);
+        icon.setPixelSize(size);
+        icon.setSizeRequest(size,size);
         return icon;
     }
 
@@ -43,7 +45,7 @@ public final class SparkIcons {
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             g.scale(1.5,1.5);
-            g.setColor(new Color(0x858c97));
+            g.setColor(new Color(kind==Kind.READ?0x398de5:kind==Kind.DELIVERY_ERROR?0xd34b4b:0x858c97));
             g.setStroke(new BasicStroke(1.9f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
             switch(kind) {
                 case NETWORK -> {
@@ -106,6 +108,10 @@ public final class SparkIcons {
                 case RETRY -> {g.drawArc(4,4,16,16,35,285);line(g,20,3,20,10);line(g,20,10,13,10);}
                 case TRASH -> {line(g,3,6,21,6);line(g,9,3,15,3);round(g,6,6,12,15,2);line(g,10,10,10,17);line(g,14,10,14,17);}
                 case CHECK -> {line(g,4,12,9,17);line(g,9,17,20,6);}
+                case CLOCK -> {g.draw(new Ellipse2D.Double(4,4,16,16));line(g,12,7,12,12);line(g,12,12,15,14);}
+                case SENT -> {line(g,4,12,9,17);line(g,9,17,20,6);}
+                case DELIVERED, READ -> {line(g,2,12,7,17);line(g,7,17,18,6);line(g,12,17,23,6);}
+                case DELIVERY_ERROR -> {g.draw(new Ellipse2D.Double(4,4,16,16));line(g,12,8,12,13);g.fill(new Ellipse2D.Double(11,15,2,2));}
                 case CLOSE -> {line(g,5,5,19,19);line(g,19,5,5,19);}
                 case PLAY -> {line(g,8,4,20,12);line(g,20,12,8,20);line(g,8,20,8,4);}
                 case PAUSE -> {round(g,6,4,4,16,1);round(g,14,4,4,16,1);}

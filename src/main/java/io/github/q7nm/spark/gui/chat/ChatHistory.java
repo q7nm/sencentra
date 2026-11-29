@@ -54,6 +54,20 @@ final class ChatHistory {
         operationCards.setMarginEnd(8);
         content.append(operationCards);
         historyScroll.setChild(content);
+        EventControllerKey arrows=new EventControllerKey();
+        arrows.setPropagationPhase(PropagationPhase.CAPTURE);
+        arrows.onKeyPressed((key,code,modifiers)->{
+            if(key!=0xff52&&key!=0xff54)return false;
+            if(modifiers.contains(org.gnome.gdk.ModifierType.SHIFT_MASK)||
+                    modifiers.contains(org.gnome.gdk.ModifierType.CONTROL_MASK)||
+                    modifiers.contains(org.gnome.gdk.ModifierType.ALT_MASK)||
+                    bubbles.values().stream().anyMatch(item->item.menu.isOpen()))return false;
+            var value=historyScroll.getVadjustment();
+            double max=Math.max(value.getLower(),value.getUpper()-value.getPageSize());
+            value.setValue(Math.max(value.getLower(),Math.min(max,value.getValue()+(key==0xff52?-48:48))));
+            return true;
+        });
+        historyScroll.addController(arrows);
         panel.setVexpand(true);panel.setChild(historyScroll);
         latest.addCssClass("spark-chat-latest");
         latest.setChild(SparkIcons.create(SparkIcons.Kind.DOWN));
@@ -79,6 +93,7 @@ final class ChatHistory {
     }
 
     ScrolledWindow widget(){return historyScroll;}
+    Box content(){return content;}
     Map<String,Box> messages(){
         Map<String,Box> visible=new LinkedHashMap<>();
         bubbles.forEach((id,bubble)->visible.put(id,bubble.bubble));

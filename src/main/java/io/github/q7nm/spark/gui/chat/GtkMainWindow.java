@@ -805,11 +805,11 @@ public final class GtkMainWindow {
 
     private void updateConversationActivity() {
         boolean active = !closed.get() && window.isActive() && !panels.isOpen()
-                && !choosingFile && selected != null;
+                && !choosingFile && !confirmationOpen && selected != null;
         boolean currentHistory = active && last != null && lastRequest != null
                 && Objects.equals(lastRequest.peerId(), selected)
                 && historyView.ready(selected)&&!historyView.scrollPending();
-        activity.tick(selected,active,currentHistory,historyView.widget(),
+        activity.tick(selected,active,currentHistory,historyView.widget(),historyView.content(),
                 currentHistory?last.history():List.of(),historyView.messages());
         historyView.updateLatest(selected!=null);
         if(currentHistory&&!loading&&!historyPrefetchFailed&&!actionPending&&!confirmationOpen

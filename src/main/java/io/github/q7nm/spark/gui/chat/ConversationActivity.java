@@ -53,7 +53,7 @@ final class ConversationActivity {
         runtime.getNotificationService().setFocusedPeer(null);
     }
     void tick(String selected, boolean active, boolean currentPage,
-              ScrolledWindow historyScroll, List<ConversationMessage> history, Map<String,Box> messageWidgets) {
+              ScrolledWindow historyScroll,Box content,List<ConversationMessage> history,Map<String,Box> messageWidgets) {
         conversationIntent.set(active ? selected : null);
         if (selected != null && System.nanoTime() - nextProfilePoll >= 0) {
             nextProfilePoll = System.nanoTime() + 5_000_000_000L;
@@ -69,23 +69,23 @@ final class ConversationActivity {
             previouslyVisibleUnread = Set.of();
             return;
         }
-        var viewport = historyScroll.getChild();
-        if (viewport == null || viewport.getHeight() <= 0 || !viewport.getMapped()) {
-            previouslyVisibleUnread = Set.of();
+        if (!content.getMapped() || content.getHeight()<=0) {
+            previouslyVisibleUnread=Set.of();
             return;
         }
-        var visible = new java.util.HashSet<String>();
-        try (Arena arena = Arena.ofConfined()) {
-            var bounds = new org.gnome.graphene.Rect(arena);
-            double height = viewport.getHeight(), width = viewport.getWidth();
-            for (var message : history) {
-                if (!message.unread() || message.outgoing()) continue;
-                var widget = messageWidgets.get(message.messageId());
-                if (widget == null || !widget.getMapped() || !widget.computeBounds(viewport, bounds)) continue;
-                double overlap = Math.min(height, bounds.getY() + bounds.getHeight()) - Math.max(0, bounds.getY());
-                double horizontal = Math.min(width, bounds.getX() + bounds.getWidth()) - Math.max(0, bounds.getX());
-                if (horizontal > 0 && bounds.getHeight() > 0
-                        && overlap >= Math.min(height, bounds.getHeight()) * 0.6)
+        var visible=new java.util.HashSet<String>();
+        try(Arena arena=Arena.ofConfined()) {
+            var bounds=new org.gnome.graphene.Rect(arena);
+            double height=adjustment.getPageSize(),top=adjustment.getValue()-adjustment.getLower();
+            var horizontalAdjustment=historyScroll.getHadjustment();
+            double width=horizontalAdjustment.getPageSize(),left=horizontalAdjustment.getValue()-horizontalAdjustment.getLower();
+            for(var message:history){
+                if(!message.unread()||message.outgoing())continue;
+                var widget=messageWidgets.get(message.messageId());
+                if(widget==null||!widget.getMapped()||!widget.computeBounds(content,bounds))continue;
+                double overlap=Math.min(top+height,bounds.getY()+bounds.getHeight())-Math.max(top,bounds.getY());
+                double horizontal=Math.min(left+width,bounds.getX()+bounds.getWidth())-Math.max(left,bounds.getX());
+                if(horizontal>0&&bounds.getHeight()>0&&overlap>=Math.min(height,bounds.getHeight())*0.6)
                     visible.add(message.messageId());
             }
         }

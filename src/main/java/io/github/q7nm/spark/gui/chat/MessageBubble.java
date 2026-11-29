@@ -2,6 +2,7 @@ package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
 import org.gnome.gtk.*;
 import java.time.*;
@@ -49,15 +50,16 @@ final class MessageBubble {
         time.addCssClass("dim-label");time.addCssClass("spark-message-meta");meta.append(time);
         if(message.outgoing()){
             String status=message.status();
-            Label mark=new Label(switch(status){
-                case "QUEUED" -> "◷";
-                case "SENT" -> "✓";
-                case "DELIVERED","READ" -> "✓✓";
-                case "EXPIRED" -> "!";
-                default -> "·";
-            });
-            mark.addCssClass("spark-message-meta");
-            mark.addCssClass("READ".equals(status)?"accent":"EXPIRED".equals(status)?"error":"dim-label");
+            SparkIcons.Kind kind=switch(status){
+                case "QUEUED" -> CLOCK;
+                case "SENT" -> SENT;
+                case "DELIVERED" -> DELIVERED;
+                case "READ" -> READ;
+                case "EXPIRED" -> DELIVERY_ERROR;
+                default -> null;
+            };
+            Widget mark=kind==null?new Label("·"):SparkIcons.create(kind,14);
+            mark.setValign(Align.CENTER);
             mark.setTooltipText(switch(status){
                 case "QUEUED" -> "Waiting to send";
                 case "SENT" -> "Sent, awaiting delivery";
