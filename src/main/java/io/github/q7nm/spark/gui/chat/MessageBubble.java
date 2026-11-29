@@ -87,6 +87,7 @@ final class MessageBubble {
             }else attachment.populateMenu(items);
             items.add(TRASH,"Delete…",()->actions.delete(message));
         });
+        if(attachment!=null)attachment.onMenu(menu::open);
     }
 
     private static ZonedDateTime at(ConversationMessage item){

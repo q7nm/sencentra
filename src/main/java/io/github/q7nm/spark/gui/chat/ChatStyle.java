@@ -58,6 +58,19 @@ final class ChatStyle {
                 .spark-composer-send:hover { background-color: #398de5; }
                 .spark-composer-send:disabled { background-color: alpha(currentColor,0.18); opacity: 0.6; }
                 .spark-attachment-summary { background-color: alpha(currentColor,0.065); border-radius: 12px; padding: 12px; }
+                .spark-file-card {
+                    border: none; box-shadow: none; background-image: none;
+                    background-color: alpha(currentColor,0.055);
+                    border-radius: 11px; padding: 8px 10px;
+                    transition: background-color 160ms ease-out;
+                }
+                .spark-file-card:hover { background-color: alpha(currentColor,0.10); }
+                .spark-file-card:active { background-color: alpha(currentColor,0.16); }
+                .spark-file-symbol {
+                    background-color: alpha(#4879c5,0.23);
+                    border-radius: 22px; padding: 5px;
+                }
+                .spark-file-name { font-weight: 600; }
                 .spark-chat-latest {
                     border-radius: 24px; padding: 8px;
                     transition: background-color 160ms ease-out, box-shadow 160ms ease-out;

@@ -38,15 +38,7 @@ final class ChatComposer {
         field.setLeftMargin(12);field.setRightMargin(12);
         field.setTopMargin(8);field.setBottomMargin(8);
         field.addCssClass("spark-composer-text");
-        ScrolledWindow input=new ScrolledWindow();
-        input.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
-        input.setOverlayScrolling(true);
-        input.setPropagateNaturalWidth(false);
-        input.setPropagateNaturalHeight(true);
-        input.setMinContentHeight(36);
-        input.setMaxContentHeight(146);
-        input.setChild(field);
-        input.addCssClass("spark-composer-input");
+        ScrolledWindow input=boundedInput(field,36,146);
         Overlay overlay=new Overlay();
         overlay.setChild(input);overlay.setHexpand(true);
         placeholder.addCssClass("dim-label");
@@ -63,6 +55,19 @@ final class ChatComposer {
         send.setChild(sendIcons);send.addCssClass("spark-composer-send");
         send.setSizeRequest(40,40);send.setValign(Align.END);send.setFocusOnClick(false);
         row.append(send);root.append(row);
+    }
+
+    static ScrolledWindow boundedInput(TextView field,int minimum,int maximum){
+        ScrolledWindow input=new ScrolledWindow();
+        input.setPolicy(PolicyType.NEVER,PolicyType.EXTERNAL);
+        input.setOverlayScrolling(false);
+        input.setPropagateNaturalWidth(false);
+        input.setPropagateNaturalHeight(true);
+        input.setMinContentHeight(minimum);
+        input.setMaxContentHeight(maximum);
+        input.setChild(field);
+        input.addCssClass("spark-composer-input");
+        return input;
     }
 
     private static void icon(Button button,SparkIcons.Kind kind,String tooltip){

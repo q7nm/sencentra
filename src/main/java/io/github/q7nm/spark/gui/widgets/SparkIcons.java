@@ -17,7 +17,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class SparkIcons {
-    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR, PAPERCLIP, SEND, SAVE_EDIT }
+    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR, PAPERCLIP, SEND, SAVE_EDIT, DOCUMENT }
     private static final EnumMap<Kind,Texture> CACHE=new EnumMap<>(Kind.class);
     private SparkIcons() {}
 
@@ -126,6 +126,12 @@ public final class SparkIcons {
                 }
                 case SEND -> {line(g,3,4,21,12);line(g,21,12,3,20);line(g,3,20,7,12);line(g,7,12,3,4);line(g,7,12,16,12);}
                 case SAVE_EDIT -> {line(g,4,12,9,17);line(g,9,17,20,6);}
+                case DOCUMENT -> {
+                    var p=new Path2D.Double();p.moveTo(6,3);p.lineTo(14,3);p.lineTo(20,9);
+                    p.lineTo(20,20);p.quadTo(20,22,18,22);p.lineTo(6,22);
+                    p.quadTo(4,22,4,20);p.lineTo(4,5);p.quadTo(4,3,6,3);p.closePath();g.draw(p);
+                    line(g,14,3,14,9);line(g,14,9,20,9);line(g,8,13,16,13);line(g,8,17,16,17);
+                }
                 case SECURITY -> {
                     var p=new Path2D.Double();p.moveTo(12,2);p.lineTo(21,6);p.lineTo(21,11);
                     p.curveTo(21,16,17,19,12,22);p.curveTo(7,19,3,16,3,11);p.lineTo(3,6);p.closePath();g.draw(p);

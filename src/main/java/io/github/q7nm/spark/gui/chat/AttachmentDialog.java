@@ -80,19 +80,29 @@ final class AttachmentDialog {
         TextView caption=new TextView();caption.setWrapMode(WrapMode.WORD_CHAR);
         caption.getBuffer().setText(draft,-1);
         caption.setLeftMargin(8);caption.setRightMargin(8);caption.setTopMargin(6);caption.setBottomMargin(6);
-        ScrolledWindow input=new ScrolledWindow();input.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
-        input.setPropagateNaturalHeight(true);input.setMinContentHeight(48);input.setMaxContentHeight(120);
-        input.setChild(caption);input.addCssClass("spark-composer-input");body.append(input);
+        caption.addCssClass("spark-composer-text");
+        body.append(ChatComposer.boundedInput(caption,48,120));
         Box buttons=new Box(Orientation.HORIZONTAL,8);buttons.setHalign(Align.END);
         boolean[] confirmed={false},finished={false};
         Button cancel=button(buttons,"Cancel",dialog::close);
-        Button send=button(buttons,"Send",()->{
+        Runnable submit=()->{
             if(finished[0])return;
             Selection result=new Selection(photo&&!asFile.getActive(),text(caption));
             confirmed[0]=true;dialog.close();accepted.accept(result);
-        });
+        };
+        Button send=button(buttons,"Send",submit);
         send.addCssClass("suggested-action");
-        body.append(buttons);dialog.setChild(body);dialog.setDefaultWidget(cancel);
+        EventControllerKey keys=new EventControllerKey();
+        keys.setPropagationPhase(PropagationPhase.CAPTURE);
+        keys.onKeyPressed((key,code,modifiers)->{
+            if((key!=0xff0d&&key!=0xff8d)
+                    ||modifiers.contains(org.gnome.gdk.ModifierType.SHIFT_MASK)
+                    ||modifiers.contains(org.gnome.gdk.ModifierType.CONTROL_MASK)
+                    ||modifiers.contains(org.gnome.gdk.ModifierType.ALT_MASK))return false;
+            submit.run();return true;
+        });
+        caption.addController(keys);
+        body.append(buttons);dialog.setChild(body);dialog.setDefaultWidget(send);
         GtkWidgets.closeOnEscape(dialog);
         dialog.onCloseRequest(()->{
             if(!finished[0]){

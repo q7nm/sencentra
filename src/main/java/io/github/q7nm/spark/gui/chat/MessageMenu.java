@@ -38,8 +38,8 @@ final class MessageMenu {
         anchor.onUnmap(this::dispose);
     }
 
-    private void open(){
-        if(active!=null)return;
+    void open(){
+        if(active!=null||!available.getAsBoolean())return;
         Popover popup=new Popover();
         popup.setHasArrow(false);
         popup.addCssClass("spark-message-menu");

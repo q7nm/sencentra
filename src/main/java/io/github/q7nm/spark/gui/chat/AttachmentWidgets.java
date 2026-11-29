@@ -1,6 +1,9 @@
 package io.github.q7nm.spark.gui.chat;
 import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import org.gnome.gtk.*;
@@ -9,7 +12,9 @@ import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
 import java.util.function.Supplier;
 
 final class AttachmentWidgets {
-        final Box info = new Box(Orientation.VERTICAL, 3);
+        final Button info=new Button();
+        private final Stack symbols=new Stack();
+        private Runnable menuAction=()->{};
         final Label name = new Label("");
         final Label state = new Label("");
         final Label pauseOwner = new Label(" ");
@@ -23,28 +28,41 @@ final class AttachmentWidgets {
 
         AttachmentWidgets(ConversationMessage message, Actions host, FileOperations files) {
             this.message=message;this.host=host;this.files=files;
-            name.setWrap(true);
-            name.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
-            name.setMaxWidthChars(56);
-            state.setWrap(true);state.addCssClass("dim-label");state.addCssClass("caption");
-            name.addCssClass("heading");
-            pauseOwner.setWrap(true);
-            local.setWrap(true);
-            progress.setShowText(true);
-            info.append(name);
-            info.append(state);
-            info.append(pauseOwner);
-            info.append(progress);
-            info.append(local);
-
+            info.addCssClass("spark-file-card");info.setHalign(Align.FILL);
+            info.setFocusOnClick(false);
+            Box row=new Box(Orientation.HORIZONTAL,10);
+            Box symbol=new Box(Orientation.VERTICAL,0);
+            symbol.addCssClass("spark-file-symbol");symbol.setSizeRequest(42,42);
+            symbol.setHalign(Align.CENTER);symbol.setValign(Align.CENTER);
+            symbols.setHalign(Align.CENTER);symbols.setValign(Align.CENTER);
+            symbols.setTransitionDuration(GtkMotion.SHORT);symbols.setTransitionType(StackTransitionType.CROSSFADE);
+            for(SparkIcons.Kind kind:new SparkIcons.Kind[]{DOCUMENT,DOWNLOAD,PAUSE,PLAY,CLOCK,IMAGE,CLOSE,DELIVERY_ERROR}){
+                var icon=SparkIcons.create(kind,23);
+                icon.setHalign(Align.CENTER);icon.setValign(Align.CENTER);
+                symbols.addNamed(icon,kind.name());
+            }
+            symbol.append(symbols);row.append(symbol);
+            Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);details.setValign(Align.CENTER);
+            name.setHalign(Align.START);name.setXalign(0);
+            name.setEllipsize(org.gnome.pango.EllipsizeMode.MIDDLE);name.setMaxWidthChars(38);
+            name.addCssClass("heading");name.addCssClass("spark-file-name");
+            for(Label label:new Label[]{state,pauseOwner,local}){
+                label.setHalign(Align.START);label.setXalign(0);label.setWrap(true);
+                label.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
+                label.setMaxWidthChars(38);label.addCssClass("dim-label");label.addCssClass("caption");
+            }
+            progress.setShowText(true);progress.setHexpand(true);
+            details.append(name);details.append(state);details.append(pauseOwner);
+            details.append(progress);details.append(local);row.append(details);
+            info.setChild(row);info.onClicked(this::activate);
             update(message.attachment());
         }
 
         void update(FileAttachment next) {
             file = next;
-            name.setText("File: " + file.fileName());
-            state.setText(switch(file.phase()){
-                case PENDING -> file.outgoing()?"Waiting for acceptance":"Waiting for your acceptance";
+            UiUpdates.text(name,file.fileName());
+            UiUpdates.text(state,switch(file.phase()){
+                case PENDING -> file.canDecide()?"Click to accept": "Waiting for acceptance";
                 case TRANSFERRING -> "Transferring";
                 case PAUSED -> "Paused";
                 case VERIFYING -> "Awaiting verification";
@@ -53,6 +71,9 @@ final class AttachmentWidgets {
                 case CANCELLED -> "Cancelled";
                 case EXPIRED -> "Expired";
             }+" · "+bytes(file.size()));
+            SparkIcons.Kind kind=primaryIcon();
+            if(!kind.name().equals(symbols.getVisibleChildName()))symbols.setVisibleChildName(kind.name());
+            UiUpdates.tooltip(info,file.fileName()+" · "+primaryLabel());
             pauseOwner.setText(file.phase() != FileAttachment.Phase.PAUSED ? " "
                     : file.localPaused() && file.remotePaused() ? "Paused by both sides"
                     : file.localPaused() ? "Paused by you" : "Paused by the other peer");
@@ -63,12 +84,48 @@ final class AttachmentWidgets {
                     : bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
             local.setText(file.delivered() && !file.localCopyAvailable() ? "Local copy unavailable"
                     : file.exported() ? "Saved previously" : " ");
-            pauseOwner.setVisible(file.phase()==FileAttachment.Phase.PAUSED);
-            local.setVisible(file.exported()||file.delivered()&&!file.localCopyAvailable());
-            progress.setVisible(file.phase()==FileAttachment.Phase.TRANSFERRING||file.phase()==FileAttachment.Phase.PAUSED
+            UiUpdates.visible(pauseOwner,file.phase()==FileAttachment.Phase.PAUSED);
+            UiUpdates.visible(local,file.exported()||file.delivered()&&!file.localCopyAvailable());
+            UiUpdates.visible(progress,file.phase()==FileAttachment.Phase.TRANSFERRING||file.phase()==FileAttachment.Phase.PAUSED
                     ||file.phase()==FileAttachment.Phase.VERIFYING);
-
         }
+
+    void onMenu(Runnable action){menuAction=Objects.requireNonNull(action);}
+
+    private SparkIcons.Kind primaryIcon(){
+        if(file.canDecide()||file.canExport())return DOWNLOAD;
+        if(file.canResume())return PLAY;
+        if(file.phase()==FileAttachment.Phase.TRANSFERRING&&file.canPause())return PAUSE;
+        if(GtkPanels.previewable(file))return IMAGE;
+        return switch(file.phase()){
+            case PENDING,VERIFYING,PAUSED -> CLOCK;
+            case REJECTED,CANCELLED -> CLOSE;
+            case EXPIRED -> DELIVERY_ERROR;
+            default -> DOCUMENT;
+        };
+    }
+
+    private String primaryLabel(){
+        if(file.canDecide())return "Accept file";
+        if(file.canResume())return "Resume transfer";
+        if(file.phase()==FileAttachment.Phase.TRANSFERRING&&file.canPause())return "Pause transfer";
+        if(file.canExport())return "Save as…";
+        if(GtkPanels.previewable(file))return "Preview";
+        return "File actions";
+    }
+
+    private void activate(){
+        ConversationMessage current=currentMessage();
+        if(!host.available(current))return;
+        String id=file.transferId();
+        if(file.canDecide())host.fileAction(()->files.decide(id,true),"File accepted.");
+        else if(file.canResume())host.fileAction(()->files.resume(id),"Local pause released.");
+        else if(file.phase()==FileAttachment.Phase.TRANSFERRING&&file.canPause())
+            host.fileAction(()->files.pause(id),"Transfer paused locally.");
+        else if(file.canExport())host.export(current);
+        else if(GtkPanels.previewable(file))host.preview(current);
+        else menuAction.run();
+    }
 
     void populateMenu(MessageMenu.Items items){
         String id=file.transferId();
