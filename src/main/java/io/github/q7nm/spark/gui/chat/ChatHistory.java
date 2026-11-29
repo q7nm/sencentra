@@ -31,7 +31,7 @@ final class ChatHistory {
     private long scrollGeneration;
     private Double pendingScroll;
     private boolean pendingBottom,initialized;
-    private String forceBottomPeer;
+    private String forceBottomPeer,jumpMessage;
     private String lastPeer;
     private int lastOffset;
     private List<ConversationMessage> lastHistory=List.of();
@@ -96,12 +96,14 @@ final class ChatHistory {
         clear(messages);
         messageWidgets.clear();attachmentWidgets.clear();
         pendingScroll=null;scrollGeneration++;
-        initialized=false;lastHistory=List.of();forceBottomPeer=null;
+        initialized=false;lastHistory=List.of();forceBottomPeer=null;jumpMessage=null;
     }
 
     void followNextRender(String peer) {
         forceBottomPeer=peer;
     }
+
+    void jumpOnNextRender(String message){jumpMessage=message;}
 
     void render(String peer,int offset,List<ConversationMessage> history,String highlight) {
         boolean force=peer!=null && offset==0 && peer.equals(forceBottomPeer);
@@ -111,9 +113,34 @@ final class ChatHistory {
             lastPeer=peer;lastOffset=offset;initialized=true;
         }
         lastHistory=List.copyOf(history);
+        if(jumpMessage!=null){
+            String target=jumpMessage;jumpMessage=null;
+            jumpToMessage(target);
+        }
         for(var entry:messageWidgets.entrySet()){
             UiUpdates.css(entry.getValue(),"accent",entry.getKey().equals(highlight));
         }
+    }
+
+    private void jumpToMessage(String id){
+        Box widget=messageWidgets.get(id);
+        if(widget==null)return;
+        long generation=++scrollGeneration;
+        pendingScroll=historyScroll.getVadjustment().getValue();
+        pendingBottom=false;
+        GLib.timeoutAdd(GLib.PRIORITY_LOW,32,()->{
+            if(closed.get()||generation!=scrollGeneration)return false;
+            var adjustment=historyScroll.getVadjustment();
+            try(var arena=java.lang.foreign.Arena.ofConfined()){
+                var bounds=new org.gnome.graphene.Rect(arena);
+                if(widget.computeBounds(messages,bounds)){
+                    double target=bounds.getY()+(bounds.getHeight()-adjustment.getPageSize())/2;
+                    double max=Math.max(adjustment.getLower(),adjustment.getUpper()-adjustment.getPageSize());
+                    adjustment.setValue(Math.max(adjustment.getLower(),Math.min(target,max)));
+                }
+            }finally{pendingScroll=null;}
+            return false;
+        });
     }
 
     private void updateHistory(String peer, int offset, List<ConversationMessage> history, boolean force) {

@@ -31,7 +31,8 @@ final class ChatSidebar {
     }
     private static CssProvider styles;
     private final Box root=new Box(Orientation.VERTICAL,0);
-    private final Stack pages=new Stack();
+    private final Stack pages=new Stack(),headers=new Stack(),sections=new Stack();
+    private final Button history=new Button();
     private final java.util.Map<String,SidebarList> lists=new LinkedHashMap<>();
     private final Label archiveUnread=new Label("");
     private final Revealer archiveUnreadReveal=new Revealer();
@@ -50,12 +51,13 @@ final class ChatSidebar {
 
     Box widget(){return root;}
 
-    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable settings,Runnable quit,Runnable backToChats) {
+    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable settings,Runnable quit,Runnable backToChats,GlobalSearchPage global) {
         installStyle(window);
         root.addCssClass("spark-chat-sidebar");
         root.setSizeRequest(244,-1);
         Box top=new Box(Orientation.VERTICAL,10);
-        inset(top,12);
+        top.setMarginStart(12);top.setMarginEnd(12);top.setMarginBottom(8);
+        Box normal=new Box(Orientation.VERTICAL,0);normal.setVexpand(true);
         Box header=new Box(Orientation.HORIZONTAL,6);
         Label brand=new Label("SPARK");
         brand.addCssClass("title-1");
@@ -63,10 +65,15 @@ final class ChatSidebar {
         header.append(brand);
         iconButton(addContact,SparkIcons.Kind.PLUS,"Add contact");
         header.append(addContact);
-        Button history=new Button();
-        iconButton(history,SparkIcons.Kind.SEARCH,"Search message history");
+        iconButton(history,SparkIcons.Kind.SEARCH,"Global search");
         history.onClicked(searchHistory::run);header.append(history);
-        top.append(header);
+        headers.setTransitionDuration(GtkMotion.PAGE);
+        headers.setHhomogeneous(true);
+        headers.addNamed(header,"normal");
+        headers.addNamed(global.header(),"search");
+        headers.setVisibleChildName("normal");
+        headers.setMarginStart(12);headers.setMarginEnd(12);headers.setMarginTop(12);headers.setMarginBottom(8);
+        root.append(headers);
         Box modes=new Box(Orientation.HORIZONTAL,4);
         modes.setHomogeneous(true);
         modeButton(chats,"Chats");modeButton(contacts,"Contacts");
@@ -74,7 +81,7 @@ final class ChatSidebar {
         search.setPlaceholderText("Search contacts");search.setMaxLength(256);
         search.setWidthChars(8);search.setMaxWidthChars(18);
         reveal(searchReveal,search);top.append(searchReveal);
-        root.append(top);
+        normal.append(top);
 
         pages.setVexpand(true);pages.setHexpand(true);
         pages.setTransitionDuration(GtkMotion.PAGE);
@@ -102,7 +109,7 @@ final class ChatSidebar {
         back.setChild(backRow);back.addCssClass("spark-sidebar-archive");
         UiUpdates.tooltip(back,"Back to chats");back.onClicked(backToChats::run);
         Objects.requireNonNull(lists.get("ARCHIVE")).prepend(back);
-        root.append(pages);
+        normal.append(pages);
         pages.setVisibleChildName("CHATS");
 
         inset(pagination,8);
@@ -110,9 +117,9 @@ final class ChatSidebar {
         iconButton(next,SparkIcons.Kind.RIGHT,"Next page");
         page.setHexpand(true);
         pagination.append(previous);pagination.append(page);pagination.append(next);
-        reveal(paginationReveal,pagination);root.append(paginationReveal);
+        reveal(paginationReveal,pagination);normal.append(paginationReveal);
 
-        root.append(new Separator(Orientation.HORIZONTAL));
+        normal.append(new Separator(Orientation.HORIZONTAL));
         Box footer=new Box(Orientation.VERTICAL,8);inset(footer,10);
         Box line=new Box(Orientation.HORIZONTAL,6);
         Button profileButton=new Button();profileButton.addCssClass("spark-sidebar-action");
@@ -128,8 +135,20 @@ final class ChatSidebar {
         settingsButton.onClicked(settings::run);line.append(settingsButton);
         Button quitButton=new Button();iconButton(quitButton,SparkIcons.Kind.LOGOUT,"Quit SPARK");
         quitButton.onClicked(quit::run);line.append(quitButton);
-        footer.append(line);root.append(footer);
+        footer.append(line);normal.append(footer);
+        sections.setVexpand(true);sections.setHexpand(true);
+        sections.setTransitionDuration(GtkMotion.PAGE);
+        sections.addNamed(normal,"normal");sections.addNamed(global.widget(),"search");
+        sections.setVisibleChildName("normal");root.append(sections);
         profile(profile,null);
+    }
+
+    void showSearch(boolean open){
+        String name=open?"search":"normal";
+        if(name.equals(sections.getVisibleChildName()))return;
+        headers.setVisibleChildFull(name,StackTransitionType.CROSSFADE);
+        sections.setVisibleChildFull(name,open?StackTransitionType.SLIDE_LEFT:StackTransitionType.SLIDE_RIGHT);
+        if(!open)history.grabFocus();
     }
 
     private static void reveal(Revealer revealer,Widget child){
