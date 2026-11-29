@@ -64,6 +64,7 @@ public final class GtkApplication {
                     window.setDefaultSize(440,440);
                     showUnlock(window, worker, session, vaultExists, startup, restore);
                     window.present();
+                    MacWindowActivation.activateAfterPresent();
                 });
                 int result = application.run(new String[0]);
                 if (result != 0) {

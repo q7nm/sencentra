@@ -397,11 +397,13 @@ def main():
     run(executable, "--package-check", env=env, timeout=120)
     if not marker.is_file():
         raise RuntimeError("Native package smoke check did not complete")
-    if args.platform == "linux":
+    if args.platform in ("linux", "macos"):
         marker.unlink()
-        run("xvfb-run", "-a", executable, "--package-gui-check", env=env, timeout=90)
+        gui_command = ["xvfb-run", "-a", executable] if args.platform == "linux" else [executable]
+        run(*gui_command, "--package-gui-check", env=env, timeout=90)
         if not marker.is_file():
-            raise RuntimeError("Portable GTK window smoke check did not complete")
+            raise RuntimeError("Native GTK button smoke check did not complete")
+    if args.platform == "linux":
         with tarfile.open(DIST / f"{name}-portable.tar.gz", "w:gz") as archive:
             archive.add(image, arcname="SPARK")
     else:

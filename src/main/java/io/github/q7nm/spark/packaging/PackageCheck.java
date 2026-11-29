@@ -28,16 +28,29 @@ public final class PackageCheck {
         if(Gtk.getMajorVersion()!=4||Gtk.getMinorVersion()<10)
             throw new IllegalStateException("GTK 4.10 or later is required");
         FileDialog.getType();
+        if(System.getProperty("os.name","").toLowerCase(java.util.Locale.ROOT).contains("mac")
+                && Arrays.asList(args).contains("--gui")){
+            if(!java.awt.GraphicsEnvironment.isHeadless())throw new IllegalStateException("macOS AWT must be headless");
+            var image=new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            var graphics=image.createGraphics();
+            try{graphics.fillRect(0,0,2,2);}finally{graphics.dispose();image.flush();}
+        }
         if(Arrays.asList(args).contains("--gui")){
+            var clicked=new java.util.concurrent.atomic.AtomicBoolean();
             Application application=new Application("io.github.q7nm.spark.packagecheck",ApplicationFlags.NON_UNIQUE);
             application.onActivate(()->{
                 ApplicationWindow window=new ApplicationWindow(application);
                 window.setTitle("SPARK package check");
-                window.setChild(new Label("SPARK"));
+                Button button=Button.withLabel("SPARK");
+                window.setChild(button);
+                button.onClicked(()->{clicked.set(true);window.close();});
                 window.present();
-                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,400,()->{window.close();return false;});
+                io.github.q7nm.spark.gui.MacWindowActivation.activateAfterPresent();
+                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,400,()->{button.activate();return false;});
+                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT,5000,()->{window.close();return false;});
             });
-            if(application.run(new String[0])!=0)throw new IllegalStateException("GTK window smoke check");
+            if(application.run(new String[0])!=0||!clicked.get())
+                throw new IllegalStateException("GTK button activation smoke check");
         }
         System.out.println("SPARK package check passed; GTK "+Gtk.getMajorVersion()+"."+Gtk.getMinorVersion());
         String marker=System.getenv("SPARK_PACKAGE_CHECK_MARKER");

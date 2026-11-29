@@ -53,7 +53,10 @@ public final class DistributionLauncher {
             Path executablePath=Path.of(System.getProperty("java.home"),"bin",executable);
             if(!Files.isRegularFile(executablePath))throw new IOException("Java launcher missing: "+executable);
             List<String> command=new ArrayList<>(List.of(executablePath.toString(),"--enable-native-access=ALL-UNNAMED"));
-            if(mac&&(desktop||guiCheck))command.add("-XstartOnFirstThread");
+            if(mac&&(desktop||guiCheck)){
+                command.add("-XstartOnFirstThread");
+                command.add("-Djava.awt.headless=true");
+            }
             ProcessBuilder process=new ProcessBuilder();
             Map<String,String> env=process.environment();
             String bundle=System.getProperty("spark.bundle.root");

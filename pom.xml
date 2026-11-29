@@ -119,7 +119,7 @@
       <activation><os><family>mac</family></os></activation>
       <properties>
         <spark.gtk.libraryPath>/opt/homebrew/lib:/usr/local/lib</spark.gtk.libraryPath>
-        <spark.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED -XstartOnFirstThread "-Djava.library.path=${spark.gtk.libraryPath}"</spark.gtk.jvmArgs>
+        <spark.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED -XstartOnFirstThread -Djava.awt.headless=true "-Djava.library.path=${spark.gtk.libraryPath}"</spark.gtk.jvmArgs>
       </properties>
     </profile>
     <profile>
