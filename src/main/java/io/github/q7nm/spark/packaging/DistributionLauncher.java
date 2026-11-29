@@ -55,8 +55,9 @@ public final class DistributionLauncher {
             List<String> command=new ArrayList<>(List.of(executablePath.toString(),"--enable-native-access=ALL-UNNAMED"));
             if(mac&&(desktop||guiCheck)){
                 command.add("-XstartOnFirstThread");
-                command.add("-Djava.awt.headless=true");
+                command.add("-Xdock:name=SPARK");
             }
+            if(mac&&(desktop||guiCheck||check))command.add("-Djava.awt.headless=true");
             ProcessBuilder process=new ProcessBuilder();
             Map<String,String> env=process.environment();
             String bundle=System.getProperty("spark.bundle.root");

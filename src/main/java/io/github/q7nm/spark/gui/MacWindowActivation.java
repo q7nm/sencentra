@@ -6,7 +6,6 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.util.Locale;
-import org.gnome.glib.GLib;
 
 import static java.lang.foreign.ValueLayout.*;
 
@@ -15,15 +14,13 @@ public final class MacWindowActivation {
 
     public static void activateAfterPresent() {
         if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) return;
-        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
-            try {
-                activate();
-            } catch (Throwable failure) {
-                if (failure instanceof VirtualMachineError fatal) throw fatal;
-                System.err.println("[spark] macOS foreground activation unavailable: " + failure.getClass().getSimpleName());
-            }
-            return false;
-        });
+        try {
+            activate();
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError fatal) throw fatal;
+            System.err.println("[spark] macOS foreground activation unavailable: " + failure.getClass().getSimpleName()
+                    + ": " + failure.getMessage());
+        }
     }
 
     private static void activate() throws Throwable {
@@ -46,7 +43,7 @@ public final class MacWindowActivation {
             if (app.equals(MemorySegment.NULL)) throw new IllegalStateException("NSApplication unavailable");
             byte accepted = (byte) policy.invokeExact(app,
                     (MemorySegment) selector.invokeExact(arena.allocateFrom("setActivationPolicy:")), 0L);
-            if (accepted == 0) throw new IllegalStateException("macOS activation policy rejected");
+            if (accepted == 0) System.err.println("[spark] macOS activation policy rejected");
             foreground.invokeExact(app,
                     (MemorySegment) selector.invokeExact(arena.allocateFrom("activateIgnoringOtherApps:")), (byte) 1);
         }

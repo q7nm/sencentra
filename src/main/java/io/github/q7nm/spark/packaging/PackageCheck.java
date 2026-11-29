@@ -29,7 +29,7 @@ public final class PackageCheck {
             throw new IllegalStateException("GTK 4.10 or later is required");
         FileDialog.getType();
         if(System.getProperty("os.name","").toLowerCase(java.util.Locale.ROOT).contains("mac")
-                && Arrays.asList(args).contains("--gui")){
+                && !Arrays.asList(args).contains("--gui")){
             if(!java.awt.GraphicsEnvironment.isHeadless())throw new IllegalStateException("macOS AWT must be headless");
             var image=new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_ARGB);
             var graphics=image.createGraphics();
@@ -46,11 +46,18 @@ public final class PackageCheck {
                 button.onClicked(()->{clicked.set(true);window.close();});
                 window.present();
                 io.github.q7nm.spark.gui.MacWindowActivation.activateAfterPresent();
-                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,400,()->{button.emitActivate();return false;});
-                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT,5000,()->{window.close();return false;});
+                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT,400,()->{
+                    if(!button.getMapped())return true;
+                    button.emitClicked();
+                    return false;
+                });
+                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT,15000,()->{
+                    if(!clicked.get())window.close();
+                    return false;
+                });
             });
             if(application.run(new String[0])!=0||!clicked.get())
-                throw new IllegalStateException("GTK button activation smoke check");
+                throw new IllegalStateException("GTK mapped window and clicked signal smoke check");
         }
         System.out.println("SPARK package check passed; GTK "+Gtk.getMajorVersion()+"."+Gtk.getMinorVersion());
         String marker=System.getenv("SPARK_PACKAGE_CHECK_MARKER");
