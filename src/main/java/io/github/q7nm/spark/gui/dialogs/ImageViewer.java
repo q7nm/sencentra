@@ -56,8 +56,7 @@ final class ImageViewer {
             save.onClicked(()->{panel.close();if(panel.closed)export.run();});
             header.append(save);
         }
-        Button close=icon(SparkIcons.Kind.CLOSE,"Close preview");
-        close.onClicked(panel::close);header.append(close);root.append(header);
+        root.append(header);
 
         stage.addCssClass("spark-viewer-stage");
         stage.setMarginStart(12);stage.setMarginEnd(12);

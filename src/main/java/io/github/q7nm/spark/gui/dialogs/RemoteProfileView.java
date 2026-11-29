@@ -8,16 +8,20 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 
 final class RemoteProfileView {
     private final String peer,name;
-    private final Box root=new Box(Orientation.VERTICAL,4);
-    private final AvatarView avatar=new AvatarView(100);
+    private final Box root=new Box(Orientation.HORIZONTAL,12);
+    private final AvatarView avatar=new AvatarView(72);
     private final PeerAvatarCache images=new PeerAvatarCache(128);
     private final Label status=label(""),description=label(""),unavailable=label("No shared profile available.");
     private ProfileCache.Observation last;
 
     RemoteProfileView(String peer,String name){
         this.peer=peer;this.name=name;
-        avatar.widget().setHalign(Align.START);
-        root.append(avatar.widget());root.append(status);root.append(description);root.append(unavailable);
+        avatar.widget().setHalign(Align.START);avatar.widget().setValign(Align.CENTER);
+        root.append(avatar.widget());
+        Box details=new Box(Orientation.VERTICAL,4);details.setHexpand(true);details.setValign(Align.CENTER);
+        Label title=label(name);title.addCssClass("title-2");details.append(title);
+        status.addCssClass("dim-label");unavailable.addCssClass("dim-label");
+        details.append(status);details.append(description);details.append(unavailable);root.append(details);
         status.setVisible(false);description.setVisible(false);
     }
 

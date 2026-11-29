@@ -22,7 +22,7 @@ final class GlobalSearchPage {
     private static final int BATCH=30;
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("dd MMM HH:mm").withZone(ZoneId.systemDefault());
     private enum Scope{MESSAGES,CONTACTS}
-    private record Request(long generation,String query,Scope scope,HistorySearchPage.Cursor cursor,int offset){}
+    private record Request(long generation,String query,Scope scope,HistorySearchPage.Cursor cursor,int offset,String peer){}
     private record Result(String peer,String label,String detail,String date,String messageId,byte[] avatar){}
     private record Batch(List<Result> results,HistorySearchPage.Cursor next,boolean more,int offset){}
     private final NodeRuntime runtime;
@@ -31,6 +31,8 @@ final class GlobalSearchPage {
     private final Consumer<GtkPanels.Jump> jump;
     private final Consumer<ChatSidebar.Row> select;
     private final BooleanSupplier canSelect;
+    private final boolean conversationOnly;
+    private String peer;
     private final PeerAvatarCache avatars=new PeerAvatarCache(80);
     private final Box header=new Box(Orientation.HORIZONTAL,6),root=new Box(Orientation.VERTICAL,8);
     private final Stack pages=new Stack();
@@ -51,6 +53,13 @@ final class GlobalSearchPage {
 
     GlobalSearchPage(Window window,NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
                      Consumer<GtkPanels.Jump> jump,Consumer<ChatSidebar.Row> select,BooleanSupplier canSelect){
+        this(window,runtime,worker,closed,back,jump,select,canSelect,false);
+    }
+
+    GlobalSearchPage(Window window,NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
+                     Consumer<GtkPanels.Jump> jump,Consumer<ChatSidebar.Row> select,BooleanSupplier canSelect,
+                     boolean conversationOnly){
+        this.conversationOnly=conversationOnly;
         this.runtime=runtime;this.worker=worker;this.closed=closed;
         this.jump=jump;this.select=select;this.canSelect=canSelect;
         FormFields.install(window);
@@ -59,14 +68,22 @@ final class GlobalSearchPage {
         returnButton.addCssClass("spark-sidebar-action");returnButton.setTooltipText("Close search");
         returnButton.onClicked(back::run);
         header.append(returnButton);header.append(query);
+        if(conversationOnly){
+            header.addCssClass("spark-chat-search-header");
+            root.addCssClass("spark-chat-search");
+            query.setPlaceholderText("Search in this chat");
+        }
         Box tabs=new Box(Orientation.HORIZONTAL,4);tabs.setHomogeneous(true);
         messages.addCssClass("spark-sidebar-mode");contacts.addCssClass("spark-sidebar-mode");
-        tabs.append(messages);tabs.append(contacts);root.append(tabs);
+        tabs.append(messages);tabs.append(contacts);
+        if(!conversationOnly)root.append(tabs);
         root.setMarginStart(8);root.setMarginEnd(8);root.setMarginBottom(8);root.setVexpand(true);
         pages.setVexpand(true);pages.setHexpand(true);
         pages.setTransitionDuration(GtkMotion.PAGE);
         for(Scope value:Scope.values()){
+            if(conversationOnly&&value==Scope.CONTACTS)continue;
             ResultPane pane=new ResultPane();
+            if(conversationOnly)pane.status.setText("Search messages and filenames in this chat");
             panes.put(value,pane);
             pane.scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
             pane.scroll.setOverlayScrolling(false);pane.scroll.setPropagateNaturalWidth(false);
@@ -93,8 +110,14 @@ final class GlobalSearchPage {
     Box widget(){return root;}
     boolean isOpen(){return open;}
 
-    void open(){
-        if(!open){query.setText("");open=true;scope=Scope.MESSAGES;pages.setVisibleChildName(scope.name());updateTabs();restart();}
+    void open(){open(null);}
+
+    void open(String targetPeer){
+        if(conversationOnly&&targetPeer==null)return;
+        if(!open||!java.util.Objects.equals(peer,targetPeer)){
+            open=false;peer=targetPeer;query.setText("");open=true;
+            scope=Scope.MESSAGES;pages.setVisibleChildName(scope.name());updateTabs();restart();
+        }
         query.grabFocus();
     }
 
@@ -108,7 +131,7 @@ final class GlobalSearchPage {
     }
 
     private void switchScope(Scope value){
-        if(scope==value)return;
+        if(conversationOnly||scope==value)return;
         boolean forward=value.ordinal()>scope.ordinal();
         scope=value;updateTabs();restart();GtkMotion.slide(pages,value.name(),forward);query.grabFocus();
     }
@@ -132,7 +155,7 @@ final class GlobalSearchPage {
         ready=false;more=false;jumping=false;
         clearResults();
         String text=query.getText().strip();
-        if(text.isEmpty()){showStatus("Search messages or contacts");return;}
+        if(text.isEmpty()){showStatus(conversationOnly?"Search messages and filenames in this chat":"Search messages or contacts");return;}
         showStatus("Searching…");
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,250,()->{
             if(open&&expected==generation&&!ready){ready=true;more=true;load();}
@@ -161,10 +184,10 @@ final class GlobalSearchPage {
     private void load(){
         if(closed.get()||!open||loading||!ready||!more||query.getText().isBlank())return;
         loading=true;
-        Request request=new Request(generation,query.getText().strip(),scope,cursor,offset);
+        Request request=new Request(generation,query.getText().strip(),scope,cursor,offset,peer);
         try{
             if(request.scope()==Scope.MESSAGES){
-                runtime.getChatService().searchHistory(null,request.query(),BATCH,request.cursor())
+                runtime.getChatService().searchHistory(request.peer(),request.query(),BATCH,request.cursor())
                         .whenComplete((page,error)->{
                             if(error!=null){finishAsync(request,null);return;}
                             if(page==null){finishAsync(request,null);return;}

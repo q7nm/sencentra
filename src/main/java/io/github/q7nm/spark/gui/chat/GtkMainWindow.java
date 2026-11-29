@@ -60,7 +60,8 @@ public final class GtkMainWindow {
     private final ConversationActivity activity;
     private final ChatSidebar sidebar = new ChatSidebar();
     private final SidebarAvatars avatars = new SidebarAvatars();
-    private final GlobalSearchPage globalSearch;
+    private final GlobalSearchPage globalSearch,localSearch;
+    private final org.gnome.gtk.Stack chatHeaders=new org.gnome.gtk.Stack(),chatPages=new org.gnome.gtk.Stack();
     private final ChatHeader chatHeader=new ChatHeader();
     private final Button peerDetails=chatHeader.profile;
     private final Button searchChat=chatHeader.search;
@@ -128,6 +129,9 @@ public final class GtkMainWindow {
         this.panels = new GtkPanels(window, runtime, worker, this::refresh);
         this.globalSearch = new GlobalSearchPage(window,runtime,worker,closed,this::closeGlobalSearch,
                 this::jumpTo,row->select(row),()->!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen());
+        this.localSearch=new GlobalSearchPage(window,runtime,worker,closed,this::closeLocalSearch,
+                target->{closeLocalSearch();jumpTo(target);},row->{},
+                ()->!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen(),true);
         this.notifications = new DesktopNotifications(runtime);
         this.activity = new ConversationActivity(runtime,worker,closed,() -> selected,typing);
         this.historyView = new ChatHistory(closed,attachmentActions,runtime.getFileOperations());
@@ -147,12 +151,26 @@ public final class GtkMainWindow {
         ChatStyle.install(window);
         Box chat = new Box(Orientation.VERTICAL, 6);
         chat.setHexpand(true);
-        chat.append(chatHeader.widget());
+        chatHeaders.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
+        chatHeaders.setTransitionType(org.gnome.gtk.StackTransitionType.CROSSFADE);
+        chatHeaders.setVhomogeneous(false);
+        chatHeaders.addNamed(chatHeader.widget(),"chat");
+        chatHeaders.addNamed(localSearch.header(),"search");
+        chatHeaders.setVisibleChildName("chat");
+        chat.append(chatHeaders);
+        Box conversation=new Box(Orientation.VERTICAL,6);
+        conversation.setVexpand(true);
+        chatPages.setVexpand(true);chatPages.setHexpand(true);
+        chatPages.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
+        chatPages.addNamed(conversation,"chat");
+        chatPages.addNamed(localSearch.widget(),"search");
+        chatPages.setVisibleChildName("chat");
+        chat.append(chatPages);
         typing.onNotify("visible",ignored->UiUpdates.visible(peerProfileStatus,
                 !typing.getVisible()&&!peerProfileStatus.getText().isBlank()));
         peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
-        searchChat.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.search(selected, this::jumpTo); });
-        chat.append(historyView.panel());
+        searchChat.onClicked(this::openLocalSearch);
+        conversation.append(historyView.panel());
         historyView.latestAction(()->{
             if(selected==null||actionPending||choosingFile||confirmationOpen)return;
             highlightedMessage=null;
@@ -164,12 +182,12 @@ public final class GtkMainWindow {
         });
         status.setWrap(true);
         UiUpdates.visible(status,false);
-        chat.append(status);
+        conversation.append(status);
         actionStatus.setWrap(true);
         UiUpdates.visible(actionStatus,false);
         actionStatus.addCssClass("error");
-        chat.append(actionStatus);
-        chat.append(chatComposer.widget());
+        conversation.append(actionStatus);
+        conversation.append(chatComposer.widget());
         peerDetails.setFocusOnClick(false);searchChat.setFocusOnClick(false);
         send.onClicked(this::submit);
         sendFile.onClicked(this::chooseFile);
@@ -229,13 +247,18 @@ public final class GtkMainWindow {
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key,code,modifiers)->{
             if(key==0xff1b&&historyView.dismissMenu())return true;
+            if(key==0xff1b&&localSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
+                closeLocalSearch();return true;
+            }
             if(key==0xff1b&&globalSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
                 closeGlobalSearch();return true;
             }
             if((key==0x66||key==0x46)&&modifiers.contains(ModifierType.CONTROL_MASK)
-                    &&!modifiers.contains(ModifierType.SHIFT_MASK)&&!modifiers.contains(ModifierType.ALT_MASK)
+                    &&!modifiers.contains(ModifierType.ALT_MASK)
                     &&!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen()){
-                openGlobalSearch();return true;
+                if(modifiers.contains(ModifierType.SHIFT_MASK)){if(selected!=null)openLocalSearch();else return false;}
+                else openGlobalSearch();
+                return true;
             }
             return false;
         });
@@ -252,7 +275,7 @@ public final class GtkMainWindow {
             if(!window.isActive()&&!historyView.menuOpen())historyView.clearSelections();
         });
         window.onCloseRequest(() -> {
-            globalSearch.close();
+            globalSearch.close();localSearch.close();
             stopTyping();
             activity.clearFocus();
             closed.set(true);
@@ -280,6 +303,7 @@ public final class GtkMainWindow {
 
     private void openGlobalSearch(){
         if(closed.get()||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
+        if(localSearch.isOpen())closeLocalSearch();
         sidebar.showSearch(true);
         globalSearch.open();
     }
@@ -287,6 +311,23 @@ public final class GtkMainWindow {
     private void closeGlobalSearch(){
         globalSearch.close();
         sidebar.showSearch(false);
+    }
+
+    private void openLocalSearch(){
+        if(closed.get()||selected==null||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
+        if(globalSearch.isOpen())closeGlobalSearch();
+        stopTyping();historyView.dismissMenu();
+        chatHeaders.setVisibleChildName("search");
+        io.github.q7nm.spark.gui.widgets.GtkMotion.slide(chatPages,"search",true);
+        localSearch.open(selected);
+    }
+
+    private void closeLocalSearch(){
+        if(!localSearch.isOpen())return;
+        localSearch.close();
+        chatHeaders.setVisibleChildName("chat");
+        io.github.q7nm.spark.gui.widgets.GtkMotion.slide(chatPages,"chat",false);
+        focusComposer();
     }
 
     private void switchMode(Mode nextMode) {
@@ -310,6 +351,7 @@ public final class GtkMainWindow {
 
     private void select(Row row) {
         if (actionPending || choosingFile || confirmationOpen) return;
+        if(localSearch.isOpen())closeLocalSearch();
         if (Objects.equals(selected, row.peerId())) {
             focusComposer();
             return;
@@ -686,14 +728,15 @@ public final class GtkMainWindow {
     }
 
     private void focusComposer() {
-        if (!closed.get() && selected != null && !actionPending && !choosingFile && !confirmationOpen && !panels.isOpen()) {
+        if (!closed.get() && selected != null && !actionPending && !choosingFile && !confirmationOpen && !panels.isOpen()
+                && !localSearch.isOpen()) {
             composer.grabFocus();
         }
     }
 
     private void restoreComposerFocus() {
         var focus = window.getFocus();
-        if (globalSearch.isOpen() || focus != null && (focus.equals(search) || focus.isAncestor(search))) return;
+        if (globalSearch.isOpen() || localSearch.isOpen() || focus != null && (focus.equals(search) || focus.isAncestor(search))) return;
         focusComposer();
     }
 
@@ -815,14 +858,14 @@ public final class GtkMainWindow {
 
     private void updateConversationActivity() {
         boolean active = !closed.get() && window.isActive() && !panels.isOpen()
-                && !choosingFile && !confirmationOpen && selected != null;
+                && !choosingFile && !confirmationOpen && selected != null && !localSearch.isOpen();
         boolean currentHistory = active && last != null && lastRequest != null
                 && Objects.equals(lastRequest.peerId(), selected)
                 && historyView.ready(selected)&&!historyView.scrollPending();
         activity.tick(selected,active,currentHistory,historyView.widget(),historyView.content(),
                 currentHistory?last.history():List.of(),historyView.messages());
         historyView.updateLatest(selected!=null);
-        if(selected!=null&&historyView.ready(selected))historyView.updatePhotos();
+        if(selected!=null&&historyView.ready(selected)&&!localSearch.isOpen())historyView.updatePhotos();
         if(currentHistory&&!loading&&!historyPrefetchFailed&&!actionPending&&!confirmationOpen
                 &&last.older()&&lastRequest.historyLimit()==historyLimit
                 &&historyLimit<Integer.MAX_VALUE-PAGE_SIZE-1&&historyView.nearTop()){
@@ -834,7 +877,7 @@ public final class GtkMainWindow {
     private void updateTyping() {
         String peer = selected;
         boolean active = peer != null && window.isActive() && !actionPending
-                && !choosingFile && !confirmationOpen && !panels.isOpen() && editId == null && lastInput != 0
+                && !choosingFile && !confirmationOpen && !panels.isOpen() && !localSearch.isOpen() && editId == null && lastInput != 0
                 && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
         activity.updateTyping(active ? peer : null);
     }

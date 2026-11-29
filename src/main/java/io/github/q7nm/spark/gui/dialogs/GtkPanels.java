@@ -5,9 +5,7 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
-import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.peer.DirectoryEntry;
-import io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.util.Objects;
@@ -17,11 +15,9 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.time.Instant;
 
 public final class GtkPanels {
     public record Jump(String peer, String label, int offset, String messageId) {}
-    private record ContactView(DirectoryEntry entry, boolean blocked, ConversationState state) {}
     private final ApplicationWindow parent;
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -214,101 +210,8 @@ public final class GtkPanels {
     }
 
     public void contact(String peer) {
-        Panel panel = open("Contact and conversation");
-        if (panel == null) return;
-        panel.run(() -> new ContactView(runtime.getContactService().getEntry(peer),
-                runtime.getBlockedPeers().contains(peer),
-                runtime.getChatService().conversationState(peer)), view -> {
-            DirectoryEntry entry = view.entry();
-            panel.body.append(label(entry.label()));
-            panel.body.append(copyableLabel(peer));
-            panel.body.append(label(entry.directlyConnected() ? "Directly connected" : "Not directly connected"));
-            RemoteProfileView remote=new RemoteProfileView(peer,entry.label());
-            panel.body.append(remote.widget());
-            remote.update(runtime.observePeerProfile(peer));
-            if (!view.blocked()) refreshRemoteProfile(panel,remote,peer);
-            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 3000, () -> {
-                if (panel.closed) return false;
-                remote.update(runtime.observePeerProfile(peer));
-                return true;
-            });
-            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,15000,()->{
-                if(panel.closed)return false;
-                if(!panel.busy&&!runtime.getBlockedPeers().contains(peer))
-                    refreshRemoteProfile(panel,remote,peer);
-                return true;
-            });
-            Entry nickname = entry(panel.body,"Local nickname",entry.nickname(),64);
-            Entry host = entry(panel.body,"Manual address (empty clears)",entry.manualHost(),255);
-            Entry port = entry(panel.body,"Peer TCP port",entry.manualPort() == null ? "" : entry.manualPort().toString(),5);
-            button(panel.body,entry.contact() ? "Save contact" : "Add contact",() -> {
-                String n = nickname.getText(), h = host.getText().strip(), p = port.getText().strip();
-                Integer number;
-                try {
-                    number = h.isEmpty() ? null : p.isEmpty() ? io.github.q7nm.spark.config.NetworkLimits.DEFAULT_PORT : Integer.valueOf(p);
-                    if (h.isEmpty() && !p.isEmpty() || number != null && (number < 1 || number > 65535)
-                            || h.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c)))
-                        throw new IllegalArgumentException();
-                } catch (IllegalArgumentException e) { panel.status.setText("Invalid address or port."); return; }
-                panel.run(() -> {
-                    var service = runtime.getContactService();
-                    if (service.getEntry(peer).contact()) service.renameContact(peer,n);
-                    else service.addContact(peer,n);
-                    service.setManualAddress(peer,h.isEmpty() ? null : h,number);
-                    if (!runtime.getBlockedPeers().contains(peer)) {
-                        try { service.resolveContact(peer); } catch (RuntimeException ignored) {}
-                    }
-                    return null;
-                }, ignored -> { changed.run(); panel.close(); });
-            });
-            if (entry.contact()) button(panel.body,"Remove contact…",() -> confirm(panel,"Remove contact? History is retained.",
-                    () -> panel.run(() -> { runtime.getContactService().removeContact(peer); return null; },
-                            ignored -> { changed.run(); panel.close(); })));
-            button(panel.body,view.blocked() ? "Unblock" : "Block…",() -> confirm(panel,
-                    view.blocked() ? "Unblock this peer?" : "Block messages from this peer?",
-                    () -> panel.run(() -> { runtime.setBlocked(peer,!view.blocked()); return null; },
-                            ignored -> { changed.run(); panel.close(); })));
-            boolean muted = runtime.getNotificationService().mutedPeers().contains(peer);
-            button(panel.body,muted ? "Unmute notifications" : "Mute notifications",() ->
-                    panel.run(() -> { runtime.getNotificationService().setMuted(peer,!muted); return null; },
-                            ignored -> { changed.run(); panel.close(); }));
-            button(panel.body,view.state()==ConversationState.PINNED ? "Unpin" : "Pin",() ->
-                    panel.stage(() -> runtime.getChatService().setConversationState(peer,
-                            view.state()==ConversationState.PINNED ? ConversationState.NORMAL : ConversationState.PINNED),
-                            ignored -> { changed.run(); panel.close(); }));
-            button(panel.body,view.state()==ConversationState.ARCHIVED ? "Unarchive" : "Archive",() ->
-                    panel.stage(() -> runtime.getChatService().setConversationState(peer,
-                            view.state()==ConversationState.ARCHIVED ? ConversationState.NORMAL : ConversationState.ARCHIVED),
-                            ignored -> { changed.run(); panel.close(); }));
-            button(panel.body,"Clear local history…",() -> confirm(panel,"Permanently clear local history? This cannot be undone.",
-                    () -> panel.stage(() -> runtime.getChatService().clearHistory(peer,true),
-                            ignored -> { changed.run(); panel.close(); })));
-        });
-    }
-
-    private void refreshRemoteProfile(Panel panel, RemoteProfileView remote, String peer) {
-        if (panel.closed || panel.profilePending) return;
-        panel.profilePending = true;
-        try {
-            worker.execute(() -> {
-                try {
-                    runtime.requestPeerProfile(peer).whenComplete((result,error) -> GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
-                        panel.profilePending = false;
-                        if (!panel.closed && error == null)remote.update(runtime.observePeerProfile(peer));
-                        return false;
-                    }));
-                } catch (RuntimeException exception) {
-                    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> { panel.profilePending = false; return false; });
-                }
-            });
-        } catch (RuntimeException exception) { panel.profilePending = false; }
-    }
-
-    private static void confirm(Panel panel, String prompt, Runnable action) {
-        if(panel.closed||panel.busy)return;
-        io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm(panel.window,prompt,"Confirm",()->{
-            if(!panel.closed&&!panel.busy)action.run();
-        });
+        Panel panel=open("Chat settings");
+        if(panel!=null)new ChatSettingsDialog(panel,runtime,worker,peer,changed).show();
     }
 
     public void forward(ConversationMessage message) {
@@ -346,48 +249,6 @@ public final class GtkPanels {
         previous.onClicked(() -> { offset[0]=Math.max(0,offset[0]-50);load.run(); });
         next.onClicked(() -> { offset[0]+=50;load.run(); });
         load.run();
-    }
-
-    public void search(String peer, Consumer<Jump> jump) {
-        Panel panel = open(peer == null ? "Search all history" : "Search conversation");
-        if (panel == null) return;
-        Entry query = entry(panel.body,"Search text or filename","",256);
-        Box results = new Box(Orientation.VERTICAL,5);
-        panel.body.append(results);
-        final HistorySearchPage.Cursor[] cursor = {null};
-        final String[] activeQuery = {""};
-        Button next = Button.withLabel("Scan older messages");
-        next.setSensitive(false);
-        Runnable load = () -> {
-            String q = activeQuery[0];
-            if (q.isBlank()) return;
-            panel.stage(() -> runtime.getChatService().searchHistory(peer,q,50,cursor[0]), page -> {
-                clear(results);
-                cursor[0] = page.next();
-                next.setSensitive(cursor[0]!=null);
-                results.append(label(page.hits().size()+" matches · "+page.scanned()+" messages scanned"));
-                if (page.hits().isEmpty()) results.append(label(cursor[0]==null ? "No more matches." : "No matches on this page. Scan older messages."));
-                for (var hit : page.hits()) {
-                    String heading = Instant.ofEpochMilli(hit.createdAt()).toString()+" · "+hit.peerId().substring(0,12);
-                    String summary = (hit.fileName()==null ? "" : hit.fileName()+"\n")+hit.preview();
-                    button(results,heading+"\n"+summary,() -> panel.run(() -> {
-                        var found = runtime.getChatService().historyOffset(hit.peerId(),hit.messageId());
-                        if (found.isEmpty()) throw new IllegalArgumentException("Message no longer available");
-                        return new Jump(hit.peerId(),runtime.getPeerLabel(hit.peerId()),(found.getAsInt()/50)*50,hit.messageId());
-                    }, target -> { panel.close(); jump.accept(target); }));
-                }
-            });
-        };
-        Runnable start = () -> {
-            activeQuery[0]=query.getText().strip();
-            cursor[0]=null;
-            next.setSensitive(false);
-            load.run();
-        };
-        button(panel.body,"Search",start);
-        query.onActivate(start::run);
-        panel.body.append(next);
-        next.onClicked(load::run);
     }
 
     public static boolean previewable(io.github.q7nm.spark.messaging.model.FileAttachment file) {

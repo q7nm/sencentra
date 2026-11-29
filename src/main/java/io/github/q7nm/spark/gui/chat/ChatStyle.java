@@ -11,6 +11,20 @@ final class ChatStyle {
         styles=new CssProvider();
         styles.loadFromString("""
                 .spark-chat-header { padding: 8px 10px; }
+                .spark-chat-search-header { padding: 12px 10px; min-height: 44px; }
+                .spark-chat-search .spark-sidebar-row, .spark-chat-search-header .spark-sidebar-action {
+                    border: none; box-shadow: none; background-image: none; background-color: transparent;
+                    border-radius: 9px; transition: background-color 160ms ease-out;
+                }
+                .spark-chat-search .spark-sidebar-row { padding: 9px 10px; min-height: 48px; }
+                .spark-chat-search-header .spark-sidebar-action { padding: 6px; }
+                .spark-chat-search .spark-sidebar-row:hover, .spark-chat-search-header .spark-sidebar-action:hover {
+                    background-color: alpha(currentColor,0.075);
+                }
+                .spark-chat-search .spark-sidebar-row:active { background-color: alpha(currentColor,0.19); }
+                .spark-chat-settings .spark-chat-setting-action { padding: 7px 8px; }
+                .spark-chat-settings .spark-chat-setting-action:hover { background-color: alpha(currentColor,0.075); }
+                .spark-chat-settings .spark-chat-setting-action.destructive-action { color: #d34b4b; }
                 .spark-chat-action, .spark-message-menu button {
                     border: none; box-shadow: none; background-image: none;
                     background-color: transparent; border-radius: 9px;
