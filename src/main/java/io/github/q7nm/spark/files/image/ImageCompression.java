@@ -47,23 +47,27 @@ public final class ImageCompression {
             input=stream.readNBytes(MAX_INPUT_BYTES+1);
         }
         try {
-            if(input.length>MAX_INPUT_BYTES) throw new IOException("Image exceeds input limit");
-            Format format=inspect(input);
-            BufferedImage decoded=decode(input,format.name());
-            try {
-                BufferedImage scaled=scale(decoded);
-                try {
-                    BufferedImage oriented=orient(scaled,format.orientation());
-                    try {
-                        boolean alpha=oriented.getColorModel().hasAlpha();
-                        String extension=alpha ? "png" : "jpg";
-                        byte[] bytes=encode(oriented,alpha);
-                        return new Result(bytes,outputName(source.getFileName().toString(),extension),
-                                alpha ? "image/png" : "image/jpeg",oriented.getWidth(),oriented.getHeight());
-                    } finally { if(oriented!=scaled) oriented.flush(); }
-                } finally { scaled.flush(); }
-            } finally { decoded.flush(); }
+            return compress(input,source.getFileName().toString());
         } finally { Arrays.fill(input,(byte)0); }
+    }
+
+    public static Result compress(byte[] input,String fileName) throws IOException {
+        if(input==null||input.length==0||input.length>MAX_INPUT_BYTES) throw new IOException("Image exceeds input limit");
+        Format format=inspect(input);
+        BufferedImage decoded=decode(input,format.name());
+        try {
+            BufferedImage scaled=scale(decoded);
+            try {
+                BufferedImage oriented=orient(scaled,format.orientation());
+                try {
+                    boolean alpha=oriented.getColorModel().hasAlpha();
+                    String extension=alpha ? "png" : "jpg";
+                    byte[] bytes=encode(oriented,alpha);
+                    return new Result(bytes,outputName(fileName,extension),
+                            alpha ? "image/png" : "image/jpeg",oriented.getWidth(),oriented.getHeight());
+                } finally { if(oriented!=scaled) oriented.flush(); }
+            } finally { scaled.flush(); }
+        } finally { decoded.flush(); }
     }
 
     public static byte[] preview(byte[] input) throws IOException {

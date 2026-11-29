@@ -114,6 +114,23 @@ public final class FileTransferService implements AutoCloseable {
         }
     }
 
+    public synchronized FileManifest offerClipboardImage(String peerId,byte[] png,ImageCompression.Mode mode,
+            String caption,String replyToMessageId,FileWorkProgress progress)throws Exception{
+        validateRecipient(peerId);
+        Objects.requireNonNull(mode);Objects.requireNonNull(progress);
+        if(png==null||png.length<8||png.length>ImageCompression.MAX_INPUT_BYTES
+                ||!Arrays.equals(Arrays.copyOf(png,8),new byte[]{(byte)137,80,78,71,13,10,26,10}))
+            throw new IllegalArgumentException("Invalid clipboard PNG");
+        FileWorkProgress.report(progress,FileWorkProgress.Phase.COMPRESSING,0,-1);
+        try(var image=ImageCompression.compress(png,"clipboard.png")){
+            if(mode==ImageCompression.Mode.ORIGINAL)
+                return publish(spool.prepareOutgoing(png,"clipboard.png",peerId,"image/png",progress),caption,replyToMessageId,progress);
+            return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType(),progress),
+                    caption,replyToMessageId,progress,false,
+                    io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation.PHOTO);
+        }
+    }
+
     private void validateRecipient(String peerId) {
         ensureOpen();
         if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId))

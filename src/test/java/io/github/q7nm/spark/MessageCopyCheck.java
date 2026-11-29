@@ -124,6 +124,24 @@ public final class MessageCopyCheck {
                             check(decoded.attachment().equals(offer.attachment()),"Photo offer round trip");
                         }finally{Arrays.fill(encoded,(byte)0);}
                     }
+                    byte[] clipboard=Files.readAllBytes(png);
+                    try {
+                        var clipPhoto=transfers.offerClipboardImage(peer,clipboard,
+                                io.github.q7nm.spark.files.image.ImageCompression.Mode.COMPRESSED,"clipboard photo",null,FileWorkProgress.NONE);
+                        var clipFile=transfers.offerClipboardImage(peer,clipboard,
+                                io.github.q7nm.spark.files.image.ImageCompression.Mode.ORIGINAL,"clipboard document",null,FileWorkProgress.NONE);
+                        check(messaging.messageForCopy(peer,clipPhoto.transferId()).attachment().photo(),"Clipboard photo mode");
+                        check(!messaging.messageForCopy(peer,clipFile.transferId()).attachment().photo(),"Clipboard document mode");
+                        Path exportedClipboard=root.resolve("clipboard-export.png");
+                        spool.export(clipFile.transferId(),exportedClipboard);
+                        check(Arrays.equals(clipboard,Files.readAllBytes(exportedClipboard)),"Clipboard document bytes changed");
+                        check(Arrays.equals(clipboard,Files.readAllBytes(png)),"Clipboard input mutated");
+                        try {
+                            transfers.offerClipboardImage(peer,new byte[]{1,2,3},
+                                    io.github.q7nm.spark.files.image.ImageCompression.Mode.ORIGINAL,"",null,FileWorkProgress.NONE);
+                            throw new AssertionError("Invalid clipboard image accepted");
+                        }catch(IllegalArgumentException expected){}
+                    }finally{Arrays.fill(clipboard,(byte)0);}
                     var photoCopy=transfers.copyAttachment(peer,photo.transferId(),other,false,FileWorkProgress.NONE);
                     check(messaging.messageForCopy(other,photoCopy.transferId()).attachment().photo(),"Forward photo presentation");
                     var photoBytes=transfers.previewImage(other,photoCopy.transferId());

@@ -16,6 +16,7 @@ final class MessageBubble {
     final Box row=new Box(Orientation.VERTICAL,5);
     final Box bubble=new Box(Orientation.VERTICAL,4);
     private final Label date=new Label(""),quote=new Label("");
+    private final Label unreadDivider=new Label("Unread messages");
     private final ConversationMessage message;
     private Label selectableText;
     final MessageMenu menu;
@@ -25,6 +26,9 @@ final class MessageBubble {
         row.setHexpand(true);
         date.addCssClass("spark-chat-date");date.setHalign(Align.CENTER);date.setVisible(false);
         row.append(date);
+        unreadDivider.addCssClass("spark-unread-divider");
+        unreadDivider.setHalign(Align.FILL);unreadDivider.setVisible(false);
+        row.append(unreadDivider);
         bubble.addCssClass("spark-message");
         bubble.addCssClass(message.outgoing()?"spark-outgoing":"spark-incoming");
         bubble.setHalign(message.outgoing()?Align.END:Align.START);
@@ -100,11 +104,12 @@ final class MessageBubble {
         return Instant.ofEpochMilli(item.createdAt()).atZone(ZoneId.systemDefault());
     }
 
-    void context(ConversationMessage previous,ConversationMessage original){
+    void context(ConversationMessage previous,ConversationMessage original,boolean unreadBoundary){
+        UiUpdates.visible(unreadDivider,unreadBoundary);
         boolean newDay=previous==null||!at(previous).toLocalDate().equals(at(message).toLocalDate());
         if(newDay)UiUpdates.text(date,DATE.format(at(message)));
         UiUpdates.visible(date,newDay);
-        boolean grouped=!newDay&&previous.outgoing()==message.outgoing()
+        boolean grouped=!unreadBoundary&&!newDay&&previous.outgoing()==message.outgoing()
                 &&Objects.equals(previous.sourceId(),message.sourceId())
                 &&message.createdAt()>=previous.createdAt()&&message.createdAt()-previous.createdAt()<=120_000;
         UiUpdates.css(bubble,"spark-grouped",grouped);

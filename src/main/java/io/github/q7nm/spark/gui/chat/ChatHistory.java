@@ -36,7 +36,7 @@ final class ChatHistory {
     private Double pendingScroll;
     private boolean pendingBottom,initialized;
     private String forceBottomPeer,jumpMessage;
-    private String lastPeer;
+    private String lastPeer,unreadBoundary;
     private List<ConversationMessage> lastHistory=List.of();
 
     ChatHistory(AtomicBoolean closed,Actions actions,FileOperations files) {
@@ -146,7 +146,7 @@ final class ChatHistory {
         clearPhotos();
         clearMessages();
         pendingScroll=null;scrollGeneration++;
-        initialized=false;lastHistory=List.of();forceBottomPeer=null;jumpMessage=null;
+        initialized=false;lastHistory=List.of();forceBottomPeer=null;jumpMessage=null;unreadBoundary=null;
         UiUpdates.visible(latest,false);
     }
 
@@ -185,11 +185,17 @@ final class ChatHistory {
 
     void render(String peer,List<ConversationMessage> history,String highlight) {
         boolean force=peer!=null&&peer.equals(forceBottomPeer);
-        if(force || !initialized || !Objects.equals(lastPeer,peer) || !sameDisplay(history,lastHistory)){
+        boolean newConversation=!initialized||!Objects.equals(lastPeer,peer);
+        String firstUnread=history.stream().filter(item->!item.outgoing()&&item.unread())
+                .map(ConversationMessage::messageId).findFirst().orElse(null);
+        boolean boundaryChanged=!Objects.equals(unreadBoundary,firstUnread);
+        unreadBoundary=firstUnread;
+        if(force||newConversation||boundaryChanged||!sameDisplay(history,lastHistory)){
             updateHistory(peer,history,force);
             if(force)forceBottomPeer=null;
             lastPeer=peer;initialized=true;
         }
+        if(newConversation&&!force&&jumpMessage==null&&firstUnread!=null)jumpMessage=firstUnread;
         lastHistory=List.copyOf(history);
         Set<String> eligible=new HashSet<>();
         for(AttachmentWidgets attachment:attachmentWidgets.values())
@@ -301,7 +307,7 @@ final class ChatHistory {
                 }
                 if (!Objects.equals(widget.getPrevSibling(), previous)) messages.reorderChildAfter(widget, previous);
                 previous = widget;
-                bubbles.get(id).context(preceding,byId.get(message.replyToMessageId()));
+                bubbles.get(id).context(preceding,byId.get(message.replyToMessageId()),id.equals(unreadBoundary));
                 preceding=message;
             }
         }

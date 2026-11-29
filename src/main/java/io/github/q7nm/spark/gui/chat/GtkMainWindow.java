@@ -161,6 +161,8 @@ public final class GtkMainWindow {
         chat.append(chatHeaders);
         Box conversation=new Box(Orientation.VERTICAL,6);
         conversation.setVexpand(true);
+        conversation.addCssClass("spark-chat-drop");
+        installFileDrop(conversation);
         chatPages.setVexpand(true);chatPages.setHexpand(true);
         chatPages.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
         chatPages.addNamed(conversation,"chat");
@@ -206,6 +208,9 @@ public final class GtkMainWindow {
         EventControllerKey keys = new EventControllerKey();
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
         keys.onKeyPressed((key, code, modifiers) -> {
+            if((key==0x76||key==0x56)&&modifiers.contains(ModifierType.CONTROL_MASK)
+                    &&!modifiers.contains(ModifierType.SHIFT_MASK)&&!modifiers.contains(ModifierType.ALT_MASK)
+                    &&pasteImage())return true;
             if(key==0xff1b&&(replyId!=null||editId!=null)&&!actionPending&&!choosingFile&&!confirmationOpen){
                 cancelAction();return true;
             }
@@ -599,8 +604,37 @@ public final class GtkMainWindow {
         return Path.of(uri);
     }
 
+    private boolean canAttach(){
+        return !closed.get()&&selected!=null&&!actionPending&&!choosingFile&&editId==null
+                &&!confirmationOpen&&!panels.isOpen()&&!localSearch.isOpen();
+    }
+
+    private void installFileDrop(Box conversation){
+        var type=org.gnome.gdk.FileList.getType();
+        if(type==null)return;
+        var target=new org.gnome.gtk.DropTarget(type,org.gnome.gdk.DragAction.COPY);
+        target.setPropagationPhase(PropagationPhase.CAPTURE);
+        target.onAccept(drop->drop!=null&&canAttach()&&drop.getFormats().containGtype(type));
+        target.onDrop((value,x,y)->{
+            if(value==null||!canAttach())return false;
+            try{
+                var boxed=value.getBoxed();
+                if(boxed==null||boxed.equals(java.lang.foreign.MemorySegment.NULL))return false;
+                var list=new org.gnome.gdk.FileList(boxed).getFiles();
+                var iterator=list.iterator();
+                if(!iterator.hasNext())return false;
+                Path source=localPath(iterator.next());
+                if(iterator.hasNext()){showActionError("Drop one file at a time.");return false;}
+                choosingFile=true;updateComposer();
+                prepareAttachment(source,selected,replyId,composeText());
+                return true;
+            }catch(RuntimeException invalid){finishFileChoice("Choose a local file.");return false;}
+        });
+        conversation.addController(target);
+    }
+
     private void chooseFile() {
-        if(selected==null||actionPending||choosingFile||editId!=null||confirmationOpen||panels.isOpen())return;
+        if(!canAttach())return;
         String peer=selected,reply=replyId,caption=composeText();
         FileDialog dialog=new FileDialog();
         dialog.setTitle("Choose a file or image");dialog.setModal(true);
@@ -611,47 +645,107 @@ public final class GtkMainWindow {
                 try{chosen=localPath(dialog.openFinish(result));}
                 catch(org.javagi.base.GErrorException dismissed){finishFileChoice("");return;}
                 catch(IllegalArgumentException invalid){finishFileChoice("Choose a local file.");return;}
-                if(closed.get()||!Objects.equals(selected,peer)){finishFileChoice("");return;}
-                try{
-                    worker.execute(()->{
-                        AttachmentDialog.Preview prepared=null;
-                        try{prepared=AttachmentDialog.prepare(chosen);}catch(Exception ignored){}
-                        AttachmentDialog.Preview preview=prepared;
-                        if(closed.get()){
-                            if(preview!=null&&preview.image()!=null)java.util.Arrays.fill(preview.image(),(byte)0);
-                            return;
-                        }
-                        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                            if(closed.get()||!Objects.equals(selected,peer)){
-                                if(preview!=null&&preview.image()!=null)java.util.Arrays.fill(preview.image(),(byte)0);
-                                finishFileChoice("");return false;
-                            }
-                            if(preview==null){finishFileChoice("Could not open the selected file.");return false;}
-                            try{
-                                AttachmentDialog.show(window,preview,caption,selection->{
-                                    choosingFile=false;updateComposer();
-                                    if(closed.get()||!Objects.equals(selected,peer))return;
-                                    stopTyping();
-                                    perform(()->{
-                                        var files=runtime.getFileOperations();
-                                        return (selection.compressed()?files.offerImage(peer,chosen,ImageCompression.Mode.COMPRESSED,selection.caption(),reply)
-                                                :files.offer(peer,chosen,selection.caption(),reply)).completion();
-                                    },"File offer queued.",()->{
-                                        setComposer("");replyId=editId=originalDraft=null;description="";
-                                        highlightedMessage=null;historyView.followNextRender(peer);
-                                    },true);
-                                },()->finishFileChoice(""));
-                            }catch(RuntimeException error){
-                                if(preview.image()!=null)java.util.Arrays.fill(preview.image(),(byte)0);
-                                finishFileChoice("Could not display the attachment.");
-                            }
-                            return false;
-                        });
-                    });
-                }catch(RuntimeException error){finishFileChoice("Could not prepare the attachment.");}
+                prepareAttachment(chosen,peer,reply,caption);
             });
         }catch(RuntimeException error){finishFileChoice("Could not open file chooser.");}
     }
+
+    private void prepareAttachment(Path source,String peer,String reply,String caption){
+        if(closed.get()||!Objects.equals(selected,peer)){finishFileChoice("");return;}
+        try{
+            worker.execute(()->{
+                AttachmentDialog.Preview prepared=null;
+                try{prepared=AttachmentDialog.prepare(source);}catch(Exception ignored){}
+                AttachmentDialog.Preview preview=prepared;
+                if(closed.get()){if(preview!=null)wipe(preview.image());return;}
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                    if(closed.get()||!Objects.equals(selected,peer)){
+                        if(preview!=null)wipe(preview.image());finishFileChoice("");return false;
+                    }
+                    if(preview==null){finishFileChoice("Could not open the selected file.");return false;}
+                    showAttachment(peer,caption,preview,selection->{
+                        var files=runtime.getFileOperations();
+                        return (selection.compressed()?files.offerImage(peer,source,ImageCompression.Mode.COMPRESSED,selection.caption(),reply)
+                                :files.offer(peer,source,selection.caption(),reply)).completion();
+                    },()->{});
+                    return false;
+                });
+            });
+        }catch(RuntimeException error){finishFileChoice("Could not prepare the attachment.");}
+    }
+
+    private boolean pasteImage(){
+        if(!canAttach())return false;
+        var clipboard=composer.getClipboard();
+        var formats=clipboard.getFormats();
+        var type=org.gnome.gdk.Texture.getType();
+        if(type==null||formats==null||!formats.containGtype(type))return false;
+        String peer=selected,reply=replyId,caption=composeText();
+        choosingFile=true;updateComposer();
+        try{
+            clipboard.readTextureAsync(null,result->{
+                if(closed.get()||!Objects.equals(selected,peer)){finishFileChoice("");return;}
+                try{
+                    var texture=clipboard.readTextureFinish(result);
+                    if(texture==null||texture.getWidth()<=0||texture.getHeight()<=0
+                            ||texture.getWidth()>ImageCompression.MAX_DIMENSION||texture.getHeight()>ImageCompression.MAX_DIMENSION
+                            ||(long)texture.getWidth()*texture.getHeight()>ImageCompression.MAX_PIXELS){
+                        finishFileChoice("Clipboard image exceeds supported dimensions.");return;
+                    }
+                    worker.execute(()->prepareClipboard(texture,peer,reply,caption));
+                }catch(Exception error){finishFileChoice("Could not read the clipboard image.");}
+            });
+        }catch(RuntimeException error){finishFileChoice("Could not read the clipboard image.");}
+        return true;
+    }
+
+    private void prepareClipboard(org.gnome.gdk.Texture texture,String peer,String reply,String caption){
+        byte[] bytes=null,thumbnail=null;
+        try{
+            bytes=texture.saveToPngBytes();
+            if(bytes==null||bytes.length==0||bytes.length>ImageCompression.MAX_INPUT_BYTES)
+                throw new IllegalArgumentException("Clipboard image too large");
+            thumbnail=ImageCompression.preview(bytes);
+            byte[] png=bytes;
+            var preview=new AttachmentDialog.Preview("clipboard.png",png.length,thumbnail);
+            if(closed.get()){wipe(png);wipe(thumbnail);return;}
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                if(closed.get()||!Objects.equals(selected,peer)){
+                    wipe(png);wipe(preview.image());finishFileChoice("");return false;
+                }
+                showAttachment(peer,caption,preview,selection->runtime.getFileOperations()
+                        .offerClipboardImage(peer,png,selection.compressed()?ImageCompression.Mode.COMPRESSED:
+                                ImageCompression.Mode.ORIGINAL,selection.caption(),reply).completion(),()->wipe(png));
+                return false;
+            });
+        }catch(Exception error){
+            wipe(bytes);wipe(thumbnail);
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{finishFileChoice("Could not prepare the clipboard image.");return false;});
+        }
+    }
+
+    private void showAttachment(String peer,String caption,AttachmentDialog.Preview preview,
+            java.util.function.Function<AttachmentDialog.Selection,CompletionStage<?>> enqueue,Runnable cleanup){
+        try{
+            AttachmentDialog.show(window,preview,caption,selection->{
+                choosingFile=false;
+                if(closed.get()||!Objects.equals(selected,peer)||actionPending){cleanup.run();updateComposer();return;}
+                stopTyping();actionPending=true;updateComposer();showActionError("");
+                try{
+                    enqueue.apply(selection).whenComplete((value,error)->finishAction(error==null,
+                            "File offer queued.",()->{
+                                setComposer("");replyId=editId=originalDraft=null;description="";
+                                highlightedMessage=null;historyView.followNextRender(peer);
+                            },true));
+                }catch(RuntimeException error){finishAction(false,"File offer queued.",()->{},true);}
+                finally{cleanup.run();}
+            },()->{cleanup.run();finishFileChoice("");});
+        }catch(RuntimeException error){
+            wipe(preview.image());cleanup.run();finishFileChoice("Could not display the attachment.");
+        }
+    }
+
+    private static void wipe(byte[] bytes){if(bytes!=null)java.util.Arrays.fill(bytes,(byte)0);}
 
     private void finishFileChoice(String error){
         choosingFile=false;

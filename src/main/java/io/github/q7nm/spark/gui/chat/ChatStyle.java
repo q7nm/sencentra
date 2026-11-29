@@ -51,6 +51,12 @@ final class ChatStyle {
                     background-color: #4879c5; color: #ffffff;
                 }
                 .spark-message-meta { font-size: 0.85em; }
+                .spark-unread-divider {
+                    background-color: alpha(#4879c5,0.17); color: #398de5;
+                    font-weight: 600; padding: 5px 10px; border-radius: 8px;
+                    font-size: 0.85em;
+                }
+                .spark-chat-drop:drop(active) { box-shadow: inset 0 0 0 2px #4879c5; border-radius: 10px; }
                 .spark-message-quote {
                     border-left: 3px solid #4879c5; border-radius: 5px;
                     padding: 5px 8px; background-color: alpha(currentColor, 0.05);

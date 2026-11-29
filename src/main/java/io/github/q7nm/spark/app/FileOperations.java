@@ -90,6 +90,18 @@ public final class FileOperations implements AutoCloseable {
                 transfers.offerImage(peerId,source,mode,caption,replyToMessageId,work).transferId());
     }
 
+    public Operation<String> offerClipboardImage(String peerId,byte[] png,ImageCompression.Mode mode,String caption,String replyToMessageId){
+        Objects.requireNonNull(png);Objects.requireNonNull(mode);
+        if(png.length==0||png.length>ImageCompression.MAX_INPUT_BYTES)throw new IllegalArgumentException("Clipboard image too large");
+        byte[] owned=png.clone();
+        try{
+            Operation<String> operation=queue.submit(Kind.IMAGE,peerId,work->
+                    transfers.offerClipboardImage(peerId,owned,mode,caption,replyToMessageId,work).transferId());
+            operation.completion().whenComplete((value,error)->java.util.Arrays.fill(owned,(byte)0));
+            return operation;
+        }catch(RuntimeException error){java.util.Arrays.fill(owned,(byte)0);throw error;}
+    }
+
     public Operation<String> forward(String peer,String transferId,String destination) {
         return queue.submit(Kind.FORWARD,transferId,work->transfers.copyAttachment(peer,transferId,destination,false,work).transferId());
     }
