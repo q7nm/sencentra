@@ -99,6 +99,7 @@ final class ImageViewer {
                         if(panel.closed)return false;
                         if(error!=null||bytes==null||bytes.length==0){failed();return false;}
                         texture=Texture.fromBytes(bytes);
+                        fitInitialWindow();
                         picture.setPaintable(texture);
                         UiUpdates.text(info,texture.getWidth()+" × "+texture.getHeight()+" · "+size(message.attachment().size()));
                         fit.setSensitive(true);actual.setSensitive(true);
@@ -109,6 +110,15 @@ final class ImageViewer {
                     return false;
                 }));
         }catch(RuntimeException error){failed();}
+    }
+
+    private void fitInitialWindow(){
+        if(panel.window.isMaximized()||panel.window.isFullscreen())return;
+        if(Math.abs(panel.window.getWidth()-820)>32||Math.abs(panel.window.getHeight()-640)>32)return;
+        double scale=Math.min(796.0/texture.getWidth(),540.0/texture.getHeight());
+        int width=Math.max(360,(int)Math.round(texture.getWidth()*scale)+24);
+        int height=Math.max(260,(int)Math.round(texture.getHeight()*scale)+100);
+        panel.window.setDefaultSize(width,height);
     }
 
     private void failed(){

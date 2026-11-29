@@ -249,10 +249,7 @@ public final class GtkMainWindow {
         previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(); });
         next.onClicked(() -> { offset += PAGE_SIZE; refresh(); });
         window.onNotify("is-active",ignored->{
-            if(!window.isActive()){
-                historyView.clearSelections();
-                historyView.dismissMenu();
-            }
+            if(!window.isActive()&&!historyView.menuOpen())historyView.clearSelections();
         });
         window.onCloseRequest(() -> {
             globalSearch.close();

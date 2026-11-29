@@ -73,21 +73,35 @@ final class MessageMenu {
         });
         if(items.getFirstChild()==null)return;
         active=popup;
-        popup.setChild(items);popup.setParent(anchor);
-        popup.setPosition(PositionType.BOTTOM);
-        try(var arena=java.lang.foreign.Arena.ofConfined()){
-            var point=new org.gnome.gdk.Rectangle(
-                    Math.max(0,Math.min(x,anchor.getWidth()-1)),
-                    Math.max(0,Math.min(y,anchor.getHeight()-1)),1,1,arena);
-            popup.setPointingTo(point);
-        }
+        popup.setChild(items);
         popup.onClosed(()->{
             if(active==popup){
                 active=null;
-                popup.unparent();
+                if(popup.getParent()!=null)popup.unparent();
             }
         });
-        popup.popup();
+        try{
+            popup.setParent(popupAnchor);
+            popup.setPosition(PositionType.BOTTOM);
+            pointAt(popup,x,y);
+            popup.popup();
+        }catch(RuntimeException failure){
+            dispose();
+            System.err.println("[spark] Message menu failed: "+failure.getMessage());
+        }
+    }
+
+    private void pointAt(Popover popup,int x,int y){
+        try(var arena=java.lang.foreign.Arena.ofConfined()){
+            var bounds=new org.gnome.graphene.Rect(arena);
+            if(!popupAnchor.computeBounds(anchor,bounds))return;
+            int localX=(int)Math.floor(x-bounds.getX());
+            int localY=(int)Math.floor(y-bounds.getY());
+            var point=new org.gnome.gdk.Rectangle(localX,localY,1,1,arena);
+            popup.setPointingTo(point);
+        }catch(RuntimeException failure){
+            System.err.println("[spark] Message menu positioning failed: "+failure.getMessage());
+        }
     }
 
     boolean isOpen(){return active!=null;}

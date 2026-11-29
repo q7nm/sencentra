@@ -82,9 +82,10 @@ final class ChatStyle {
                 }
                 .spark-photo-card:hover { background-color: alpha(currentColor,0.12); }
                 .spark-photo-card picture { border-radius: 8px; }
-                .spark-image-viewer { background-color: alpha(currentColor,0.025); }
+                .spark-image-viewer { background-color: transparent; }
                 .spark-viewer-header { padding: 10px 14px; }
-                .spark-viewer-stage { background-color: alpha(currentColor,0.065); border-radius: 12px; }
+                .spark-viewer-stage, .spark-viewer-stage viewport, .spark-viewer-stage scrolledwindow,
+                .spark-viewer-stage picture { background-color: transparent; background-image: none; box-shadow: none; border: none; }
                 .spark-viewer-footer { padding: 8px 14px; }
                 .spark-viewer-mode { border-radius: 9px; padding: 6px 12px; }
                 .spark-viewer-mode.spark-selected { background-color: alpha(#4879c5,0.24); }

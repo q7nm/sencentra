@@ -362,6 +362,10 @@ final class ChatHistory {
         for(MessageBubble bubble:bubbles.values())bubble.clearSelection();
     }
 
+    boolean menuOpen(){
+        return bubbles.values().stream().anyMatch(bubble->bubble.menu.isOpen());
+    }
+
     boolean dismissMenu(){
         for(MessageBubble bubble:bubbles.values())if(bubble.menu.dismiss())return true;
         return false;
