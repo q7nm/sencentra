@@ -46,7 +46,7 @@ public final class PackageCheck {
                 button.onClicked(()->{clicked.set(true);window.close();});
                 window.present();
                 io.github.q7nm.spark.gui.MacWindowActivation.activateAfterPresent();
-                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,400,()->{button.activate();return false;});
+                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,400,()->{button.emitActivate();return false;});
                 GLib.timeoutAdd(GLib.PRIORITY_DEFAULT,5000,()->{window.close();return false;});
             });
             if(application.run(new String[0])!=0||!clicked.get())
