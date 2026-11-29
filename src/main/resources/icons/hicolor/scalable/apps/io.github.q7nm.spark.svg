@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>SPARK</title>
+  <rect x="16" y="16" width="96" height="96" rx="24" fill="#24144f"/>
+  <rect x="16" y="12" width="96" height="96" rx="24" fill="#332280"/>
+  <g fill="none" stroke="#51439b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 78 38 40 74 26M54 94 86 86 100 66"/>
+  </g>
+  <g fill="#7768b2">
+    <circle cx="38" cy="40" r="3"/>
+    <circle cx="74" cy="26" r="3"/>
+    <circle cx="86" cy="86" r="3"/>
+  </g>
+  <g fill="none" stroke="#087e83" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 4)">
+    <path d="M30 90 42 76H54L60 69M68 51 76 41H88L100 27"/>
+  </g>
+  <g fill="none" stroke="#20cbb9" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 90 42 76H54L60 69M68 51 76 41H88L100 27"/>
+  </g>
+  <g fill="#ffb923">
+    <path d="M48 53 60 57 70 48 67 60 83 63 67 68 69 80 61 71 50 77 56 65Z"/>
+    <path d="M46 43 52 46 55 52 49 49ZM73 73 79 76 82 82 76 79Z"/>
+  </g>
+</svg>
