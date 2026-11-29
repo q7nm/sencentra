@@ -21,9 +21,8 @@ final class WindowsNotifications implements DesktopNotifications.Backend {
         tray.add(icon);
     }
 
-    @Override public void show(String title,String body,boolean sound,byte[] avatar) {
+    @Override public void show(String title,String body,byte[] avatar) {
         icon.displayMessage(title,body,TrayIcon.MessageType.INFO);
-        if(sound)Toolkit.getDefaultToolkit().beep();
     }
 
     @Override public void close() { tray.remove(icon); }

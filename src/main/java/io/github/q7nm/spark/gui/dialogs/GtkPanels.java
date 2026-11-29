@@ -161,7 +161,7 @@ public final class GtkPanels {
             Picture avatar = new Picture();
             avatar.setSizeRequest(120,120);
             avatar.setHalign(Align.START);
-            image(avatar,details.avatar());
+            avatar(avatar,details.avatar(),self.name(),runtime.getNodeId());
             panel.body.append(avatar);
             button(panel.body,"Choose avatar…",() -> {
                 if (panel.busy || panel.closed) return;
@@ -184,12 +184,12 @@ public final class GtkPanels {
                     if (selected == null || panel.closed) return;
                     Path path = selected;
                     panel.run(() -> runtime.getProfileService().importAvatar(path), saved -> {
-                        image(avatar,saved.avatar()); changed.run(); panel.status.setText("Avatar saved.");
+                        avatar(avatar,saved.avatar(),name.getText(),runtime.getNodeId()); changed.run(); panel.status.setText("Avatar saved.");
                     });
                 });
             });
             button(panel.body,"Remove avatar",() -> panel.run(() -> runtime.getProfileService().clearAvatar(), saved -> {
-                image(avatar,saved.avatar()); changed.run(); panel.status.setText("Avatar removed.");
+                avatar(avatar,saved.avatar(),name.getText(),runtime.getNodeId()); changed.run(); panel.status.setText("Avatar removed.");
             }));
             panel.body.append(label("Node ID"));
             panel.body.append(copyableLabel(runtime.getNodeId()));
@@ -209,9 +209,9 @@ public final class GtkPanels {
             Box remote = new Box(Orientation.VERTICAL,4);
             panel.body.append(remote);
             final ProfileDetails[] shown = {view.profile()};
-            showRemote(remote,shown[0]);
-            button(panel.body,"Refresh profile",() -> refreshRemoteProfile(panel,remote,peer,shown));
-            if (!view.blocked()) refreshRemoteProfile(panel,remote,peer,shown);
+            showRemote(remote,shown[0],entry.label(),peer);
+            button(panel.body,"Refresh profile",() -> refreshRemoteProfile(panel,remote,peer,entry.label(),shown));
+            if (!view.blocked()) refreshRemoteProfile(panel,remote,peer,entry.label(),shown);
             GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 3000, () -> {
                 if (panel.closed) return false;
                 var cached = runtime.getCachedPeerProfile(peer).orElse(null);
@@ -269,7 +269,7 @@ public final class GtkPanels {
         });
     }
 
-    private void refreshRemoteProfile(Panel panel, Box remote, String peer, ProfileDetails[] shown) {
+    private void refreshRemoteProfile(Panel panel, Box remote, String peer, String name, ProfileDetails[] shown) {
         if (panel.closed || panel.profilePending) return;
         panel.profilePending = true;
         try {
@@ -279,7 +279,7 @@ public final class GtkPanels {
                         panel.profilePending = false;
                         if (!panel.closed && error == null) {
                             shown[0] = result.orElse(null);
-                            showRemote(remote,shown[0]);
+                            showRemote(remote,shown[0],name,peer);
                         }
                         return false;
                     }));
@@ -298,17 +298,14 @@ public final class GtkPanels {
         button(choices,"Cancel",() -> panel.close());
     }
 
-    private static void showRemote(Box box, ProfileDetails details) {
+    private static void showRemote(Box box, ProfileDetails details, String name, String peer) {
         clear(box);
+        Picture avatar = new Picture();
+        avatar.setSizeRequest(100,100);
+        avatar.setHalign(Align.START);
+        avatar(avatar,details == null ? null : details.avatar(),name,peer);
+        box.append(avatar);
         if (details == null) { box.append(label("No shared profile available.")); return; }
-        byte[] bytes = details.avatar();
-        if (bytes != null) {
-            Picture avatar = new Picture();
-            avatar.setSizeRequest(100,100);
-            avatar.setHalign(Align.START);
-            image(avatar,bytes);
-            box.append(avatar);
-        }
         if (details.status() != null) box.append(label(details.status()));
         if (details.description() != null) box.append(label(details.description()));
     }

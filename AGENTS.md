@@ -6,7 +6,7 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.9 sender name + Linux avatar implemented, pending verification.** Owner confirmed desktop notifications work on Linux, requested sender and avatar. Next 23.10 design/refactor.
+- **Точка продолжения: 23.9 notification polish implemented, pending manual verification and CI.** Next 23.10 design/refactor.
 - **CI:** 3293253 / 46156608668, a5a3935 / 46155634309, 5d1fbd2 / 46155358718, 143ccb4 / 46154863534 success. New commit requires its own CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
@@ -1006,3 +1006,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.9 notification sender presentation (29.11.2026)
 
 - Parent 3293253ceebd0640412f163dd4f6110f45f1efcc. Owner confirmed notifications work, wants sender and avatar. Add independent sender preference (v2 serialized value, v1 migration retains explicit anonymous policy if previews off; default sender on for new/default settings), GUI and CLI sender toggle. Worker obtains existing contact label and cached validated profile avatar only if sender enabled, no network or disk plaintext, name sanitized, raw ID not displayed. Linux libnotify GdkPixbuf loader with bounded validated avatar, memory copy wiped, fallback icon; Windows/macOS names only due adapter limits. Existing preview/sound/mute controls unchanged. Tests legacy privacy, independent sender toggle and sanitized title. No local GUI execution, previous full CI passed. Next 23.10 significant further UI splitting and design.
+
+
+### Журнал: 23.9 notification polish (29.11.2026)
+
+- Parent b6f8694. Owner reports duplicate SPARK title, sound setting ineffective, requests Telegram-like sender heading and round photos / initial fallback. Title sender only, generic event if hidden, body preview without redundant prefix for text. Dedicated NotificationSound generates fixed short PCM chime, rate limit 350ms, Linux paplay raw 16k mono then Java Sound/canberra fallback, macOS Java Sound/afplay, Windows Java Sound/beep. Linux suppress-sound hint always on, explicit app sound only when current policy permits; OS may independently play native sounds on other platforms. No user data sent to sound command. Shared AvatarImages renders verified bounded source or initial with stable peer-color and antialiased transparent circle, PNG in memory, no source modification. Used in Linux notifications and own/remote profile dialogs. Anonymous notifications omit avatar. Current Windows/macOS notification adapters cannot show sender avatars. Tests round corners, stable fallback, malformed photo, Unicode initial, audio shape and sender title. Previous 3293253 full CI success; b6f8694 CI pending at start. No local GUI/audio test by agent; verify on Fedora and remaining platforms. Next 23.10 sidebar avatars, UI redesign and decomposition.

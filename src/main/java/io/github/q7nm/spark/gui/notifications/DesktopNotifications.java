@@ -4,6 +4,7 @@ import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.notifications.NotificationNotice;
 import io.github.q7nm.spark.app.profile.ProfileDetails;
 import java.util.Arrays;
+import io.github.q7nm.spark.gui.widgets.AvatarImages;
 import io.github.q7nm.spark.app.notifications.NotificationService;
 import java.util.Locale;
 import java.util.concurrent.*;
@@ -11,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class DesktopNotifications implements AutoCloseable {
     interface Backend extends AutoCloseable {
-        void show(String title,String body,boolean sound,byte[] avatar) throws Throwable;
+        void show(String title,String body,byte[] avatar) throws Throwable;
         default void close() {}
     }
 
@@ -25,6 +26,7 @@ public final class DesktopNotifications implements AutoCloseable {
             });
     private final AtomicBoolean closed=new AtomicBoolean();
     private Backend backend;
+    private final NotificationSound sound = new NotificationSound();
     private boolean reported;
 
     public DesktopNotifications(NodeRuntime runtime) { this.runtime=runtime; this.policy=runtime.getNotificationService(); }
@@ -38,25 +40,50 @@ public final class DesktopNotifications implements AutoCloseable {
                 if(!prefs.enabled() || policy.mutedPeers().contains(notice.peerId())
                         || notice.kind()==NotificationNotice.Kind.MESSAGE && !prefs.messageAlerts()
                         || notice.kind()==NotificationNotice.Kind.FILE_OFFER && !prefs.fileAlerts())return;
-                String body=notice.kind()==NotificationNotice.Kind.MESSAGE ? "New message" : "Incoming file offer";
+                String type=notice.kind()==NotificationNotice.Kind.MESSAGE ? "New message" : "Incoming file offer";
+                String body=type;
                 if(prefs.previews() && notice.preview()!=null && !notice.preview().isBlank())
-                    body += ": "+clean(notice.preview());
+                    body=notice.kind()==NotificationNotice.Kind.MESSAGE ? clean(notice.preview()) : type+": "+clean(notice.preview());
                 byte[] avatar=null;
+                byte[] original=null;
                 try {
-                    String title="SPARK";
+                    String os=platform(System.getProperty("os.name",""));
+                    String title=type;
                     if(prefs.sender()) {
                         String name=null;
                         try { name=runtime.getPeerLabel(notice.peerId()); }
                         catch(Exception ignored) {}
                         title=senderTitle(name,notice.peerId());
-                        avatar=runtime.getCachedPeerProfile(notice.peerId()).map(ProfileDetails::avatar).orElse(null);
+                        if("linux".equals(os)) {
+                            original=runtime.getCachedPeerProfile(notice.peerId()).map(ProfileDetails::avatar).orElse(null);
+                            try { avatar=AvatarImages.render(original,"Unknown sender".equals(title)?null:title,notice.peerId()); }
+                            catch(java.io.IOException|RuntimeException ignored) {}
+                        }
+                    } else if(type.equals(body)) {
+                        body="";
                     }
                     if(backend==null)backend=create(System.getProperty("os.name",""));
-                    if(!closed.get()) backend.show(title,body,notice.sound()&&prefs.sound(),avatar);
+                    if(closed.get())return;
+                    var current=policy.preferences();
+                    if(!current.enabled() || policy.mutedPeers().contains(notice.peerId())
+                            || notice.kind()==NotificationNotice.Kind.MESSAGE&&!current.messageAlerts()
+                            || notice.kind()==NotificationNotice.Kind.FILE_OFFER&&!current.fileAlerts())return;
+                    if(!current.sender()) {
+                        title=type;
+                        if(avatar!=null)Arrays.fill(avatar,(byte)0);
+                        avatar=null;
+                    }
+                    if(!current.previews())body=type.equals(title)?"":type;
+                    backend.show(title,body,avatar);
+                    if(!closed.get() && notice.sound() && policy.preferences().sound()
+                            && policy.preferences().enabled() && !policy.mutedPeers().contains(notice.peerId()))sound.play(os);
                 } catch(Throwable error) {
                     if(error instanceof VirtualMachineError fatal)throw fatal;
                     if(!reported){reported=true;System.err.println("[spark] Desktop notification unavailable");}
-                } finally { if(avatar!=null)Arrays.fill(avatar,(byte)0); }
+                } finally {
+                    if(avatar!=null)Arrays.fill(avatar,(byte)0);
+                    if(original!=null)Arrays.fill(original,(byte)0);
+                }
             });
         } catch(RejectedExecutionException ignored) {}
     }
@@ -64,7 +91,7 @@ public final class DesktopNotifications implements AutoCloseable {
     static String senderTitle(String label,String peer) {
         String name=label==null?"":clean(label);
         return name.isBlank() || name.equals(peer) || name.matches("[0-9a-fA-F]{64}")
-                ? "SPARK · Unknown sender" : "SPARK · "+name;
+                ? "Unknown sender" : name;
     }
 
     static String clean(String text) {

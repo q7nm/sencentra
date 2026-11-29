@@ -7,7 +7,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 final class LinuxNotifications implements DesktopNotifications.Backend {
     private final Arena libraries = Arena.ofShared();
-    private final MethodHandle create,show,unref,hint,bool,string,loaderNew,loaderWrite,loaderClose,loaderPixbuf,setImage;
+    private final MethodHandle create,show,unref,hint,bool,loaderNew,loaderWrite,loaderClose,loaderPixbuf,setImage;
     LinuxNotifications() throws Throwable {
         try {
             var notify=SymbolLookup.libraryLookup("libnotify.so.4",libraries);
@@ -23,7 +23,6 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
             unref=bind(object,"g_object_unref",FunctionDescriptor.ofVoid(ADDRESS));
             hint=bind(notify,"notify_notification_set_hint",FunctionDescriptor.ofVoid(ADDRESS,ADDRESS,ADDRESS));
             bool=bind(glib,"g_variant_new_boolean",FunctionDescriptor.of(ADDRESS,JAVA_INT));
-            string=bind(glib,"g_variant_new_string",FunctionDescriptor.of(ADDRESS,ADDRESS));
             loaderNew=bind(pixbuf,"gdk_pixbuf_loader_new",FunctionDescriptor.of(ADDRESS));
             loaderWrite=bind(pixbuf,"gdk_pixbuf_loader_write",FunctionDescriptor.of(JAVA_INT,ADDRESS,ADDRESS,JAVA_LONG,ADDRESS));
             loaderClose=bind(pixbuf,"gdk_pixbuf_loader_close",FunctionDescriptor.of(JAVA_INT,ADDRESS,ADDRESS));
@@ -43,7 +42,7 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
         return text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
     }
 
-    @Override public void show(String title,String body,boolean sound,byte[] avatar) throws Throwable {
+    @Override public void show(String title,String body,byte[] avatar) throws Throwable {
         try(var call=Arena.ofConfined()) {
             MemorySegment notification=(MemorySegment)create.invokeExact(call.allocateFrom(title),
                     call.allocateFrom(escapeBody(body)),call.allocateFrom("dialog-information"));
@@ -68,12 +67,8 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
                         }
                     } catch(Exception | LinkageError ignored) {}
                 }
-                MemorySegment value=(MemorySegment)bool.invokeExact(sound?0:1);
+                MemorySegment value=(MemorySegment)bool.invokeExact(1);
                 hint.invokeExact(notification,call.allocateFrom("suppress-sound"),value);
-                if(sound) {
-                    MemorySegment name=(MemorySegment)string.invokeExact(call.allocateFrom("message-new-instant"));
-                    hint.invokeExact(notification,call.allocateFrom("sound-name"),name);
-                }
                 if((int)show.invokeExact(notification,MemorySegment.NULL)==0)
                     throw new IOException("Notification server unavailable");
             } finally {

@@ -9,9 +9,9 @@ final class MacNotifications implements DesktopNotifications.Backend {
         return "\""+text.replace("\\","\\\\").replace("\"","\\\"")+"\"";
     }
 
-    @Override public void show(String title,String body,boolean sound,byte[] avatar) throws Exception {
+    @Override public void show(String title,String body,byte[] avatar) throws Exception {
         String script="display notification "+literal(body)+" with title "+literal(title)
-                +(sound?" sound name \"Glass\"":"")+"\n";
+                +"\n";
         Process process=new ProcessBuilder("/usr/bin/osascript","-")
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();

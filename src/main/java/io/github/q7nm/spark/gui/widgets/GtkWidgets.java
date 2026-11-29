@@ -69,6 +69,14 @@ public final class GtkWidgets {
     }
 
 
+    public static void avatar(Picture picture, byte[] bytes, String name, String identity) {
+        try {
+            String label = name == null || name.equals(identity) || name.matches("[0-9a-fA-F]{64}") ? null : name;
+            image(picture, AvatarImages.render(bytes,label,identity));
+        } catch (Exception error) { picture.setPaintable(null); }
+        finally { if (bytes != null) Arrays.fill(bytes,(byte)0); }
+    }
+
     public static CheckButton check(Box box,String text,boolean active) {
         CheckButton control = new CheckButton();
         control.setChild(label(text));
