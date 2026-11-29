@@ -5,6 +5,7 @@ import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.PeerAvatarCache;
+import io.github.q7nm.spark.gui.widgets.AvatarView;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
@@ -22,7 +23,7 @@ final class DiscoveredNodesPage {
     private static final double PREFETCH_DISTANCE=160;
     private record Request(String query,int limit,long generation){}
     private record NodeView(DirectoryEntry entry,byte[] avatar){}
-    private final PeerAvatarCache avatars=new PeerAvatarCache(44,Integer.MAX_VALUE);
+    private final PeerAvatarCache avatars=new PeerAvatarCache(80,Integer.MAX_VALUE);
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -57,6 +58,8 @@ final class DiscoveredNodesPage {
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         scroll.setOverlayScrolling(false);scroll.setSizeRequest(-1,240);
         scroll.setPropagateNaturalWidth(false);scroll.setPropagateNaturalHeight(false);
+        scroll.addCssClass("spark-contact-scroll");
+        rows.setMarginEnd(8);
         scroll.setVexpand(true);rows.addCssClass("spark-form-card");
         scroll.setChild(rows);root.append(scroll);
         status.addCssClass("dim-label");status.setVisible(false);root.append(status);
@@ -210,14 +213,13 @@ final class DiscoveredNodesPage {
     private final class NodeRow {
         final Button button=new Button();
         private final Label name=new Label("");
-        private final Picture avatar=new Picture();
+        private final AvatarView avatar=new AvatarView(40);
         private NodeView current;
 
         NodeRow(){
             button.addCssClass("spark-discovery-row");button.setHexpand(true);
             Box line=new Box(Orientation.HORIZONTAL,10);
-            avatar.setSizeRequest(44,44);avatar.setHalign(Align.CENTER);avatar.setValign(Align.CENTER);
-            line.append(avatar);
+            line.append(avatar.widget());
             name.setHalign(Align.START);name.setWidthChars(1);name.setMaxWidthChars(24);
             name.setEllipsize(EllipsizeMode.END);name.setHexpand(true);
             name.addCssClass("heading");line.append(name);
@@ -231,7 +233,7 @@ final class DiscoveredNodesPage {
 
         void update(NodeView value){
             if(value.equals(current))return;
-            if(current==null||current.avatar()!=value.avatar())image(avatar,value.avatar());
+            if(current==null||current.avatar()!=value.avatar())avatar.setImage(value.avatar());
             current=value;
             DirectoryEntry entry=value.entry();
             name.setText(entry.label().equals(entry.nodeId())?"Unnamed node":entry.label());
@@ -249,7 +251,7 @@ final class DiscoveredNodesPage {
                     background-image: none;
                     background-color: transparent;
                     border-radius: 8px;
-                    padding: 10px 12px;
+                    padding: 7px 10px;
                     transition: background-color 160ms ease-out;
                 }
                 .spark-discovery-row:hover { background-color: alpha(currentColor, 0.075); }

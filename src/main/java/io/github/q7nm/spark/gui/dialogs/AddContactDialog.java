@@ -29,14 +29,13 @@ final class AddContactDialog {
         pages.setHhomogeneous(true);
         pages.setVexpand(true);
         panel.body.setVexpand(true);
-        panel.window.setDefaultSize(480,640);
+        panel.window.setDefaultSize(440,500);
+        panel.body.setMarginTop(14);panel.body.setMarginBottom(12);
+        panel.body.setMarginStart(16);panel.body.setMarginEnd(16);
         pages.setTransitionDuration(GtkMotion.PAGE);
-        Box body=new Box(Orientation.VERTICAL,12);
-        Label title=label("New contact");
-        title.addCssClass("title-1");
-        body.append(title);
-        Label intro=label("Add someone using their unique Node ID. You can message them when a route becomes available.");
-        intro.addCssClass("dim-label");body.append(intro);
+        Box body=new Box(Orientation.VERTICAL,8);
+        body.setMarginEnd(8);
+        body.setMarginBottom(4);
 
         Box identity=FormFields.card();
         Entry id=FormFields.entry(identity,"Node ID","","64-character Node ID",128);
@@ -45,13 +44,21 @@ final class AddContactDialog {
         body.append(preview.widget());
         body.append(identity);
 
-        Box advanced=new Box(Orientation.VERTICAL,8);
-        advanced.setMarginTop(6);
-        Label explanation=label("Only needed when you want to specify a direct connection address.");
-        explanation.addCssClass("dim-label");advanced.append(explanation);
+        Box advanced=new Box(Orientation.VERTICAL,4);
         Box connection=FormFields.card();
-        Entry host=FormFields.entry(connection,"Address (optional)","","IPv4, IPv6 or hostname",255);
-        Entry port=FormFields.entry(connection,"TCP port (optional)","",Integer.toString(NetworkLimits.DEFAULT_PORT),5);
+        Box addressRow=new Box(Orientation.HORIZONTAL,10);
+        Box addressField=new Box(Orientation.VERTICAL,4);
+        addressField.setHexpand(true);
+        Label addressLabel=label("Address (optional)");addressLabel.addCssClass("dim-label");
+        Entry host=FormFields.input("","IPv4, IPv6 or hostname",255);
+        addressField.append(addressLabel);addressField.append(host);
+        Box portField=new Box(Orientation.VERTICAL,4);
+        Label portLabel=label("TCP port");portLabel.addCssClass("dim-label");
+        Entry port=FormFields.input("",Integer.toString(NetworkLimits.DEFAULT_PORT),5);
+        port.setWidthChars(5);port.setMaxWidthChars(5);port.setHexpand(false);
+        portField.append(portLabel);portField.append(port);
+        addressRow.append(addressField);addressRow.append(portField);
+        FormFields.append(connection,addressRow);
         advanced.append(connection);
         Revealer reveal=new Revealer();
         reveal.setChild(advanced);reveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
@@ -71,7 +78,9 @@ final class AddContactDialog {
             optionTitle.setText(open?"Hide connection settings":"Advanced connection settings");
         };
         options.onClicked(()->expand.accept(!reveal.getRevealChild()));
-        body.append(options);body.append(reveal);
+        Box extra=new Box(Orientation.VERTICAL,0);
+        extra.append(options);extra.append(reveal);
+        body.append(extra);
 
         Label error=label("");
         error.addCssClass("error");error.setVisible(false);body.append(error);
@@ -137,7 +146,6 @@ final class AddContactDialog {
         row.append(browseTitle);row.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
         discover.setChild(row);discover.setHalign(Align.FILL);
         body.append(discover);
-        body.append(actions);
 
         Runnable back=()->{
             pages.setVisibleChildFull("form",StackTransitionType.SLIDE_RIGHT);
@@ -158,9 +166,14 @@ final class AddContactDialog {
         formScroll.setPropagateNaturalHeight(false);
         formScroll.setPropagateNaturalWidth(false);
         formScroll.setOverlayScrolling(false);
+        formScroll.addCssClass("spark-contact-scroll");
         formScroll.setVexpand(true);
         formScroll.setChild(body);
-        pages.addNamed(formScroll,"form");
+        Box formPage=new Box(Orientation.VERTICAL,8);
+        formPage.setVexpand(true);
+        formPage.append(formScroll);
+        formPage.append(actions);
+        pages.addNamed(formPage,"form");
         pages.addNamed(nodes.widget(),"nodes");
         pages.setVisibleChildName("form");
         panel.body.append(pages);

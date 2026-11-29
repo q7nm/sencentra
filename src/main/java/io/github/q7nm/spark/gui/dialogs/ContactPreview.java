@@ -2,6 +2,7 @@ package io.github.q7nm.spark.gui.dialogs;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.widgets.AvatarImages;
+import io.github.q7nm.spark.gui.widgets.AvatarView;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
@@ -16,8 +17,8 @@ final class ContactPreview {
     private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final Entry id,name;
-    private final Box root=new Box(Orientation.VERTICAL,8);
-    private final Picture picture=new Picture();
+    private final Box root=new Box(Orientation.HORIZONTAL,12);
+    private final AvatarView picture=new AvatarView(48);
     private final Label status=label("Enter a Node ID");
     private final byte[] placeholder;
     private byte[] shown;
@@ -28,15 +29,19 @@ final class ContactPreview {
     ContactPreview(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Entry id,Entry name){
         this.panel=panel;this.runtime=runtime;this.worker=worker;this.id=id;this.name=name;
         byte[] empty;
-        try{empty=AvatarImages.render(null,null,null,88);}
+        try{empty=AvatarImages.render(null,null,null,96);}
         catch(Exception error){empty=null;}
         placeholder=empty;
-        picture.setSizeRequest(88,88);picture.setHalign(Align.CENTER);
         shown=placeholder;
-        image(picture,placeholder);
-        root.append(picture);
-        status.setHalign(Align.CENTER);status.setJustify(Justification.CENTER);
-        status.addCssClass("dim-label");root.append(status);
+        picture.setImage(placeholder);
+        root.append(picture.widget());
+        Box labels=new Box(Orientation.VERTICAL,3);
+        labels.setHexpand(true);labels.setValign(Align.CENTER);
+        Label title=label("New contact");title.addCssClass("title-2");
+        labels.append(title);
+        status.setHalign(Align.START);
+        status.addCssClass("dim-label");labels.append(status);
+        root.append(labels);
         id.onChanged(this::refresh);
         name.onChanged(()->{
             if(!changingName)manualName=!name.getText().isBlank();
@@ -93,7 +98,7 @@ final class ContactPreview {
                     String display=entry.displayName();
                     if(entry.nickname()!=null&&!entry.nickname().isBlank())display=entry.nickname();
                     if(peer.equals(display))display=null;
-                    byte[] avatar=found?AvatarImages.render(profile==null?null:profile.avatar(),display,peer,88):placeholder;
+                    byte[] avatar=found?AvatarImages.render(profile==null?null:profile.avatar(),display,peer,96):placeholder;
                     Result result=new Result(display,found,profile!=null,avatar);
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                         if(current(expected,peer))apply(expected,peer,result,allowNetwork);
@@ -126,8 +131,8 @@ final class ContactPreview {
     private void showAvatar(byte[] avatar){
         if(Arrays.equals(shown,avatar))return;
         shown=avatar;
-        image(picture,avatar);
-        GtkMotion.fadeIn(picture,GtkMotion.SHORT);
+        picture.setImage(avatar);
+        GtkMotion.fadeIn(picture.widget(),GtkMotion.SHORT);
     }
 
     private void request(long expected,String peer){

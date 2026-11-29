@@ -23,6 +23,29 @@ public final class FormFields {
                     padding: 4px 8px;
                     transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                 }
+                .spark-contact-scroll scrollbar.vertical {
+                    background-color: transparent;
+                    border: none;
+                    box-shadow: none;
+                    min-width: 8px;
+                }
+                .spark-contact-scroll scrollbar.vertical trough {
+                    background-color: transparent;
+                    border: none;
+                    min-width: 8px;
+                }
+                .spark-contact-scroll scrollbar.vertical slider {
+                    background-color: alpha(currentColor, 0.27);
+                    border: 2px solid transparent;
+                    background-clip: padding-box;
+                    border-radius: 6px;
+                    min-width: 5px;
+                    min-height: 28px;
+                    transition: background-color 160ms ease-out;
+                }
+                .spark-contact-scroll scrollbar.vertical slider:hover {
+                    background-color: alpha(currentColor, 0.45);
+                }
                 .spark-form-card separator {
                     background-color: alpha(currentColor, 0.09);
                     min-height: 1px;
