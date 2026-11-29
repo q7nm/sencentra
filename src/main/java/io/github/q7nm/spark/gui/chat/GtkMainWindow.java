@@ -36,7 +36,7 @@ import org.gnome.gtk.Orientation;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Paned;
-import org.gnome.pango.EllipsizeMode;
+import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 
 import java.util.List;
 import java.util.Objects;
@@ -48,10 +48,9 @@ public final class GtkMainWindow {
 
     private enum Mode { CHATS, CONTACTS, ARCHIVE, DISCOVERED }
 
-    private record Row(String peerId, String label, String detail) {}
     private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
-                            boolean older, int connected, List<FileOperations.Snapshot> operations, String profileName, String peerLabel, String peerStatus) {}
+                            boolean older, int connected, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus) {}
 
     private final ApplicationWindow window;
     private final GtkApplication.Session session;
@@ -60,13 +59,13 @@ public final class GtkMainWindow {
     private final GtkPanels panels;
     private final DesktopNotifications notifications;
     private final ConversationActivity activity;
-    private final Label self = new Label("");
+    private final ChatSidebar sidebar = new ChatSidebar();
+    private final SidebarAvatars avatars = new SidebarAvatars();
     private final Button peerDetails = Button.withLabel("Contact / chat");
     private final Button searchChat = Button.withLabel("Search chat");
     private String highlightedMessage;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean idleScheduled = new AtomicBoolean();
-    private final Box rows = new Box(Orientation.VERTICAL, 4);
     private final ChatHistory historyView;
     private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
         public void addAction(Box box,String label,Runnable action) { GtkMainWindow.this.addAction(box,label,action); }
@@ -85,24 +84,22 @@ public final class GtkMainWindow {
     };
     private final AtomicBoolean fileDirty = new AtomicBoolean();
     private final Label header = new Label("Select a conversation");
-    private final Label connection = new Label("");
-    private final Label page = new Label("");
     private final Label status = new Label("");
-    private final Entry search = new Entry();
-    private final Button previous = Button.withLabel("Previous");
-    private final Button next = Button.withLabel("Next");
+    private final Entry search = sidebar.search;
+    private final Button previous = sidebar.previous;
+    private final Button next = sidebar.next;
     private final Button older = Button.withLabel("Older");
     private final Button newer = Button.withLabel("Newer");
-    private final Button chats = Button.withLabel("Chats");
-    private final Button contacts = Button.withLabel("Contacts");
-    private final Button archive = Button.withLabel("Archive");
-    private final Button addContact = Button.withLabel("Add contact");
-    private final Box manualContact = new Box(Orientation.VERTICAL, 4);
-    private final Entry contactId = new Entry();
-    private final Entry contactName = new Entry();
-    private final Entry contactHost = new Entry();
-    private final Entry contactPort = new Entry();
-    private final Button saveContact = Button.withLabel("Save contact");
+    private final Button chats = sidebar.chats;
+    private final Button contacts = sidebar.contacts;
+    private final Button archive = sidebar.archive;
+    private final Button addContact = sidebar.addContact;
+    private final Box manualContact = sidebar.manualContact;
+    private final Entry contactId = sidebar.contactId;
+    private final Entry contactName = sidebar.contactName;
+    private final Entry contactHost = sidebar.contactHost;
+    private final Entry contactPort = sidebar.contactPort;
+    private final Button saveContact = sidebar.saveContact;
     private final TextView composer = new TextView();
     private final Button send = Button.withLabel("Send");
     private final Button sendFile = Button.withLabel("Send file");
@@ -145,89 +142,20 @@ public final class GtkMainWindow {
     public void show() {
         window.setDefaultSize(1080, 720);
         Paned root = new Paned(Orientation.HORIZONTAL);
-        root.setMarginTop(12);
-        root.setMarginBottom(12);
-        root.setMarginStart(12);
-        root.setMarginEnd(12);
 
-        Box sidebar = new Box(Orientation.VERTICAL, 8);
-        sidebar.setSizeRequest(180, -1);
-        sidebar.setMarginEnd(6);
-        connection.setWrap(true);
-        connection.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
-        connection.setWidthChars(1);
-        connection.setMaxWidthChars(24);
-        connection.setHalign(Align.START);
-        self.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
-        self.setWidthChars(1);
-        self.setMaxWidthChars(24);
-        Label brand = new Label("SPARK");
-        brand.addCssClass("title-1");
-        brand.setHalign(Align.START);
-        sidebar.append(brand);
-        sidebar.append(connection);
-        Box modes = new Box(Orientation.HORIZONTAL, 4);
-        modes.append(chats);
-        modes.append(contacts);
-        modes.append(archive);
-        sidebar.append(modes);
-        sidebar.append(addContact);
-        search.setPlaceholderText("Search contacts");
-        search.setMaxLength(256);
-        search.setWidthChars(8);
-        search.setMaxWidthChars(18);
-        search.setVisible(false);
-        sidebar.append(search);
-        sidebar.append(scroll(rows));
-        Label manualTitle = new Label("Or add a node manually");
-        manualTitle.setHalign(Align.START);
-        manualContact.append(manualTitle);
-        contactId.setPlaceholderText("Node ID (64 hex characters)");
-        contactId.setMaxLength(64);
-        manualContact.append(contactId);
-        contactName.setPlaceholderText("Local nickname (optional)");
-        contactName.setMaxLength(64);
-        manualContact.append(contactName);
-        contactHost.setPlaceholderText("IP or hostname (optional)");
-        contactHost.setMaxLength(255);
-        manualContact.append(contactHost);
-        contactPort.setPlaceholderText("Peer TCP port (default 57725)");
-        contactPort.setMaxLength(5);
-        manualContact.append(contactPort);
-        manualContact.append(saveContact);
-        for (Entry entry : List.of(contactId,contactName,contactHost,contactPort)) {
-            entry.setWidthChars(8);
-            entry.setMaxWidthChars(18);
-        }
-        manualContact.setVisible(false);
-        sidebar.append(manualContact);
-        Box pagination = new Box(Orientation.HORIZONTAL, 4);
-        pagination.append(previous);
-        pagination.append(page);
-        pagination.append(next);
-        sidebar.append(pagination);
-        String profile = session.profileName();
-        self.setText(profile == null || profile.isBlank() ? "Local profile" : profile);
-        self.setWrap(true);
-        self.setHalign(Align.START);
-        sidebar.append(self);
-        Button profileButton = Button.withLabel("My profile");
-        profileButton.onClicked(() -> { if (!actionPending && !choosingFile) panels.profile(); });
-        sidebar.append(profileButton);
-        Button searchAll = Button.withLabel("Search history");
-        searchAll.onClicked(() -> { if (!actionPending && !choosingFile) panels.search(null, this::jumpTo); });
-        sidebar.append(searchAll);
-        Button settings = Button.withLabel("Settings");
-        settings.onClicked(() -> { if (!actionPending && !choosingFile) panels.settings(); });
-        sidebar.append(settings);
-        Button quit = Button.withLabel("Quit SPARK");
-        quit.onClicked(window::close);
-        sidebar.append(quit);
-        root.setStartChild(sidebar);
+        sidebar.build(window,session.profileName(),
+                ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.profile();},
+                ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.search(null,this::jumpTo);},
+                ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.settings();},
+                window::close);
+        root.setStartChild(sidebar.widget());
 
         Box chat = new Box(Orientation.VERTICAL, 8);
         chat.setHexpand(true);
-        chat.setMarginStart(6);
+        chat.setMarginStart(12);
+        chat.setMarginEnd(12);
+        chat.setMarginTop(12);
+        chat.setMarginBottom(12);
         header.addCssClass("title-2");
         header.setWrap(true);
         header.setHalign(Align.START);
@@ -324,7 +252,7 @@ public final class GtkMainWindow {
         root.setShrinkStartChild(false);
         root.setShrinkEndChild(false);
         root.setWideHandle(true);
-        root.setPosition(260);
+        root.setPosition(320);
         window.setChild(root);
 
         chats.onClicked(() -> switchMode(Mode.CHATS));
@@ -363,33 +291,11 @@ public final class GtkMainWindow {
         switchMode(Mode.CHATS);
     }
 
-    private static void compactLabel(Label label) {
-        label.setEllipsize(EllipsizeMode.END);
-        label.setWidthChars(1);
-        label.setMaxWidthChars(24);
-        label.setHalign(Align.START);
-    }
-
-    private static ScrolledWindow scroll(Box child) {
-        ScrolledWindow scrolled = new ScrolledWindow();
-        scrolled.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        scrolled.setOverlayScrolling(false);
-        scrolled.setHexpand(true);
-        scrolled.setVexpand(true);
-        scrolled.setChild(child);
-        return scrolled;
-    }
-
     private void switchMode(Mode nextMode) {
+        boolean changed=mode!=nextMode;
         mode = nextMode;
         offset = 0;
-        search.setVisible(mode == Mode.CONTACTS || mode == Mode.DISCOVERED);
-        search.setPlaceholderText(mode == Mode.DISCOVERED ? "Search discovered nodes" : "Search contacts");
-        manualContact.setVisible(mode == Mode.DISCOVERED);
-        addContact.setSensitive(mode != Mode.DISCOVERED && !actionPending);
-        chats.setSensitive(mode != Mode.CHATS);
-        contacts.setSensitive(mode != Mode.CONTACTS);
-        archive.setSensitive(mode != Mode.ARCHIVE);
+        sidebar.mode(mode.name(),changed);
         refresh();
     }
 
@@ -456,7 +362,7 @@ public final class GtkMainWindow {
     }
 
     private void select(Row row) {
-        if (actionPending || choosingFile) return;
+        if (actionPending || choosingFile || confirmationOpen) return;
         if (Objects.equals(selected, row.peerId()) && historyOffset == 0) {
             focusComposer();
             return;
@@ -473,6 +379,7 @@ public final class GtkMainWindow {
         }
         highlightedMessage = null;
         selected = row.peerId();
+        sidebar.select(selected);
         peerProfileStatus.setVisible(false);
         activity.select(selected,window.isActive() && !panels.isOpen());
         lastInput = 0;
@@ -565,23 +472,26 @@ public final class GtkMainWindow {
                     ? runtime.getContactService().getContacts(request.query(), PAGE_SIZE + 1, request.offset())
                     : runtime.getContactService().searchDiscovered(request.query(), PAGE_SIZE + 1, request.offset());
             entries = found.stream().<Row>map(entry -> new Row(entry.nodeId(), entry.label(),
-                    entry.directlyConnected() ? "Directly connected" : request.mode() == Mode.DISCOVERED ? "Known node" : "Contact")).toList();
+                    entry.directlyConnected() ? "Directly connected" : request.mode() == Mode.DISCOVERED ? "Known node" : "Contact",
+                    0,false,0,entry.directlyConnected(),avatars.peer(runtime,entry.nodeId(),entry.label()))).toList();
         } else {
             List<ConversationSummary> found = runtime.getChatService().getConversations(
                     PAGE_SIZE + 1, request.offset(), request.mode() == Mode.ARCHIVE);
             entries = found.stream().<Row>map(entry -> new Row(entry.peerId(), entry.label(),
-                    (entry.pinned() ? "Pinned · " : "")
-                    + (entry.unreadCount() > 0 ? entry.unreadCount() + " unread · " : "")
-                    + preview(entry.lastMessage()))).toList();
+                    entry.lastMessage()==null?"No messages yet":(entry.lastMessage().outgoing()?"You: ":"")+preview(entry.lastMessage()),
+                    entry.unreadCount(),entry.pinned(),entry.lastMessage()==null?0:entry.lastMessage().createdAt(),
+                    false,avatars.peer(runtime,entry.peerId(),entry.label()))).toList();
         }
         List<ConversationMessage> history = request.peerId() == null ? List.of()
                 : runtime.getChatService().getConversationHistory(
                         request.peerId(), PAGE_SIZE + 1, request.historyOffset());
         boolean more = entries.size() > PAGE_SIZE;
         boolean older = history.size() > PAGE_SIZE;
+        String profileName=runtime.getProfileName();
         return new Snapshot(List.copyOf(entries.subList(0, Math.min(PAGE_SIZE, entries.size()))),
                 more, List.copyOf(history.subList(older ? 1 : 0, history.size())), older,
-                runtime.getConnectedPeerCount(), runtime.getFileOperations().operations(), runtime.getProfileName(),
+                runtime.getConnectedPeerCount(), runtime.getFileOperations().operations(), profileName,
+                avatars.self(runtime,session.nodeId(),profileName),
                 request.peerId() == null ? null : runtime.getPeerLabel(request.peerId()),
                 request.peerId() == null ? null : runtime.getCachedPeerProfile(request.peerId())
                         .map(profile -> Objects.requireNonNull(profile).status()).orElse(null));
@@ -590,45 +500,23 @@ public final class GtkMainWindow {
     private void render(Request request, Snapshot snapshot) {
         status.setText("");
         status.setVisible(false);
-        self.setText(snapshot.profileName() == null || snapshot.profileName().isBlank() ? "Local profile" : snapshot.profileName());
+        sidebar.profile(snapshot.profileName(),snapshot.selfAvatar());
         if (request.peerId() != null && snapshot.peerLabel() != null) {
             selectedLabel = snapshot.peerLabel();
             header.setText(selectedLabel);
         }
         peerProfileStatus.setText(snapshot.peerStatus() == null ? "" : snapshot.peerStatus());
         peerProfileStatus.setVisible(snapshot.peerStatus() != null && !snapshot.peerStatus().isBlank());
-        connection.setText(snapshot.connected() + " connected peers\nTCP " + session.port());
-        page.setText(Integer.toString(request.offset() / PAGE_SIZE + 1));
-        previous.setSensitive(request.offset() > 0);
-        next.setSensitive(snapshot.more());
+        sidebar.connection(snapshot.connected(),session.port());
+        sidebar.pagination(request.offset(),PAGE_SIZE,snapshot.more());
         older.setSensitive(request.peerId() != null && snapshot.older());
         newer.setSensitive(request.peerId() != null && request.historyOffset() > 0);
 
-        if (last == null || lastRequest.mode() != request.mode()
-                || !last.rows().equals(snapshot.rows()) || !Objects.equals(lastRequest.peerId(), request.peerId())) {
-            clear(rows);
-            for (Row row : snapshot.rows()) {
-                Button button = new Button();
-                Box contents = new Box(Orientation.VERTICAL, 2);
-                Label title = new Label((request.mode() == Mode.DISCOVERED ? "+ " : "") + shortText(row.label(), 48));
-                Label detail = new Label(row.detail().replace('\n', ' '));
-                compactLabel(title);
-                compactLabel(detail);
-                detail.addCssClass("dim-label");
-                contents.append(title);
-                contents.append(detail);
-                button.setChild(contents);
-                button.setTooltipText(row.label() + "\n" + row.peerId());
-                button.setHexpand(true);
-                if (row.peerId().equals(selected)) button.addCssClass("suggested-action");
-                button.onClicked(() -> {
-                    if (request.mode() == Mode.DISCOVERED) saveNewContact(row.peerId(), null, null, null, row.label());
-                    else select(row);
-                });
-                rows.append(button);
-            }
-            if (snapshot.rows().isEmpty()) rows.append(new Label(request.mode() == Mode.DISCOVERED ? "No discovered nodes. Add manually below." : "No entries"));
-        }
+        sidebar.render(snapshot.rows(),request.mode().name(),selected,row->{
+            if(actionPending||choosingFile||confirmationOpen||mode!=request.mode())return;
+            if(request.mode()==Mode.DISCOVERED)saveNewContact(row.peerId(),null,null,null,row.label());
+            else select(row);
+        });
 
         historyView.renderOperations(request.peerId(),snapshot.history(),snapshot.operations());
         historyView.render(request.peerId(),request.historyOffset(),snapshot.history(),highlightedMessage);
@@ -802,8 +690,7 @@ public final class GtkMainWindow {
         sendFile.setSensitive(enabled && editId == null);
         sendImage.setSensitive(enabled && editId == null);
         composer.setSensitive(enabled);
-        addContact.setSensitive(mode != Mode.DISCOVERED && !actionPending);
-        saveContact.setSensitive(!actionPending);
+        sidebar.setActionsEnabled(!actionPending&&!choosingFile&&!confirmationOpen,mode.name());
         send.setSensitive(enabled && !composeText().isBlank());
         send.setLabel(editId == null ? "Send" : "Save edit");
         cancelContext.setVisible(editId != null || replyId != null);
@@ -966,7 +853,4 @@ public final class GtkMainWindow {
         return length <= max ? clean : clean.substring(0, clean.offsetByCodePoints(0, max)) + "…";
     }
 
-    private static void clear(Box box) {
-        while (box.getFirstChild() != null) box.remove(box.getFirstChild());
-    }
 }

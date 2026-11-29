@@ -17,7 +17,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class SparkIcons {
-    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY }
+    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN }
     private static final EnumMap<Kind,Texture> CACHE=new EnumMap<>(Kind.class);
     private SparkIcons() {}
 
@@ -32,6 +32,7 @@ public final class SparkIcons {
             }
         }
         Image icon=Image.fromPaintable(texture);
+        icon.setPixelSize(18);
         icon.setSizeRequest(18,18);
         return icon;
     }
@@ -70,6 +71,27 @@ public final class SparkIcons {
                     round(g,3,7,18,13,2);round(g,2,3,20,4,1);
                     line(g,9,11,15,11);line(g,12,11,12,16);
                 }
+                case CHAT -> {
+                    var p=new Path2D.Double();p.moveTo(5,4);p.lineTo(19,4);p.quadTo(21,4,21,6);
+                    p.lineTo(21,16);p.quadTo(21,18,19,18);p.lineTo(9,18);p.lineTo(3,22);
+                    p.lineTo(3,6);p.quadTo(3,4,5,4);g.draw(p);
+                    line(g,7,9,17,9);line(g,7,13,14,13);
+                }
+                case CONTACTS -> {
+                    g.draw(new Ellipse2D.Double(8,3,8,8));
+                    var p=new Path2D.Double();p.moveTo(4,21);p.lineTo(4,18);p.quadTo(12,9,20,18);p.lineTo(20,21);g.draw(p);
+                }
+                case ARCHIVE -> {round(g,3,7,18,14,2);round(g,2,3,20,4,1);line(g,9,12,15,12);}
+                case PLUS -> {line(g,12,4,12,20);line(g,4,12,20,12);}
+                case SEARCH -> {g.draw(new Ellipse2D.Double(3,3,13,13));line(g,15,15,21,21);}
+                case SETTINGS -> {
+                    g.draw(new Ellipse2D.Double(5,5,14,14));g.draw(new Ellipse2D.Double(9,9,6,6));
+                    for(int i=0;i<8;i++){double a=i*Math.PI/4;line(g,(int)Math.round(12+7*Math.cos(a)),(int)Math.round(12+7*Math.sin(a)),(int)Math.round(12+10*Math.cos(a)),(int)Math.round(12+10*Math.sin(a)));}
+                }
+                case LOGOUT -> {line(g,11,3,4,3);line(g,4,3,4,21);line(g,4,21,11,21);line(g,10,12,21,12);line(g,17,8,21,12);line(g,17,16,21,12);}
+                case LEFT -> {line(g,15,5,8,12);line(g,8,12,15,19);}
+                case RIGHT -> {line(g,9,5,16,12);line(g,16,12,9,19);}
+                case PIN -> {line(g,9,3,16,10);line(g,6,6,13,13);line(g,9,3,6,6);line(g,16,10,13,13);line(g,10,10,3,17);line(g,3,17,2,22);}
                 case SECURITY -> {
                     var p=new Path2D.Double();p.moveTo(12,2);p.lineTo(21,6);p.lineTo(21,11);
                     p.curveTo(21,16,17,19,12,22);p.curveTo(7,19,3,16,3,11);p.lineTo(3,6);p.closePath();g.draw(p);
