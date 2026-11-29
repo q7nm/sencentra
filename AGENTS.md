@@ -6,7 +6,7 @@
 
 Состояние на 29.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний известный успешный полный CI: `4a80ecc1c8e5a1db40e637b0d3975270edb0b71a`; родитель текущего исправления 23.10.1 — `9d0a3d0d292b5852f2e44552b73ab3a21e922a87`.
 
-- **Точка продолжения: 23.10.1 исправление компиляции CSS и возврата фокуса поля ввода реализовано; ожидает CI и ручной проверки.** Проверить оформление настроек и отправку нескольких сообщений подряд (Enter/Send), смену чата, редактирование и поиск. Next 23.10.2 only after settings and focus verified.
+- **Точка продолжения: 23.10.1 исправления компиляции, фокуса и диагностики JDT реализованы; ожидают CI и ручной проверки.** Проверить оформление настроек и отправку нескольких сообщений подряд (Enter/Send), смену чата, редактирование и поиск. Next 23.10.2 only after settings and focus verified.
 - **CI:** 4a80ecc / 46228494451 success; 686e742 / 46229263170 failed constructor rename; cbd66d8 / 46229498550 in_progress at review; 9d0a3d0 / 46229769322 failed CSS method compilation (confirmed job log 141242748938). Current fix requires own full CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
@@ -234,7 +234,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
 | 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.9 функционально реализованы; 23.10.1 редизайн настроек, автопрокрутка и фокус ввода, ожидают CI и ручной проверки |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.9 функционально реализованы; 23.10.1 редизайн настроек, автопрокрутка, фокус ввода и устранение предупреждений JDT, ожидают CI и ручной проверки |
 
 **Правила подсчёта:**
 
@@ -1039,3 +1039,7 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.10.1 warning cleanup GUI (29.11.2026)
 
 - Parent 28d5362. Owner supplied 214 JDT diagnostics, including 20 GTK deprecations. Replace ComboBoxText with DropDown, notify::selected for recovery choice, CSS loadFromString (GTK >=4.12). Remove unused imports and fields, explicit null checks on GUI paths, show compiler warnings/deprecations. No wire/schema changes. Full CI on push; verify profile visibility and backup choices. Core and remaining JDT generic hints separately reviewed. No local JDK25/Maven/GTK available.
+
+### Журнал: 23.10.1 core warning cleanup (29.11.2026)
+
+- Parent GUI cleanup 1a093fb5. Address severity-4 diagnostics in supplied IDE export (164 total): null receiver method references use explicit checked lambdas, nullable values guarded, generic asynchronous tasks preserve cleanup-before-completion and exceptional completion without assigning null to unconstrained T, unnamed try-with-resources variables in tests, FrameCodec retains null JSON packet rejection. No suppression, no protocol/schema changes. Remaining 50 severity-2 JDT hints concern unannotated Jackson generic return values and collection element annotations; not considered resolved, no new null-annotation dependency introduced. Maven exposes deprecated API diagnostics. Local compile/JDT verification unavailable (environment Java21, no Maven); full CI on push and manual GUI check required. Next stage 23.10.2 only after verification.

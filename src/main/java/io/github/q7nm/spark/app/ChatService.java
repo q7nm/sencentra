@@ -346,19 +346,18 @@ public final class ChatService implements AutoCloseable {
             historyPending = result;
             try {
                 historyWorker.execute(() -> {
-                    T value = null;
-                    Throwable failure = null;
+                    Runnable complete;
                     try {
-                        value = action.call();
+                        T value = action.call();
+                        complete = () -> result.complete(value);
                     } catch (Throwable e) {
-                        failure=e;
+                        complete = () -> result.completeExceptionally(e);
                     }
                     synchronized (historyLock) {
                         if (historyPending != result) return;
                         historyPending = null;
                     }
-                    if (failure==null) result.complete(value);
-                    else result.completeExceptionally(failure);
+                    complete.run();
                 });
             } catch (java.util.concurrent.RejectedExecutionException e) {
                 historyPending = null;

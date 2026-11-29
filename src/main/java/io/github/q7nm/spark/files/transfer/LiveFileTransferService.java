@@ -404,7 +404,7 @@ public final class LiveFileTransferService implements AutoCloseable {
                 if (!row.delivered()) {
                     spool.complete(row.transferId());
                     messaging.queueFileCompletion(row.transferId());
-                    if (!progress.find(row.transferId()).filter(FileProgressStorage.Progress::delivered).isPresent()) return;
+                    if (!progress.find(row.transferId()).filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).delivered()).isPresent()) return;
                 }
                 acknowledge(packet, manifest, key, -1);
             } finally {
@@ -460,7 +460,7 @@ public final class LiveFileTransferService implements AutoCloseable {
         var local = spool.snapshot(transferId);
         boolean outgoing = localId.equals(row.sourceId());
         long confirmed = outgoing ? progress.confirmedBytes(manifest)
-                : row.delivered() ? total : local.map(FileSpool.Snapshot::confirmedPlaintextBytes).orElse(0L);
+                : row.delivered() ? total : local.map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).confirmedPlaintextBytes()).orElse(0L);
         return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
     }
 

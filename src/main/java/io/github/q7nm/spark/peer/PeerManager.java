@@ -86,7 +86,7 @@ public class PeerManager {
 
         return connections.entrySet().stream()
                 .filter(entry -> entry.getValue() == connection)
-                .map(Map.Entry::getKey)
+                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getKey())
                 .findFirst();
     }
 
@@ -110,7 +110,7 @@ public class PeerManager {
     public Set<String> getConnectedPeerIds() {
         return connections.entrySet().stream()
                 .filter(entry -> !entry.getValue().isClosed())
-                .map(Map.Entry::getKey)
+                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getKey())
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 

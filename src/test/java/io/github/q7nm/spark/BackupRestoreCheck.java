@@ -87,9 +87,9 @@ public final class BackupRestoreCheck {
             Files.createDirectory(profile);
             Path sentinel=Files.writeString(profile.resolve("existing"),"old profile");
             rejected(()->BackupRestore.restore(archive,profile,password,false));
-            try (var locked=ProfileLock.acquire(profile)) {
+            try (var _=ProfileLock.acquire(profile)) {
                 rejected(()->BackupRestore.restore(archive,profile,password,true));
-                rejected(()->{try(var ignored=ProfileLock.acquire(profile)) {}});
+                rejected(()->{try(var _=ProfileLock.acquire(profile)) {}});
             }
             rejected(()->BackupRestore.restore(archive,profile,newPassword,true));
             check(Files.readString(sentinel).equals("old profile"),"Existing profile changed on error");
@@ -108,7 +108,7 @@ public final class BackupRestoreCheck {
                 rejected(()->BackupRestore.restoreLocked(archive,guard,newPassword,null,null,true));
                 check(Files.readString(sentinel).equals("old profile"),"Locked restore altered existing profile on failure");
                 restored=BackupRestore.restoreLocked(archive,guard,password,null,null,true);
-                rejected(()->{try(var ignored=ProfileLock.acquire(profile)) {}});
+                rejected(()->{try(var _=ProfileLock.acquire(profile)) {}});
             }
             check(restored.nodeId().equals(local),"Restored node ID mismatch");
             check(Files.readString(restored.previousProfile().resolve("existing")).equals("old profile"),"Previous profile missing");

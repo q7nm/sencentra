@@ -49,7 +49,7 @@ public final class TypingState {
 
     public synchronized Set<String> activePeers(long now) {
         return entries.entrySet().stream().filter(entry -> entry.getValue().activeUntil() > now)
-                .map(Map.Entry::getKey).collect(Collectors.toUnmodifiableSet());
+                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getKey()).collect(Collectors.toUnmodifiableSet());
     }
 
     public synchronized boolean clearPeer(String peerId) {

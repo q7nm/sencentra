@@ -116,7 +116,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             long now = System.currentTimeMillis();
             return run.peers.values().stream()
                     .filter(peer -> now - peer.seenAt() <= LanBeacon.MAX_AGE_MILLIS)
-                    .sorted(Comparator.comparing(LanPeer::nodeId)
+                    .sorted(Comparator.comparing((LanPeer nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).nodeId())
                             .thenComparingInt(peer -> NetworkAddresses.familyPriority(peer.host())))
                     .toList();
         }

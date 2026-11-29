@@ -48,7 +48,7 @@ public final class FileShardPlanner {
             if (placement.retryAfter() <= now) continue;
             byRelay.computeIfAbsent(h.relayId(), ignored -> new BitSet(chunks))
                     .set(h.range().firstChunk(), h.range().endExclusive());
-            allocated.merge(h.relayId(), h.range().objectBytes(), Long::sum);
+            allocated.merge(h.relayId(), h.range().objectBytes(), (left, right) -> java.util.Objects.requireNonNull(left) + java.util.Objects.requireNonNull(right));
             for (int i = h.range().firstChunk(); i < h.range().endExclusive(); i++) {
                 occupied[i]++;
                 if (placement.state() == FileShardPlacementStorage.State.STORED && h.expiresAt() > now) stored[i]++;
@@ -71,7 +71,7 @@ public final class FileShardPlanner {
         }
         ranked.sort(Comparator.comparingLong((Candidate c) -> allocated.getOrDefault(c.relayId(), 0L))
                 .thenComparing(Comparator.comparingLong((Candidate c) -> c.capacity().availableFileBytes()).reversed())
-                .thenComparing(Candidate::relayId));
+                .thenComparing(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).relayId()));
 
         for (int first = 0; first < chunks; first++) {
             if (confirmed.get(first) || occupied[first] != target) continue;

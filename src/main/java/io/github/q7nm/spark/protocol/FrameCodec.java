@@ -151,8 +151,8 @@ public class FrameCodec {
 
         statistics.frameReceived(frameLength + HEADER_SIZE);
         try {
-            Packet packet=objectMapper.readValue(data, Packet.class);
-            if(packet==null) throw new IOException("Null packet");
+            Object decoded = objectMapper.readValue(data, Packet.class);
+            if (!(decoded instanceof Packet packet)) throw new IOException("Null packet");
             return packet;
         } catch (IOException | RuntimeException exception) {
             statistics.invalidPacket();

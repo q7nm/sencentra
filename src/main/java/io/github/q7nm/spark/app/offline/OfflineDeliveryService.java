@@ -185,7 +185,7 @@ public final class OfflineDeliveryService {
         } catch (ExecutionException | TimeoutException ignored) {
         }
 
-        return queries.stream().filter(CompletableFuture::isDone)
+        return queries.stream().filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).isDone())
                 .filter(future -> !future.isCompletedExceptionally() && !future.isCancelled())
                 .map(future -> future.getNow(null)).filter(Objects::nonNull)
                 .sorted(Comparator.comparingLong((Candidate c) -> c.capacity().availableBytes()).reversed())

@@ -577,7 +577,7 @@ public class MessagingService {
         }
         if (!content.isEdit()) return messageStorage.importVisibleMessage(received);
 
-        if (messageStorage.findMessageById(content.editMessageId()).filter(Message::fileOffer).isPresent())
+        if (messageStorage.findMessageById(content.editMessageId()).filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).fileOffer()).isPresent())
             FileAttachmentMetadata.validateCaption(content.text());
         byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(),
                 received.sourceId(), received.destinationId());
@@ -748,7 +748,7 @@ public class MessagingService {
 
             if (newMessage) {
                 notifyConversationsChanged();
-                if (!control) try {
+                if (content != null && !control) try {
                     messageHandler.accept(new ReceivedMessage(
                             payload.messageId(), packet.sourceId(), content.text(), receivedAt,
                             content.replyToMessageId()));
@@ -824,7 +824,7 @@ public class MessagingService {
         }
 
         notifyConversationsChanged();
-        if (control) return;
+        if (content == null || control) return;
         try {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
                     content.text(), receivedAt, content.replyToMessageId()));

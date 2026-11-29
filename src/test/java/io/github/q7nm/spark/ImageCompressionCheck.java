@@ -143,7 +143,7 @@ public final class ImageCompressionCheck {
     }
 
     private static void reject(Path path) throws Exception {
-        try(var result=ImageCompression.compress(path)) {
+        try(var _=ImageCompression.compress(path)) {
             throw new AssertionError("Invalid image accepted: "+path.getFileName());
         } catch(IOException expected) {}
     }

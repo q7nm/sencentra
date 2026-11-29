@@ -92,7 +92,7 @@ final class FileRoutePlanner {
             var earliest = map.entrySet().stream().min(Map.Entry.comparingByValue()).orElseThrow();
             map.remove(earliest.getKey());
         }
-        map.merge(key, until, Math::max);
+        map.merge(key, until, (left, right) -> Math.max(java.util.Objects.requireNonNull(left), java.util.Objects.requireNonNull(right)));
     }
 
     synchronized void complete(String id) { states.remove(id); }

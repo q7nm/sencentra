@@ -56,7 +56,7 @@ public final class HistorySearchCheck {
                 check(storage.historyOffset(LOCAL,PEER,other).isEmpty(),"foreign conversation history offset");
                 var search=new HistorySearch(LOCAL,storage,crypto);
                 var page=search.search(null,"привет",10,null);
-                check(page.hits().size()==3 && page.hits().stream().map(HistorySearchPage.Hit::messageId)
+                check(page.hits().size()==3 && page.hits().stream().map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).messageId())
                         .collect(java.util.stream.Collectors.toSet()).equals(Set.of(original,incoming,other)),"Global case-insensitive search");
                 check(search.search(PEER,"привет",10,null).hits().size()==2,"Peer filter");
                 check(search.search(null,"old hidden",10,null).hits().isEmpty(),"Old revision exposed");

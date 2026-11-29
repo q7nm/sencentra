@@ -943,8 +943,8 @@ public final class ConsoleApplication implements AutoCloseable {
         }
 
         runtime.getChatService().markRead(parts[1], messages.stream()
-                .filter(ConversationMessage::unread)
-                .map(ConversationMessage::messageId).toList());
+                .filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).unread())
+                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).messageId()).toList());
     }
 
     private String historyText(ConversationMessage message) {

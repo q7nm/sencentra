@@ -60,7 +60,7 @@ public final class RelayReceiptService {
             String messageId, String senderId) {
         try {
             var receipt = OfflineReceipt.create(identity, relayId, reservationId, messageId, senderId);
-            return request(relayId, Operation.SUBMIT, null, receipt, null).thenApply(Reply::accepted);
+            return request(relayId, Operation.SUBMIT, null, receipt, null).thenApply(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).accepted());
         } catch (Exception exception) {
             return CompletableFuture.failedFuture(exception);
         }
@@ -75,7 +75,7 @@ public final class RelayReceiptService {
             receipt.verify();
             if (!relayId.equals(receipt.header().relayId()) || !identity.nodeId().equals(receipt.header().destinationId()))
                 throw new SecurityException("File receipt context mismatch");
-            return request(relayId, Operation.FILE_SUBMIT, null, null, receipt.encode()).thenApply(Reply::accepted);
+            return request(relayId, Operation.FILE_SUBMIT, null, null, receipt.encode()).thenApply(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).accepted());
         } catch (Exception exception) {
             return CompletableFuture.failedFuture(exception);
         }
@@ -160,7 +160,7 @@ public final class RelayReceiptService {
         List<OfflineReceipt> receipts = request.operation() == Operation.LIST
                 ? storage.listReceipts(peerId, request.cursor()) : List.of();
         List<byte[]> fileReceipts = request.operation() == Operation.FILE_LIST
-                ? storage.listFileReceipts(peerId, request.cursor()).stream().map(FileShardReceipt::encode).toList()
+                ? storage.listFileReceipts(peerId, request.cursor()).stream().map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).encode()).toList()
                 : List.of();
         var unsigned = new Reply(request.operation(), accepted, receipts, fileReceipts, null);
         var reply = new Reply(unsigned.operation(), accepted, receipts, fileReceipts,

@@ -168,12 +168,12 @@ public final class BackupService implements AutoCloseable {
             pendingCleanup = cleanup;
             try {
                 worker.execute(() -> {
-                    T value = null;
-                    Throwable failure = null;
+                    Runnable complete;
                     try {
-                        value = action.call();
+                        T value = action.call();
+                        complete = () -> result.complete(value);
                     } catch (Throwable e) {
-                        failure = e;
+                        complete = () -> result.completeExceptionally(e);
                     } finally {
                         synchronized (submissionLock) {
                             cleanup.run();
@@ -181,8 +181,7 @@ public final class BackupService implements AutoCloseable {
                             pendingCleanup = null;
                         }
                     }
-                    if (failure == null) result.complete(value);
-                    else result.completeExceptionally(failure);
+                    complete.run();
                 });
             } catch (RejectedExecutionException e) {
                 cleanup.run();

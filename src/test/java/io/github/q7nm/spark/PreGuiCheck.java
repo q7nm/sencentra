@@ -187,7 +187,7 @@ public final class PreGuiCheck {
             check(!messages.queueReadReceipt(incoming, control), "duplicate receipt queued");
             check(messages.findPendingRead(sender.nodeId()).isEmpty(), "pending receipt not cleared");
             check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
-                    .noneMatch(Message::control), "control message visible in history");
+                    .noneMatch(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).control()), "control message visible in history");
             var wrongReceipt = new Message(UUID.randomUUID().toString(), stranger.nodeId(), sender.nodeId(),
                     new byte[]{1}, new byte[]{2}, now, "RECEIVED", false, true);
             messages.importReadReceipt(wrongReceipt, messageId);
@@ -239,7 +239,7 @@ public final class PreGuiCheck {
             reject(SecurityException.class, () -> messages.importEdit(foreignEdit, incoming, 3, new byte[]{9}));
             check(messages.findMessageById(foreignEdit.messageId()).isEmpty(), "foreign edit not rolled back");
             check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
-                    .noneMatch(Message::control), "edit visible as separate message");
+                    .noneMatch(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).control()), "edit visible as separate message");
 
             var deletionContent = io.github.q7nm.spark.messaging.model.MessageContent.delete(messageId);
             check(deletionContent.equals(io.github.q7nm.spark.messaging.model.MessageContent.decode(deletionContent.encode())),
@@ -296,7 +296,7 @@ public final class PreGuiCheck {
             check(messages.findMessageById(localDeleteControl.messageId()).isPresent(), "deletion not queued");
             check(!messages.markDelivered(pendingOriginal), "deleted status downgraded");
             check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
-                    .noneMatch(Message::deleted), "deleted row visible in history");
+                    .noneMatch(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).deleted()), "deleted row visible in history");
 
             var outdated = new DatabaseManager(directory.resolve("outdated.db"));
             try (var connection = outdated.getConnection(); var statement = connection.createStatement()) {

@@ -26,19 +26,18 @@ final class BoundedTasks implements AutoCloseable {
         pending.add(result);
         try {
             executor.execute(()->{
-                T value=null;
-                Throwable failure=null;
+                Runnable complete;
                 try {
                     if(result.isDone() || Thread.currentThread().isInterrupted()) throw new CancellationException();
-                    value=action.call();
-                } catch(Throwable e) {
-                    failure=e;
+                    T value = action.call();
+                    complete = () -> result.complete(value);
+                } catch (Throwable e) {
+                    complete = () -> result.completeExceptionally(e);
                 }
                 synchronized(this) {
                     if(!pending.remove(result)) return;
                 }
-                if(failure==null) result.complete(value);
-                else result.completeExceptionally(failure);
+                complete.run();
             });
         } catch(RejectedExecutionException e) {
             pending.remove(result);

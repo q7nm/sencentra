@@ -324,7 +324,7 @@ public class EndToEndHandshakeService {
         long now = System.nanoTime();
         var expired = handshakeDeadlines.entrySet().stream()
                 .filter(entry -> now - entry.getValue() >= 0)
-                .map(Map.Entry::getKey).toList();
+                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getKey()).toList();
         expired.forEach(this::abortHandshake);
     }
 

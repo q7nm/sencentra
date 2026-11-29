@@ -72,9 +72,9 @@ public final class NetworkStatistics {
         double average = previous == null ? Double.NaN : previous.smoothedRttMillis();
         long now = System.currentTimeMillis();
         boolean stale = previous == null || now - previous.lastMeasuredAt() >= 300_000;
-        double recentFailureRate = stale ? (success ? 0 : 1)
+        double recentFailureRate = previous == null || stale ? (success ? 0 : 1)
                 : 0.8 * previous.recentFailureRate() + 0.2 * (success ? 0 : 1);
-        int consecutiveFailures = success ? 0 : stale ? 1
+        int consecutiveFailures = success ? 0 : previous == null || stale ? 1
                 : Math.min(3, previous.consecutiveFailures() + 1);
         if (stale) average = Double.NaN;
 

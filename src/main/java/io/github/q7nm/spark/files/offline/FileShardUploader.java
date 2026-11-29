@@ -172,7 +172,7 @@ public final class FileShardUploader {
         try {
             CompletableFuture.allOf(queries.toArray(CompletableFuture[]::new)).get(6, TimeUnit.SECONDS);
         } catch (ExecutionException | TimeoutException ignored) {}
-        return queries.stream().filter(CompletableFuture::isDone)
+        return queries.stream().filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).isDone())
                 .filter(future -> !future.isCompletedExceptionally() && !future.isCancelled())
                 .map(future -> future.getNow(null)).filter(Objects::nonNull).toList();
     }

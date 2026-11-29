@@ -27,7 +27,7 @@ public record PeerListPayload(List<PeerAnnouncePayload> peers, List<PublicBundle
                 != peers.size()) {
             throw new IllegalArgumentException("Peer list contains duplicates");
         }
-        if (offlineKeys.stream().map(PublicBundle::nodeId).distinct().count() != offlineKeys.size()) {
+        if (offlineKeys.stream().map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).nodeId()).distinct().count() != offlineKeys.size()) {
             throw new IllegalArgumentException("Offline key list contains duplicates");
         }
     }

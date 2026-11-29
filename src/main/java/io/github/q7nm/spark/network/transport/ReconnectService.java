@@ -73,7 +73,7 @@ public final class ReconnectService implements AutoCloseable {
 
     public List<Neighbor> getNeighbors() {
         return neighbors.values().stream()
-                .sorted(Comparator.comparing(Neighbor::nodeId)).toList();
+                .sorted(Comparator.comparing((Neighbor nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).nodeId())).toList();
     }
 
     private void tick() {

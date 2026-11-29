@@ -50,7 +50,7 @@ public final class NetworkAddresses {
         List<String> ipv6 = addresses.stream().filter(Inet6Address.class::isInstance)
                 .map(NetworkAddresses::unscoped).distinct().sorted().toList();
         List<String> ipv4 = addresses.stream().filter(address -> !(address instanceof Inet6Address))
-                .map(InetAddress::getHostAddress).distinct().sorted().toList();
+                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getHostAddress()).distinct().sorted().toList();
         List<String> selected = new ArrayList<>();
         for (int i = 0; i < Math.max(ipv6.size(), ipv4.size()) && selected.size() < 8; i++) {
             if (i < ipv6.size()) selected.add(ipv6.get(i));

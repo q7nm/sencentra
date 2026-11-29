@@ -14,7 +14,7 @@ import java.util.Set;
 
 public class RoutingTable {
 
-    private static final Comparator<Route> TIE_BREAKER = Comparator.comparingInt(Route::hopCount)
+    private static final Comparator<Route> TIE_BREAKER = Comparator.comparingInt((Route nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).hopCount())
             .thenComparing(route -> String.join(":", route.path()));
 
     private final NetworkStatistics statistics;
@@ -168,9 +168,9 @@ public class RoutingTable {
         return candidates.stream()
                 .map(route -> new RankedRoute(route, RouteQuality.score(route,
                         statistics.findRouteMetrics(route.path()).orElse(null), now)))
-                .sorted(Comparator.comparingDouble(RankedRoute::score)
-                        .thenComparing(RankedRoute::route, TIE_BREAKER))
-                .map(RankedRoute::route).toList();
+                .sorted(Comparator.comparingDouble((RankedRoute nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).score())
+                        .thenComparing(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).route(), TIE_BREAKER))
+                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).route()).toList();
     }
 
     public void notifyQualityChanged() {

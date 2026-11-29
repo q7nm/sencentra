@@ -186,7 +186,7 @@ public class PeerAnnouncementService {
         List<PeerAddress> existingAddresses = peerStorage.findAddresses(payload.nodeId());
 
         long latestAnnouncement = existingAddresses.stream()
-                .mapToLong(PeerAddress::announcedAt)
+                .mapToLong(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).announcedAt())
                 .max()
                 .orElse(0);
 

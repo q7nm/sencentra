@@ -29,7 +29,7 @@ public final class HandshakeTranscript {
         }
 
         List<HelloPayload> payloads = List.of(first, second).stream()
-                .sorted(Comparator.comparing(HelloPayload::nodeId))
+                .sorted(Comparator.comparing((HelloPayload nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).nodeId()))
                 .toList();
 
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
