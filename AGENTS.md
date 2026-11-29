@@ -29,6 +29,8 @@
 
 - **Null-safety follow-up:** owner confirms VSCodium diagnostics decreased from 49 to 1 after `befac29`; remaining ProfileCache wildcard Optional result warning addressed with explicit Objects.requireNonNull. New editor verification pending. Parent CI still failed before any runner assignment, all six jobs had no steps.
 
+- **Отложенный технический долг:** владелец после статической ревизии HEAD `2b640a2` поручил зафиксировать все 14 направлений оптимизации на будущее. Полный backlog с наблюдениями, приоритетами, чек-листами, ограничениями и критериями проверки: [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md), TD-01–TD-14. Все задачи отложены, реализацию не начинать без отдельного указания владельца; начать с TD-01 (SQLite N+1) после согласования. Основная дорожная карта и этап 23 без изменений. Предыдущий технический долг и риски сохранены.
+
 ## 2. Правила работы с репозиторием
 
 - Репозиторий: `q7nm/spark-p2p`. Рабочая ветка: **`work/console-bootstrap`**. Владелец прямо разрешил агенту самостоятельно делать коммиты согласованных изменений. Не запрашивать повторное разрешение на каждый такой коммит.
@@ -473,6 +475,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 | cf20043 | Исправление topology run_live_files, явная проверка отсутствия direct path, relay-limit CLI text; обе строки file-live подтверждены владельцем, 6.3b закрыт |
 
 ## 13. Открытые риски и вопросы для итоговой ревизии
+
+- Подробный отложенный backlog ревизии от 29.11.2026: [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md), TD-01–TD-14. Эти задачи дополняют, а не отменяют риски ниже.
 
 - Не считать криптографию и код защищёнными только на основании позитивных сценариев. Необходимо проверить атакующие входы, replay, ownership, лимиты и таймауты.
 - Static HPKE recipient key без forward secrecy, ротации/отзыва; полный транспорт не зашифрован, метаданные видны. Не выдавать за production security.
@@ -1297,3 +1301,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: remaining ProfileCache null-safety diagnostic (29.11.2026)
 
 - Parent befac29d3f8eb0b2de31770aff927eb0c206ccf1. Owner screenshot confirms 0 errors, 1 warning, 0 info after previous cleanup. JDT warning Java(536871364) at ProfileCache.java:34 on value.hasAvatar() after covariant Optional.orElseThrow(). Wrap extraction in existing Objects.requireNonNull to explicitly establish non-null local value without changing valid Optional/cache behavior or suppressing diagnostics. Static one-line source change; local compile/JDT not run, owner verification pending. Parent Actions runs 46279578988, 46279578990 and 46279579025 all failed before runner assignment (runner_id 0, no steps). No confirmed code failure from CI; new run pending. No schema/protocol/core feature changes.
+
+
+### Журнал: отложенный технический долг после ревизии (29.11.2026)
+
+- Parent 2b640a2328f8cdf112043b1d7d3a98cbe5a1a498. Владелец: записать ВСЕ замечания ревизии в долг и отложить реализацию. Создан TECHNICAL_DEBT.md: все 14 направлений (SQLite N+1, GUI refresh/history virtualization, gossip, scheduler, file batching/locks, key/thread lifecycle, shared infrastructure, decomposition, dead code/validation, startup, test/docs reorganization, regression and benchmarks) с конкретными источниками в коде, критериями и предосторожностями. Статическая ревизия 219 production/40 test Java files; не исчерпывающий security audit и не performance measurement. На parent все шесть CI jobs failed before runner assignment (runner_id 0, no steps). Только документация, ранее зафиксированные долги сохранены, stage 23 и прогресс 22/23 не менялись. Код, схема, протокол, CI и тесты не изменены; тесты не запускались. Не начинать реализацию без отдельного указания владельца.
