@@ -289,6 +289,12 @@ def verify_jar(jar):
             # Manifest continuation can split the class name.
             if "DistributionLauncher" not in manifest.replace("\r\n ", ""):
                 raise RuntimeError("Executable JAR manifest missing")
+        for icon in (
+            "icons/hicolor/scalable/apps/io.github.q7nm.spark-p2p.svg",
+            "icons/hicolor/symbolic/apps/io.github.q7nm.spark-p2p-symbolic.svg",
+        ):
+            if archive.read(icon) != (ROOT / "data" / icon).read_bytes():
+                raise RuntimeError("Embedded icon does not match source: " + icon)
         deps = [n for n in archive.namelist() if n.startswith("META-INF/spark-libs/") and n.endswith(".jar")]
         for required in ("gtk-", "bcprov-", "sqlite-jdbc-", "jackson-databind-"):
             if not any(Path(n).name.startswith(required) for n in deps):

@@ -9,7 +9,7 @@ from PIL import Image
 
 APP_ID = "io.github.q7nm.spark-p2p"
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "src/main/resources/icons/hicolor"
+SOURCE = ROOT / "data/icons/hicolor"
 COLOR = SOURCE / "scalable/apps" / f"{APP_ID}.svg"
 SYMBOLIC = SOURCE / "symbolic/apps" / f"{APP_ID}-symbolic.svg"
 COLOR_SIZES = (16, 24, 32, 48, 64, 128, 256, 512, 1024)
