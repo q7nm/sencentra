@@ -68,6 +68,6 @@ public final class SettingsLayout {
                     min-height: 1px;
                 }
                 """,-1);
-        StyleContext.addProviderForDisplay(window.getDisplay(),styles,600);
+        Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
     }
 }

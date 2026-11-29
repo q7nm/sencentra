@@ -287,6 +287,9 @@ public final class GtkMainWindow {
         composeRow.append(sendFile);
         composeRow.append(sendImage);
         chat.append(composeRow);
+        for (Button button : List.of(send, sendFile, sendImage, older, newer, peerDetails, searchChat, confirm, cancelContext)) {
+            button.setFocusOnClick(false);
+        }
         send.onClicked(this::submit);
         sendFile.onClicked(() -> chooseFile(false));
         sendImage.onClicked(() -> chooseFile(true));
@@ -297,7 +300,10 @@ public final class GtkMainWindow {
             updateComposer();
             action.run();
         });
-        cancelContext.onClicked(this::cancelAction);
+        cancelContext.onClicked(() -> {
+            cancelAction();
+            focusComposer();
+        });
         composer.getBuffer().onChanged(() -> {
             if (!programmaticChange) {
                 lastInput = System.nanoTime();
@@ -469,7 +475,10 @@ public final class GtkMainWindow {
 
     private void select(Row row) {
         if (actionPending || choosingFile) return;
-        if (Objects.equals(selected, row.peerId()) && historyOffset == 0) return;
+        if (Objects.equals(selected, row.peerId()) && historyOffset == 0) {
+            focusComposer();
+            return;
+        }
         if (!Objects.equals(selected, row.peerId())) {
             if (!saveDraft()) return;
             stopTyping();
@@ -496,6 +505,7 @@ public final class GtkMainWindow {
         historyView.reset();
         historyView.renderOperations(selected,List.of(),List.of());
         refresh();
+        focusComposer();
     }
 
     private void jumpTo(GtkPanels.Jump target) {
@@ -647,7 +657,7 @@ public final class GtkMainWindow {
     }
 
     private void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String message) {
-        perform(() -> operation.get().completion(), message, () -> {});
+        perform(() -> operation.get().completion(), message, () -> {}, true);
     }
 
     private void confirmFile(String prompt, Supplier<? extends FileOperations.Operation<?>> operation, String message) {
@@ -687,7 +697,10 @@ public final class GtkMainWindow {
             }
             if (closed.get()) return;
             updateComposer();
-            if (source == null || !Objects.equals(selected, peer)) return;
+            if (source == null || !Objects.equals(selected, peer)) {
+                restoreComposerFocus();
+                return;
+            }
             Path chosen = source;
             stopTyping();
             perform(() -> {
@@ -701,7 +714,7 @@ public final class GtkMainWindow {
                 historyOffset = 0;
                 highlightedMessage=null;
                 historyView.followNextRender(peer);
-            });
+            }, true);
         });
     }
 
@@ -732,7 +745,10 @@ public final class GtkMainWindow {
             }
             if (closed.get()) return;
             updateComposer();
-            if (destination == null || !current(message)) return;
+            if (destination == null || !current(message)) {
+                restoreComposerFocus();
+                return;
+            }
             Path chosen = destination;
             fileAction(() -> runtime.getFileOperations().export(file.transferId(), chosen), "Verified file saved.");
         });
@@ -801,6 +817,19 @@ public final class GtkMainWindow {
 
     }
 
+    private void focusComposer() {
+        if (!closed.get() && selected != null && !actionPending && !choosingFile && !panels.isOpen()) {
+            composer.grabFocus();
+        }
+    }
+
+    private void restoreComposerFocus() {
+        var focus = window.getFocus();
+        if (focus != null && (focus.equals(search) || focus.isAncestor(search)
+                || focus.equals(manualContact) || focus.isAncestor(manualContact))) return;
+        focusComposer();
+    }
+
     private boolean current(ConversationMessage message) {
         return !actionPending && Objects.equals(selected, message.peerId());
     }
@@ -858,6 +887,7 @@ public final class GtkMainWindow {
         if (text.isBlank()) return;
         if (text.length() > 262144) {
             showActionError("Message is too long.");
+            focusComposer();
             return;
         }
         String peer = selected, reply = replyId, edit = editId;
@@ -874,10 +904,14 @@ public final class GtkMainWindow {
                         historyView.followNextRender(peer);
                     }
                     lastInput = 0;
-                });
+                }, true);
     }
 
     private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after) {
+        perform(action, success, after, false);
+    }
+
+    private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after, boolean restoreFocus) {
         if (actionPending || choosingFile || closed.get()) return;
         actionPending = true;
         updateComposer();
@@ -885,14 +919,14 @@ public final class GtkMainWindow {
         worker.execute(() -> {
             try {
                 action.get().whenComplete((value, error) -> finishAction(
-                        error == null && !Boolean.FALSE.equals(value), success, after));
+                        error == null && !Boolean.FALSE.equals(value), success, after, restoreFocus));
             } catch (Exception exception) {
-                finishAction(false, success, after);
+                finishAction(false, success, after, restoreFocus);
             }
         });
     }
 
-    private void finishAction(boolean success, String message, Runnable after) {
+    private void finishAction(boolean success, String message, Runnable after, boolean restoreFocus) {
         if (closed.get()) return;
         GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
             if (closed.get()) return false;
@@ -901,6 +935,7 @@ public final class GtkMainWindow {
             showActionError(success ? "" : "Operation failed. Check message state and settings; retry if appropriate.");
             updateComposer();
             refresh();
+            if (restoreFocus) restoreComposerFocus();
             return false;
         });
     }

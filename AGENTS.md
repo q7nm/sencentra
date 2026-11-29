@@ -4,10 +4,10 @@
 
 ## 1. Точка продолжения
 
-Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
+Состояние на 29.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний известный успешный полный CI: `4a80ecc1c8e5a1db40e637b0d3975270edb0b71a`; родитель текущего исправления 23.10.1 — `9d0a3d0d292b5852f2e44552b73ab3a21e922a87`.
 
-- **Точка продолжения: 23.10.1 settings layout correction implemented, pending CI/manual verification.** Owner screenshot showed collapsed navigation (width request on scrolled child, not scroll itself). Next 23.10.2 only after settings verified.
-- **CI:** 4a80ecc / 46228494451 success; 686e742 / 46229263170 failed known constructor rename; cbd66d8 / 46229498550 in_progress at review. New fix requires own CI.
+- **Точка продолжения: 23.10.1 исправление компиляции CSS и возврата фокуса поля ввода реализовано; ожидает CI и ручной проверки.** Проверить оформление настроек и отправку нескольких сообщений подряд (Enter/Send), смену чата, редактирование и поиск. Next 23.10.2 only after settings and focus verified.
+- **CI:** 4a80ecc / 46228494451 success; 686e742 / 46229263170 failed constructor rename; cbd66d8 / 46229498550 in_progress at review; 9d0a3d0 / 46229769322 failed CSS method compilation (confirmed job log 141242748938). Current fix requires own full CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
@@ -234,7 +234,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
 | 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.9 функционально реализованы; 23.10.1 редизайн настроек и автопрокрутка, проверка после исправления компиляции |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.9 функционально реализованы; 23.10.1 редизайн настроек, автопрокрутка и фокус ввода, ожидают CI и ручной проверки |
 
 **Правила подсчёта:**
 
@@ -1031,3 +1031,7 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.10.1 settings layout correction (29.11.2026)
 
 - Parent cbd66d8. Owner screenshot: navigation collapsed to ~38px with horizontal scrollbar while content occupies remaining width, cards indistinguishable under system theme. Cause GtkScrolledWindow's own minimum width was unset (child size request not propagated). Extract SettingsLayout, set actual navigation scroll minimum/size request228px, horizontal NEVER, content min480px, non-overlay vertical scroll, centered body min420px, window min760x440. Scoped theme-relative CSS for sidebar, neutral selected item, rounded cards and subtle separators; compact actions align start, switches at right. No new dependencies, GTK4-compatible loadFromData, native theme colors. No core change. Native display not available to agent; verify screenshot at 920x680 and minimum size, dark/light theme. Previous 4a80ecc full CI success. Next main chat redesign after settings verified.
+
+### Журнал: 23.10.1 CSS API and composer focus (29.11.2026)
+
+- Parent 9d0a3d0d292b5852f2e44552b73ab3a21e922a87. Owner and CI 46229769322 report SettingsLayout:71 missing StyleContext.addProviderForDisplay. Java-GI RC3 exposes global provider installation as Gtk.styleContextAddProviderForDisplay(Display, StyleProvider, int), confirmed API docs. Preserve scoped CSS. GtkMainWindow explicitly focuses composer on conversation selection (including same chat), after text/edit/file operations complete successfully or fail and sensitivity is restored, canceled file chooser/export, context cancel and oversized message. Chat toolbar buttons do not grab focus on mouse click; keyboard navigation remains. Completion avoids stealing focus from sidebar search/manual contact fields or modal windows, and no focus change is tied to background history refresh. Existing async draft handling preserved; no core/schema/wire change. Static review only; full CI on push, owner check `mvn compile exec:exec@gtk` and send consecutive messages via Enter and Send, switch chats, reply/edit, file chooser cancel, use sidebar search while receiving. Next 23.10.2 after verification.
