@@ -31,7 +31,7 @@ public final class BackupSettingsPage {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 
-    public GtkBackupSettings(GtkPanels.Panel panel, NodeRuntime runtime, Runnable back) {
+    public BackupSettingsPage(GtkPanels.Panel panel, NodeRuntime runtime, Runnable back) {
         this.panel = panel;
         this.runtime = runtime;
         this.back = back;
@@ -103,15 +103,18 @@ public final class BackupSettingsPage {
         if (panel.closed || panel.busy) return;
         panel.busy=true;
         body.setSensitive(false);
+        panel.navigation.setSensitive(false);
         try {
             GtkFileChoice.choose(panel.window,title,mode,suggested,path -> {
                 panel.busy=false;
                 body.setSensitive(true);
+                panel.navigation.setSensitive(true);
                 if (!panel.closed && path!=null) done.accept(path);
             });
         } catch (RuntimeException error) {
             panel.busy=false;
             body.setSensitive(true);
+            panel.navigation.setSensitive(true);
             panel.status.setText("Could not open file chooser.");
         }
     }

@@ -6,8 +6,8 @@
 
 Состояние на 28.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний проверенный исходный HEAD `15ce0f518c37be9887954274693ee823756e8d50`; родитель новой работы 23.2 — 65af4123067e98dd086be363b979166909dada00.
 
-- **Точка продолжения: 23.10.1 settings redesign + chat scrolling implemented, pending CI/manual verification.** Next 23.10.2 main chat/sidebar/composer decomposition and Fractal/Telegram visual polish.
-- **CI:** 3293253 / 46156608668, a5a3935 / 46155634309, 5d1fbd2 / 46155358718, 143ccb4 / 46154863534 success. New commit requires its own CI.
+- **Точка продолжения: 23.10.1 constructor rename fix; pending build/CI and manual verification.** Next 23.10.2 main chat/sidebar/composer decomposition and Fractal/Telegram visual polish. All 22 agreed pre-GUI stages closed; final full regression and GUI feature parity review pending.
+- **CI:** 686e742 / 46229263170 failed compile BackupSettingsPage:34 stale constructor name; 4a80ecc / 46228494451 in_progress at review; b6f8694 / 46227390546 success. New fix needs own CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
 - Владелец переходит в новый чат из-за размера текущего. Этот документ содержит необходимый контекст; не требовать пересказывать проект. Сначала получить фактический HEAD/CI и прочитать документ, затем соответствующие исходники. Существенные архитектурные вопросы согласовывать, а обычные технические решения реализовывать самостоятельно. Исторические планы и описания реализации в разделе 10 и журнале не заменяют актуальные статусы таблиц.
@@ -234,7 +234,7 @@ RelayStorage: total 256 MiB, FILE subquota 128 MiB по умолчанию; ма
 | 20 | Настройки уведомлений | №27 | Ядро закрыто по переходу владельца; native GUI Linux/Windows/macOS этап23 |
 | 21 | Профиль и API выбора обнаруженных участников при добавлении контакта | 20a | Закрыт по переходу владельца; 3/3 |
 | 22 | Дополнительные функции и итоговая проверка ядра перед GTK | прежний порядок 21 | Закрыт: 22.1–22.5 приняты; 22.6 full CI success на 15ce0f5 |
-| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.4 приняты; 23.5 file operations реализованы, ожидают проверки |
+| 23 | Графический интерфейс GTK и его проверка | ранее вне счётчика | В работе: 23.1–23.9 функционально реализованы; 23.10.1 редизайн настроек и автопрокрутка, проверка после исправления компиляции |
 
 **Правила подсчёта:**
 
@@ -1021,3 +1021,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.10.1 settings redesign and scrolling (29.11.2026)
 
 - Parent 4a80ecc1c8e5a1db40e637b0d3975270edb0b71a. Owner confirmed notifications work, supplied GNOME Builder settings screenshot, approved left navigation/right grouped controls and outgoing/incoming scroll semantics. GtkPanels settings-specific two-column 920x680 shell, category navigation disabled during panel jobs; GtkSettings reduced to navigation shell; seven independent pages (network/privacy/notifications/relay/storage/backup/security), shared SettingsForm frame/row/switch/entry/confirmation and ID list logic. Existing explicit saves and backup workflow retained; no libadwaita dependency, native GTK theme. ChatHistory followNextRender bound to peer after successful new text/file enqueue, newest page, preserve bottom on incoming if previously near bottom; preserve visible message anchor otherwise, layout delayed callback generation guard. Edits no longer force newest page. No schema/wire change. Native GUI not executed by agent; verify narrow windows, section changes, switches/save and backup controls, sending from old page, receiving at bottom vs above, anchor on page rollover. Parent full CI pending, b6f8694 success, e58337f failed known compile bug fixed by parent. Next 23.10.2 sidebar/composer/controller splitting, chat styling and UX (avatar, context menus, inline preview, infinite history, persistence); packaging/final verification after.
+
+
+### Журнал: 23.10.1 constructor fix and core scope review (29.11.2026)
+
+- Parent 686e742a4bf7863f3a212fd65fc709fc999883f4. Owner and CI 46229263170 report identical compiler error at BackupSettingsPage:34; public constructor retained old GtkBackupSettings name after class move. Rename constructor to BackupSettingsPage; disable settings navigation during backup file chooser to avoid stale callbacks. No core/protocol/schema change. Static API review: all 22 agreed core stages implemented/closed, full core regression passed at 15ce0f5 and later b6f8694; latest HEAD regression still required. GTK parity gaps to address in 23.10: history export (ChatService.exportHistory), advanced network diagnostics and remembered neighbors management, attachment message-level deletion controls, explicit image original/compressed UX; optional features outside agreed scope include groups, calls, multi-device sync, NAT traversal. File performance debt and independent security/load audit remain. Do not claim release readiness or cross-platform native verification. Next 23.10.2 after clean compile.
