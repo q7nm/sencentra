@@ -49,10 +49,27 @@ public final class RelaySettingsPage {
                     runtime::setAvoidedRelay,this::show,"Exclude","Allow"));
             form.section("Offline relay storage");
             var capacity = view.capacity();
-            form.append(SettingsMetrics.usage("Total relay quota",capacity.allocated(),capacity.quota()));
-            form.append(SettingsMetrics.usage("File relay quota (included in total)",capacity.fileAllocated(),capacity.fileQuota()));
-            form.info("Available for relay: "+size(capacity.available())+" · files: "+size(capacity.fileAvailable()));
-            form.info("Reservations: "+capacity.reservations()+" · available slots: "+capacity.availableSlots());
+            Box report=new Box(Orientation.VERTICAL,10);
+            form.append(report);
+            Label freshness=new Label("");
+            form.append(freshness);
+            io.github.q7nm.spark.storage.relay.RelayStorage.Capacity[] previous={null};
+            java.util.function.Consumer<io.github.q7nm.spark.storage.relay.RelayStorage.Capacity> render=value->{
+                if(!value.equals(previous[0])) {
+                    previous[0]=value;
+                    io.github.q7nm.spark.gui.widgets.GtkWidgets.clear(report);
+                    report.append(SettingsMetrics.usage("Total relay quota",value.allocated(),value.quota()));
+                    report.append(SettingsMetrics.usage("File relay quota (included in total)",value.fileAllocated(),value.fileQuota()));
+                    report.append(SettingsMetrics.detail("Available for relay",size(value.available())));
+                    report.append(SettingsMetrics.detail("Available for files",size(value.fileAvailable())));
+                    report.append(SettingsMetrics.detail("Reservations",Integer.toString(value.reservations())));
+                    report.append(SettingsMetrics.detail("Available slots",Integer.toString(value.availableSlots())));
+                }
+                freshness.setText("Updates automatically every 3 seconds");
+            };
+            render.accept(capacity);
+            panel.watchValue(report,3000,runtime::getRelayStorageCapacity,render,
+                    ()->freshness.setText("Relay statistics unavailable; retrying automatically"));
             Entry total = form.entry("Total relay quota (MiB)",units(capacity.quota(),MIB),32);
             Entry files = form.entry("File relay quota (MiB; part of total)",units(capacity.fileQuota(),MIB),32);
             form.button("Save relay storage limits",() -> {

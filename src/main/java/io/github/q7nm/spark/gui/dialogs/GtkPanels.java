@@ -57,6 +57,7 @@ public final class GtkPanels {
         public final Label status = label("");
         public final Box navigation = new Box(Orientation.VERTICAL, 4);
         public boolean closed, busy, profilePending;
+        private boolean backgroundPending;
         Panel(String title,boolean settings) {
             window.setTitle(title);
             window.setTransientFor(parent);
@@ -130,6 +131,53 @@ public final class GtkPanels {
                     try { done.accept(value); }
                     catch (RuntimeException e) { status.setText("Could not display result."); }
                 }
+                return false;
+            });
+        }
+        public <T> void watchValue(Widget anchor,int interval,Callable<T> read,Consumer<T> render,Runnable unavailable) {
+            watch(anchor,interval,()->{
+                try { return CompletableFuture.completedFuture(read.call()); }
+                catch(Exception error) { return CompletableFuture.failedFuture(error); }
+            },render,unavailable);
+        }
+        public <T> void watch(Widget anchor,int interval,Supplier<? extends CompletionStage<T>> read,
+                              Consumer<T> render,Runnable unavailable) {
+            Runnable poll=()->{
+                if(closed||busy||backgroundPending||anchor.getRoot()==null)return;
+                backgroundPending=true;
+                try {
+                    worker.execute(()->{
+                        try {
+                            Objects.requireNonNull(read.get()).whenComplete((value,error)->
+                                    finishBackground(anchor,value,error,render,unavailable));
+                        } catch(Exception error) { backgroundFailed(anchor,unavailable); }
+                    });
+                } catch(RuntimeException error) { backgroundFailed(anchor,unavailable); }
+            };
+            poll.run();
+            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,interval,()->{
+                if(closed||anchor.getRoot()==null)return false;
+                poll.run();
+                return true;
+            });
+        }
+        private <T> void finishBackground(Widget anchor,T value,Throwable error,Consumer<T> render,Runnable unavailable) {
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                backgroundPending=false;
+                if(!closed&&!busy&&anchor.getRoot()!=null) {
+                    if(error!=null||value==null) unavailable.run();
+                    else {
+                        try { render.accept(value); }
+                        catch(RuntimeException failure) { unavailable.run(); }
+                    }
+                }
+                return false;
+            });
+        }
+        private void backgroundFailed(Widget anchor,Runnable unavailable) {
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                backgroundPending=false;
+                if(!closed&&!busy&&anchor.getRoot()!=null)unavailable.run();
                 return false;
             });
         }
@@ -227,7 +275,6 @@ public final class GtkPanels {
             panel.body.append(remote);
             final ProfileDetails[] shown = {view.profile()};
             showRemote(remote,shown[0],entry.label(),peer);
-            button(panel.body,"Refresh profile",() -> refreshRemoteProfile(panel,remote,peer,entry.label(),shown));
             if (!view.blocked()) refreshRemoteProfile(panel,remote,peer,entry.label(),shown);
             GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 3000, () -> {
                 if (panel.closed) return false;
@@ -236,6 +283,12 @@ public final class GtkPanels {
                     shown[0] = cached;
                     showRemote(remote,cached,entry.label(),peer);
                 }
+                return true;
+            });
+            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,15000,()->{
+                if(panel.closed)return false;
+                if(!panel.busy&&!runtime.getBlockedPeers().contains(peer))
+                    refreshRemoteProfile(panel,remote,peer,entry.label(),shown);
                 return true;
             });
             Entry nickname = entry(panel.body,"Local nickname",entry.nickname(),64);
@@ -308,11 +361,10 @@ public final class GtkPanels {
     }
 
     private static void confirm(Panel panel, String prompt, Runnable action) {
-        panel.body.append(label(prompt));
-        Box choices = new Box(Orientation.HORIZONTAL,6);
-        panel.body.append(choices);
-        button(choices,"Confirm",() -> { panel.body.remove(choices); action.run(); });
-        button(choices,"Cancel",() -> panel.close());
+        if(panel.closed||panel.busy)return;
+        io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm(panel.window,prompt,"Confirm",()->{
+            if(!panel.closed&&!panel.busy)action.run();
+        });
     }
 
     private static void showRemote(Box box, ProfileDetails details, String name, String peer) {

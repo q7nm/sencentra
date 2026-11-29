@@ -114,11 +114,10 @@ public final class GtkMainWindow {
     private final Label context = new Label("");
     private final Label actionStatus = new Label("");
     private final Button cancelContext = Button.withLabel("Cancel");
-    private final Button confirm = Button.withLabel("Confirm");
     private final Map<String, Draft> drafts = new LinkedHashMap<>();
     private record Draft(String text, String reply, String edit, String original, String description) {}
     private String replyId, editId, originalDraft, description = "";
-    private Runnable confirmation;
+    private boolean confirmationOpen;
     private boolean actionPending, programmaticChange;
     private long lastInput;
     private Mode mode = Mode.CHATS;
@@ -257,7 +256,6 @@ public final class GtkMainWindow {
         context.setHexpand(true);
         context.setHalign(Align.START);
         contextBar.append(context);
-        contextBar.append(confirm);
         contextBar.append(cancelContext);
         contextBar.setVisible(false);
         chat.append(contextBar);
@@ -278,19 +276,12 @@ public final class GtkMainWindow {
         composeRow.append(sendFile);
         composeRow.append(sendImage);
         chat.append(composeRow);
-        for (Button button : List.of(send, sendFile, sendImage, older, newer, peerDetails, searchChat, confirm, cancelContext)) {
+        for (Button button : List.of(send, sendFile, sendImage, older, newer, peerDetails, searchChat, cancelContext)) {
             button.setFocusOnClick(false);
         }
         send.onClicked(this::submit);
         sendFile.onClicked(() -> chooseFile(false));
         sendImage.onClicked(() -> chooseFile(true));
-        confirm.onClicked(() -> {
-            Runnable action = confirmation;
-            if (action == null || actionPending) return;
-            confirmation = null;
-            updateComposer();
-            action.run();
-        });
         cancelContext.onClicked(() -> {
             cancelAction();
             focusComposer();
@@ -473,7 +464,6 @@ public final class GtkMainWindow {
         if (!Objects.equals(selected, row.peerId())) {
             if (!saveDraft()) return;
             stopTyping();
-            confirmation = null;
             Draft draft = drafts.remove(row.peerId());
             replyId = draft == null ? null : draft.reply();
             editId = draft == null ? null : draft.edit();
@@ -652,11 +642,32 @@ public final class GtkMainWindow {
     }
 
     private void confirmFile(String prompt, Supplier<? extends FileOperations.Operation<?>> operation, String message) {
-        if (actionPending || choosingFile) return;
-        cancelAction();
-        context.setText(prompt);
-        confirmation = () -> fileAction(operation, message);
+        confirmAction(prompt,"Confirm",()->fileAction(operation,message));
+    }
+
+    private void confirmAction(String prompt,String accept,Runnable action) {
+        if(closed.get()||selected==null||actionPending||choosingFile||confirmationOpen)return;
+        String peer=selected;
+        confirmationOpen=true;
         updateComposer();
+        try {
+            io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm(window,prompt,accept,()->{
+                confirmationOpen=false;
+                updateComposer();
+                if(!closed.get()&&Objects.equals(selected,peer)&&!actionPending) {
+                    cancelAction();
+                    action.run();
+                }
+            },()->{
+                confirmationOpen=false;
+                updateComposer();
+                restoreComposerFocus();
+            });
+        } catch(RuntimeException error) {
+            confirmationOpen=false;
+            updateComposer();
+            showActionError("Could not display confirmation.");
+        }
     }
 
     private static Path localPath(org.gnome.gio.File file) {
@@ -667,7 +678,7 @@ public final class GtkMainWindow {
     }
 
     private void chooseFile(boolean compressed) {
-        if (selected == null || actionPending || choosingFile || editId != null || confirmation != null) return;
+        if (selected == null || actionPending || choosingFile || editId != null || confirmationOpen) return;
         String peer = selected, reply = replyId, caption = composeText();
         FileDialog dialog = new FileDialog();
         dialog.setTitle(compressed ? "Choose PNG or JPEG to compress and send" : "Choose file to send as original");
@@ -785,27 +796,25 @@ public final class GtkMainWindow {
     }
 
     private void updateComposer() {
-        boolean enabled = selected != null && !actionPending && !choosingFile;
+        boolean enabled = selected != null && !actionPending && !choosingFile && !confirmationOpen;
         peerDetails.setSensitive(enabled);
         searchChat.setSensitive(enabled);
-        sendFile.setSensitive(enabled && editId == null && confirmation == null);
-        sendImage.setSensitive(enabled && editId == null && confirmation == null);
+        sendFile.setSensitive(enabled && editId == null);
+        sendImage.setSensitive(enabled && editId == null);
         composer.setSensitive(enabled);
         addContact.setSensitive(mode != Mode.DISCOVERED && !actionPending);
         saveContact.setSensitive(!actionPending);
-        send.setSensitive(enabled && !composeText().isBlank() && confirmation == null);
+        send.setSensitive(enabled && !composeText().isBlank());
         send.setLabel(editId == null ? "Send" : "Save edit");
-        confirm.setVisible(confirmation != null);
-        confirm.setSensitive(enabled);
-        cancelContext.setVisible(confirmation != null || editId != null || replyId != null);
+        cancelContext.setVisible(editId != null || replyId != null);
         cancelContext.setSensitive(enabled);
-        if (confirmation == null) context.setText(description);
-        contextBar.setVisible(confirmation != null || editId != null || replyId != null);
+        context.setText(description);
+        contextBar.setVisible(editId != null || replyId != null);
 
     }
 
     private void focusComposer() {
-        if (!closed.get() && selected != null && !actionPending && !choosingFile && !panels.isOpen()) {
+        if (!closed.get() && selected != null && !actionPending && !choosingFile && !confirmationOpen && !panels.isOpen()) {
             composer.grabFocus();
         }
     }
@@ -843,24 +852,18 @@ public final class GtkMainWindow {
 
     private void cancelAction() {
         if (actionPending) return;
-        if (confirmation != null) {
-            confirmation = null;
-        } else {
-            if (editId != null) setComposer(originalDraft == null ? "" : originalDraft);
-            replyId = editId = originalDraft = null;
-            description = "";
-        }
+        if (editId != null) setComposer(originalDraft == null ? "" : originalDraft);
+        replyId = editId = originalDraft = null;
+        description = "";
         updateComposer();
     }
 
     private void chooseDelete(ConversationMessage message, boolean everyone) {
         if (!current(message)) return;
-        cancelAction();
-        context.setText(everyone ? "Delete this message for everyone? Remote deletion is best effort."
-                : "Delete this message from this device?");
-        confirmation = () -> perform(() -> runtime.getChatService().deleteMessage(
-                message.peerId(), message.messageId(), everyone), "Deletion requested.", () -> {});
-        updateComposer();
+        confirmAction(everyone ? "Delete this message for everyone? Remote deletion is best effort."
+                : "Delete this message from this device?","Delete",
+                () -> perform(() -> runtime.getChatService().deleteMessage(
+                        message.peerId(), message.messageId(), everyone), "Deletion requested.", () -> {},true));
     }
 
     private void showActionError(String message) {
@@ -869,7 +872,7 @@ public final class GtkMainWindow {
     }
 
     private void submit() {
-        if (selected == null || actionPending || choosingFile || confirmation != null) return;
+        if (selected == null || actionPending || choosingFile || confirmationOpen) return;
         String text = composeText();
         if (text.isBlank()) return;
         if (text.length() > 262144) {
@@ -940,7 +943,7 @@ public final class GtkMainWindow {
     private void updateTyping() {
         String peer = selected;
         boolean active = peer != null && window.isActive() && !actionPending
-                && !choosingFile && !panels.isOpen() && editId == null && lastInput != 0
+                && !choosingFile && !confirmationOpen && !panels.isOpen() && editId == null && lastInput != 0
                 && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
         activity.updateTyping(active ? peer : null);
     }

@@ -22,6 +22,13 @@ public final class NetworkSettingsPage {
         this.form=form;this.panel=form.panel();this.runtime=form.runtime();this.changed=form.changed();
     }
 
+    private record ConnectionView(String bind,int port,String host,int connected,int known,int routes,boolean lanRunning) {}
+
+    private ConnectionView connection() throws Exception {
+        return new ConnectionView(runtime.getBindHost(),runtime.getPort(),runtime.getAdvertisedHost(),
+                runtime.getConnectedPeerCount(),runtime.getKnownPeerCount(),runtime.getRouteCount(),runtime.isLanDiscoveryRunning());
+    }
+
     private record NetworkView(NetworkPreferences preferences, boolean lan, boolean lanRunning,
                                int port, String bind, String host, int connected, int known, int routes) {}
 
@@ -29,16 +36,19 @@ public final class NetworkSettingsPage {
         form.page("Network");
         form.section("Startup recovery");
         form.button("Reset saved startup network settings",() ->
-                panel.run(() -> { runtime.setNetworkPreferences(NetworkPreferences.defaults()); return null; },
-                        ignored -> { show(); panel.status.setText("Defaults saved for next start."); }));
+                form.confirm("Reset saved startup network settings to defaults? Changes apply on restart.","Reset",()->
+                        panel.run(() -> { runtime.setNetworkPreferences(NetworkPreferences.defaults()); return null; },
+                                ignored -> { show(); panel.status.setText("Defaults saved for next start."); })));
         panel.run(() -> new NetworkView(runtime.getNetworkPreferences(),runtime.isLanDiscoveryEnabled(),
                 runtime.isLanDiscoveryRunning(),runtime.getPort(),runtime.getBindHost(),runtime.getAdvertisedHost(),
                 runtime.getConnectedPeerCount(),runtime.getKnownPeerCount(),runtime.getRouteCount()), view -> {
             form.section("Current connection");
             form.info("Current listener");
-            form.append(copyableLabel(view.bind()+" · TCP "+view.port()));
+            Label listener=copyableLabel(view.bind()+" · TCP "+view.port());
+            form.append(listener);
             form.info("Advertised addresses");
-            form.append(copyableLabel(view.host()));
+            Label addresses=copyableLabel(view.host());
+            form.append(addresses);
             Box metrics=new Box(Orientation.HORIZONTAL,8);
             metrics.setHomogeneous(true);
             metrics.append(SettingsMetrics.metric("Connected",view.connected()));
@@ -46,7 +56,25 @@ public final class NetworkSettingsPage {
             metrics.append(SettingsMetrics.metric("Routes",view.routes()));
             form.append(metrics);
             var lan = form.toggle("Discover nodes on the local network",view.lan());
-            form.info(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
+            Label discovery=label(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
+            form.append(discovery);
+            Label freshness=label("Updates automatically every 3 seconds");
+            freshness.addCssClass("dim-label");
+            form.append(freshness);
+            ConnectionView[] previous={new ConnectionView(view.bind(),view.port(),view.host(),view.connected(),view.known(),view.routes(),view.lanRunning())};
+            panel.watchValue(metrics,3000,this::connection,value->{
+                if(!value.equals(previous[0])) {
+                    previous[0]=value;
+                    listener.setText(value.bind()+" · TCP "+value.port());
+                    addresses.setText(value.host());
+                    clear(metrics);
+                    metrics.append(SettingsMetrics.metric("Connected",value.connected()));
+                    metrics.append(SettingsMetrics.metric("Known nodes",value.known()));
+                    metrics.append(SettingsMetrics.metric("Routes",value.routes()));
+                    discovery.setText(value.lanRunning()?"LAN discovery running":"LAN discovery not running");
+                }
+                freshness.setText("Updates automatically every 3 seconds");
+            },()->freshness.setText("Network statistics unavailable; retrying automatically"));
             form.button("Apply LAN discovery",() -> {
                 boolean enabled = lan.getActive();
                 panel.run(() -> { runtime.setLanDiscoveryEnabled(enabled); return null; },

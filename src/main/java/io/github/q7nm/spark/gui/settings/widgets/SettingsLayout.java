@@ -74,6 +74,7 @@ public final class SettingsLayout {
                     padding: 4px 8px;
                 }
                 .spark-settings .spark-usage progress {
+                    min-width: 0;
                     min-height: 8px;
                     border-radius: 5px;
                 }

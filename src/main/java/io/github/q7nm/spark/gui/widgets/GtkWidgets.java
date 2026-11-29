@@ -43,6 +43,60 @@ public final class GtkWidgets {
         return button;
     }
 
+    public static void confirm(Window parent,String prompt,String accept,Runnable action) {
+        confirm(parent,prompt,accept,action,()->{});
+    }
+
+    public static void confirm(Window parent,String prompt,String accept,Runnable action,Runnable cancelled) {
+        Window dialog=new Window();
+        dialog.setTitle("Confirm action");
+        dialog.setTransientFor(parent);
+        dialog.setModal(true);
+        dialog.setDestroyWithParent(true);
+        dialog.setResizable(false);
+        dialog.setDefaultSize(420,-1);
+        Box content=new Box(Orientation.VERTICAL,16);
+        content.setMarginTop(20);content.setMarginBottom(20);
+        content.setMarginStart(20);content.setMarginEnd(20);
+        Label heading=label("Confirm action");
+        heading.addCssClass("title-2");
+        content.append(heading);
+        content.append(label(prompt));
+        Box actions=new Box(Orientation.HORIZONTAL,8);
+        actions.setHalign(Align.END);
+        boolean[] accepted={false},finished={false};
+        Button cancel=button(actions,"Cancel",dialog::close);
+        cancel.addCssClass("destructive-action");
+        Button agree=button(actions,accept,()->{
+            if(finished[0])return;
+            accepted[0]=true;
+            dialog.close();
+            action.run();
+        });
+        agree.addCssClass("suggested-action");
+        content.append(actions);
+        dialog.setChild(content);
+        dialog.setDefaultWidget(cancel);
+        EventControllerKey keys=new EventControllerKey();
+        keys.onKeyPressed((key,code,modifiers)->{
+            if(key==0xff1b) {
+                dialog.close();
+                return true;
+            }
+            return false;
+        });
+        dialog.addController(keys);
+        dialog.onCloseRequest(()->{
+            if(!finished[0]) {
+                finished[0]=true;
+                if(!accepted[0]) cancelled.run();
+            }
+            return false;
+        });
+        dialog.present();
+        cancel.grabFocus();
+    }
+
     public static DropDown choices(String... options) {
         StringList model=new StringList();
         for(String option:options) model.append(java.util.Objects.requireNonNull(option));

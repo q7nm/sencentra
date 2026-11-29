@@ -32,21 +32,22 @@ public final class SettingsMetrics {
     }
 
     public static Box usage(String title,long used,long limit) {
+        return usage(title,used,limit,true);
+    }
+
+    public static Box usage(String title,long used,long limit,boolean warnAtLimit) {
         Box box=new Box(Orientation.VERTICAL,6);
         box.append(detail(title,SettingsForm.size(used)+" / "+SettingsForm.size(limit)));
-        if(limit<=0) {
-            box.append(label(used>0?"Quota disabled; existing data remains":"Quota disabled"));
-            return box;
-        }
-        double ratio=Math.max(0,used/(double)limit);
+        double ratio=limit>0?Math.max(0,used/(double)limit):0;
         ProgressBar bar=new ProgressBar();
         bar.addCssClass("spark-usage");
-        if(ratio>=0.95)bar.addCssClass("error");
-        else if(ratio>=0.8)bar.addCssClass("warning");
+        if(warnAtLimit&&ratio>=0.95)bar.addCssClass("error");
+        else if(warnAtLimit&&ratio>=0.8)bar.addCssClass("warning");
         bar.setFraction(Math.min(1,ratio));
         bar.setHexpand(true);
         box.append(bar);
-        Label percent=label(String.format(Locale.ROOT,"%.1f%% used",ratio*100));
+        Label percent=label(limit>0?String.format(Locale.ROOT,"%.1f%% used",ratio*100):
+                used>0?"No capacity; existing data remains":"No capacity");
         percent.addCssClass("dim-label");
         box.append(percent);
         return box;

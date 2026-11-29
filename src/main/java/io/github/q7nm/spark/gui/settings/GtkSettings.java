@@ -28,22 +28,27 @@ public final class GtkSettings {
         panel.navigation.append(title);
         add("Network","network-wired-symbolic",new NetworkSettingsPage(form)::show);
         add("Privacy","changes-prevent-symbolic",new PrivacySettingsPage(form)::show);
-        add("Notifications","preferences-system-notifications-symbolic",new NotificationsSettingsPage(form)::show);
-        add("Relay","network-transmit-receive-symbolic",new RelaySettingsPage(form)::show);
+        add("Notifications","notification-active-symbolic",new NotificationsSettingsPage(form)::show,"notifications-symbolic","notification-symbolic","bell-symbolic","alarm-symbolic","notification-active","preferences-desktop-notification","dialog-information-symbolic");
+        add("Relay","network-transmit-receive-symbolic",new RelaySettingsPage(form)::show,"network-workgroup-symbolic","network-server-symbolic","network-transmit-receive","network-workgroup","network-server","network-wired-symbolic");
         add("Files and storage","drive-harddisk-symbolic",new StorageSettingsPage(form)::show);
         add("Backups","document-save-symbolic",()->new BackupSettingsPage(panel,runtime).show());
         add("Security","security-high-symbolic",new SecuritySettingsPage(form)::show);
         select(sections.keySet().iterator().next());
     }
-    private void add(String title,String iconName,Runnable page) {
+    private void add(String title,String iconName,Runnable page,String... alternatives) {
         Button button=new Button();
         Label caption=label(title);
         caption.setXalign(0);
         caption.setHexpand(true);
         Box row=new Box(Orientation.HORIZONTAL,10);
         var theme=IconTheme.getForDisplay(panel.window.getDisplay());
-        Image icon=Image.fromIconName(theme.hasIcon(iconName)?iconName:
-                theme.hasIcon("preferences-system-symbolic")?"preferences-system-symbolic":null);
+        String chosen=iconName;
+        if(!theme.hasIcon(chosen)) {
+            for(String alternative:alternatives) {
+                if(theme.hasIcon(alternative)) { chosen=alternative; break; }
+            }
+        }
+        Image icon=Image.fromIconName(theme.hasIcon(chosen)?chosen:"image-missing-symbolic");
         icon.setPixelSize(18);
         icon.setSizeRequest(18,18);
         row.append(icon);

@@ -106,6 +106,12 @@ public final class SettingsForm {
         note.addCssClass("dim-label");
         append(note);
     }
+    public void confirm(String prompt,String accept,Runnable action) {
+        if(panel.closed||panel.busy)return;
+        io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm(panel.window,prompt,accept,()->{
+            if(!panel.closed&&!panel.busy)action.run();
+        });
+    }
     public void invalid(){panel.status.setText("Invalid value. Check units and limits.");}
     public void saved(String text){changed.run();panel.status.setText(text);}
     public static long quantity(Entry input,long multiplier,long maximum) {

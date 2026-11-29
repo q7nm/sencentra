@@ -80,49 +80,49 @@ public final class GtkRestoreWindow {
         CheckButton replace=new CheckButton();
         replace.setChild(label("Allow replacing an existing profile (retained separately)"));
         body.append(replace);
-        CheckButton confirmed=new CheckButton();
-        confirmed.setChild(label("I confirm restoration of the selected backup"));
-        body.append(confirmed);
         button(body,"Restore",() -> {
             if(busy||restored)return;
             boolean recover=useRecovery.getActive(), replaceExisting=replace.getActive();
-            if(archive==null||!confirmed.getActive()||recover&&recovery==null){
-                status.setText("Select the archive and confirm restoration.");return;
+            if(archive==null||recover&&recovery==null){
+                status.setText("Select the required archive and recovery key.");return;
             }
-            char[] secret=recover?null:password.getText().toCharArray();
-            char[] next=recover?newPassword.getText().toCharArray():null;
-            char[] repeated=recover?repeat.getText().toCharArray():null;
-            password.setText("");newPassword.setText("");repeat.setText("");
-            if(recover&&(next==null||next.length<8||!Arrays.equals(next,repeated))){
-                wipe(next);wipe(repeated);status.setText("New passwords must match and have at least 8 characters.");return;
-            }
-            wipe(repeated);
-            Path file=archive,key=recover?recovery:null;
-            busy=true;body.setSensitive(false);status.setText("Verifying and restoring backup…");
-            try {
-                worker.execute(() -> {
-                    io.github.q7nm.spark.backup.BackupRestore.Result result=null;
-                    try { result=restore.restore(file,secret,key,next,replaceExisting); }
-                    catch(Exception ignored) {}
-                    finally { wipe(secret);wipe(next); }
-                    var restoredProfile=result;
-                    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,() -> {
-                        busy=false;body.setSensitive(true);
-                        if(restoredProfile==null)status.setText("Restore failed. Check credentials, archive, disk space and whether a previous profile is already retained.");
-                        else {
-                            restored=true;clear(body);
-                            body.append(label("Profile restored. Unlock it using the backup password or the new password."));
-                            if(restoredProfile.previousProfile()!=null){
-                                body.append(label("Previous profile retained at:"));
-                                body.append(copyableLabel(restoredProfile.previousProfile().toString()));
+            confirm(window,replaceExisting?"Restore the backup and retain the existing profile separately? Never operate both copies of the same identity.":"Restore the selected encrypted backup? An existing profile will not be replaced.","Restore",()->{
+                if(busy||closed||restored)return;
+                char[] secret=recover?null:password.getText().toCharArray();
+                char[] next=recover?newPassword.getText().toCharArray():null;
+                char[] repeated=recover?repeat.getText().toCharArray():null;
+                password.setText("");newPassword.setText("");repeat.setText("");
+                if(recover&&(next==null||next.length<8||!Arrays.equals(next,repeated))){
+                    wipe(next);wipe(repeated);status.setText("New passwords must match and have at least 8 characters.");return;
+                }
+                wipe(repeated);
+                Path file=archive,key=recover?recovery:null;
+                busy=true;body.setSensitive(false);status.setText("Verifying and restoring backup…");
+                try {
+                    worker.execute(() -> {
+                        io.github.q7nm.spark.backup.BackupRestore.Result result=null;
+                        try { result=restore.restore(file,secret,key,next,replaceExisting); }
+                        catch(Exception ignored) {}
+                        finally { wipe(secret);wipe(next); }
+                        var restoredProfile=result;
+                        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,() -> {
+                            busy=false;body.setSensitive(true);
+                            if(restoredProfile==null)status.setText("Restore failed. Check credentials, archive, disk space and whether a previous profile is already retained.");
+                            else {
+                                restored=true;clear(body);
+                                body.append(label("Profile restored. Unlock it using the backup password or the new password."));
+                                if(restoredProfile.previousProfile()!=null){
+                                    body.append(label("Previous profile retained at:"));
+                                    body.append(copyableLabel(restoredProfile.previousProfile().toString()));
+                                }
+                                button(body,"Return to unlock",window::close);
+                                status.setText("Restore complete.");
                             }
-                            button(body,"Return to unlock",window::close);
-                            status.setText("Restore complete.");
-                        }
-                        return false;
+                            return false;
+                        });
                     });
-                });
-            } catch(RuntimeException error){wipe(secret);wipe(next);busy=false;body.setSensitive(true);status.setText("Could not start restore.");}
+                } catch(RuntimeException error){wipe(secret);wipe(next);busy=false;body.setSensitive(true);status.setText("Could not start restore.");}
+            });
         });
         button(body,"Cancel",window::close);
         window.present();
