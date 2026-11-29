@@ -1,6 +1,8 @@
 package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.gui.settings.GtkSettings;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
+import io.github.q7nm.spark.gui.widgets.AvatarView;
+import io.github.q7nm.spark.gui.widgets.AvatarImages;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
@@ -25,7 +27,7 @@ import java.time.Instant;
 public final class GtkPanels {
     public record Jump(String peer, String label, int offset, String messageId) {}
     private record Self(String name, ProfileDetails details) {}
-    private record ContactView(DirectoryEntry entry, ProfileDetails profile, boolean blocked, ConversationState state) {}
+    private record ContactView(DirectoryEntry entry, boolean blocked, ConversationState state) {}
     private final ApplicationWindow parent;
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -246,11 +248,10 @@ public final class GtkPanels {
                     changed.run(); panel.status.setText("Details saved.");
                 });
             });
-            Picture avatar = new Picture();
-            avatar.setSizeRequest(120,120);
-            avatar.setHalign(Align.START);
-            avatar(avatar,details.avatar(),self.name(),runtime.getNodeId());
-            panel.body.append(avatar);
+            AvatarView avatar = new AvatarView(96);
+            avatar.widget().setHalign(Align.START);
+            setProfileAvatar(avatar,details.avatar(),self.name(),runtime.getNodeId());
+            panel.body.append(avatar.widget());
             button(panel.body,"Choose avatar…",() -> {
                 if (panel.busy || panel.closed) return;
                 FileDialog dialog = new FileDialog();
@@ -272,12 +273,12 @@ public final class GtkPanels {
                     if (selected == null || panel.closed) return;
                     Path path = selected;
                     panel.run(() -> runtime.getProfileService().importAvatar(path), saved -> {
-                        avatar(avatar,saved.avatar(),name.getText(),runtime.getNodeId()); changed.run(); panel.status.setText("Avatar saved.");
+                        setProfileAvatar(avatar,saved.avatar(),name.getText(),runtime.getNodeId()); changed.run(); panel.status.setText("Avatar saved.");
                     });
                 });
             });
             button(panel.body,"Remove avatar",() -> panel.run(() -> runtime.getProfileService().clearAvatar(), saved -> {
-                avatar(avatar,saved.avatar(),name.getText(),runtime.getNodeId()); changed.run(); panel.status.setText("Avatar removed.");
+                setProfileAvatar(avatar,saved.avatar(),name.getText(),runtime.getNodeId()); changed.run(); panel.status.setText("Avatar removed.");
             }));
             panel.body.append(label("Node ID"));
             panel.body.append(copyableLabel(runtime.getNodeId()));
@@ -288,30 +289,25 @@ public final class GtkPanels {
         Panel panel = open("Contact and conversation");
         if (panel == null) return;
         panel.run(() -> new ContactView(runtime.getContactService().getEntry(peer),
-                runtime.getCachedPeerProfile(peer).orElse(null), runtime.getBlockedPeers().contains(peer),
+                runtime.getBlockedPeers().contains(peer),
                 runtime.getChatService().conversationState(peer)), view -> {
             DirectoryEntry entry = view.entry();
             panel.body.append(label(entry.label()));
             panel.body.append(copyableLabel(peer));
             panel.body.append(label(entry.directlyConnected() ? "Directly connected" : "Not directly connected"));
-            Box remote = new Box(Orientation.VERTICAL,4);
-            panel.body.append(remote);
-            final ProfileDetails[] shown = {view.profile()};
-            showRemote(remote,shown[0],entry.label(),peer);
-            if (!view.blocked()) refreshRemoteProfile(panel,remote,peer,entry.label(),shown);
+            RemoteProfileView remote=new RemoteProfileView(peer,entry.label());
+            panel.body.append(remote.widget());
+            remote.update(runtime.observePeerProfile(peer));
+            if (!view.blocked()) refreshRemoteProfile(panel,remote,peer);
             GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 3000, () -> {
                 if (panel.closed) return false;
-                var cached = runtime.getCachedPeerProfile(peer).orElse(null);
-                if (cached != shown[0]) {
-                    shown[0] = cached;
-                    showRemote(remote,cached,entry.label(),peer);
-                }
+                remote.update(runtime.observePeerProfile(peer));
                 return true;
             });
             GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,15000,()->{
                 if(panel.closed)return false;
                 if(!panel.busy&&!runtime.getBlockedPeers().contains(peer))
-                    refreshRemoteProfile(panel,remote,peer,entry.label(),shown);
+                    refreshRemoteProfile(panel,remote,peer);
                 return true;
             });
             Entry nickname = entry(panel.body,"Local nickname",entry.nickname(),64);
@@ -362,7 +358,7 @@ public final class GtkPanels {
         });
     }
 
-    private void refreshRemoteProfile(Panel panel, Box remote, String peer, String name, ProfileDetails[] shown) {
+    private void refreshRemoteProfile(Panel panel, RemoteProfileView remote, String peer) {
         if (panel.closed || panel.profilePending) return;
         panel.profilePending = true;
         try {
@@ -370,10 +366,7 @@ public final class GtkPanels {
                 try {
                     runtime.requestPeerProfile(peer).whenComplete((result,error) -> GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                         panel.profilePending = false;
-                        if (!panel.closed && error == null) {
-                            shown[0] = result.orElse(null);
-                            showRemote(remote,shown[0],name,peer);
-                        }
+                        if (!panel.closed && error == null)remote.update(runtime.observePeerProfile(peer));
                         return false;
                     }));
                 } catch (RuntimeException exception) {
@@ -390,16 +383,10 @@ public final class GtkPanels {
         });
     }
 
-    private static void showRemote(Box box, ProfileDetails details, String name, String peer) {
-        clear(box);
-        Picture avatar = new Picture();
-        avatar.setSizeRequest(100,100);
-        avatar.setHalign(Align.START);
-        avatar(avatar,details == null ? null : details.avatar(),name,peer);
-        box.append(avatar);
-        if (details == null) { box.append(label("No shared profile available.")); return; }
-        if (details.status() != null) box.append(label(details.status()));
-        if (details.description() != null) box.append(label(details.description()));
+    private static void setProfileAvatar(AvatarView avatar,byte[] bytes,String name,String peer){
+        try{
+            avatar.setImage(AvatarImages.render(bytes,name,peer));
+        }catch(Exception ignored){}
     }
 
     public void forward(ConversationMessage message) {

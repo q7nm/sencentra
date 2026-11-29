@@ -667,6 +667,10 @@ public final class NodeRuntime implements AutoCloseable {
         return profileExchange.cached(peerId);
     }
 
+    public io.github.q7nm.spark.app.profile.ProfileCache.Observation observePeerProfile(String peerId) {
+        return profileExchange.observe(peerId);
+    }
+
     public io.github.q7nm.spark.app.profile.ProfileService getProfileService() {
         return profileService;
     }

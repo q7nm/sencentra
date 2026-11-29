@@ -21,14 +21,12 @@ import java.util.function.Supplier;
 
 public final class ProfileExchange implements AutoCloseable {
     private static final long REQUEST_TTL=TimeUnit.SECONDS.toNanos(30);
-    private static final long CACHE_TTL=TimeUnit.MINUTES.toNanos(5);
     private static final long PEER_INTERVAL=TimeUnit.SECONDS.toNanos(5);
-    private static final int MAX_PENDING=16,MAX_CACHE=64,MAX_RECENT=256;
+    private static final int MAX_PENDING=16,MAX_RECENT=256;
     private static final int MAX_REPLIES=12;
     private static final long REPLY_WINDOW=TimeUnit.SECONDS.toNanos(10);
 
     private record Pending(String id,long time,CompletableFuture<Optional<ProfileDetails>> future) {}
-    private record Cached(ProfileDetails value,long time) {}
 
     private final NodeIdentity identity;
     private final ProfileService profile;
@@ -41,7 +39,7 @@ public final class ProfileExchange implements AutoCloseable {
     private final EncryptionService encryption=new EncryptionService();
     private final MessageSignatureService signatures=new MessageSignatureService();
     private final Map<String,Pending> pending=new HashMap<>();
-    private final LinkedHashMap<String,Cached> cache=new LinkedHashMap<>(16,0.75f,true);
+    private final ProfileCache cache=new ProfileCache(256,8192);
     private final Map<String,Long> recent=new HashMap<>();
     private final Map<String,Long> requested=new HashMap<>();
     private final ArrayDeque<Long> replies=new ArrayDeque<>();
@@ -105,14 +103,12 @@ public final class ProfileExchange implements AutoCloseable {
     }
 
     public synchronized Optional<ProfileDetails> cached(String peer) {
-        if(blocked(peer)) { cache.remove(peer); return Optional.empty(); }
-        var item=cache.get(peer);
-        if(item==null) return Optional.empty();
-        if(System.nanoTime()-item.time()>=CACHE_TTL) {
-            cache.remove(peer);
-            return Optional.empty();
-        }
-        return Optional.of(item.value());
+        return observe(peer).details();
+    }
+
+    public synchronized ProfileCache.Observation observe(String peer) {
+        if(blocked(peer))cache.update(peer,Optional.empty());
+        return cache.observe(peer);
     }
 
     public void receive(Packet packet) {
@@ -156,18 +152,15 @@ public final class ProfileExchange implements AutoCloseable {
         Optional<ProfileDetails> result;
         try { result=ProfileWire.decode(plain); }
         finally { Arrays.fill(plain,(byte)0); }
+        boolean updated;
         synchronized(this) {
             if(!active(packet.sourceId(),item)) return;
             if(blocked(packet.sourceId())) result=Optional.empty();
             pending.remove(packet.sourceId());
-            cache.remove(packet.sourceId());
-            if(result.isPresent()) {
-                cache.put(packet.sourceId(),new Cached(result.get(),System.nanoTime()));
-                while(cache.size()>MAX_CACHE) cache.remove(cache.keySet().iterator().next());
-            }
+            updated=cache.update(packet.sourceId(),result);
         }
         item.future().complete(result);
-        try { changed.run(); } catch(RuntimeException ignored) {}
+        if(updated)try { changed.run(); } catch(RuntimeException ignored) {}
     }
 
     private void send(String peer,String id,PacketType type,byte[] plain,List<String> path) throws Exception {
@@ -232,7 +225,6 @@ public final class ProfileExchange implements AutoCloseable {
 
     public void expire() {
         var expired=new ArrayList<Pending>();
-        boolean changedCache;
         synchronized(this) {
             long now=System.nanoTime();
             pending.entrySet().removeIf(e->{
@@ -240,10 +232,8 @@ public final class ProfileExchange implements AutoCloseable {
                 expired.add(e.getValue());
                 return true;
             });
-            changedCache=cache.entrySet().removeIf(e->now-e.getValue().time()>=CACHE_TTL);
         }
         for(var item:expired) item.future().completeExceptionally(new TimeoutException("Profile request timed out"));
-        if(changedCache) try { changed.run(); } catch(RuntimeException ignored) {}
     }
 
     @Override public void close() {

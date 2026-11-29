@@ -17,6 +17,20 @@ public record ProfileDetails(String description, String status, byte[] avatar,
         return avatar==null?null:avatar.clone();
     }
 
+    public boolean hasAvatar(){return avatar!=null;}
+
+    @Override public boolean equals(Object other){
+        return other instanceof ProfileDetails value
+                && java.util.Objects.equals(description,value.description)
+                && java.util.Objects.equals(status,value.status)
+                && java.util.Arrays.equals(avatar,value.avatar)
+                && visibility==value.visibility&&revision==value.revision;
+    }
+
+    @Override public int hashCode(){
+        return 31*java.util.Objects.hash(description,status,visibility,revision)+java.util.Arrays.hashCode(avatar);
+    }
+
     public static ProfileDetails defaults() {
         return new ProfileDetails(null,null,null,Visibility.CONTACTS,0);
     }

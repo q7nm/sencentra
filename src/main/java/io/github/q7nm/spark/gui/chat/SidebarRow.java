@@ -3,7 +3,7 @@ package io.github.q7nm.spark.gui.chat;
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
-import org.gnome.gdk.Texture;
+import io.github.q7nm.spark.gui.widgets.AvatarView;
 import org.gnome.gtk.*;
 import org.gnome.pango.EllipsizeMode;
 import java.time.Instant;
@@ -14,18 +14,16 @@ import java.util.function.Consumer;
 
 final class SidebarRow {
     final Button button=new Button();
-    final Picture avatar=new Picture();
+    private final AvatarView avatar=new AvatarView(44);
     final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
     final Image pin=SparkIcons.create(SparkIcons.Kind.PIN);
     private final Revealer unreadReveal=new Revealer();
     private Row row;
     private Consumer<Row> action;
-    private byte[] currentAvatar;
     SidebarRow(){
         button.addCssClass("spark-sidebar-row");button.setHexpand(true);
         Box content=new Box(Orientation.HORIZONTAL,10);
-        avatar.setSizeRequest(44,44);avatar.setValign(Align.CENTER);avatar.setHalign(Align.CENTER);
-        content.append(avatar);
+        content.append(avatar.widget());
         Box labels=new Box(Orientation.VERTICAL,5);labels.setHexpand(true);
         Box upper=new Box(Orientation.HORIZONTAL,6);
         compact(title);title.setHexpand(true);title.addCssClass("heading");upper.append(title);
@@ -50,7 +48,7 @@ final class SidebarRow {
         unreadReveal.setRevealChild(value.unread()>0);
         if(value.connected())detail.addCssClass("spark-connected");else detail.removeCssClass("spark-connected");
         button.setTooltipText(value.label()+"\n"+value.peerId());
-        if(currentAvatar!=value.avatar()){currentAvatar=value.avatar();picture(avatar,currentAvatar);}
+        avatar.setImage(value.avatar());
     }
 
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm");
@@ -59,11 +57,6 @@ final class SidebarRow {
     private static void compact(Label label){
         label.setHalign(Align.START);label.setEllipsize(EllipsizeMode.END);
         label.setWidthChars(1);
-    }
-
-    private static void picture(Picture picture,byte[] png){
-        try{picture.setPaintable(png==null?null:Texture.fromBytes(png));}
-        catch(Exception error){picture.setPaintable(null);}
     }
 
     private static String time(long millis){

@@ -2,7 +2,7 @@ package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
-import org.gnome.gdk.Texture;
+import io.github.q7nm.spark.gui.widgets.AvatarView;
 import org.gnome.gtk.*;
 import org.gnome.pango.EllipsizeMode;
 import java.util.LinkedHashMap;
@@ -26,9 +26,8 @@ final class ChatSidebar {
     private final Label self=new Label("");
     private final Label connection=new Label("");
     private final Label page=new Label("");
-    private final Picture selfPicture=new Picture();
+    private final AvatarView selfPicture=new AvatarView(44);
     private final Box pagination=new Box(Orientation.HORIZONTAL,6);
-    private byte[] selfAvatar;
     private String currentMode="";
     private boolean actionsEnabled=true;
     final Entry search=new Entry();
@@ -105,8 +104,7 @@ final class ChatSidebar {
         Button profileButton=new Button();profileButton.addCssClass("spark-sidebar-action");
         profileButton.setHexpand(true);profileButton.setTooltipText("My profile");
         Box profileRow=new Box(Orientation.HORIZONTAL,8);
-        selfPicture.setSizeRequest(44,44);selfPicture.setHalign(Align.CENTER);selfPicture.setValign(Align.CENTER);
-        profileRow.append(selfPicture);
+        profileRow.append(selfPicture.widget());
         Box labels=new Box(Orientation.VERTICAL,3);labels.setHexpand(true);
         compact(self);self.addCssClass("heading");labels.append(self);
         compact(connection);connection.addCssClass("dim-label");labels.append(connection);
@@ -171,7 +169,7 @@ final class ChatSidebar {
 
     void profile(String name,byte[] avatar){
         self.setText(name==null||name.isBlank()?"Local profile":name);
-        if(selfAvatar!=avatar){selfAvatar=avatar;picture(selfPicture,avatar);}
+        selfPicture.setImage(avatar);
     }
 
     void connection(int count,int port){
@@ -203,11 +201,6 @@ final class ChatSidebar {
 
     private static void selectedClass(Button button,boolean selected){
         if(selected)button.addCssClass("spark-selected");else button.removeCssClass("spark-selected");
-    }
-
-    private static void picture(Picture picture,byte[] png){
-        try{picture.setPaintable(png==null?null:Texture.fromBytes(png));}
-        catch(Exception error){picture.setPaintable(null);}
     }
 
     private static void installStyle(Window window){

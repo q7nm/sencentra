@@ -3,11 +3,10 @@ package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.widgets.AvatarImages;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
-import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.PeerAvatarCache;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.util.Locale;
-import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
@@ -21,7 +20,7 @@ final class ContactPreview {
     private final AvatarView picture=new AvatarView(48);
     private final Label status=label("Enter a Node ID");
     private final byte[] placeholder;
-    private byte[] shown;
+    private final PeerAvatarCache avatars=new PeerAvatarCache(96);
     private String node="";
     private long generation,attempted=-1;
     private boolean networkPending,known,manualName,changingName;
@@ -32,7 +31,6 @@ final class ContactPreview {
         try{empty=AvatarImages.render(null,null,null,96);}
         catch(Exception error){empty=null;}
         placeholder=empty;
-        shown=placeholder;
         picture.setImage(placeholder);
         root.append(picture.widget());
         Box labels=new Box(Orientation.VERTICAL,3);
@@ -93,12 +91,13 @@ final class ContactPreview {
             worker.execute(()->{
                 try{
                     var entry=runtime.getContactService().getEntry(peer);
-                    var profile=runtime.getCachedPeerProfile(peer).orElse(null);
-                    boolean found=entry.discovered()||entry.directlyConnected()||profile!=null;
+                    var observation=runtime.observePeerProfile(peer);
+                    var profile=observation.details().orElse(null);
+                    boolean found=entry.discovered()||entry.directlyConnected()||profile!=null||observation.avatarKnown();
                     String display=entry.displayName();
                     if(entry.nickname()!=null&&!entry.nickname().isBlank())display=entry.nickname();
                     if(peer.equals(display))display=null;
-                    byte[] avatar=found?AvatarImages.render(profile==null?null:profile.avatar(),display,peer,96):placeholder;
+                    byte[] avatar=found?avatars.peer(peer,display,observation):placeholder;
                     Result result=new Result(display,found,profile!=null,avatar);
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                         if(current(expected,peer))apply(expected,peer,result,allowNetwork);
@@ -129,10 +128,7 @@ final class ContactPreview {
     }
 
     private void showAvatar(byte[] avatar){
-        if(Arrays.equals(shown,avatar))return;
-        shown=avatar;
         picture.setImage(avatar);
-        GtkMotion.fadeIn(picture.widget(),GtkMotion.SHORT);
     }
 
     private void request(long expected,String peer){

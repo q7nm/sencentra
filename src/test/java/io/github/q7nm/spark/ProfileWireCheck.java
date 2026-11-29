@@ -56,6 +56,26 @@ public final class ProfileWireCheck {
         check(Arrays.equals(response,encryption.decrypt(receiver,id,source,destination,encrypted)),"Encrypted profile mismatch");
         encrypted[encrypted.length-1]^=1;
         check(!signatures.verify(owner.getPublic(),id,source,destination,encrypted,sig),"Tampered profile accepted");
-        System.out.println("SPARK profile wire privacy and challenge signature checks passed");
+        var cache=new ProfileCache(1,8);
+        var photo=new ProfileDetails(null,null,new byte[]{1,2,3},ProfileDetails.Visibility.LOCAL,1);
+        var same=new ProfileDetails(null,null,new byte[]{1,2,3},ProfileDetails.Visibility.LOCAL,1);
+        check(cache.update(source,Optional.of(photo)),"Initial profile not published");
+        check(!cache.update(source,Optional.of(same)),"Identical profile published again");
+        check(cache.observe(source).details().orElseThrow()==photo,"Identical profile replaced cached instance");
+        check(cache.update(destination,Optional.of(profile)),"Other profile not published");
+        check(cache.observe(source).details().isEmpty()&&cache.observe(source).avatarKnown()
+                &&!cache.observe(source).avatarAbsent(),"Evicted photo treated as deletion");
+        check(cache.update(source,Optional.of(new ProfileDetails(null,null,null,ProfileDetails.Visibility.LOCAL,2))),
+                "Avatar removal not published");
+        cache.update(destination,Optional.of(profile));
+        check(cache.observe(source).avatarAbsent()&&!cache.observe(source).withdrawn(),"Removal lost on eviction");
+        check(cache.update(source,Optional.empty()),"Privacy withdrawal not published");
+        check(cache.observe(source).withdrawn()&&cache.observe(source).avatarAbsent(),"Withdrawal not retained");
+        check(!cache.update(source,Optional.empty()),"Repeated withdrawal published");
+        cache.update(source,Optional.of(photo));
+        check(cache.observe(source).avatarKnown()&&!cache.observe(source).avatarAbsent(),"New avatar not restored");
+        cache.clear();
+        check(!cache.observe(source).avatarKnown()&&!cache.observe(source).avatarAbsent(),"Cache clear retained state");
+        System.out.println("SPARK profile wire privacy, challenge signature and confirmed avatar cache checks passed");
     }
 }
