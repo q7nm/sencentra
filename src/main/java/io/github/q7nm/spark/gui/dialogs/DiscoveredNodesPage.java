@@ -17,8 +17,9 @@ import java.util.function.Consumer;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 final class DiscoveredNodesPage {
-    private static final int PAGE_SIZE=30;
-    private record Request(String query,int offset){}
+    private static final int BATCH_SIZE=30;
+    private static final double PREFETCH_DISTANCE=160;
+    private record Request(String query,int limit,long generation){}
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -26,15 +27,15 @@ final class DiscoveredNodesPage {
     private final Box root=new Box(Orientation.VERTICAL,12);
     private final Box rows=new Box(Orientation.VERTICAL,0);
     private final Entry search=FormFields.input("","Search by name or Node ID",256);
-    private final Label status=label(""),page=label("");
-    private final Button previous=new Button(),next=new Button();
+    private final Label status=label("");
+    private final ScrolledWindow scroll=new ScrolledWindow();
     private final LinkedHashMap<String,NodeRow> views=new LinkedHashMap<>();
     private static CssProvider styles;
     private List<DirectoryEntry> renderedEntries=List.of();
     private Request rendered;
-    private int offset;
-    private long revision;
-    private boolean active,loading,more;
+    private int limit=BATCH_SIZE;
+    private long generation;
+    private boolean active,loading,more,failed,checkQueued,rendering;
 
     DiscoveredNodesPage(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Runnable back,Consumer<DirectoryEntry> selected){
         this.panel=panel;this.runtime=runtime;this.worker=worker;this.selected=selected;
@@ -50,26 +51,23 @@ final class DiscoveredNodesPage {
         root.append(search);
         Label description=label("Choose a known node to fill in its Node ID.");
         description.addCssClass("dim-label");root.append(description);
-        ScrolledWindow scroll=new ScrolledWindow();
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         scroll.setOverlayScrolling(false);scroll.setSizeRequest(-1,240);
         scroll.setVexpand(true);rows.addCssClass("spark-form-card");
         scroll.setChild(rows);root.append(scroll);
         status.addCssClass("dim-label");status.setVisible(false);root.append(status);
-        Box controls=new Box(Orientation.HORIZONTAL,8);
-        previous.setChild(SparkIcons.create(SparkIcons.Kind.LEFT));previous.setTooltipText("Previous page");
-        next.setChild(SparkIcons.create(SparkIcons.Kind.RIGHT));next.setTooltipText("Next page");
-        previous.addCssClass("flat");next.addCssClass("flat");
-        page.setHexpand(true);page.setHalign(Align.CENTER);
-        controls.append(previous);controls.append(page);controls.append(next);root.append(controls);
-        previous.onClicked(()->{offset=Math.max(0,offset-PAGE_SIZE);revision++;load();});
-        next.onClicked(()->{if(more){offset+=PAGE_SIZE;revision++;load();}});
+        var adjustment=scroll.getVadjustment();
+        adjustment.onNotify("value",ignored->schedulePrefetch());
+        adjustment.onNotify("upper",ignored->schedulePrefetch());
+        adjustment.onNotify("page-size",ignored->schedulePrefetch());
         search.onChanged(()->{
-            offset=0;
-            long expected=++revision;
-            updateControls();
+            limit=BATCH_SIZE;
+            more=false;failed=false;
+            long expected=++generation;
+            rows.setSensitive(false);
+            adjustment.setValue(adjustment.getLower());
             GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,180,()->{
-                if(active&&expected==revision)load();
+                if(active&&expected==generation)load();
                 return false;
             });
         });
@@ -83,26 +81,52 @@ final class DiscoveredNodesPage {
     Box widget(){return root;}
 
     void enter(){
-        active=true;revision++;
+        active=true;
         search.grabFocus();load();
     }
 
     private void leave(){
-        active=false;revision++;
+        active=false;
     }
 
-    private Request request(){return new Request(search.getText(),offset);}
+    private Request request(){return new Request(search.getText(),limit,generation);}
+
+    private boolean currentQuery(){
+        return rendered!=null&&rendered.generation()==generation;
+    }
+
+    private void schedulePrefetch(){
+        if(!active||panel.closed||checkQueued)return;
+        checkQueued=true;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+            checkQueued=false;
+            maybePrefetch();
+            return false;
+        });
+    }
+
+    private void maybePrefetch(){
+        if(!active||panel.closed||loading||rendering||failed||!more||!currentQuery()
+                ||!scroll.getMapped()||limit>Integer.MAX_VALUE-BATCH_SIZE-1)return;
+        var adjustment=scroll.getVadjustment();
+        if(adjustment.getPageSize()<=0)return;
+        double remaining=adjustment.getUpper()-adjustment.getPageSize()-adjustment.getValue();
+        if(remaining>PREFETCH_DISTANCE)return;
+        limit+=BATCH_SIZE;
+        load();
+    }
 
     private void load(){
         if(!active||panel.closed||loading)return;
         loading=true;
         Request requested=request();
-        updateControls();
-        if(rendered==null){status.setText("Finding nodes…");status.setVisible(true);}
+        if(!currentQuery()){
+            status.setText("Finding nodes…");status.setVisible(true);
+        }
         try{
             worker.execute(()->{
                 try{
-                    List<DirectoryEntry> result=runtime.getContactService().searchDiscovered(requested.query(),PAGE_SIZE+1,requested.offset());
+                    List<DirectoryEntry> result=runtime.getContactService().discoveredPrefix(requested.query(),requested.limit()+1);
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{finish(requested,result);return false;});
                 }catch(Exception error){
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{failed(requested);return false;});
@@ -115,35 +139,37 @@ final class DiscoveredNodesPage {
         loading=false;
         if(panel.closed||!active)return;
         if(!requested.equals(request())){load();return;}
+        failed=true;
         status.setText("Could not load discovered nodes.");status.setVisible(true);
-        updateControls();
     }
 
     private void finish(Request requested,List<DirectoryEntry> result){
         loading=false;
         if(panel.closed||!active)return;
         if(!requested.equals(request())){load();return;}
-        if(result.isEmpty()&&offset>0){offset=Math.max(0,offset-PAGE_SIZE);load();return;}
-        more=result.size()>PAGE_SIZE;
-        List<DirectoryEntry> visible=List.copyOf(result.subList(0,Math.min(PAGE_SIZE,result.size())));
-        boolean changed=!requested.equals(rendered)||!visible.equals(renderedEntries);
-        boolean newPage=!requested.equals(rendered);
+        failed=false;
+        more=result.size()>requested.limit();
+        List<DirectoryEntry> visible=List.copyOf(result.subList(0,Math.min(requested.limit(),result.size())));
+        boolean newQuery=!currentQuery();
+        boolean changed=newQuery||!visible.equals(renderedEntries);
         rendered=requested;renderedEntries=visible;
-        if(changed){
-            renderRows(visible);
-            if(newPage&&!visible.isEmpty())GtkMotion.fadeIn(rows,GtkMotion.SHORT);
+        rendering=true;
+        try{
+            if(changed){
+                renderRows(visible);
+                if(newQuery&&!visible.isEmpty())GtkMotion.fadeIn(rows,GtkMotion.SHORT);
+            }
+            rows.setSensitive(true);
+            status.setText(visible.isEmpty()?"No matching nodes.":"");
+            status.setVisible(visible.isEmpty());
+            if(newQuery){
+                var adjustment=scroll.getVadjustment();
+                adjustment.setValue(adjustment.getLower());
+            }
+        }finally{
+            rendering=false;
         }
-        status.setText(visible.isEmpty()?"No matching nodes.":"");
-        status.setVisible(visible.isEmpty());
-        updateControls();
-    }
-
-    private void updateControls(){
-        boolean current=Objects.equals(rendered,request());
-        previous.setSensitive(current&&offset>0);
-        next.setSensitive(current&&more);
-        page.setText(Integer.toString(offset/PAGE_SIZE+1));
-        rows.setSensitive(current);
+        schedulePrefetch();
     }
 
     private void renderRows(List<DirectoryEntry> entries){
@@ -188,7 +214,7 @@ final class DiscoveredNodesPage {
             line.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
             button.setChild(line);
             button.onClicked(()->{
-                if(entry==null||!active||panel.closed||panel.busy||!Objects.equals(rendered,request()))return;
+                if(entry==null||!active||panel.closed||panel.busy||!currentQuery())return;
                 leave();selected.accept(entry);
             });
         }

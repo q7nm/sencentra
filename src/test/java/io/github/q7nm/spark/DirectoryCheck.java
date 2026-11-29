@@ -65,7 +65,21 @@ public final class DirectoryCheck {
                 service.searchDiscovered("",501,0);
                 throw new AssertionError("Invalid page accepted");
             } catch(IllegalArgumentException expected) {}
-            System.out.println("SPARK paginated contact selection and Unicode directory checks passed");
+            for(int i=600;i<1150;i++)
+                peers.savePeer(new PeerInfo(id(i),new byte[]{1},"Scroll "+String.format(Locale.ROOT,"%04d",i),1,1));
+            var prefix=service.discoveredPrefix("scroll",31);
+            check(prefix.size()==31,"Initial scroll prefix");
+            var extended=service.discoveredPrefix("scroll",61);
+            check(extended.size()==61&&extended.subList(0,31).equals(prefix),"Growing scroll prefix");
+            var complete=service.discoveredPrefix("scroll",601);
+            check(complete.size()==550&&complete.stream().map(e->e.nodeId()).distinct().count()==550,
+                    "Scroll prefix truncated at legacy page limit or duplicated");
+            service.addContact(id(600),null);
+            var refreshed=service.discoveredPrefix("scroll",61);
+            check(refreshed.size()==61&&refreshed.getFirst().nodeId().equals(id(601))
+                    &&refreshed.getLast().nodeId().equals(id(661)),"Scroll prefix refresh after removal");
+            check(service.discoveredPrefix(id(900),31).size()==1,"Scroll prefix search by Node ID");
+            System.out.println("SPARK directory and continuous scroll prefix checks passed");
         } finally {
             try(var paths=Files.walk(root)) {
                 for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);

@@ -93,8 +93,16 @@ public final class ContactService {
         return directoryPage(false,query,limit,offset);
     }
 
+    public List<DirectoryEntry> discoveredPrefix(String query,int limit) throws SQLException {
+        return withConnectionState(peers.discoveredPrefix(localNodeId,query,limit));
+    }
+
     private List<DirectoryEntry> directoryPage(boolean saved,String query,int limit,int offset) throws SQLException {
-        return peers.directoryPage(localNodeId,saved,query,limit,offset).stream()
+        return withConnectionState(peers.directoryPage(localNodeId,saved,query,limit,offset));
+    }
+
+    private List<DirectoryEntry> withConnectionState(List<DirectoryEntry> entries) {
+        return entries.stream()
                 .<DirectoryEntry>map(e->new DirectoryEntry(e.nodeId(),e.displayName(),e.nickname(),e.contact(),e.discovered(),
                         connected.test(e.nodeId()),e.manualHost(),e.manualPort())).toList();
     }

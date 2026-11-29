@@ -98,8 +98,19 @@ public class PeerStorage {
 
     public List<io.github.q7nm.spark.peer.DirectoryEntry> directoryPage(String localId, boolean saved,
             String query, int limit, int offset) throws SQLException {
-        if (limit<1 || limit>500 || offset<0 || (query!=null && query.length()>256))
+        if (limit<1 || limit>500 || offset<0)
             throw new IllegalArgumentException("Invalid directory page");
+        return readDirectory(localId,saved,query,limit,offset);
+    }
+
+    public List<io.github.q7nm.spark.peer.DirectoryEntry> discoveredPrefix(String localId,String query,int limit) throws SQLException {
+        if(limit<1)throw new IllegalArgumentException("Invalid directory limit");
+        return readDirectory(localId,false,query,limit,0);
+    }
+
+    private List<io.github.q7nm.spark.peer.DirectoryEntry> readDirectory(String localId,boolean saved,
+            String query,int limit,int offset) throws SQLException {
+        if(query!=null&&query.length()>256)throw new IllegalArgumentException("Invalid directory query");
         String term=query==null?"":query.strip().toLowerCase(java.util.Locale.ROOT);
         String source=saved
                 ? "contacts c LEFT JOIN peers p ON p.node_id=c.node_id"
