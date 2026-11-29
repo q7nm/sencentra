@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=SPARK
-Comment=Decentralized peer-to-peer messaging
+Comment=Secure peer-to-peer messaging
 Exec=spark-p2p
 Icon=io.github.q7nm.spark-p2p
 Terminal=false

@@ -21,6 +21,8 @@
 
 - **Desktop metadata CI:** independent `.github/workflows/desktop-metadata.yml` validates AppStream and Desktop Entry on push, PR and manual dispatch; no release information required by owner yet. First run pending. Existing regression and desktop packaging workflows unchanged. Parent `88b3d5a` workflows still running at inspection; desktop packages at `6664d62` succeeded on all platforms.
 
+- **Desktop metadata wording:** owner supplied the GitHub project description; retain it verbatim as the first MetaInfo description paragraph, with `Secure peer-to-peer messaging` (29 characters) as both AppStream summary and Desktop Entry Comment. Parent `2bb879c` metadata validation passed; other workflows running. New metadata validation pending.
+
 ## 2. Правила работы с репозиторием
 
 - Репозиторий: `q7nm/spark-p2p`. Рабочая ветка: **`work/console-bootstrap`**. Владелец прямо разрешил агенту самостоятельно делать коммиты согласованных изменений. Не запрашивать повторное разрешение на каждый такой коммит.
@@ -1269,3 +1271,8 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: independent desktop metadata validation CI (29.11.2026)
 
 - Parent 88b3d5aafec2cc23a213a561c1707b429728cf3d. Owner requests separate CI validation of MetaInfo and Desktop Entry. Add `.github/workflows/desktop-metadata.yml` (Ubuntu 24.04, read-only contents permission, 10-minute timeout, push/PR/manual triggers). Install appstream and desktop-file-utils; run `appstreamcli validate --no-net --pedantic src/main/resources/metainfo/io.github.q7nm.spark-p2p.metainfo.xml` and `desktop-file-validate src/main/resources/applications/io.github.q7nm.spark-p2p.desktop`; second validator runs even if first fails, provided install succeeded. Normal exit codes, no ignored errors, no strict release-mode enforcement before releases exist. Local YAML parse/trigger/permission/step checks passed, native validator binaries unavailable locally; first CI results pending. Parent runs 46276511168 and 46276511262 in progress at inspection; 6664d62 Desktop packages 46275980602 succeeded. No changes to app files, Java, schema, protocol, other workflows or Flatpak manifest. Updated packaging/linux/README.md. Stage 23 unchanged.
+
+
+### Журнал: align desktop metadata with project description (29.11.2026)
+
+- Parent 2bb879cf005f5688b22aa98a7484bd27c92f0519. Owner provides the existing GitHub description including expanded SPARK acronym and prototype status. Preserve it verbatim as the first MetaInfo description paragraph. Use the same short summary `Secure peer-to-peer messaging` in MetaInfo and Desktop Entry Comment (29 characters, within Flathub's 35-character quality guideline). Preserve features, audit disclaimer, ID and other fields. Parent Desktop metadata validation run 46276846655 succeeded; full regression and desktop packaging were running. Static text consistency checked, native validators not rerun locally. No release entries, runtime changes or GitHub repository description changes. New CI pending.
