@@ -157,6 +157,7 @@ public final class GtkMainWindow {
         chatHeaders.addNamed(chatHeader.widget(),"chat");
         chatHeaders.addNamed(localSearch.header(),"search");
         chatHeaders.setVisibleChildName("chat");
+        chatHeaders.setVisible(false);
         chat.append(chatHeaders);
         Box conversation=new Box(Orientation.VERTICAL,6);
         conversation.setVexpand(true);
@@ -247,7 +248,8 @@ public final class GtkMainWindow {
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key,code,modifiers)->{
             if(key==0xff1b&&historyView.dismissMenu())return true;
-            if(key==0xff1b&&localSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
+            if(key==0xff1b&&(localSearch.isOpen()||"search".equals(chatHeaders.getVisibleChildName())
+                    ||"search".equals(chatPages.getVisibleChildName()))&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
                 closeLocalSearch();return true;
             }
             if(key==0xff1b&&globalSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
@@ -317,17 +319,27 @@ public final class GtkMainWindow {
         if(closed.get()||selected==null||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
         if(globalSearch.isOpen())closeGlobalSearch();
         stopTyping();historyView.dismissMenu();
-        chatHeaders.setVisibleChildName("search");
-        io.github.q7nm.spark.gui.widgets.GtkMotion.slide(chatPages,"search",true);
         localSearch.open(selected);
+        syncLocalSearchView();
+        localSearch.focus();
     }
 
     private void closeLocalSearch(){
-        if(!localSearch.isOpen())return;
+        boolean restoreFocus=localSearch.isOpen()
+                ||"search".equals(chatHeaders.getVisibleChildName())
+                ||"search".equals(chatPages.getVisibleChildName());
         localSearch.close();
-        chatHeaders.setVisibleChildName("chat");
-        io.github.q7nm.spark.gui.widgets.GtkMotion.slide(chatPages,"chat",false);
-        focusComposer();
+        syncLocalSearchView();
+        if(restoreFocus)focusComposer();
+    }
+
+    private void syncLocalSearchView(){
+        if(selected==null&&localSearch.isOpen())localSearch.close();
+        boolean searching=selected!=null&&localSearch.isOpen();
+        String page=searching?"search":"chat";
+        if(!page.equals(chatHeaders.getVisibleChildName()))chatHeaders.setVisibleChildName(page);
+        io.github.q7nm.spark.gui.widgets.GtkMotion.slide(chatPages,page,searching);
+        UiUpdates.visible(chatHeaders,selected!=null);
     }
 
     private void switchMode(Mode nextMode) {
@@ -351,7 +363,7 @@ public final class GtkMainWindow {
 
     private void select(Row row) {
         if (actionPending || choosingFile || confirmationOpen) return;
-        if(localSearch.isOpen())closeLocalSearch();
+        closeLocalSearch();
         if (Objects.equals(selected, row.peerId())) {
             focusComposer();
             return;
@@ -719,6 +731,7 @@ public final class GtkMainWindow {
     }
 
     private void updateComposer() {
+        syncLocalSearchView();
         boolean enabled = selected != null && !actionPending && !choosingFile && !confirmationOpen;
         UiUpdates.sensitive(peerDetails,enabled);
         UiUpdates.sensitive(searchChat,enabled);

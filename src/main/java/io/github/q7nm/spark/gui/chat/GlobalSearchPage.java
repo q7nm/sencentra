@@ -109,6 +109,7 @@ final class GlobalSearchPage {
     Box header(){return header;}
     Box widget(){return root;}
     boolean isOpen(){return open;}
+    void focus(){if(open)query.grabFocus();}
 
     void open(){open(null);}
 

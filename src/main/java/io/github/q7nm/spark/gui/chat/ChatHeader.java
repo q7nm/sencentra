@@ -30,7 +30,7 @@ final class ChatHeader {
         search.setChild(SparkIcons.create(SparkIcons.Kind.SEARCH));
         search.addCssClass("spark-chat-action");search.setTooltipText("Search chat");
         search.setValign(Align.CENTER);
-        root.append(profile);root.append(search);root.setVisible(false);
+        root.append(profile);root.append(search);
     }
 
     private static byte[] placeholder(){
@@ -42,7 +42,6 @@ final class ChatHeader {
 
     void select(String name,byte[] image){
         UiUpdates.text(title,name);avatar.setImage(image==null?placeholder:image);
-        UiUpdates.visible(root,true);
     }
 
     void update(String name,byte[] image,String detail){
