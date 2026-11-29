@@ -43,6 +43,10 @@ final class ChatStyle {
                     border-radius: 12px; padding: 4px 10px; font-size: 0.85em;
                 }
                 .spark-message-menu button { padding: 7px 10px; }
+                .spark-chat-latest {
+                    border-radius: 24px; padding: 8px;
+                    transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
+                }
                 """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
     }

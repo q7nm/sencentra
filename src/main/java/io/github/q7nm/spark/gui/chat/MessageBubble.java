@@ -2,6 +2,7 @@ package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
 import org.gnome.gtk.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -69,15 +70,15 @@ final class MessageBubble {
         }
         bubble.append(meta);row.append(bubble);
         menu=new MessageMenu(bubble,()->actions.available(message),items->{
-            items.add("Reply",()->actions.reply(message));
+            items.add(REPLY,"Reply",()->actions.reply(message));
             if(message.text()!=null&&!message.text().isEmpty())
-                items.add("Copy text",()->bubble.getClipboard().setText(message.text()));
-            if(message.outgoing())items.add(attachment==null?"Edit":"Edit caption",()->actions.edit(message));
+                items.add(COPY,"Copy text",()->bubble.getClipboard().setText(message.text()));
+            if(message.outgoing())items.add(EDIT,attachment==null?"Edit":"Edit caption",()->actions.edit(message));
             if(attachment==null){
-                items.add("Forward",()->actions.forward(message));
-                if(message.outgoing()&&"EXPIRED".equals(message.status()))items.add("Retry",()->actions.retry(message));
-                items.add("Delete locally",()->actions.delete(message,false));
-                if(message.outgoing())items.add("Delete for all",()->actions.delete(message,true));
+                items.add(FORWARD,"Forward",()->actions.forward(message));
+                if(message.outgoing()&&"EXPIRED".equals(message.status()))items.add(RETRY,"Retry",()->actions.retry(message));
+                items.add(TRASH,"Delete locally",()->actions.delete(message,false));
+                if(message.outgoing())items.add(TRASH,"Delete for all",()->actions.delete(message,true));
             }else attachment.populateMenu(items);
         });
     }

@@ -50,7 +50,7 @@ public final class GtkMainWindow {
 
     private enum Mode { CHATS, CONTACTS, ARCHIVE }
 
-    private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
+    private record Request(Mode mode, String query, int offset, String peerId, int historyLimit,String target) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
                             boolean older, int connected, long archiveUnread, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus, byte[] peerAvatar) {}
 
@@ -90,8 +90,6 @@ public final class GtkMainWindow {
     private final Entry search = sidebar.search;
     private final Button previous = sidebar.previous;
     private final Button next = sidebar.next;
-    private final Button older = Button.withLabel("Older");
-    private final Button newer = Button.withLabel("Newer");
     private final Button chats = sidebar.chats;
     private final Button contacts = sidebar.contacts;
     private final Button archive = sidebar.archive;
@@ -105,7 +103,6 @@ public final class GtkMainWindow {
     private final Label peerProfileStatus=chatHeader.status;
     private final Label typing=chatHeader.typing;
     private final Box composeRow=new Box(Orientation.HORIZONTAL,6);
-    private final Box historyPages=new Box(Orientation.HORIZONTAL,4);
     private final Label context = new Label("");
     private final Label actionStatus = new Label("");
     private final Button cancelContext = Button.withLabel("Cancel");
@@ -117,7 +114,8 @@ public final class GtkMainWindow {
     private long lastInput;
     private Mode mode = Mode.CHATS;
     private int offset;
-    private int historyOffset;
+    private int historyLimit=PAGE_SIZE;
+    private boolean historyPrefetchFailed;
     private String selected;
     private String selectedLabel;
     private boolean loading;
@@ -156,15 +154,18 @@ public final class GtkMainWindow {
         chat.append(chatHeader.widget());
         typing.onNotify("visible",ignored->UiUpdates.visible(peerProfileStatus,
                 !typing.getVisible()&&!peerProfileStatus.getText().isBlank()));
-        historyPages.setMarginStart(12);historyPages.setMarginEnd(12);
-        historyPages.setHalign(Align.CENTER);
-        older.addCssClass("flat");newer.addCssClass("flat");
-        historyPages.append(older);
-        historyPages.append(newer);
         peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
         searchChat.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.search(selected, this::jumpTo); });
-        chat.append(historyPages);
-        chat.append(historyView.widget());
+        chat.append(historyView.panel());
+        historyView.latestAction(()->{
+            if(selected==null||actionPending||choosingFile||confirmationOpen)return;
+            highlightedMessage=null;
+            historyView.followNextRender(selected);
+            refresh();
+        });
+        historyView.widget().getVadjustment().onNotify("value",ignored->{
+            if(!loading&&!historyView.scrollPending())historyPrefetchFailed=false;
+        });
         status.setWrap(true);
         UiUpdates.visible(status,false);
         chat.append(status);
@@ -192,7 +193,7 @@ public final class GtkMainWindow {
         composeRow.append(sendFile);
         composeRow.append(sendImage);
         chat.append(composeRow);
-        for (Button button : List.of(send, sendFile, sendImage, older, newer, peerDetails, searchChat, cancelContext)) {
+        for (Button button : List.of(send, sendFile, sendImage, peerDetails, searchChat, cancelContext)) {
             button.setFocusOnClick(false);
         }
         send.onClicked(this::submit);
@@ -270,8 +271,6 @@ public final class GtkMainWindow {
         search.onChanged(() -> { offset = 0; refresh(); });
         previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(); });
         next.onClicked(() -> { offset += PAGE_SIZE; refresh(); });
-        older.onClicked(() -> { historyOffset += PAGE_SIZE; refresh(); });
-        newer.onClicked(() -> { historyOffset = Math.max(0, historyOffset - PAGE_SIZE); refresh(); });
         window.onCloseRequest(() -> {
             globalSearch.close();
             stopTyping();
@@ -330,7 +329,7 @@ public final class GtkMainWindow {
 
     private void select(Row row) {
         if (actionPending || choosingFile || confirmationOpen) return;
-        if (Objects.equals(selected, row.peerId()) && historyOffset == 0) {
+        if (Objects.equals(selected, row.peerId())) {
             focusComposer();
             return;
         }
@@ -354,7 +353,8 @@ public final class GtkMainWindow {
         showActionError("");
         updateComposer();
         selectedLabel = row.label();
-        historyOffset = 0;
+        historyLimit=PAGE_SIZE;
+        historyPrefetchFailed=false;
         chatHeader.select(selectedLabel,row.avatar());
         UiUpdates.visible(typing,false);
         activity.requestTypingWork();
@@ -370,7 +370,7 @@ public final class GtkMainWindow {
         if (!Objects.equals(selected, target.peer())) return;
         highlightedMessage = target.messageId();
         historyView.jumpOnNextRender(target.messageId());
-        historyOffset = target.offset();
+        historyPrefetchFailed=false;
         refresh();
     }
 
@@ -384,7 +384,7 @@ public final class GtkMainWindow {
     }
 
     private Request request() {
-        return new Request(mode, mode == Mode.CONTACTS ? search.getText() : "", offset, selected, historyOffset);
+        return new Request(mode, mode == Mode.CONTACTS ? search.getText() : "", offset, selected, historyLimit,highlightedMessage);
     }
 
     private void refresh() {
@@ -399,14 +399,14 @@ public final class GtkMainWindow {
         if (!requested.equals(lastRequest)) {
             UiUpdates.sensitive(previous,false);
             UiUpdates.sensitive(next,false);
-            UiUpdates.sensitive(older,false);
-            UiUpdates.sensitive(newer,false);
         }
+        String anchor=last!=null&&lastRequest!=null&&Objects.equals(lastRequest.peerId(),requested.peerId())
+                &&!last.history().isEmpty()?last.history().getFirst().messageId():null;
         worker.execute(() -> {
             Snapshot snapshot = null;
             boolean failed = false;
             try {
-                snapshot = load(requested);
+                snapshot = load(requested,anchor);
             } catch (Exception exception) {
                 failed = true;
             }
@@ -421,7 +421,10 @@ public final class GtkMainWindow {
                         UiUpdates.text(status,"Could not load local data.");
                         UiUpdates.visible(status,true);
                         UiUpdates.sensitive(previous,offset > 0);
-                        UiUpdates.sensitive(newer,selected != null && historyOffset > 0);
+                        historyPrefetchFailed=true;
+                        if(lastRequest!=null&&Objects.equals(lastRequest.peerId(),selected)){
+                            historyLimit=lastRequest.historyLimit();
+                        }
                     } else {
                         render(requested, result);
                     }
@@ -434,7 +437,7 @@ public final class GtkMainWindow {
         });
     }
 
-    private Snapshot load(Request request) throws Exception {
+    private Snapshot load(Request request,String anchor) throws Exception {
         List<Row> entries;
         if (request.mode() == Mode.CONTACTS) {
             List<DirectoryEntry> found = runtime.getContactService().getContacts(request.query(), PAGE_SIZE + 1, request.offset());
@@ -449,11 +452,19 @@ public final class GtkMainWindow {
                     entry.unreadCount(),entry.pinned(),entry.lastMessage()==null?0:entry.lastMessage().createdAt(),
                     false,avatars.peer(runtime,entry.peerId(),entry.label()))).toList();
         }
-        List<ConversationMessage> history = request.peerId() == null ? List.of()
-                : runtime.getChatService().getConversationHistory(
-                        request.peerId(), PAGE_SIZE + 1, request.historyOffset());
+        int limit=request.historyLimit();
+        List<ConversationMessage> history=List.of();
+        if(request.peerId()!=null){
+            var service=runtime.getChatService();
+            for(String id:new String[]{anchor,request.target()}){
+                if(id==null)continue;
+                var found=service.historyOffset(request.peerId(),id);
+                if(found.isPresent())limit=Math.max(limit,Math.addExact(found.getAsInt(),1));
+            }
+            history=service.getConversationHistoryPrefix(request.peerId(),Math.addExact(limit,1));
+        }
         boolean more = entries.size() > PAGE_SIZE;
-        boolean older = history.size() > PAGE_SIZE;
+        boolean older = history.size() > limit;
         String profileName=runtime.getProfileName();
         String peerLabel=request.peerId()==null?null:runtime.getPeerLabel(request.peerId());
         return new Snapshot(List.copyOf(entries.subList(0, Math.min(PAGE_SIZE, entries.size()))),
@@ -481,8 +492,6 @@ public final class GtkMainWindow {
         sidebar.connection(snapshot.connected(),session.port());
         sidebar.archiveUnread(snapshot.archiveUnread());
         sidebar.pagination(request.offset(),PAGE_SIZE,snapshot.more());
-        UiUpdates.sensitive(older,request.peerId() != null && snapshot.older());
-        UiUpdates.sensitive(newer,request.peerId() != null && request.historyOffset() > 0);
 
         boolean sidebarChanged=last==null||lastRequest==null
                 ||lastRequest.mode()!=request.mode()||lastRequest.offset()!=request.offset()
@@ -496,9 +505,11 @@ public final class GtkMainWindow {
         if(last==null||lastRequest==null||!Objects.equals(lastRequest.peerId(),request.peerId())
                 ||!last.history().equals(snapshot.history())||!last.operations().equals(snapshot.operations()))
             historyView.renderOperations(request.peerId(),snapshot.history(),snapshot.operations());
-        historyView.render(request.peerId(),request.historyOffset(),snapshot.history(),highlightedMessage);
+        historyView.render(request.peerId(),snapshot.history(),highlightedMessage);
+        historyLimit=Math.max(historyLimit,snapshot.history().size());
+        historyPrefetchFailed=false;
         last = snapshot;
-        lastRequest = request;
+        lastRequest = request();
         prioritizeProfiles(snapshot);
         updateComposer();
     }
@@ -584,7 +595,6 @@ public final class GtkMainWindow {
                 setComposer("");
                 replyId = editId = originalDraft = null;
                 description = "";
-                historyOffset = 0;
                 highlightedMessage=null;
                 historyView.followNextRender(peer);
             }, true);
@@ -663,7 +673,6 @@ public final class GtkMainWindow {
     private void updateComposer() {
         boolean enabled = selected != null && !actionPending && !choosingFile && !confirmationOpen;
         UiUpdates.visible(composeRow,selected!=null);
-        UiUpdates.visible(historyPages,selected!=null);
         UiUpdates.sensitive(peerDetails,enabled);
         UiUpdates.sensitive(searchChat,enabled);
         UiUpdates.sensitive(sendFile,enabled && editId == null);
@@ -754,7 +763,6 @@ public final class GtkMainWindow {
                     replyId = editId = originalDraft = null;
                     description = "";
                     if(edit==null) {
-                        historyOffset = 0;
                         highlightedMessage=null;
                         historyView.followNextRender(peer);
                     }
@@ -798,11 +806,18 @@ public final class GtkMainWindow {
     private void updateConversationActivity() {
         boolean active = !closed.get() && window.isActive() && !panels.isOpen()
                 && !choosingFile && selected != null;
-        boolean currentPage = active && last != null && lastRequest != null
+        boolean currentHistory = active && last != null && lastRequest != null
                 && Objects.equals(lastRequest.peerId(), selected)
-                && lastRequest.historyOffset() == historyOffset && !historyView.scrollPending();
-        activity.tick(selected, active, currentPage, historyOffset, historyView.widget(),
-                currentPage ? last.history() : List.of(), historyView.messages());
+                && historyView.ready(selected)&&!historyView.scrollPending();
+        activity.tick(selected,active,currentHistory,historyView.widget(),
+                currentHistory?last.history():List.of(),historyView.messages());
+        historyView.updateLatest(selected!=null);
+        if(currentHistory&&!loading&&!historyPrefetchFailed&&!actionPending&&!confirmationOpen
+                &&last.older()&&lastRequest.historyLimit()==historyLimit
+                &&historyLimit<Integer.MAX_VALUE-PAGE_SIZE-1&&historyView.nearTop()){
+            historyLimit+=PAGE_SIZE;
+            refresh();
+        }
     }
 
     private void updateTyping() {

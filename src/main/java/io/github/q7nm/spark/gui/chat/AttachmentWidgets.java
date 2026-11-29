@@ -5,6 +5,7 @@ import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import org.gnome.gtk.*;
 import java.util.Objects;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
 import java.util.function.Supplier;
 
 final class AttachmentWidgets {
@@ -72,19 +73,19 @@ final class AttachmentWidgets {
     void populateMenu(MessageMenu.Items items){
         String id=file.transferId();
         if(file.canDecide()){
-            items.add("Accept file",()->{if(file.canDecide())host.fileAction(()->files.decide(id,true),"File accepted.");});
-            items.add("Reject file",()->{if(file.canDecide())host.confirmFile("Reject this file?",()->files.decide(id,false),"File rejected.");});
+            items.add(CHECK,"Accept file",()->{if(file.canDecide())host.fileAction(()->files.decide(id,true),"File accepted.");});
+            items.add(CLOSE,"Reject file",()->{if(file.canDecide())host.confirmFile("Reject this file?",()->files.decide(id,false),"File rejected.");});
         }
-        if(file.canResume())items.add("Resume",()->{if(file.canResume())host.fileAction(()->files.resume(id),"Local pause released.");});
-        else if(file.canPause())items.add("Pause",()->{if(file.canPause())host.fileAction(()->files.pause(id),"Transfer paused locally.");});
-        if(file.canCancel())items.add("Cancel transfer",()->{if(file.canCancel())host.confirmFile("Cancel this transfer?",()->files.cancel(id),"Transfer cancelled.");});
-        if(GtkPanels.previewable(file))items.add("Preview",()->{if(GtkPanels.previewable(file))host.preview(currentMessage());});
-        if(file.canExport())items.add("Save as…",()->{if(file.canExport())host.export(currentMessage());});
+        if(file.canResume())items.add(PLAY,"Resume",()->{if(file.canResume())host.fileAction(()->files.resume(id),"Local pause released.");});
+        else if(file.canPause())items.add(PAUSE,"Pause",()->{if(file.canPause())host.fileAction(()->files.pause(id),"Transfer paused locally.");});
+        if(file.canCancel())items.add(CLOSE,"Cancel transfer",()->{if(file.canCancel())host.confirmFile("Cancel this transfer?",()->files.cancel(id),"Transfer cancelled.");});
+        if(GtkPanels.previewable(file))items.add(IMAGE,"Preview",()->{if(GtkPanels.previewable(file))host.preview(currentMessage());});
+        if(file.canExport())items.add(DOWNLOAD,"Save as…",()->{if(file.canExport())host.export(currentMessage());});
         if(file.localCopyAvailable()&&(file.outgoing()||file.delivered()))
-            items.add("Forward",()->{if(file.localCopyAvailable()&&(file.outgoing()||file.delivered()))host.forward(currentMessage());});
+            items.add(FORWARD,"Forward",()->{if(file.localCopyAvailable()&&(file.outgoing()||file.delivered()))host.forward(currentMessage());});
         if(file.outgoing()&&"EXPIRED".equals(file.state())&&file.localCopyAvailable())
-            items.add("Retry",()->{if("EXPIRED".equals(file.state())&&file.localCopyAvailable())host.fileAction(()->files.retry(message.peerId(),id),"New file offer queued.");});
-        if(file.delivered()&&file.localCopyAvailable())items.add("Remove copy",()->{
+            items.add(RETRY,"Retry",()->{if("EXPIRED".equals(file.state())&&file.localCopyAvailable())host.fileAction(()->files.retry(message.peerId(),id),"New file offer queued.");});
+        if(file.delivered()&&file.localCopyAvailable())items.add(TRASH,"Remove copy",()->{
             if(file.delivered()&&file.localCopyAvailable())host.confirmFile("Remove the local stored copy? Exported files and history are retained.",
                     ()->files.remove(id),"Local copy removed.");
         });

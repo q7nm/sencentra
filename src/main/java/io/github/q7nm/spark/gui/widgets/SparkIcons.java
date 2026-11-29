@@ -17,7 +17,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class SparkIcons {
-    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN }
+    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE }
     private static final EnumMap<Kind,Texture> CACHE=new EnumMap<>(Kind.class);
     private SparkIcons() {}
 
@@ -92,6 +92,25 @@ public final class SparkIcons {
                 case LEFT -> {line(g,15,5,8,12);line(g,8,12,15,19);}
                 case RIGHT -> {line(g,9,5,16,12);line(g,16,12,9,19);}
                 case PIN -> {line(g,9,3,16,10);line(g,6,6,13,13);line(g,9,3,6,6);line(g,16,10,13,13);line(g,10,10,3,17);line(g,3,17,2,22);}
+                case DOWN -> {line(g,5,9,12,16);line(g,12,16,19,9);}
+                case REPLY -> {
+                    line(g,3,10,10,3);line(g,3,10,10,17);
+                    var p=new Path2D.Double();p.moveTo(3,10);p.lineTo(13,10);p.quadTo(21,10,21,20);g.draw(p);
+                }
+                case COPY -> {round(g,8,7,13,14,2);line(g,4,17,4,4);line(g,4,4,17,4);}
+                case EDIT -> {line(g,4,20,5,14);line(g,5,14,16,3);line(g,16,3,21,8);line(g,21,8,10,19);line(g,10,19,4,20);line(g,13,6,18,11);}
+                case FORWARD -> {
+                    line(g,21,10,14,3);line(g,21,10,14,17);
+                    var p=new Path2D.Double();p.moveTo(21,10);p.lineTo(11,10);p.quadTo(3,10,3,20);g.draw(p);
+                }
+                case RETRY -> {g.drawArc(4,4,16,16,35,285);line(g,20,3,20,10);line(g,20,10,13,10);}
+                case TRASH -> {line(g,3,6,21,6);line(g,9,3,15,3);round(g,6,6,12,15,2);line(g,10,10,10,17);line(g,14,10,14,17);}
+                case CHECK -> {line(g,4,12,9,17);line(g,9,17,20,6);}
+                case CLOSE -> {line(g,5,5,19,19);line(g,19,5,5,19);}
+                case PLAY -> {line(g,8,4,20,12);line(g,20,12,8,20);line(g,8,20,8,4);}
+                case PAUSE -> {round(g,6,4,4,16,1);round(g,14,4,4,16,1);}
+                case DOWNLOAD -> {line(g,12,3,12,15);line(g,6,9,12,15);line(g,18,9,12,15);line(g,4,20,20,20);}
+                case IMAGE -> {round(g,3,3,18,18,2);g.draw(new Ellipse2D.Double(6,6,4,4));line(g,4,18,11,11);line(g,11,11,16,16);line(g,16,16,19,13);}
                 case SECURITY -> {
                     var p=new Path2D.Double();p.moveTo(12,2);p.lineTo(21,6);p.lineTo(21,11);
                     p.curveTo(21,16,17,19,12,22);p.curveTo(7,19,3,16,3,11);p.lineTo(3,6);p.closePath();g.draw(p);

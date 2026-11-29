@@ -1,6 +1,8 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import org.gnome.glib.GLib;
@@ -23,6 +25,8 @@ final class ChatHistory {
     private final Box operationCards = new Box(Orientation.VERTICAL, 4);
     private final Map<String,ProgressBar> operationBars = new LinkedHashMap<>();
     private final ScrolledWindow historyScroll;
+    private final Overlay panel=new Overlay();
+    private final Button latest=new Button();
     private final Map<String, Box> messageWidgets = new LinkedHashMap<>();
     private final Map<String, AttachmentWidgets> attachmentWidgets = new LinkedHashMap<>();
 
@@ -31,7 +35,6 @@ final class ChatHistory {
     private boolean pendingBottom,initialized;
     private String forceBottomPeer,jumpMessage;
     private String lastPeer;
-    private int lastOffset;
     private List<ConversationMessage> lastHistory=List.of();
 
     ChatHistory(AtomicBoolean closed,Actions actions,FileOperations files) {
@@ -43,12 +46,36 @@ final class ChatHistory {
         historyScroll.addCssClass("spark-chat-history");
         messages.setMarginStart(14);messages.setMarginEnd(14);
         messages.setMarginTop(12);messages.setMarginBottom(12);
+        content.setVexpand(true);
+        messages.setVexpand(true);messages.setValign(Align.END);
         content.append(messages);
         UiUpdates.visible(operationCards,false);
         operationCards.setMarginStart(8);
         operationCards.setMarginEnd(8);
         content.append(operationCards);
         historyScroll.setChild(content);
+        panel.setVexpand(true);panel.setChild(historyScroll);
+        latest.addCssClass("spark-chat-latest");
+        latest.setChild(SparkIcons.create(SparkIcons.Kind.DOWN));
+        latest.setTooltipText("Go to latest message");
+        latest.setHalign(Align.END);latest.setValign(Align.END);
+        latest.setMarginEnd(18);latest.setMarginBottom(18);
+        latest.setSizeRequest(42,42);latest.setFocusOnClick(false);
+        latest.setVisible(false);panel.addOverlay(latest);panel.setMeasureOverlay(latest,false);
+    }
+
+    Overlay panel(){return panel;}
+    void latestAction(Runnable action){latest.onClicked(action::run);}
+    boolean nearTop(){
+        var value=historyScroll.getVadjustment();
+        return historyScroll.getMapped()&&value.getPageSize()>0&&value.getValue()-value.getLower()<=160;
+    }
+    void updateLatest(boolean selected){
+        var value=historyScroll.getVadjustment();
+        boolean show=selected&&initialized&&value.getUpper()-value.getPageSize()-value.getValue()>100;
+        boolean wasVisible=latest.getVisible();
+        UiUpdates.visible(latest,show);
+        if(show&&!wasVisible)GtkMotion.fadeIn(latest,GtkMotion.SHORT);
     }
 
     ScrolledWindow widget(){return historyScroll;}
@@ -58,6 +85,7 @@ final class ChatHistory {
         return visible;
     }
     boolean scrollPending(){return pendingScroll!=null;}
+    boolean ready(String peer){return initialized&&Objects.equals(lastPeer,peer);}
 
     void renderOperations(String peer,List<ConversationMessage> history,List<FileOperations.Snapshot> operations) {
         Set<String> transfers = new HashSet<>();
@@ -100,20 +128,25 @@ final class ChatHistory {
         clearMessages();
         pendingScroll=null;scrollGeneration++;
         initialized=false;lastHistory=List.of();forceBottomPeer=null;jumpMessage=null;
+        UiUpdates.visible(latest,false);
     }
 
     void followNextRender(String peer) {
         forceBottomPeer=peer;
+        jumpMessage=null;
     }
 
-    void jumpOnNextRender(String message){jumpMessage=message;}
+    void jumpOnNextRender(String message){
+        jumpMessage=message;
+        forceBottomPeer=null;
+    }
 
-    void render(String peer,int offset,List<ConversationMessage> history,String highlight) {
-        boolean force=peer!=null && offset==0 && peer.equals(forceBottomPeer);
-        if(force || !initialized || !Objects.equals(lastPeer,peer) || lastOffset!=offset || !sameDisplay(history,lastHistory)){
-            updateHistory(peer,offset,history,force);
+    void render(String peer,List<ConversationMessage> history,String highlight) {
+        boolean force=peer!=null&&peer.equals(forceBottomPeer);
+        if(force || !initialized || !Objects.equals(lastPeer,peer) || !sameDisplay(history,lastHistory)){
+            updateHistory(peer,history,force);
             if(force)forceBottomPeer=null;
-            lastPeer=peer;lastOffset=offset;initialized=true;
+            lastPeer=peer;initialized=true;
         }
         lastHistory=List.copyOf(history);
         if(jumpMessage!=null){
@@ -124,8 +157,9 @@ final class ChatHistory {
     }
 
     private void jumpToMessage(String id){
-        Box widget=messageWidgets.get(id);
-        if(widget==null)return;
+        MessageBubble item=bubbles.get(id);
+        if(item==null)return;
+        Box widget=item.bubble;
         long generation=++scrollGeneration;
         pendingScroll=historyScroll.getVadjustment().getValue();
         pendingBottom=false;
@@ -144,20 +178,21 @@ final class ChatHistory {
         });
     }
 
-    private void updateHistory(String peer, int offset, List<ConversationMessage> history, boolean force) {
-        boolean samePage = initialized && Objects.equals(lastPeer,peer) && lastOffset==offset;
+    private void updateHistory(String peer,List<ConversationMessage> history,boolean force) {
+        boolean samePage = initialized && Objects.equals(lastPeer,peer);
         var adjustment = historyScroll.getVadjustment();
         double position = pendingScroll != null && samePage ? pendingScroll : adjustment.getValue();
         boolean bottom = force || (samePage && pendingScroll != null ? pendingBottom
                 : samePage ? adjustment.getUpper() - adjustment.getPageSize() - position <= 24
-                : offset == 0);
+                : true);
         String anchorId=null;
         double anchorDelta=0;
         if (samePage && !bottom) {
             try(var arena=java.lang.foreign.Arena.ofConfined()) {
                 var bounds=new org.gnome.graphene.Rect(arena);
                 for(var item:lastHistory) {
-                    var widget=messageWidgets.get(item.messageId());
+                    var existing=bubbles.get(item.messageId());
+                    var widget=existing==null?null:existing.bubble;
                     if(widget!=null && widget.computeBounds(content,bounds) &&
                             bounds.getY()+bounds.getHeight()>position) {
                         anchorId=item.messageId();
@@ -167,6 +202,8 @@ final class ChatHistory {
                 }
             }
         }
+        Align alignment=history.isEmpty()?Align.CENTER:Align.END;
+        if(messages.getValign()!=alignment)messages.setValign(alignment);
         if (!samePage || history.isEmpty() || messageWidgets.isEmpty()) {
             clearMessages();
             if (peer == null || history.isEmpty()) {
@@ -210,8 +247,9 @@ final class ChatHistory {
                     messages.insertChildAfter(replacement, previous);
                     messageWidgets.put(id, replacement);
                     widget = replacement;
-                    if(samePage&&prior==null)
-                        io.github.q7nm.spark.gui.widgets.GtkMotion.fadeIn(widget,io.github.q7nm.spark.gui.widgets.GtkMotion.SHORT);
+                    if(samePage&&prior==null&&(lastHistory.isEmpty()||
+                            message.createdAt()>=lastHistory.getLast().createdAt()))
+                        GtkMotion.fadeIn(widget,GtkMotion.SHORT);
                 }
                 if (!Objects.equals(widget.getPrevSibling(), previous)) messages.reorderChildAfter(widget, previous);
                 previous = widget;
@@ -232,7 +270,8 @@ final class ChatHistory {
             double max = Math.max(value.getLower(), value.getUpper() - value.getPageSize());
             double target=pendingScroll;
             if(!pendingBottom && anchor!=null) {
-                var widget=messageWidgets.get(anchor);
+                var existing=bubbles.get(anchor);
+                var widget=existing==null?null:existing.bubble;
                 if(widget!=null)try(var arena=java.lang.foreign.Arena.ofConfined()) {
                     var bounds=new org.gnome.graphene.Rect(arena);
                     if(widget.computeBounds(content,bounds))target=bounds.getY()+delta;

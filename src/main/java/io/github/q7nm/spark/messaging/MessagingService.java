@@ -882,8 +882,14 @@ public class MessagingService {
 
     public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
             throws Exception {
-        List<Message> storedMessages = messageStorage.findMessagesWithPeer(
-                identity.nodeId(), peerId, limit, offset);
+        return toHistory(peerId,messageStorage.findMessagesWithPeer(identity.nodeId(),peerId,limit,offset));
+    }
+
+    public List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception {
+        return toHistory(peerId,messageStorage.findMessagesWithPeerPrefix(identity.nodeId(),peerId,limit));
+    }
+
+    private List<ConversationMessage> toHistory(String peerId,List<Message> storedMessages) throws Exception {
         List<ConversationMessage> history = new ArrayList<>();
         for (Message message : storedMessages) {
             history.add(toConversationMessage(message, peerId));

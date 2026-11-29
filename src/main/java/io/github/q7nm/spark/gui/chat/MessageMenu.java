@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
 import org.gnome.gdk.ModifierType;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import org.gnome.gtk.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -8,7 +9,7 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 
 final class MessageMenu {
     @FunctionalInterface
-    interface Items {void add(String title,Runnable action);}
+    interface Items {void add(SparkIcons.Kind icon,String title,Runnable action);}
 
     private final Box anchor;
     private final BooleanSupplier available;
@@ -44,9 +45,12 @@ final class MessageMenu {
         popup.addCssClass("spark-message-menu");
         Box items=new Box(Orientation.VERTICAL,2);
         items.setMarginTop(4);items.setMarginBottom(4);items.setMarginStart(4);items.setMarginEnd(4);
-        populate.accept((title,action)->{
+        populate.accept((icon,title,action)->{
             Button button=new Button();
-            button.setChild(label(title));button.setHalign(Align.FILL);
+            Box row=new Box(Orientation.HORIZONTAL,10);
+            row.append(SparkIcons.create(icon));
+            Label text=label(title);text.setHexpand(true);row.append(text);
+            button.setChild(row);button.setHalign(Align.FILL);
             if(title.startsWith("Delete")||title.startsWith("Reject")||title.startsWith("Cancel transfer"))
                 button.addCssClass("destructive-action");
             button.onClicked(()->{

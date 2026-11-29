@@ -52,7 +52,7 @@ final class ConversationActivity {
         profileIntent.set(null);
         runtime.getNotificationService().setFocusedPeer(null);
     }
-    void tick(String selected, boolean active, boolean currentPage, int historyOffset,
+    void tick(String selected, boolean active, boolean currentPage,
               ScrolledWindow historyScroll, List<ConversationMessage> history, Map<String,Box> messageWidgets) {
         conversationIntent.set(active ? selected : null);
         if (selected != null && System.nanoTime() - nextProfilePoll >= 0) {
@@ -61,7 +61,7 @@ final class ConversationActivity {
         }
 
         var adjustment = historyScroll.getVadjustment();
-        boolean atBottom = currentPage && historyOffset == 0
+        boolean atBottom = currentPage
                 && adjustment.getUpper() - adjustment.getPageSize() - adjustment.getValue() <= 24;
         runtime.getNotificationService().setFocusedPeer(atBottom ? selected : null);
 

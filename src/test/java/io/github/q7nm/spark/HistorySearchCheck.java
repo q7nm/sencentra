@@ -77,6 +77,22 @@ public final class HistorySearchCheck {
                 check(limited.hits().isEmpty() && limited.scanned()==128 && limited.next()!=null,"Scan budget");
                 check(search.search(null,"привет",10,limited.next()).hits().size()==3,"Continue empty page");
                 check(storage.findMessageById(incoming).orElseThrow().unread(),"Search marked message read");
+                for(int i=0;i<420;i++) insert(storage,crypto,LOCAL,PEER,"prefix",1000+i,"DELIVERED",false,false);
+                var prefix=storage.findMessagesWithPeerPrefix(LOCAL,PEER,501);
+                var expanded=storage.findMessagesWithPeerPrefix(LOCAL,PEER,601);
+                check(prefix.size()==501&&expanded.size()==553,"Prefix crosses former 500 row cap");
+                check(prefix.stream().map(Message::messageId).toList().equals(
+                        expanded.subList(0,501).stream().map(Message::messageId).toList()),"Prefix stable newest ordering");
+                check(expanded.getLast().messageId().equals(original),"Oldest message preserved");
+                check(expanded.stream().map(Message::messageId).distinct().count()==553,"Duplicate prefix messages");
+                String newest=insert(storage,crypto,PEER,LOCAL,"new arrival",2000,"RECEIVED",true,false);
+                var refreshed=storage.findMessagesWithPeerPrefix(LOCAL,PEER,554);
+                check(refreshed.getFirst().messageId().equals(newest)&&refreshed.getLast().messageId().equals(original),
+                        "Expanded prefix preserves old anchor after new arrival");
+                try{storage.findMessagesWithPeer(LOCAL,PEER,501,0);throw new AssertionError("Paged API lost limit");}
+                catch(IllegalArgumentException expected) {}
+                try{storage.findMessagesWithPeerPrefix(LOCAL,PEER,0);throw new AssertionError("Zero prefix accepted");}
+                catch(IllegalArgumentException expected) {}
                 try { search.search(null," ",10,null);throw new AssertionError("Blank query accepted"); }
                 catch(IllegalArgumentException expected) {}
                 try { search.search(null,"x",51,null);throw new AssertionError("Oversized result limit accepted"); }

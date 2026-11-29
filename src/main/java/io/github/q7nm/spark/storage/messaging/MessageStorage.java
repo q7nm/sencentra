@@ -858,6 +858,15 @@ public class MessageStorage {
             throw new IllegalArgumentException("Invalid history page");
         }
 
+        return readHistory(localId,peerId,limit,offset);
+    }
+
+    public List<Message> findMessagesWithPeerPrefix(String localId,String peerId,int limit) throws SQLException {
+        if(limit<1)throw new IllegalArgumentException("Invalid history prefix");
+        return readHistory(localId,peerId,limit,0);
+    }
+
+    private List<Message> readHistory(String localId,String peerId,int limit,int offset) throws SQLException {
         String sql = """
                 SELECT message_id, source_id, destination_id,
                        encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible

@@ -380,6 +380,11 @@ public final class ChatService implements AutoCloseable {
         return messagingService.getConversationHistory(peerId, limit, offset);
     }
 
+    public List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception {
+        validateNodeId(peerId);
+        return messagingService.getConversationHistoryPrefix(peerId,limit);
+    }
+
     public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.historyOffset(peerId, messageId);
