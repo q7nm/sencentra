@@ -358,6 +358,10 @@ final class ChatHistory {
         return bubble.row;
     }
 
+    void clearSelections(){
+        for(MessageBubble bubble:bubbles.values())bubble.clearSelection();
+    }
+
     boolean dismissMenu(){
         for(MessageBubble bubble:bubbles.values())if(bubble.menu.dismiss())return true;
         return false;

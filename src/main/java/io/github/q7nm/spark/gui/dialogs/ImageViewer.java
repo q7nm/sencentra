@@ -1,0 +1,145 @@
+package io.github.q7nm.spark.gui.dialogs;
+
+import io.github.q7nm.spark.app.FileOperations;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import org.gnome.gdk.Texture;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.*;
+import org.gnome.pango.EllipsizeMode;
+import java.util.Arrays;
+
+final class ImageViewer {
+    private final GtkPanels.Panel panel;
+    private final FileOperations files;
+    private final ConversationMessage message;
+    private final Runnable export;
+    private final Box root=new Box(Orientation.VERTICAL,0);
+    private final Stack stage=new Stack();
+    private final Picture picture=new Picture();
+    private final ScrolledWindow scroll=new ScrolledWindow();
+    private final Label info=new Label("");
+    private final Label feedback=new Label("Loading photo…");
+    private final Button fit=Button.withLabel("Fit"),actual=Button.withLabel("100%");
+    private Texture texture;
+    private boolean originalSize;
+
+    ImageViewer(GtkPanels.Panel panel,FileOperations files,ConversationMessage message,Runnable export){
+        this.panel=panel;this.files=files;this.message=message;this.export=export;
+    }
+
+    void show(){
+        var window=panel.window;
+        window.setTitle("Image preview");
+        window.setDefaultSize(820,640);
+        root.addCssClass("spark-image-viewer");
+        Box header=new Box(Orientation.HORIZONTAL,10);
+        header.addCssClass("spark-viewer-header");
+        Box symbol=new Box(Orientation.VERTICAL,0);
+        symbol.addCssClass("spark-file-symbol");
+        symbol.setSizeRequest(40,40);symbol.setValign(Align.CENTER);
+        var imageIcon=SparkIcons.create(SparkIcons.Kind.IMAGE,22);
+        imageIcon.setHalign(Align.CENTER);imageIcon.setValign(Align.CENTER);
+        symbol.append(imageIcon);header.append(symbol);
+        Box title=new Box(Orientation.VERTICAL,3);title.setHexpand(true);
+        Label name=new Label(message.attachment().fileName());
+        name.addCssClass("heading");name.setHalign(Align.START);name.setXalign(0);
+        name.setWidthChars(1);name.setEllipsize(EllipsizeMode.MIDDLE);
+        name.setTooltipText(message.attachment().fileName());
+        Label subtitle=new Label("Verified local image");subtitle.addCssClass("dim-label");
+        subtitle.setHalign(Align.START);
+        title.append(name);title.append(subtitle);header.append(title);
+        if(message.attachment().canExport()){
+            Button save=icon(SparkIcons.Kind.DOWNLOAD,"Save as…");
+            save.onClicked(()->{panel.close();if(panel.closed)export.run();});
+            header.append(save);
+        }
+        Button close=icon(SparkIcons.Kind.CLOSE,"Close preview");
+        close.onClicked(panel::close);header.append(close);root.append(header);
+
+        stage.addCssClass("spark-viewer-stage");
+        stage.setMarginStart(12);stage.setMarginEnd(12);
+        stage.setVexpand(true);stage.setHexpand(true);
+        stage.setTransitionType(StackTransitionType.CROSSFADE);stage.setTransitionDuration(GtkMotion.SHORT);
+        Box waiting=new Box(Orientation.VERTICAL,12);
+        waiting.setValign(Align.CENTER);waiting.setHalign(Align.CENTER);
+        var previewIcon=SparkIcons.create(SparkIcons.Kind.IMAGE,44);
+        previewIcon.setHalign(Align.CENTER);
+        waiting.append(previewIcon);feedback.addCssClass("dim-label");
+        feedback.setWrap(true);feedback.setMaxWidthChars(42);waiting.append(feedback);
+        stage.addNamed(waiting,"waiting");
+
+        picture.setCanShrink(true);picture.setHexpand(true);picture.setVexpand(true);
+        scroll.setHexpand(true);scroll.setVexpand(true);scroll.setOverlayScrolling(false);
+        scroll.setPolicy(PolicyType.NEVER,PolicyType.NEVER);
+        scroll.setPropagateNaturalWidth(false);scroll.setPropagateNaturalHeight(false);
+        scroll.setChild(picture);
+        stage.addNamed(scroll,"image");stage.setVisibleChildName("waiting");root.append(stage);
+
+        Box footer=new Box(Orientation.HORIZONTAL,6);footer.addCssClass("spark-viewer-footer");
+        info.setHexpand(true);info.setHalign(Align.START);info.addCssClass("dim-label");
+        info.setWidthChars(1);info.setEllipsize(EllipsizeMode.END);
+        footer.append(info);
+        for(Button mode:new Button[]{fit,actual}){
+            mode.addCssClass("spark-chat-action");mode.addCssClass("spark-viewer-mode");
+            mode.setFocusOnClick(false);mode.setSensitive(false);footer.append(mode);
+        }
+        fit.setTooltipText("Fit image to window");actual.setTooltipText("Actual preview pixels");
+        fit.onClicked(()->setMode(false));actual.onClicked(()->setMode(true));
+        root.append(footer);
+        panel.onDismiss=()->{picture.setPaintable(null);texture=null;};
+        window.setChild(root);
+        window.present();GtkMotion.fadeIn(root,GtkMotion.SHORT);
+        try{
+            files.viewerImage(message.peerId(),message.messageId()).whenComplete((bytes,error)->
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                    try{
+                        if(panel.closed)return false;
+                        if(error!=null||bytes==null||bytes.length==0){failed();return false;}
+                        texture=Texture.fromBytes(bytes);
+                        picture.setPaintable(texture);
+                        UiUpdates.text(info,texture.getWidth()+" × "+texture.getHeight()+" · "+size(message.attachment().size()));
+                        fit.setSensitive(true);actual.setSensitive(true);
+                        setMode(false);
+                        stage.setVisibleChildName("image");
+                    }catch(Exception invalid){failed();}
+                    finally{if(bytes!=null)Arrays.fill(bytes,(byte)0);}
+                    return false;
+                }));
+        }catch(RuntimeException error){failed();}
+    }
+
+    private void failed(){
+        texture=null;picture.setPaintable(null);
+        fit.setSensitive(false);actual.setSensitive(false);
+        UiUpdates.text(feedback,"Image unavailable or could not be verified.");
+        stage.setVisibleChildName("waiting");
+    }
+
+    private void setMode(boolean actualSize){
+        if(texture==null)return;
+        originalSize=actualSize;
+        picture.setHalign(originalSize?Align.CENTER:Align.FILL);
+        picture.setValign(originalSize?Align.CENTER:Align.FILL);
+        picture.setSizeRequest(originalSize?texture.getWidth():-1,originalSize?texture.getHeight():-1);
+        scroll.setPolicy(originalSize?PolicyType.AUTOMATIC:PolicyType.NEVER,
+                originalSize?PolicyType.AUTOMATIC:PolicyType.NEVER);
+        UiUpdates.css(fit,"spark-selected",!originalSize);
+        UiUpdates.css(actual,"spark-selected",originalSize);
+    }
+
+    private static Button icon(SparkIcons.Kind kind,String tooltip){
+        Button button=new Button();button.setChild(SparkIcons.create(kind,20));
+        button.addCssClass("spark-chat-action");button.setSizeRequest(40,40);
+        button.setValign(Align.CENTER);button.setTooltipText(tooltip);
+        return button;
+    }
+
+    private static String size(long value){
+        if(value<1024)return value+" B";
+        if(value<1024*1024)return String.format(java.util.Locale.ROOT,"%.1f KiB",value/1024.0);
+        return String.format(java.util.Locale.ROOT,"%.1f MiB",value/(1024.0*1024));
+    }
+}

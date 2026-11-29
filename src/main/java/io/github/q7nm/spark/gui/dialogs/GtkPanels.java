@@ -396,16 +396,11 @@ public final class GtkPanels {
                 && ("image/png".equals(file.mediaType()) || "image/jpeg".equals(file.mediaType()));
     }
 
-    public void preview(ConversationMessage message) {
-        Panel panel = open("Image preview");
-        if (panel == null) return;
-        panel.body.append(label(message.attachment().fileName()));
-        panel.stage(() -> runtime.getFileOperations().previewImage(message.peerId(),message.messageId()), bytes -> {
-            Picture picture = new Picture();
-            picture.setSizeRequest(380,380);
-            picture.setVexpand(true);
-            image(picture,bytes);
-            panel.body.append(picture);
-        });
+    public void preview(ConversationMessage message,Runnable export) {
+        if(!previewable(message.attachment()))return;
+        if(active!=null){active.window.present();return;}
+        Panel panel=new Panel("Image preview",false,false);
+        active=panel;
+        new ImageViewer(panel,runtime.getFileOperations(),message,export).show();
     }
 }

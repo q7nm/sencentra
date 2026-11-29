@@ -60,6 +60,11 @@ public final class FileOperations implements AutoCloseable {
         return reader.submit(Kind.QUERY, transferId, work -> transfers.previewImage(peer, transferId)).completion();
     }
 
+    public CompletionStage<byte[]> viewerImage(String peer,String transferId){
+        return reader.submit(Kind.QUERY,transferId,work->transfers.previewImage(peer,transferId,
+                ImageCompression.MAX_EDGE)).completion();
+    }
+
     public CompletionStage<byte[]> thumbnailImage(String peer,String transferId){
         return reader.submit(Kind.QUERY,transferId,work->transfers.previewImage(peer,transferId,244)).completion();
     }

@@ -73,7 +73,7 @@ public final class GtkMainWindow {
         public void reply(ConversationMessage message) { chooseReply(message); }
         public void edit(ConversationMessage message) { chooseEdit(message); }
         public void forward(ConversationMessage message) { panels.forward(message); }
-        public void preview(ConversationMessage message) { panels.preview(message); }
+        public void preview(ConversationMessage message) { panels.preview(message,()->chooseExport(message)); }
         public void export(ConversationMessage message) { chooseExport(message); }
         public void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.fileAction(operation,text); }
         public void confirmFile(String prompt,Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.confirmFile(prompt,operation,text); }
@@ -248,6 +248,12 @@ public final class GtkMainWindow {
         search.onChanged(() -> { offset = 0; refresh(); });
         previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(); });
         next.onClicked(() -> { offset += PAGE_SIZE; refresh(); });
+        window.onNotify("is-active",ignored->{
+            if(!window.isActive()){
+                historyView.clearSelections();
+                historyView.dismissMenu();
+            }
+        });
         window.onCloseRequest(() -> {
             globalSearch.close();
             stopTyping();

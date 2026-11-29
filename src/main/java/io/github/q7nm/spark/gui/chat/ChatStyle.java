@@ -33,6 +33,9 @@ final class ChatStyle {
                 .spark-message.spark-outgoing.spark-grouped { border-top-right-radius: 5px; }
                 .spark-message.spark-incoming.spark-grouped { border-top-left-radius: 5px; }
                 .spark-message.spark-highlight { box-shadow: inset 0 0 0 2px #4879c5; }
+                .spark-message-text selection, .spark-message-text:backdrop selection {
+                    background-color: #4879c5; color: #ffffff;
+                }
                 .spark-message-meta { font-size: 0.85em; }
                 .spark-message-quote {
                     border-left: 3px solid #4879c5; border-radius: 5px;
@@ -79,6 +82,12 @@ final class ChatStyle {
                 }
                 .spark-photo-card:hover { background-color: alpha(currentColor,0.12); }
                 .spark-photo-card picture { border-radius: 8px; }
+                .spark-image-viewer { background-color: alpha(currentColor,0.025); }
+                .spark-viewer-header { padding: 10px 14px; }
+                .spark-viewer-stage { background-color: alpha(currentColor,0.065); border-radius: 12px; }
+                .spark-viewer-footer { padding: 8px 14px; }
+                .spark-viewer-mode { border-radius: 9px; padding: 6px 12px; }
+                .spark-viewer-mode.spark-selected { background-color: alpha(#4879c5,0.24); }
                 .spark-chat-latest {
                     border-radius: 24px; padding: 8px;
                     transition: background-color 160ms ease-out, box-shadow 160ms ease-out;

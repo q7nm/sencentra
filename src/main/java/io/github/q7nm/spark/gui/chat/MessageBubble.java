@@ -17,6 +17,7 @@ final class MessageBubble {
     final Box bubble=new Box(Orientation.VERTICAL,4);
     private final Label date=new Label(""),quote=new Label("");
     private final ConversationMessage message;
+    private Label selectableText;
     final MessageMenu menu;
 
     MessageBubble(ConversationMessage message,AttachmentWidgets attachment,ChatHistory.Actions actions){
@@ -48,6 +49,8 @@ final class MessageBubble {
         if(message.text()!=null&&!message.text().isEmpty()){
             Label text=label(message.text());
             text.setMaxWidthChars(52);text.setSelectable(true);text.setXalign(0);
+            text.addCssClass("spark-message-text");
+            selectableText=text;
             bubble.append(text);
         }
         Box meta=new Box(Orientation.HORIZONTAL,5);meta.setHalign(Align.END);
@@ -115,6 +118,10 @@ final class MessageBubble {
                 preview=preview.substring(0,preview.offsetByCodePoints(0,100))+"…";
             UiUpdates.text(quote,original==null?preview:(original.outgoing()?"You: ":"Reply: ")+preview);
         }
+    }
+
+    void clearSelection(){
+        if(selectableText!=null)selectableText.selectRegion(0,0);
     }
 
     void highlight(boolean value){UiUpdates.css(bubble,"spark-highlight",value);}

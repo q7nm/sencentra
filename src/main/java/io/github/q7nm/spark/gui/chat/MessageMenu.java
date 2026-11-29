@@ -25,7 +25,7 @@ final class MessageMenu {
         click.onPressed((count,x,y)->{
             if(!available.getAsBoolean())return;
             click.setState(EventSequenceState.CLAIMED);
-            open();
+            openAt((int)Math.floor(x),(int)Math.floor(y));
         });
         anchor.addController(click);
         EventControllerKey keys=new EventControllerKey();
@@ -40,6 +40,17 @@ final class MessageMenu {
     }
 
     void open(){
+        try(var arena=java.lang.foreign.Arena.ofConfined()){
+            var bounds=new org.gnome.graphene.Rect(arena);
+            if(popupAnchor.computeBounds(anchor,bounds)){
+                openAt((int)(bounds.getX()+bounds.getWidth()/2),(int)(bounds.getY()+bounds.getHeight()));
+                return;
+            }
+        }
+        openAt(anchor.getWidth()/2,anchor.getHeight()/2);
+    }
+
+    private void openAt(int x,int y){
         if(active!=null||!available.getAsBoolean())return;
         Popover popup=new Popover();
         popup.setHasArrow(false);
@@ -62,7 +73,14 @@ final class MessageMenu {
         });
         if(items.getFirstChild()==null)return;
         active=popup;
-        popup.setChild(items);popup.setParent(popupAnchor);
+        popup.setChild(items);popup.setParent(anchor);
+        popup.setPosition(PositionType.BOTTOM);
+        try(var arena=java.lang.foreign.Arena.ofConfined()){
+            var point=new org.gnome.gdk.Rectangle(
+                    Math.max(0,Math.min(x,anchor.getWidth()-1)),
+                    Math.max(0,Math.min(y,anchor.getHeight()-1)),1,1,arena);
+            popup.setPointingTo(point);
+        }
         popup.onClosed(()->{
             if(active==popup){
                 active=null;
