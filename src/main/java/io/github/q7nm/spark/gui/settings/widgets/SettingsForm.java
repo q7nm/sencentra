@@ -2,6 +2,7 @@ package io.github.q7nm.spark.gui.settings.widgets;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
+import io.github.q7nm.spark.gui.widgets.FormFields;
 import org.gnome.gtk.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -36,10 +37,8 @@ public final class SettingsForm {
         heading.addCssClass("heading");
         heading.setMarginTop(16);
         panel.body.append(heading);
-        group=new Box(Orientation.VERTICAL,0);
+        group=FormFields.card();
         group.addCssClass("spark-settings-card");
-        group.setHexpand(true);
-        group.setHalign(Align.FILL);
         panel.body.append(group);
     }
     private Box group() {
@@ -47,20 +46,7 @@ public final class SettingsForm {
         return group;
     }
     public void append(Widget widget) {
-        Box box=group();
-        Separator separator=new Separator(Orientation.HORIZONTAL);
-        boolean hasPrevious=box.getFirstChild()!=null;
-        if(hasPrevious)box.append(separator);
-        Box row=new Box(Orientation.VERTICAL,4);
-        row.setMarginStart(16);row.setMarginEnd(16);row.setMarginTop(12);row.setMarginBottom(12);
-        row.append(widget);
-        box.append(row);
-        Runnable visibility=()->{
-            row.setVisible(widget.getVisible());
-            if(hasPrevious)separator.setVisible(widget.getVisible());
-        };
-        widget.onNotify("visible",ignored->visibility.run());
-        visibility.run();
+        FormFields.append(group(),widget);
     }
     private void row(String title,Widget control) {
         Box line=new Box(Orientation.HORIZONTAL,12);
@@ -87,20 +73,7 @@ public final class SettingsForm {
         return control;
     }
     public Entry entry(String title,String value,int max) {
-        Entry field=new Entry();
-        field.setMaxLength(max);
-        field.setText(value==null?"":value);
-        field.setWidthChars(10);
-        field.setMaxWidthChars(18);
-        field.setHexpand(true);
-        field.setHalign(Align.FILL);
-        Box contents=new Box(Orientation.VERTICAL,5);
-        Label caption=label(title);
-        caption.addCssClass("dim-label");
-        contents.append(caption);
-        contents.append(field);
-        append(contents);
-        return field;
+        return FormFields.entry(group(),title,value,null,max);
     }
     public Button button(String title,Runnable action) {
         Button button=new Button();

@@ -17,7 +17,6 @@ final class SidebarRow {
     final Picture avatar=new Picture();
     final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
     final Image pin=SparkIcons.create(SparkIcons.Kind.PIN);
-    final Image plus=SparkIcons.create(SparkIcons.Kind.PLUS);
     private final Revealer unreadReveal=new Revealer();
     private Row row;
     private Consumer<Row> action;
@@ -38,11 +37,10 @@ final class SidebarRow {
         unread.addCssClass("spark-unread");
         unreadReveal.setChild(unread);unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_LEFT);
         unreadReveal.setTransitionDuration(GtkMotion.SHORT);lower.append(unreadReveal);
-        plus.setVisible(false);lower.append(plus);
         labels.append(lower);content.append(labels);button.setChild(content);
         button.onClicked(()->{if(row!=null&&action!=null)action.accept(row);});
     }
-    void update(Row value,Consumer<Row> handler,String mode){
+    void update(Row value,Consumer<Row> handler){
         row=value;action=handler;
         title.setText(value.label());
         detail.setText(value.detail());
@@ -50,7 +48,6 @@ final class SidebarRow {
         pin.setVisible(value.pinned());
         if(value.unread()>0)unread.setText(value.unread()>999?"999+":Long.toString(value.unread()));
         unreadReveal.setRevealChild(value.unread()>0);
-        plus.setVisible("DISCOVERED".equals(mode));
         if(value.connected())detail.addCssClass("spark-connected");else detail.removeCssClass("spark-connected");
         button.setTooltipText(value.label()+"\n"+value.peerId());
         if(currentAvatar!=value.avatar()){currentAvatar=value.avatar();picture(avatar,currentAvatar);}

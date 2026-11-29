@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.settings.widgets;
 
 import org.gnome.gtk.*;
+import io.github.q7nm.spark.gui.widgets.FormFields;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.scroll;
 
 public final class SettingsLayout {
@@ -8,6 +9,7 @@ public final class SettingsLayout {
     private SettingsLayout() {}
 
     public static Box create(Window window,Box navigation,Box body,Box outer,ScrolledWindow contentScroll) {
+        FormFields.install(window);
         installStyle(window);
         Box shell=new Box(Orientation.HORIZONTAL,0);
         shell.addCssClass("spark-settings");
@@ -64,22 +66,10 @@ public final class SettingsLayout {
                 .spark-settings .spark-settings-nav.spark-selected {
                     background-color: alpha(currentColor, 0.13);
                 }
-                .spark-settings .spark-settings-card {
-                    background-color: alpha(currentColor, 0.055);
-                    border: 1px solid alpha(currentColor, 0.10);
-                    border-radius: 12px;
-                    padding: 0;
-                }
                 .spark-settings .spark-settings-card button,
                 .spark-settings .spark-settings-card switch,
-                .spark-settings .spark-settings-card switch slider,
-                .spark-settings .spark-settings-card entry {
+                .spark-settings .spark-settings-card switch slider {
                     transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
-                }
-                .spark-settings .spark-settings-card entry {
-                    border-radius: 8px;
-                    min-height: 28px;
-                    padding: 4px 8px;
                 }
                 .spark-settings .spark-metric {
                     padding: 4px 8px;
@@ -99,10 +89,6 @@ public final class SettingsLayout {
                 }
                 .spark-settings .spark-usage.error progress {
                     background-color: #d34b4b;
-                }
-                .spark-settings .spark-settings-card separator {
-                    background-color: alpha(currentColor, 0.09);
-                    min-height: 1px;
                 }
                 """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);

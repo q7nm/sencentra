@@ -1,0 +1,74 @@
+package io.github.q7nm.spark.gui.widgets;
+
+import org.gnome.gtk.*;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
+
+public final class FormFields {
+    private static CssProvider styles;
+    private FormFields(){}
+
+    public static void install(Window window){
+        if(styles!=null)return;
+        styles=new CssProvider();
+        styles.loadFromString("""
+                .spark-form-card {
+                    background-color: alpha(currentColor, 0.055);
+                    border: 1px solid alpha(currentColor, 0.10);
+                    border-radius: 12px;
+                    padding: 0;
+                }
+                entry.spark-form-entry {
+                    border-radius: 8px;
+                    min-height: 28px;
+                    padding: 4px 8px;
+                    transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
+                }
+                .spark-form-card separator {
+                    background-color: alpha(currentColor, 0.09);
+                    min-height: 1px;
+                }
+                """);
+        Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
+    }
+
+    public static Box card(){
+        Box card=new Box(Orientation.VERTICAL,0);
+        card.addCssClass("spark-form-card");
+        card.setHexpand(true);card.setHalign(Align.FILL);
+        return card;
+    }
+
+    public static void append(Box card,Widget widget){
+        Separator separator=new Separator(Orientation.HORIZONTAL);
+        boolean hasPrevious=card.getFirstChild()!=null;
+        if(hasPrevious)card.append(separator);
+        Box row=new Box(Orientation.VERTICAL,4);
+        row.setMarginStart(16);row.setMarginEnd(16);row.setMarginTop(12);row.setMarginBottom(12);
+        row.append(widget);card.append(row);
+        Runnable visibility=()->{
+            row.setVisible(widget.getVisible());
+            if(hasPrevious)separator.setVisible(widget.getVisible());
+        };
+        widget.onNotify("visible",ignored->visibility.run());
+        visibility.run();
+    }
+
+    public static Entry input(String value,String placeholder,int max){
+        Entry field=new Entry();
+        field.addCssClass("spark-form-entry");
+        field.setMaxLength(max);field.setText(value==null?"":value);
+        if(placeholder!=null)field.setPlaceholderText(placeholder);
+        field.setWidthChars(10);field.setMaxWidthChars(18);
+        field.setHexpand(true);field.setHalign(Align.FILL);
+        return field;
+    }
+
+    public static Entry entry(Box card,String title,String value,String placeholder,int max){
+        Box contents=new Box(Orientation.VERTICAL,5);
+        Label caption=label(title);caption.addCssClass("dim-label");
+        Entry field=input(value,placeholder,max);
+        contents.append(caption);contents.append(field);
+        append(card,contents);
+        return field;
+    }
+}

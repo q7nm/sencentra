@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class GtkMainWindow {
     private static final int PAGE_SIZE = 50;
 
-    private enum Mode { CHATS, CONTACTS, ARCHIVE, DISCOVERED }
+    private enum Mode { CHATS, CONTACTS, ARCHIVE }
 
     private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
@@ -141,7 +141,7 @@ public final class GtkMainWindow {
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.profile();},
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.search(null,this::jumpTo);},
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.settings();},
-                window::close,()->switchMode(Mode.CHATS),()->switchMode(Mode.CONTACTS));
+                window::close,()->switchMode(Mode.CHATS));
         root.setStartChild(sidebar.widget());
 
         Box chat = new Box(Orientation.VERTICAL, 8);
@@ -252,7 +252,7 @@ public final class GtkMainWindow {
         chats.onClicked(() -> switchMode(Mode.CHATS));
         contacts.onClicked(() -> switchMode(Mode.CONTACTS));
         archive.onClicked(() -> switchMode(Mode.ARCHIVE));
-        addContact.onClicked(() -> openAddContact(null));
+        addContact.onClicked(this::openAddContact);
         search.onChanged(() -> { offset = 0; refresh(); });
         previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(); });
         next.onClicked(() -> { offset += PAGE_SIZE; refresh(); });
@@ -292,17 +292,13 @@ public final class GtkMainWindow {
         refresh();
     }
 
-    private void openAddContact(String peerId) {
+    private void openAddContact() {
         if(closed.get()||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
-        panels.addContact(peerId,mode!=Mode.DISCOVERED,entry->{
+        panels.addContact(entry->{
             if(closed.get())return;
             search.setText("");
             switchMode(Mode.CONTACTS);
             select(new Row(entry.nodeId(),entry.label(),"Contact"));
-        },()->{
-            switchMode(Mode.DISCOVERED);
-            search.setText("");
-            search.grabFocus();
         },this::restoreComposerFocus);
     }
 
@@ -360,7 +356,7 @@ public final class GtkMainWindow {
     }
 
     private Request request() {
-        return new Request(mode, mode == Mode.CONTACTS || mode == Mode.DISCOVERED ? search.getText() : "", offset, selected, historyOffset);
+        return new Request(mode, mode == Mode.CONTACTS ? search.getText() : "", offset, selected, historyOffset);
     }
 
     private void refresh() {
@@ -412,12 +408,10 @@ public final class GtkMainWindow {
 
     private Snapshot load(Request request) throws Exception {
         List<Row> entries;
-        if (request.mode() == Mode.CONTACTS || request.mode() == Mode.DISCOVERED) {
-            List<DirectoryEntry> found = request.mode() == Mode.CONTACTS
-                    ? runtime.getContactService().getContacts(request.query(), PAGE_SIZE + 1, request.offset())
-                    : runtime.getContactService().searchDiscovered(request.query(), PAGE_SIZE + 1, request.offset());
+        if (request.mode() == Mode.CONTACTS) {
+            List<DirectoryEntry> found = runtime.getContactService().getContacts(request.query(), PAGE_SIZE + 1, request.offset());
             entries = found.stream().<Row>map(entry -> new Row(entry.nodeId(), entry.label(),
-                    entry.directlyConnected() ? "Directly connected" : request.mode() == Mode.DISCOVERED ? "Known node" : "Contact",
+                    entry.directlyConnected() ? "Directly connected" : "Contact",
                     0,false,0,entry.directlyConnected(),avatars.peer(runtime,entry.nodeId(),entry.label()))).toList();
         } else {
             List<ConversationSummary> found = runtime.getChatService().getConversations(
@@ -460,8 +454,7 @@ public final class GtkMainWindow {
 
         sidebar.render(snapshot.rows(),request.mode().name(),selected,row->{
             if(actionPending||choosingFile||confirmationOpen||mode!=request.mode())return;
-            if(request.mode()==Mode.DISCOVERED)openAddContact(row.peerId());
-            else select(row);
+            select(row);
         });
 
         historyView.renderOperations(request.peerId(),snapshot.history(),snapshot.operations());

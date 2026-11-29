@@ -21,7 +21,7 @@ final class ChatSidebar {
     private final java.util.Map<String,SidebarList> lists=new LinkedHashMap<>();
     private final Label archiveUnread=new Label("");
     private final Revealer archiveUnreadReveal=new Revealer();
-    private final Button back=new Button(),discoveryBack=new Button();
+    private final Button back=new Button();
     private final Revealer searchReveal=new Revealer(),paginationReveal=new Revealer();
     private final Label self=new Label("");
     private final Label connection=new Label("");
@@ -37,7 +37,7 @@ final class ChatSidebar {
 
     Box widget(){return root;}
 
-    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable settings,Runnable quit,Runnable backToChats,Runnable backToContacts) {
+    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable settings,Runnable quit,Runnable backToChats) {
         installStyle(window);
         root.addCssClass("spark-chat-sidebar");
         root.setSizeRequest(244,-1);
@@ -65,7 +65,7 @@ final class ChatSidebar {
 
         pages.setVexpand(true);pages.setHexpand(true);
         pages.setTransitionDuration(GtkMotion.PAGE);
-        for(String mode:List.of("CHATS","ARCHIVE","CONTACTS","DISCOVERED")){
+        for(String mode:List.of("CHATS","ARCHIVE","CONTACTS")){
             SidebarList list=new SidebarList(mode);
             lists.put(mode,list);pages.addNamed(list.widget(),mode);
         }
@@ -89,14 +89,6 @@ final class ChatSidebar {
         back.setChild(backRow);back.addCssClass("spark-sidebar-archive");
         back.setTooltipText("Back to chats");back.onClicked(backToChats::run);
         Objects.requireNonNull(lists.get("ARCHIVE")).prepend(back);
-        Box discoveryHeading=new Box(Orientation.HORIZONTAL,10);
-        discoveryHeading.append(SparkIcons.create(SparkIcons.Kind.LEFT));
-        Label discoveryTitle=new Label("Discovered nodes");
-        discoveryTitle.setHalign(Align.START);discoveryTitle.setHexpand(true);
-        discoveryHeading.append(discoveryTitle);
-        discoveryBack.setChild(discoveryHeading);discoveryBack.addCssClass("spark-sidebar-archive");
-        discoveryBack.setTooltipText("Back to contacts");discoveryBack.onClicked(backToContacts::run);
-        Objects.requireNonNull(lists.get("DISCOVERED")).prepend(discoveryBack);
         root.append(pages);
         pages.setVisibleChildName("CHATS");
 
@@ -155,9 +147,8 @@ final class ChatSidebar {
     void mode(String mode,boolean changed){
         currentMode=mode;
         selectedClass(chats,"CHATS".equals(mode)||"ARCHIVE".equals(mode));
-        selectedClass(contacts,"CONTACTS".equals(mode)||"DISCOVERED".equals(mode));
-        searchReveal.setRevealChild("CONTACTS".equals(mode)||"DISCOVERED".equals(mode));
-        search.setPlaceholderText("DISCOVERED".equals(mode)?"Search discovered nodes":"Search contacts");
+        selectedClass(contacts,"CONTACTS".equals(mode));
+        searchReveal.setRevealChild("CONTACTS".equals(mode));
         if(changed){
             for(SidebarList list:lists.values())list.setActionsEnabled(false);
             paginationReveal.setRevealChild(false);
@@ -168,7 +159,6 @@ final class ChatSidebar {
     void setActionsEnabled(boolean enabled,String mode){
         actionsEnabled=enabled;
         addContact.setSensitive(enabled);
-        discoveryBack.setSensitive(enabled&&"DISCOVERED".equals(mode));
         chats.setSensitive(enabled);contacts.setSensitive(enabled);
         archive.setSensitive(enabled&&"CHATS".equals(mode));back.setSensitive(enabled&&"ARCHIVE".equals(mode));
         for(var item:lists.entrySet())item.getValue().setActionsEnabled(enabled&&item.getKey().equals(mode));

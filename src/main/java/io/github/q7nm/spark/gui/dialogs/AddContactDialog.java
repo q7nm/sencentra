@@ -3,10 +3,12 @@ package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.gtk.*;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
@@ -14,30 +16,38 @@ final class AddContactDialog {
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final Consumer<DirectoryEntry> saved;
-    private final Runnable browse;
+    private final ExecutorService worker;
 
-    AddContactDialog(GtkPanels.Panel panel,NodeRuntime runtime,Consumer<DirectoryEntry> saved,Runnable browse){
-        this.panel=panel;this.runtime=runtime;this.saved=saved;this.browse=browse;
+    AddContactDialog(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Consumer<DirectoryEntry> saved){
+        this.panel=panel;this.runtime=runtime;this.saved=saved;this.worker=worker;
     }
 
-    void show(String peerId,boolean browseAvailable){
-        Box body=panel.body;
-        body.setSpacing(12);
+    void show(){
+        FormFields.install(panel.window);
+        Stack pages=new Stack();
+        pages.setVhomogeneous(false);
+        pages.setInterpolateSize(true);
+        pages.setTransitionDuration(GtkMotion.PAGE);
+        Box body=new Box(Orientation.VERTICAL,12);
         Label title=label("New contact");
         title.addCssClass("title-1");
         body.append(title);
         Label intro=label("Add someone using their unique Node ID. You can message them when a route becomes available.");
         intro.addCssClass("dim-label");body.append(intro);
 
-        Entry id=field(body,"Node ID","64-character Node ID",peerId,128);
-        Entry name=field(body,"Name (optional)","Use their display name","",64);
+        Box identity=FormFields.card();
+        Entry id=FormFields.entry(identity,"Node ID","","64-character Node ID",128);
+        Entry name=FormFields.entry(identity,"Name (optional)","","Use their display name",64);
+        body.append(identity);
 
         Box advanced=new Box(Orientation.VERTICAL,8);
         advanced.setMarginTop(6);
         Label explanation=label("Only needed when you want to specify a direct connection address.");
         explanation.addCssClass("dim-label");advanced.append(explanation);
-        Entry host=field(advanced,"Address (optional)","IPv4, IPv6 or hostname","",255);
-        Entry port=field(advanced,"TCP port (optional)",Integer.toString(NetworkLimits.DEFAULT_PORT),"",5);
+        Box connection=FormFields.card();
+        Entry host=FormFields.entry(connection,"Address (optional)","","IPv4, IPv6 or hostname",255);
+        Entry port=FormFields.entry(connection,"TCP port (optional)","",Integer.toString(NetworkLimits.DEFAULT_PORT),5);
+        advanced.append(connection);
         Revealer reveal=new Revealer();
         reveal.setChild(advanced);reveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
         reveal.setTransitionDuration(GtkMotion.PAGE);
@@ -67,7 +77,7 @@ final class AddContactDialog {
         Button add=Button.withLabel("Add contact");add.addCssClass("suggested-action");actions.append(add);
 
         Runnable submit=()->{
-            if(panel.closed||panel.busy)return;
+            if(panel.closed||panel.busy||!"form".equals(pages.getVisibleChildName()))return;
             String node=id.getText().strip().toLowerCase(Locale.ROOT);
             String nickname=name.getText().strip();
             String address=host.getText().strip(),portText=port.getText().strip();
@@ -113,33 +123,43 @@ final class AddContactDialog {
             input.onActivate(submit::run);
             input.onChanged(()->error.setVisible(false));
         }
-        if(browseAvailable){
-            Button discover=new Button();discover.addCssClass("flat");
-            Box row=new Box(Orientation.HORIZONTAL,8);
-            row.append(SparkIcons.create(SparkIcons.Kind.NETWORK));
-            row.append(label("Browse discovered nodes"));
-            discover.setChild(row);discover.setHalign(Align.START);
-            discover.onClicked(()->{
-                if(panel.busy||panel.closed)return;
-                panel.onDismiss=()->{};
-                panel.close();browse.run();
-            });
-            body.append(discover);
-        }
+        Button discover=new Button();discover.addCssClass("flat");
+        Box row=new Box(Orientation.HORIZONTAL,8);
+        row.append(SparkIcons.create(SparkIcons.Kind.NETWORK));
+        Label browseTitle=label("Browse discovered nodes");browseTitle.setHexpand(true);
+        row.append(browseTitle);row.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
+        discover.setChild(row);discover.setHalign(Align.FILL);
+        body.append(discover);
         body.append(actions);
+
+        Runnable back=()->{
+            pages.setVisibleChildFull("form",StackTransitionType.SLIDE_RIGHT);
+            panel.window.setDefaultWidget(add);
+            discover.grabFocus();
+        };
+        var nodes=new DiscoveredNodesPage(panel,runtime,worker,back,entry->{
+            String prior=id.getText().strip();
+            if(!prior.isEmpty()&&!prior.equalsIgnoreCase(entry.nodeId())){
+                host.setText("");port.setText("");
+            }
+            id.setText(entry.nodeId());
+            back.run();
+            name.grabFocus();
+        });
+        pages.addNamed(body,"form");
+        pages.addNamed(nodes.widget(),"nodes");
+        pages.setVisibleChildName("form");
+        panel.body.append(pages);
+        discover.onClicked(()->{
+            if(panel.closed||panel.busy)return;
+            panel.window.setDefaultWidget(null);
+            pages.setVisibleChildFull("nodes",StackTransitionType.SLIDE_LEFT);
+            nodes.enter();
+        });
         panel.window.setDefaultWidget(add);
         panel.window.present();
-        GtkMotion.fadeIn(body,GtkMotion.SHORT);
-        if(peerId==null||peerId.isBlank())id.grabFocus();else name.grabFocus();
-    }
-
-    private static Entry field(Box body,String title,String placeholder,String value,int max){
-        Box group=new Box(Orientation.VERTICAL,5);
-        Label caption=label(title);caption.addCssClass("heading");group.append(caption);
-        Entry input=new Entry();
-        input.setPlaceholderText(placeholder);input.setMaxLength(max);
-        input.setText(value==null?"":value);input.setWidthChars(10);input.setHexpand(true);
-        group.append(input);body.append(group);return input;
+        GtkMotion.fadeIn(panel.body,GtkMotion.SHORT);
+        id.grabFocus();
     }
 
     private static void invalid(Label error,Entry input,String message){

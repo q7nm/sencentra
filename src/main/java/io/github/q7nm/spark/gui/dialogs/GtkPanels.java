@@ -200,11 +200,11 @@ public final class GtkPanels {
         public void close() { window.close(); }
     }
 
-    public void addContact(String peerId,boolean browseAvailable,Consumer<DirectoryEntry> saved,Runnable browse,Runnable dismissed) {
+    public void addContact(Consumer<DirectoryEntry> saved,Runnable dismissed) {
         Panel panel=open("Add contact",false,true);
         if(panel==null)return;
         panel.onDismiss=dismissed;
-        new AddContactDialog(panel,runtime,saved,browse).show(peerId,browseAvailable);
+        new AddContactDialog(panel,runtime,worker,saved).show();
     }
 
     public void settings() {

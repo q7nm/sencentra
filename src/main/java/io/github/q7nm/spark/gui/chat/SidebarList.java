@@ -94,7 +94,7 @@ final class SidebarList {
                 rows.insertChildAfter(slot.wrapper,previous);
             }
             if(slot.retiring){slot.retiring=false;slot.generation++;}
-            slot.row.update(row,action,mode);
+            slot.row.update(row,action);
             slot.row.button.setSensitive(enabled);
             if(!Objects.equals(slot.wrapper.getPrevSibling(),previous))rows.reorderChildAfter(slot.wrapper,previous);
             previous=slot.wrapper;
@@ -102,7 +102,6 @@ final class SidebarList {
         }
         select(selected);
         empty.setText(switch(mode){
-            case "DISCOVERED"->"No discovered nodes. Use + to add a contact by Node ID.";
             case "CONTACTS"->"No matching contacts";
             case "ARCHIVE"->"No archived conversations";
             default->"No conversations yet";
