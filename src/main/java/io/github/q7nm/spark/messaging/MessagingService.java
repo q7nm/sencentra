@@ -897,6 +897,10 @@ public class MessagingService {
         return messageStorage.historyOffset(identity.nodeId(), peerId, messageId);
     }
 
+    public long archivedUnreadCount() throws SQLException {
+        return messageStorage.archivedUnreadCount(identity.nodeId());
+    }
+
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
         return getConversations(limit,offset,false);
     }

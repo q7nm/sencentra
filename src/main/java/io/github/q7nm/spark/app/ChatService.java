@@ -401,6 +401,10 @@ public final class ChatService implements AutoCloseable {
         return messagingService.conversationState(peerId);
     }
 
+    public long archivedUnreadCount() throws SQLException {
+        return messagingService.archivedUnreadCount();
+    }
+
     public List<ConversationSummary> getConversations(int limit,int offset,boolean archived) throws Exception {
         return messagingService.getConversations(limit,offset,archived);
     }

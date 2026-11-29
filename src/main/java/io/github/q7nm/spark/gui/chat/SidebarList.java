@@ -1,0 +1,113 @@
+package io.github.q7nm.spark.gui.chat;
+
+import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+
+final class SidebarList {
+    private final String mode;
+    private final Box listing=new Box(Orientation.VERTICAL,6);
+    private final Box rows=new Box(Orientation.VERTICAL,0);
+    private final Label empty=new Label("Loading…");
+    private final ScrolledWindow scroll=new ScrolledWindow();
+    private final LinkedHashMap<String,Slot> views=new LinkedHashMap<>();
+    private boolean initialized;
+
+    private static final class Slot {
+        final SidebarRow row=new SidebarRow();
+        final Revealer wrapper=new Revealer();
+        boolean retiring;
+        long generation;
+        Slot(){
+            wrapper.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
+            wrapper.setTransitionDuration(GtkMotion.PAGE);
+            Box spacing=new Box(Orientation.VERTICAL,0);
+            spacing.setMarginBottom(4);
+            spacing.append(row.button);
+            wrapper.setChild(spacing);
+        }
+    }
+
+    SidebarList(String mode){
+        this.mode=mode;
+        listing.setMarginStart(8);listing.setMarginEnd(8);
+        empty.addCssClass("dim-label");empty.setWrap(true);
+        empty.setMarginTop(32);empty.setMarginBottom(24);
+        listing.append(rows);listing.append(empty);
+        scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        scroll.setOverlayScrolling(false);scroll.setVexpand(true);scroll.setHexpand(true);
+        scroll.setChild(listing);
+    }
+
+    ScrolledWindow widget(){return scroll;}
+    void prepend(Widget widget){listing.prepend(widget);}
+    void setActionsEnabled(boolean enabled){
+        for(Slot slot:views.values())slot.row.button.setSensitive(enabled&&!slot.retiring);
+    }
+    void select(String peer){
+        for(var entry:views.entrySet()) {
+            if(Objects.equals(peer,entry.getKey()))entry.getValue().row.button.addCssClass("spark-selected");
+            else entry.getValue().row.button.removeCssClass("spark-selected");
+        }
+    }
+    private void retire(String id,Slot slot){
+        if(slot.retiring)return;
+        if(!rows.getMapped()){
+            rows.remove(slot.wrapper);views.remove(id);return;
+        }
+        slot.retiring=true;
+        long generation=++slot.generation;
+        slot.row.button.setSensitive(false);
+        slot.wrapper.setRevealChild(false);
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,GtkMotion.PAGE+40,()->{
+            if(slot.retiring&&slot.generation==generation&&views.get(id)==slot){
+                if(Objects.equals(slot.wrapper.getParent(),rows))rows.remove(slot.wrapper);
+                views.remove(id);
+            }
+            return false;
+        });
+    }
+    void render(List<Row> data,String selected,Consumer<Row> action,boolean enabled){
+        var ids=new HashSet<String>();
+        for(Row row:data)ids.add(row.peerId());
+        for(String id:new ArrayList<>(views.keySet())){
+            if(!ids.contains(id))retire(id,Objects.requireNonNull(views.get(id)));
+        }
+        Widget previous=null;
+        for(Row row:data){
+            Slot slot=views.get(row.peerId());
+            if(slot==null){
+                slot=new Slot();
+                views.put(row.peerId(),slot);
+                if(!initialized||!rows.getMapped()){
+                    slot.wrapper.setTransitionDuration(0);
+                    slot.wrapper.setRevealChild(true);
+                    slot.wrapper.setTransitionDuration(GtkMotion.PAGE);
+                }
+                rows.insertChildAfter(slot.wrapper,previous);
+            }
+            if(slot.retiring){slot.retiring=false;slot.generation++;}
+            slot.row.update(row,action,mode);
+            slot.row.button.setSensitive(enabled);
+            if(!Objects.equals(slot.wrapper.getPrevSibling(),previous))rows.reorderChildAfter(slot.wrapper,previous);
+            previous=slot.wrapper;
+            slot.wrapper.setRevealChild(true);
+        }
+        select(selected);
+        empty.setText(switch(mode){
+            case "DISCOVERED"->"No discovered nodes. Add a contact by Node ID below.";
+            case "CONTACTS"->"No matching contacts";
+            case "ARCHIVE"->"No archived conversations";
+            default->"No conversations yet";
+        });
+        empty.setVisible(data.isEmpty());
+        initialized=true;
+    }
+}

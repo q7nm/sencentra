@@ -56,6 +56,7 @@ public final class ConversationManagementCheck {
                         new MessageContent("original incoming",null).encode(),bundle);
                 messaging.importOfflineMessage(envelope,receiver);
                 messaging.setConversationState(peer,ConversationState.PINNED);
+                check(messaging.archivedUnreadCount()==0,"Pinned unread included in archive");
                 Thread.sleep(5);
                 String untouched=messaging.enqueueMessage(other,"other conversation");
                 var chats=messaging.getConversations(10,0);
@@ -68,18 +69,23 @@ public final class ConversationManagementCheck {
                 var archived=messaging.getConversations(10,0,true);
                 check(archived.size()==1 && archived.getFirst().archived() && !archived.getFirst().pinned()
                         && archived.getFirst().unreadCount()==1,"Archive state");
+                check(messaging.archivedUnreadCount()==1,"Archived unread aggregate");
                 check(messaging.searchHistory(null,"original incoming",10,null).hits().size()==1,"Archived search");
                 messaging.importOfflineMessage(envelope,receiver);
                 check(messaging.conversationState(peer)==ConversationState.ARCHIVED,"Duplicate unarchived");
+                check(messaging.archivedUnreadCount()==1,"Duplicate changed archived unread count");
                 String fresh=UUID.randomUUID().toString();
                 var next=encryptor.encrypt(fresh,local,System.currentTimeMillis(),
                         new MessageContent("new incoming",null).encode(),bundle);
                 messaging.importOfflineMessage(next,receiver);
                 check(messaging.conversationState(peer)==ConversationState.NORMAL
                         && messaging.getConversations(10,0,true).isEmpty(),"Incoming did not unarchive");
+                check(messaging.archivedUnreadCount()==0,"Unarchived messages counted");
                 messaging.setConversationState(peer,ConversationState.ARCHIVED);
+                check(messaging.archivedUnreadCount()==2,"Multiple archived unread messages");
                 String queued=messaging.enqueueMessage(peer,"queued original",null,true);
                 check(messaging.conversationState(peer)==ConversationState.NORMAL,"Outgoing did not unarchive");
+                check(messaging.archivedUnreadCount()==0,"Outgoing unarchive retained counter");
                 check(!storage.findMessageById(incoming).orElseThrow().unread()
                         && !storage.findMessageById(fresh).orElseThrow().unread(),"Reply did not clear previous unread");
                 check(messaging.getConversations(10,0).stream().filter(chat->chat.peerId().equals(peer))
@@ -93,6 +99,7 @@ public final class ConversationManagementCheck {
                 finally { Arrays.fill(key,(byte)0); }
                 check(storage.findFileOffer(manifest.transferId()).isPresent(),"Active file missing");
                 messaging.setConversationState(peer,ConversationState.PINNED);
+                check(messaging.archivedUnreadCount()==0,"Pinned unread included in archive");
                 try {
                     messaging.clearHistory(peer,false);
                     throw new AssertionError("Unconfirmed clearance");

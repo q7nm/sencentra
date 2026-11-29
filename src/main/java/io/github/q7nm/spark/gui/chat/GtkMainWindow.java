@@ -50,7 +50,7 @@ public final class GtkMainWindow {
 
     private record Request(Mode mode, String query, int offset, String peerId, int historyOffset) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
-                            boolean older, int connected, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus) {}
+                            boolean older, int connected, long archiveUnread, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus) {}
 
     private final ApplicationWindow window;
     private final GtkApplication.Session session;
@@ -296,6 +296,7 @@ public final class GtkMainWindow {
         mode = nextMode;
         offset = 0;
         sidebar.mode(mode.name(),changed);
+        if(changed)sidebar.select(selected);
         refresh();
     }
 
@@ -490,7 +491,7 @@ public final class GtkMainWindow {
         String profileName=runtime.getProfileName();
         return new Snapshot(List.copyOf(entries.subList(0, Math.min(PAGE_SIZE, entries.size()))),
                 more, List.copyOf(history.subList(older ? 1 : 0, history.size())), older,
-                runtime.getConnectedPeerCount(), runtime.getFileOperations().operations(), profileName,
+                runtime.getConnectedPeerCount(), runtime.getChatService().archivedUnreadCount(), runtime.getFileOperations().operations(), profileName,
                 avatars.self(runtime,session.nodeId(),profileName),
                 request.peerId() == null ? null : runtime.getPeerLabel(request.peerId()),
                 request.peerId() == null ? null : runtime.getCachedPeerProfile(request.peerId())
@@ -508,6 +509,7 @@ public final class GtkMainWindow {
         peerProfileStatus.setText(snapshot.peerStatus() == null ? "" : snapshot.peerStatus());
         peerProfileStatus.setVisible(snapshot.peerStatus() != null && !snapshot.peerStatus().isBlank());
         sidebar.connection(snapshot.connected(),session.port());
+        sidebar.archiveUnread(snapshot.archiveUnread());
         sidebar.pagination(request.offset(),PAGE_SIZE,snapshot.more());
         older.setSensitive(request.peerId() != null && snapshot.older());
         newer.setSensitive(request.peerId() != null && request.historyOffset() > 0);

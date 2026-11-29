@@ -971,6 +971,24 @@ public class MessageStorage {
         }
     }
 
+    public long archivedUnreadCount(String localId) throws SQLException {
+        try(var connection=databaseManager.getConnection();
+            var query=connection.prepareStatement("""
+                SELECT COALESCE(SUM(m.unread),0)
+                FROM messages m
+                JOIN settings s ON s.setting_key='conversation_state_'||
+                    CASE WHEN m.source_id=? THEN m.destination_id ELSE m.source_id END
+                WHERE s.setting_value='ARCHIVED'
+                  AND (m.source_id=? OR m.destination_id=?)
+                  AND (m.control=0 OR m.attachment_metadata IS NOT NULL)
+                  AND (m.local_payload IS NOT NULL OR m.attachment_metadata IS NOT NULL)
+                  AND m.status<>'DELETED'
+                """)){
+            for(int i=1;i<=3;i++)query.setString(i,localId);
+            try(var result=query.executeQuery()){return result.next()?result.getLong(1):0;}
+        }
+    }
+
     public List<ConversationRow> findConversations(String localId, int limit, int offset) throws SQLException {
         return findConversations(localId,limit,offset,false);
     }

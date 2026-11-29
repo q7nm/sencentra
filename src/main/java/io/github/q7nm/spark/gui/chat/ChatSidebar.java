@@ -5,10 +5,6 @@ import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import org.gnome.gdk.Texture;
 import org.gnome.gtk.*;
 import org.gnome.pango.EllipsizeMode;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -20,18 +16,18 @@ final class ChatSidebar {
         Row(String peerId,String label,String detail){this(peerId,label,detail,0,false,0,false,null);}
     }
     private static CssProvider styles;
-    private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm");
-    private static final DateTimeFormatter DAY=DateTimeFormatter.ofPattern("MMM d");
-    private static final DateTimeFormatter YEAR=DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private final Box root=new Box(Orientation.VERTICAL,0);
-    private final Box rows=new Box(Orientation.VERTICAL,4);
-    private final Label empty=new Label("Loading…");
+    private final Stack pages=new Stack();
+    private final java.util.Map<String,SidebarList> lists=new LinkedHashMap<>();
+    private final Label archiveUnread=new Label("");
+    private final Revealer archiveUnreadReveal=new Revealer();
+    private final Button back=new Button();
+    private final Revealer searchReveal=new Revealer(),manualReveal=new Revealer(),paginationReveal=new Revealer();
     private final Label self=new Label("");
     private final Label connection=new Label("");
     private final Label page=new Label("");
     private final Picture selfPicture=new Picture();
     private final Box pagination=new Box(Orientation.HORIZONTAL,6);
-    private final LinkedHashMap<String,RowView> views=new LinkedHashMap<>();
     private byte[] selfAvatar;
     private String currentMode="";
     private boolean actionsEnabled=true;
@@ -63,22 +59,41 @@ final class ChatSidebar {
         top.append(header);
         Box modes=new Box(Orientation.HORIZONTAL,4);
         modes.setHomogeneous(true);
-        modeButton(chats,"Chats");modeButton(contacts,"Contacts");modeButton(archive,"Archive");
-        modes.append(chats);modes.append(contacts);modes.append(archive);top.append(modes);
+        modeButton(chats,"Chats");modeButton(contacts,"Contacts");
+        modes.append(chats);modes.append(contacts);top.append(modes);
         search.setPlaceholderText("Search contacts");search.setMaxLength(256);
-        search.setWidthChars(8);search.setMaxWidthChars(18);search.setVisible(false);
-        top.append(search);
+        search.setWidthChars(8);search.setMaxWidthChars(18);
+        reveal(searchReveal,search);top.append(searchReveal);
         root.append(top);
 
-        Box listing=new Box(Orientation.VERTICAL,6);
-        listing.setMarginStart(8);listing.setMarginEnd(8);
-        empty.addCssClass("dim-label");empty.setWrap(true);
-        empty.setMarginTop(32);empty.setMarginBottom(24);
-        listing.append(empty);listing.append(rows);
-        ScrolledWindow scroll=new ScrolledWindow();
-        scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);scroll.setVexpand(true);scroll.setHexpand(true);
-        scroll.setChild(listing);root.append(scroll);
+        pages.setVexpand(true);pages.setHexpand(true);
+        pages.setTransitionDuration(GtkMotion.PAGE);
+        for(String mode:List.of("CHATS","ARCHIVE","CONTACTS","DISCOVERED")){
+            SidebarList list=new SidebarList(mode);
+            lists.put(mode,list);pages.addNamed(list.widget(),mode);
+        }
+        Box archiveRow=new Box(Orientation.HORIZONTAL,10);
+        archiveRow.append(SparkIcons.create(SparkIcons.Kind.ARCHIVE));
+        Label archiveTitle=new Label("Archived chats");
+        archiveTitle.setHalign(Align.START);archiveTitle.setHexpand(true);
+        archiveRow.append(archiveTitle);
+        archiveUnread.addCssClass("spark-unread");
+        archiveUnreadReveal.setChild(archiveUnread);
+        archiveUnreadReveal.setTransitionType(RevealerTransitionType.SLIDE_LEFT);
+        archiveUnreadReveal.setTransitionDuration(GtkMotion.SHORT);
+        archiveRow.append(archiveUnreadReveal);
+        archive.setChild(archiveRow);archive.addCssClass("spark-sidebar-archive");
+        archive.setTooltipText("Open archived chats");
+        Objects.requireNonNull(lists.get("CHATS")).prepend(archive);
+        Box backRow=new Box(Orientation.HORIZONTAL,10);
+        backRow.append(SparkIcons.create(SparkIcons.Kind.LEFT));
+        Label backTitle=new Label("Archived chats");
+        backTitle.setHexpand(true);backTitle.setHalign(Align.START);backRow.append(backTitle);
+        back.setChild(backRow);back.addCssClass("spark-sidebar-archive");
+        back.setTooltipText("Back to chats");back.onClicked(()->chats.activate());
+        Objects.requireNonNull(lists.get("ARCHIVE")).prepend(back);
+        root.append(pages);
+        pages.setVisibleChildName("CHATS");
 
         inset(manualContact,12);manualContact.addCssClass("spark-sidebar-manual");
         Label manualTitle=new Label("Add by Node ID");
@@ -89,13 +104,13 @@ final class ChatSidebar {
         field(contactHost,"IP or hostname (optional)",255);
         field(contactPort,"Peer TCP port (optional)",5);
         saveContact.addCssClass("suggested-action");
-        manualContact.append(saveContact);manualContact.setVisible(false);root.append(manualContact);
+        manualContact.append(saveContact);reveal(manualReveal,manualContact);root.append(manualReveal);
         inset(pagination,8);
         iconButton(previous,SparkIcons.Kind.LEFT,"Previous page");
         iconButton(next,SparkIcons.Kind.RIGHT,"Next page");
         page.setHexpand(true);
         pagination.append(previous);pagination.append(page);pagination.append(next);
-        pagination.setVisible(false);root.append(pagination);
+        reveal(paginationReveal,pagination);root.append(paginationReveal);
 
         root.append(new Separator(Orientation.HORIZONTAL));
         Box footer=new Box(Orientation.VERTICAL,8);inset(footer,10);
@@ -116,6 +131,12 @@ final class ChatSidebar {
         quitButton.onClicked(quit::run);line.append(quitButton);
         footer.append(line);root.append(footer);
         profile(profile,null);
+    }
+
+    private static void reveal(Revealer revealer,Widget child){
+        revealer.setChild(child);
+        revealer.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
+        revealer.setTransitionDuration(GtkMotion.PAGE);
     }
 
     private void field(Entry entry,String placeholder,int length){
@@ -143,16 +164,15 @@ final class ChatSidebar {
 
     void mode(String mode,boolean changed){
         currentMode=mode;
-        selectedClass(chats,"CHATS".equals(mode));
+        selectedClass(chats,"CHATS".equals(mode)||"ARCHIVE".equals(mode));
         selectedClass(contacts,"CONTACTS".equals(mode));
-        selectedClass(archive,"ARCHIVE".equals(mode));
         selectedClass(addContact,"DISCOVERED".equals(mode));
-        search.setVisible("CONTACTS".equals(mode)||"DISCOVERED".equals(mode));
+        searchReveal.setRevealChild("CONTACTS".equals(mode)||"DISCOVERED".equals(mode));
         search.setPlaceholderText("DISCOVERED".equals(mode)?"Search discovered nodes":"Search contacts");
-        manualContact.setVisible("DISCOVERED".equals(mode));
+        manualReveal.setRevealChild("DISCOVERED".equals(mode));
         if(changed){
-            for(RowView view:views.values())rows.remove(view.button);
-            views.clear();empty.setText("Loading…");empty.setVisible(true);pagination.setVisible(false);
+            for(SidebarList list:lists.values())list.setActionsEnabled(false);
+            paginationReveal.setRevealChild(false);
         }
         setActionsEnabled(actionsEnabled,mode);
     }
@@ -161,8 +181,14 @@ final class ChatSidebar {
         actionsEnabled=enabled;
         addContact.setSensitive(enabled&&!"DISCOVERED".equals(mode));
         saveContact.setSensitive(enabled);
-        chats.setSensitive(enabled);contacts.setSensitive(enabled);archive.setSensitive(enabled);
-        for(RowView view:views.values())view.button.setSensitive(enabled);
+        chats.setSensitive(enabled);contacts.setSensitive(enabled);
+        archive.setSensitive(enabled&&"CHATS".equals(mode));back.setSensitive(enabled&&"ARCHIVE".equals(mode));
+        for(var item:lists.entrySet())item.getValue().setActionsEnabled(enabled&&item.getKey().equals(mode));
+    }
+
+    void archiveUnread(long unread){
+        if(unread>0)archiveUnread.setText(unread>999?"999+":Long.toString(unread));
+        archiveUnreadReveal.setRevealChild(unread>0);
     }
 
     void profile(String name,byte[] avatar){
@@ -178,45 +204,23 @@ final class ChatSidebar {
     void pagination(int offset,int size,boolean more){
         page.setText(Integer.toString(offset/size+1));
         previous.setSensitive(offset>0);next.setSensitive(more);
-        pagination.setVisible(offset>0||more);
+        paginationReveal.setRevealChild(offset>0||more);
     }
 
     void select(String peer){
-        for(var entry:views.entrySet())selectedClass(entry.getValue().button,Objects.equals(peer,entry.getKey()));
+        for(SidebarList list:lists.values())list.select(peer);
     }
 
     void render(List<Row> data,String mode,String selected,Consumer<Row> action){
         if(!mode.equals(currentMode))return;
-        var ids=new java.util.HashSet<String>();
-        for(Row row:data)ids.add(row.peerId());
-        var iterator=views.entrySet().iterator();
-        while(iterator.hasNext()){
-            var item=iterator.next();
-            if(!ids.contains(item.getKey())){rows.remove(item.getValue().button);iterator.remove();}
+        SidebarList list=Objects.requireNonNull(lists.get(mode));
+        list.render(data,selected,action,actionsEnabled);
+        String previous=pages.getVisibleChildName();
+        if(!mode.equals(previous)){
+            StackTransitionType transition="ARCHIVE".equals(mode)?StackTransitionType.SLIDE_LEFT:
+                    "ARCHIVE".equals(previous)&&"CHATS".equals(mode)?StackTransitionType.SLIDE_RIGHT:StackTransitionType.CROSSFADE;
+            pages.setVisibleChildFull(mode,transition);
         }
-        Button previousRow=null;
-        for(Row row:data){
-            RowView view=views.get(row.peerId());
-            if(view==null){
-                view=new RowView();
-                views.put(row.peerId(),view);
-                rows.insertChildAfter(view.button,previousRow);
-            }
-            view.update(row,action,mode);
-            view.button.setSensitive(actionsEnabled);
-            selectedClass(view.button,Objects.equals(selected,row.peerId()));
-            if(!Objects.equals(view.button.getPrevSibling(),previousRow))rows.reorderChildAfter(view.button,previousRow);
-            previousRow=view.button;
-        }
-        empty.setText(switch(mode){
-            case "DISCOVERED"->"No discovered nodes. Add a contact by Node ID below.";
-            case "CONTACTS"->"No matching contacts";
-            case "ARCHIVE"->"No archived conversations";
-            default->"No conversations yet";
-        });
-        boolean wasEmpty=empty.getVisible();
-        empty.setVisible(data.isEmpty());
-        if(wasEmpty&&!data.isEmpty())GtkMotion.fadeIn(rows,180);
     }
 
     private static void selectedClass(Button button,boolean selected){
@@ -228,56 +232,6 @@ final class ChatSidebar {
         catch(Exception error){picture.setPaintable(null);}
     }
 
-    private static String time(long millis){
-        if(millis<=0)return "";
-        var date=Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault());
-        LocalDate today=LocalDate.now();
-        return date.toLocalDate().equals(today)?CLOCK.format(date):
-                date.getYear()==today.getYear()?DAY.format(date):YEAR.format(date);
-    }
-
-    private static final class RowView {
-        final Button button=new Button();
-        final Picture avatar=new Picture();
-        final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
-        final Image pin=SparkIcons.create(SparkIcons.Kind.PIN);
-        final Image plus=SparkIcons.create(SparkIcons.Kind.PLUS);
-        private Row row;
-        private Consumer<Row> action;
-        private byte[] currentAvatar;
-        RowView(){
-            button.addCssClass("spark-sidebar-row");button.setHexpand(true);
-            Box content=new Box(Orientation.HORIZONTAL,10);
-            avatar.setSizeRequest(44,44);avatar.setValign(Align.CENTER);avatar.setHalign(Align.CENTER);
-            content.append(avatar);
-            Box labels=new Box(Orientation.VERTICAL,5);labels.setHexpand(true);
-            Box upper=new Box(Orientation.HORIZONTAL,6);
-            compact(title);title.setHexpand(true);title.addCssClass("heading");upper.append(title);
-            timestamp.addCssClass("dim-label");timestamp.addCssClass("caption");upper.append(timestamp);
-            labels.append(upper);
-            Box lower=new Box(Orientation.HORIZONTAL,5);
-            compact(detail);detail.setHexpand(true);detail.addCssClass("dim-label");lower.append(detail);
-            pin.setVisible(false);lower.append(pin);
-            unread.addCssClass("spark-unread");unread.setVisible(false);lower.append(unread);
-            plus.setVisible(false);lower.append(plus);
-            labels.append(lower);content.append(labels);button.setChild(content);
-            button.onClicked(()->{if(row!=null&&action!=null)action.accept(row);});
-        }
-        void update(Row value,Consumer<Row> handler,String mode){
-            row=value;action=handler;
-            title.setText(value.label());
-            detail.setText(value.detail());
-            timestamp.setText(time(value.timestamp()));timestamp.setVisible(value.timestamp()>0);
-            pin.setVisible(value.pinned());
-            unread.setText(value.unread()>999?"999+":Long.toString(value.unread()));
-            unread.setVisible(value.unread()>0);
-            plus.setVisible("DISCOVERED".equals(mode));
-            if(value.connected())detail.addCssClass("spark-connected");else detail.removeCssClass("spark-connected");
-            button.setTooltipText(value.label()+"\n"+value.peerId());
-            if(currentAvatar!=value.avatar()){currentAvatar=value.avatar();picture(avatar,currentAvatar);}
-        }
-    }
-
     private static void installStyle(Window window){
         if(styles!=null)return;
         styles=new CssProvider();
@@ -285,17 +239,23 @@ final class ChatSidebar {
                 .spark-chat-sidebar { background-color: alpha(currentColor, 0.045); }
                 .spark-chat-sidebar .spark-sidebar-mode,
                 .spark-chat-sidebar .spark-sidebar-action,
+                .spark-chat-sidebar .spark-sidebar-archive,
                 .spark-chat-sidebar .spark-sidebar-row {
                     border: none; box-shadow: none; background-image: none;
                     background-color: transparent; border-radius: 9px;
-                    transition: background-color 160ms ease-out;
+                    transition: background-color 160ms ease-out, color 160ms ease-out;
                 }
                 .spark-chat-sidebar .spark-sidebar-row { padding: 9px 10px; min-height: 48px; }
+                .spark-chat-sidebar .spark-sidebar-archive { padding: 8px 10px; min-height: 24px; }
                 .spark-chat-sidebar .spark-sidebar-mode { padding: 7px 4px; }
                 .spark-chat-sidebar .spark-sidebar-action { padding: 6px; }
                 .spark-chat-sidebar .spark-sidebar-mode:hover,
                 .spark-chat-sidebar .spark-sidebar-action:hover,
+                .spark-chat-sidebar .spark-sidebar-archive:hover,
                 .spark-chat-sidebar .spark-sidebar-row:hover { background-color: alpha(currentColor, 0.075); }
+                .spark-chat-sidebar .spark-sidebar-action:active,
+                .spark-chat-sidebar .spark-sidebar-row:active,
+                .spark-chat-sidebar .spark-sidebar-archive:active { background-color: alpha(currentColor, 0.19); }
                 .spark-chat-sidebar .spark-selected { background-color: alpha(currentColor, 0.15); }
                 .spark-chat-sidebar .spark-unread {
                     background-color: #4879c5; color: white; border-radius: 10px;
