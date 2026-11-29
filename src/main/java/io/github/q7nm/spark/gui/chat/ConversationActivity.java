@@ -1,4 +1,6 @@
 package io.github.q7nm.spark.gui.chat;
+
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import org.gnome.glib.GLib;
@@ -181,8 +183,8 @@ final class ConversationActivity {
             if (!closed.get()) {
                 String peerId = selectedPeer.get();
                 boolean visible = peerId != null && incoming.contains(peerId);
-                typing.setText(visible ? "Typing…" : "");
-                typing.setVisible(visible);
+                UiUpdates.text(typing,visible ? "Typing…" : "");
+                UiUpdates.visible(typing,visible);
             }
             return false;
         });

@@ -1,4 +1,6 @@
 package io.github.q7nm.spark.gui.chat;
+
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.GtkApplication;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.notifications.DesktopNotifications;
@@ -156,11 +158,11 @@ public final class GtkMainWindow {
         chat.append(header);
         peerProfileStatus.setHalign(Align.START);
         peerProfileStatus.setWrap(true);
-        peerProfileStatus.setVisible(false);
+        UiUpdates.visible(peerProfileStatus,false);
         chat.append(peerProfileStatus);
         typing.setHalign(Align.START);
         typing.addCssClass("accent");
-        typing.setVisible(false);
+        UiUpdates.visible(typing,false);
         chat.append(typing);
         Box historyPages = new Box(Orientation.HORIZONTAL, 4);
         historyPages.append(older);
@@ -172,17 +174,17 @@ public final class GtkMainWindow {
         chat.append(historyPages);
         chat.append(historyView.widget());
         status.setWrap(true);
-        status.setVisible(false);
+        UiUpdates.visible(status,false);
         chat.append(status);
         context.setWrap(true);
         context.setHexpand(true);
         context.setHalign(Align.START);
         contextBar.append(context);
         contextBar.append(cancelContext);
-        contextBar.setVisible(false);
+        UiUpdates.visible(contextBar,false);
         chat.append(contextBar);
         actionStatus.setWrap(true);
-        actionStatus.setVisible(false);
+        UiUpdates.visible(actionStatus,false);
         actionStatus.addCssClass("error");
         chat.append(actionStatus);
         composer.setWrapMode(WrapMode.WORD_CHAR);
@@ -321,15 +323,15 @@ public final class GtkMainWindow {
         highlightedMessage = null;
         selected = row.peerId();
         sidebar.select(selected);
-        peerProfileStatus.setVisible(false);
+        UiUpdates.visible(peerProfileStatus,false);
         activity.select(selected,window.isActive() && !panels.isOpen());
         lastInput = 0;
         showActionError("");
         updateComposer();
         selectedLabel = row.label();
         historyOffset = 0;
-        header.setText(selectedLabel);
-        typing.setVisible(false);
+        UiUpdates.text(header,selectedLabel);
+        UiUpdates.visible(typing,false);
         activity.requestTypingWork();
         historyView.reset();
         historyView.renderOperations(selected,List.of(),List.of());
@@ -369,10 +371,10 @@ public final class GtkMainWindow {
         dirty = false;
         Request requested = request();
         if (!requested.equals(lastRequest)) {
-            previous.setSensitive(false);
-            next.setSensitive(false);
-            older.setSensitive(false);
-            newer.setSensitive(false);
+            UiUpdates.sensitive(previous,false);
+            UiUpdates.sensitive(next,false);
+            UiUpdates.sensitive(older,false);
+            UiUpdates.sensitive(newer,false);
         }
         worker.execute(() -> {
             Snapshot snapshot = null;
@@ -390,10 +392,10 @@ public final class GtkMainWindow {
                 loading = false;
                 if (requested.equals(request())) {
                     if (failure) {
-                        status.setText("Could not load local data.");
-                        status.setVisible(true);
-                        previous.setSensitive(offset > 0);
-                        newer.setSensitive(selected != null && historyOffset > 0);
+                        UiUpdates.text(status,"Could not load local data.");
+                        UiUpdates.visible(status,true);
+                        UiUpdates.sensitive(previous,offset > 0);
+                        UiUpdates.sensitive(newer,selected != null && historyOffset > 0);
                     } else {
                         render(requested, result);
                     }
@@ -442,27 +444,33 @@ public final class GtkMainWindow {
     }
 
     private void render(Request request, Snapshot snapshot) {
-        status.setText("");
-        status.setVisible(false);
+        UiUpdates.text(status,"");
+        UiUpdates.visible(status,false);
         sidebar.profile(snapshot.profileName(),snapshot.selfAvatar());
         if (request.peerId() != null && snapshot.peerLabel() != null) {
             selectedLabel = snapshot.peerLabel();
-            header.setText(selectedLabel);
+            UiUpdates.text(header,selectedLabel);
         }
-        peerProfileStatus.setText(snapshot.peerStatus() == null ? "" : snapshot.peerStatus());
-        peerProfileStatus.setVisible(snapshot.peerStatus() != null && !snapshot.peerStatus().isBlank());
+        UiUpdates.text(peerProfileStatus,snapshot.peerStatus() == null ? "" : snapshot.peerStatus());
+        UiUpdates.visible(peerProfileStatus,snapshot.peerStatus() != null && !snapshot.peerStatus().isBlank());
         sidebar.connection(snapshot.connected(),session.port());
         sidebar.archiveUnread(snapshot.archiveUnread());
         sidebar.pagination(request.offset(),PAGE_SIZE,snapshot.more());
-        older.setSensitive(request.peerId() != null && snapshot.older());
-        newer.setSensitive(request.peerId() != null && request.historyOffset() > 0);
+        UiUpdates.sensitive(older,request.peerId() != null && snapshot.older());
+        UiUpdates.sensitive(newer,request.peerId() != null && request.historyOffset() > 0);
 
-        sidebar.render(snapshot.rows(),request.mode().name(),selected,row->{
+        boolean sidebarChanged=last==null||lastRequest==null
+                ||lastRequest.mode()!=request.mode()||lastRequest.offset()!=request.offset()
+                ||!Objects.equals(lastRequest.query(),request.query())
+                ||!last.rows().equals(snapshot.rows());
+        if(sidebarChanged)sidebar.render(snapshot.rows(),request.mode().name(),selected,row->{
             if(actionPending||choosingFile||confirmationOpen||mode!=request.mode())return;
             select(row);
         });
 
-        historyView.renderOperations(request.peerId(),snapshot.history(),snapshot.operations());
+        if(last==null||lastRequest==null||!Objects.equals(lastRequest.peerId(),request.peerId())
+                ||!last.history().equals(snapshot.history())||!last.operations().equals(snapshot.operations()))
+            historyView.renderOperations(request.peerId(),snapshot.history(),snapshot.operations());
         historyView.render(request.peerId(),request.historyOffset(),snapshot.history(),highlightedMessage);
         last = snapshot;
         lastRequest = request;
@@ -629,18 +637,18 @@ public final class GtkMainWindow {
 
     private void updateComposer() {
         boolean enabled = selected != null && !actionPending && !choosingFile && !confirmationOpen;
-        peerDetails.setSensitive(enabled);
-        searchChat.setSensitive(enabled);
-        sendFile.setSensitive(enabled && editId == null);
-        sendImage.setSensitive(enabled && editId == null);
-        composer.setSensitive(enabled);
+        UiUpdates.sensitive(peerDetails,enabled);
+        UiUpdates.sensitive(searchChat,enabled);
+        UiUpdates.sensitive(sendFile,enabled && editId == null);
+        UiUpdates.sensitive(sendImage,enabled && editId == null);
+        UiUpdates.sensitive(composer,enabled);
         sidebar.setActionsEnabled(!actionPending&&!choosingFile&&!confirmationOpen,mode.name());
-        send.setSensitive(enabled && !composeText().isBlank());
-        send.setLabel(editId == null ? "Send" : "Save edit");
-        cancelContext.setVisible(editId != null || replyId != null);
-        cancelContext.setSensitive(enabled);
-        context.setText(description);
-        contextBar.setVisible(editId != null || replyId != null);
+        UiUpdates.sensitive(send,enabled && !composeText().isBlank());
+        UiUpdates.caption(send,editId == null ? "Send" : "Save edit");
+        UiUpdates.visible(cancelContext,editId != null || replyId != null);
+        UiUpdates.sensitive(cancelContext,enabled);
+        UiUpdates.text(context,description);
+        UiUpdates.visible(contextBar,editId != null || replyId != null);
 
     }
 
@@ -697,8 +705,8 @@ public final class GtkMainWindow {
     }
 
     private void showActionError(String message) {
-        actionStatus.setText(message);
-        actionStatus.setVisible(!message.isBlank());
+        UiUpdates.text(actionStatus,message);
+        UiUpdates.visible(actionStatus,!message.isBlank());
     }
 
     private void submit() {

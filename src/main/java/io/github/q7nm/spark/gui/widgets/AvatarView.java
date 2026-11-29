@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.widgets;
 
 import org.gnome.gdk.Texture;
+import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -12,6 +13,8 @@ public final class AvatarView {
     private final Stack images=new Stack();
     private final Picture[] pictures={new Picture(),new Picture()};
     private byte[] shown,queued;
+    private final Texture[] textures=new Texture[2];
+    private boolean completionQueued;
     private int index;
 
     public AvatarView(int size){
@@ -32,7 +35,7 @@ public final class AvatarView {
         root.addOverlay(images);
         root.setMeasureOverlay(images,false);
         images.onNotify("transition-running",ignored->{
-            if(!images.getTransitionRunning())finishTransition();
+            if(!images.getTransitionRunning())scheduleCompletion();
         });
         byte[] fallback=DEFAULTS.computeIfAbsent(size,AvatarView::defaultImage);
         setImage(fallback);
@@ -51,26 +54,35 @@ public final class AvatarView {
             queued=Arrays.equals(shown,png)?null:png;
             return;
         }
+        queued=null;
         if(Arrays.equals(shown,png))return;
         try{
             Texture texture=Texture.fromBytes(png);
             boolean animate=shown!=null&&root.getMapped();
             shown=png;
             if(!animate){
-                pictures[index].setPaintable(texture);
+                textures[index]=texture;
+                pictures[index].setPaintable(textures[index]);
             }else{
                 index=1-index;
-                pictures[index].setPaintable(texture);
+                textures[index]=texture;
+                pictures[index].setPaintable(textures[index]);
                 images.setVisibleChildFull(Integer.toString(index),StackTransitionType.CROSSFADE);
             }
-            if(!images.getTransitionRunning())finishTransition();
+            if(!images.getTransitionRunning())scheduleCompletion();
         }catch(Exception ignored){}
     }
 
-    private void finishTransition(){
-        pictures[1-index].setPaintable(null);
-        byte[] next=queued;
-        queued=null;
-        if(next!=null)setImage(next);
+    private void scheduleCompletion(){
+        if(completionQueued||queued==null)return;
+        completionQueued=true;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+            completionQueued=false;
+            if(images.getTransitionRunning())return false;
+            byte[] next=queued;
+            queued=null;
+            if(next!=null)setImage(next);
+            return false;
+        });
     }
 }

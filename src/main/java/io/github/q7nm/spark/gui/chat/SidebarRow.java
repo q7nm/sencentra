@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
+
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
@@ -31,7 +33,7 @@ final class SidebarRow {
         labels.append(upper);
         Box lower=new Box(Orientation.HORIZONTAL,5);
         compact(detail);detail.setHexpand(true);detail.addCssClass("dim-label");lower.append(detail);
-        pin.setVisible(false);lower.append(pin);
+        UiUpdates.visible(pin,false);lower.append(pin);
         unread.addCssClass("spark-unread");
         unreadReveal.setChild(unread);unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_LEFT);
         unreadReveal.setTransitionDuration(GtkMotion.SHORT);lower.append(unreadReveal);
@@ -39,15 +41,20 @@ final class SidebarRow {
         button.onClicked(()->{if(row!=null&&action!=null)action.accept(row);});
     }
     void update(Row value,Consumer<Row> handler){
-        row=value;action=handler;
-        title.setText(value.label());
-        detail.setText(value.detail());
-        timestamp.setText(time(value.timestamp()));timestamp.setVisible(value.timestamp()>0);
-        pin.setVisible(value.pinned());
-        if(value.unread()>0)unread.setText(value.unread()>999?"999+":Long.toString(value.unread()));
-        unreadReveal.setRevealChild(value.unread()>0);
-        if(value.connected())detail.addCssClass("spark-connected");else detail.removeCssClass("spark-connected");
-        button.setTooltipText(value.label()+"\n"+value.peerId());
+        action=handler;
+        if(value.equals(row)){
+            UiUpdates.text(timestamp,time(value.timestamp()));
+            return;
+        }
+        row=value;
+        UiUpdates.text(title,value.label());
+        UiUpdates.text(detail,value.detail());
+        UiUpdates.text(timestamp,time(value.timestamp()));UiUpdates.visible(timestamp,value.timestamp()>0);
+        UiUpdates.visible(pin,value.pinned());
+        if(value.unread()>0)UiUpdates.text(unread,value.unread()>999?"999+":Long.toString(value.unread()));
+        UiUpdates.reveal(unreadReveal,value.unread()>0);
+        UiUpdates.css(detail,"spark-connected",value.connected());
+        UiUpdates.tooltip(button,value.label()+"\n"+value.peerId());
         avatar.setImage(value.avatar());
     }
 

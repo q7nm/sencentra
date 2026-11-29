@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
+
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
@@ -14,6 +16,18 @@ final class ChatSidebar {
     record Row(String peerId,String label,String detail,long unread,boolean pinned,long timestamp,
                boolean connected,byte[] avatar) {
         Row(String peerId,String label,String detail){this(peerId,label,detail,0,false,0,false,null);}
+
+        @Override public boolean equals(Object other){
+            return other instanceof Row value&&Objects.equals(peerId,value.peerId)
+                    &&Objects.equals(label,value.label)&&Objects.equals(detail,value.detail)
+                    &&unread==value.unread&&pinned==value.pinned&&timestamp==value.timestamp
+                    &&connected==value.connected&&java.util.Arrays.equals(avatar,value.avatar);
+        }
+
+        @Override public int hashCode(){
+            return 31*Objects.hash(peerId,label,detail,unread,pinned,timestamp,connected)
+                    +java.util.Arrays.hashCode(avatar);
+        }
     }
     private static CssProvider styles;
     private final Box root=new Box(Orientation.VERTICAL,0);
@@ -79,14 +93,14 @@ final class ChatSidebar {
         archiveUnreadReveal.setTransitionDuration(GtkMotion.SHORT);
         archiveRow.append(archiveUnreadReveal);
         archive.setChild(archiveRow);archive.addCssClass("spark-sidebar-archive");
-        archive.setTooltipText("Open archived chats");
+        UiUpdates.tooltip(archive,"Open archived chats");
         Objects.requireNonNull(lists.get("CHATS")).prepend(archive);
         Box backRow=new Box(Orientation.HORIZONTAL,10);
         backRow.append(SparkIcons.create(SparkIcons.Kind.LEFT));
         Label backTitle=new Label("Archived chats");
         backTitle.setHexpand(true);backTitle.setHalign(Align.START);backRow.append(backTitle);
         back.setChild(backRow);back.addCssClass("spark-sidebar-archive");
-        back.setTooltipText("Back to chats");back.onClicked(backToChats::run);
+        UiUpdates.tooltip(back,"Back to chats");back.onClicked(backToChats::run);
         Objects.requireNonNull(lists.get("ARCHIVE")).prepend(back);
         root.append(pages);
         pages.setVisibleChildName("CHATS");
@@ -146,41 +160,41 @@ final class ChatSidebar {
         currentMode=mode;
         selectedClass(chats,"CHATS".equals(mode)||"ARCHIVE".equals(mode));
         selectedClass(contacts,"CONTACTS".equals(mode));
-        searchReveal.setRevealChild("CONTACTS".equals(mode));
+        UiUpdates.reveal(searchReveal,"CONTACTS".equals(mode));
         if(changed){
             for(SidebarList list:lists.values())list.setActionsEnabled(false);
-            paginationReveal.setRevealChild(false);
+            UiUpdates.reveal(paginationReveal,false);
         }
         setActionsEnabled(actionsEnabled,mode);
     }
 
     void setActionsEnabled(boolean enabled,String mode){
         actionsEnabled=enabled;
-        addContact.setSensitive(enabled);
-        chats.setSensitive(enabled);contacts.setSensitive(enabled);
-        archive.setSensitive(enabled&&"CHATS".equals(mode));back.setSensitive(enabled&&"ARCHIVE".equals(mode));
+        UiUpdates.sensitive(addContact,enabled);
+        UiUpdates.sensitive(chats,enabled);UiUpdates.sensitive(contacts,enabled);
+        UiUpdates.sensitive(archive,enabled&&"CHATS".equals(mode));UiUpdates.sensitive(back,enabled&&"ARCHIVE".equals(mode));
         for(var item:lists.entrySet())item.getValue().setActionsEnabled(enabled&&item.getKey().equals(mode));
     }
 
     void archiveUnread(long unread){
-        if(unread>0)archiveUnread.setText(unread>999?"999+":Long.toString(unread));
-        archiveUnreadReveal.setRevealChild(unread>0);
+        if(unread>0)UiUpdates.text(archiveUnread,unread>999?"999+":Long.toString(unread));
+        UiUpdates.reveal(archiveUnreadReveal,unread>0);
     }
 
     void profile(String name,byte[] avatar){
-        self.setText(name==null||name.isBlank()?"Local profile":name);
+        UiUpdates.text(self,name==null||name.isBlank()?"Local profile":name);
         selfPicture.setImage(avatar);
     }
 
     void connection(int count,int port){
-        connection.setText(count==0?"No direct peers":count+" connected");
-        connection.setTooltipText(count+" directly connected peers · TCP "+port);
+        UiUpdates.text(connection,count==0?"No direct peers":count+" connected");
+        UiUpdates.tooltip(connection,count+" directly connected peers · TCP "+port);
     }
 
     void pagination(int offset,int size,boolean more){
-        page.setText(Integer.toString(offset/size+1));
-        previous.setSensitive(offset>0);next.setSensitive(more);
-        paginationReveal.setRevealChild(offset>0||more);
+        UiUpdates.text(page,Integer.toString(offset/size+1));
+        UiUpdates.sensitive(previous,offset>0);UiUpdates.sensitive(next,more);
+        UiUpdates.reveal(paginationReveal,offset>0||more);
     }
 
     void select(String peer){
@@ -200,7 +214,7 @@ final class ChatSidebar {
     }
 
     private static void selectedClass(Button button,boolean selected){
-        if(selected)button.addCssClass("spark-selected");else button.removeCssClass("spark-selected");
+        UiUpdates.css(button,"spark-selected",selected);
     }
 
     private static void installStyle(Window window){

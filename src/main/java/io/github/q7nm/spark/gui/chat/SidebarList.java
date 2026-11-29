@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
+
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import org.gnome.glib.GLib;
@@ -49,12 +51,11 @@ final class SidebarList {
     ScrolledWindow widget(){return scroll;}
     void prepend(Widget widget){listing.prepend(widget);}
     void setActionsEnabled(boolean enabled){
-        for(Slot slot:views.values())slot.row.button.setSensitive(enabled&&!slot.retiring);
+        for(Slot slot:views.values())UiUpdates.sensitive(slot.row.button,enabled&&!slot.retiring);
     }
     void select(String peer){
         for(var entry:views.entrySet()) {
-            if(Objects.equals(peer,entry.getKey()))entry.getValue().row.button.addCssClass("spark-selected");
-            else entry.getValue().row.button.removeCssClass("spark-selected");
+            UiUpdates.css(entry.getValue().row.button,"spark-selected",Objects.equals(peer,entry.getKey()));
         }
     }
     private void retire(String id,Slot slot){
@@ -64,8 +65,8 @@ final class SidebarList {
         }
         slot.retiring=true;
         long generation=++slot.generation;
-        slot.row.button.setSensitive(false);
-        slot.wrapper.setRevealChild(false);
+        UiUpdates.sensitive(slot.row.button,false);
+        UiUpdates.reveal(slot.wrapper,false);
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,GtkMotion.PAGE+40,()->{
             if(slot.retiring&&slot.generation==generation&&views.get(id)==slot){
                 if(Objects.equals(slot.wrapper.getParent(),rows))rows.remove(slot.wrapper);
@@ -88,17 +89,17 @@ final class SidebarList {
                 views.put(row.peerId(),slot);
                 if(!initialized||!rows.getMapped()){
                     slot.wrapper.setTransitionDuration(0);
-                    slot.wrapper.setRevealChild(true);
+                    UiUpdates.reveal(slot.wrapper,true);
                     slot.wrapper.setTransitionDuration(GtkMotion.PAGE);
                 }
                 rows.insertChildAfter(slot.wrapper,previous);
             }
             if(slot.retiring){slot.retiring=false;slot.generation++;}
             slot.row.update(row,action);
-            slot.row.button.setSensitive(enabled);
+            UiUpdates.sensitive(slot.row.button,enabled);
             if(!Objects.equals(slot.wrapper.getPrevSibling(),previous))rows.reorderChildAfter(slot.wrapper,previous);
             previous=slot.wrapper;
-            slot.wrapper.setRevealChild(true);
+            UiUpdates.reveal(slot.wrapper,true);
         }
         select(selected);
         empty.setText(switch(mode){
@@ -106,7 +107,7 @@ final class SidebarList {
             case "ARCHIVE"->"No archived conversations";
             default->"No conversations yet";
         });
-        empty.setVisible(data.isEmpty());
+        UiUpdates.visible(empty,data.isEmpty());
         initialized=true;
     }
 }

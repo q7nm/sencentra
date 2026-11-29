@@ -1,4 +1,6 @@
 package io.github.q7nm.spark.gui.chat;
+
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import org.gnome.glib.GLib;
@@ -42,7 +44,7 @@ final class ChatHistory {
         historyScroll.setVexpand(true);
         Box content = new Box(Orientation.VERTICAL, 8);
         content.append(messages);
-        operationCards.setVisible(false);
+        UiUpdates.visible(operationCards,false);
         operationCards.setMarginStart(8);
         operationCards.setMarginEnd(8);
         content.append(operationCards);
@@ -87,7 +89,7 @@ final class ChatHistory {
                     +(operation.determinate()?" · "+AttachmentWidgets.bytes(operation.processedBytes())
                         +" / "+AttachmentWidgets.bytes(operation.totalBytes()):""));
         }
-        operationCards.setVisible(!visible.isEmpty());
+        UiUpdates.visible(operationCards,!visible.isEmpty());
     }
 
     void reset() {
@@ -103,14 +105,14 @@ final class ChatHistory {
 
     void render(String peer,int offset,List<ConversationMessage> history,String highlight) {
         boolean force=peer!=null && offset==0 && peer.equals(forceBottomPeer);
-        if(force || !initialized || !Objects.equals(lastPeer,peer) || lastOffset!=offset || !lastHistory.equals(history)){
+        if(force || !initialized || !Objects.equals(lastPeer,peer) || lastOffset!=offset || !sameDisplay(history,lastHistory)){
             updateHistory(peer,offset,history,force);
             if(force)forceBottomPeer=null;
-            lastPeer=peer;lastOffset=offset;lastHistory=List.copyOf(history);initialized=true;
+            lastPeer=peer;lastOffset=offset;initialized=true;
         }
+        lastHistory=List.copyOf(history);
         for(var entry:messageWidgets.entrySet()){
-            if(entry.getKey().equals(highlight))entry.getValue().addCssClass("accent");
-            else entry.getValue().removeCssClass("accent");
+            UiUpdates.css(entry.getValue(),"accent",entry.getKey().equals(highlight));
         }
     }
 
@@ -164,8 +166,8 @@ final class ChatHistory {
                 var prior = old.get(id);
                 var attachment = attachmentWidgets.get(id);
                 if (widget != null && attachment != null && AttachmentWidgets.canUpdateAttachment(prior, message)) {
-                    attachment.update(message.attachment());
-                } else if (widget == null || !message.equals(prior)) {
+                    if(prior!=null&&!Objects.equals(prior.attachment(),message.attachment()))attachment.update(message.attachment());
+                } else if (widget == null || !sameDisplay(message,prior)) {
                     attachmentWidgets.remove(id);
                     Box replacement = createMessage(message);
                     if (widget != null) messages.remove(widget);
@@ -194,10 +196,26 @@ final class ChatHistory {
                     if(widget.computeBounds(messages,bounds))target=bounds.getY()+delta;
                 }
             }
-            value.setValue(pendingBottom ? max : Math.max(value.getLower(), Math.min(target, max)));
+            double next=pendingBottom ? max : Math.max(value.getLower(), Math.min(target,max));
+            if(Math.abs(value.getValue()-next)>0.5)value.setValue(next);
             pendingScroll = null;
             return false;
         });
+    }
+
+    private static boolean sameDisplay(List<ConversationMessage> a,List<ConversationMessage> b){
+        if(a.size()!=b.size())return false;
+        for(int i=0;i<a.size();i++)if(!sameDisplay(a.get(i),b.get(i)))return false;
+        return true;
+    }
+
+    private static boolean sameDisplay(ConversationMessage a,ConversationMessage b){
+        return b!=null&&Objects.equals(a.messageId(),b.messageId())
+                &&Objects.equals(a.peerId(),b.peerId())&&Objects.equals(a.sourceId(),b.sourceId())
+                &&Objects.equals(a.text(),b.text())&&a.createdAt()==b.createdAt()
+                &&Objects.equals(a.status(),b.status())&&a.outgoing()==b.outgoing()
+                &&Objects.equals(a.replyToMessageId(),b.replyToMessageId())&&a.revision()==b.revision()
+                &&Objects.equals(a.attachment(),b.attachment())&&a.forwarded()==b.forwarded();
     }
 
     private Box createMessage(ConversationMessage message) {
