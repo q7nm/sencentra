@@ -15,7 +15,7 @@ The executable JAR defaults to the GUI; `--cli` opens the console. Existing prof
 
 ## Rebuild locally
 
-Run `mvn clean package -DskipTests` using JDK 25. Install native GTK for the target platform as shown in the workflow; on Windows set SPARK_GTK_PREFIX to the MSYS2 UCRT64 directory. Run `python scripts/package_desktop.py --platform linux --arch x64` (or windows/macos and the matching architecture). jpackage requires native packaging tools such as WiX on Windows. The script runs startup smoke checks before producing an installer. A successful build does not replace clean-machine interactive testing.
+Run `mvn clean package -DskipTests` using JDK 25. Install native GTK for the target platform as shown in the workflow; on Windows set SPARK_GTK_PREFIX to the MSYS2 UCRT64 directory. Run `python scripts/package_desktop.py --platform linux --arch x64` (or windows/macos and the matching architecture). jpackage requires native packaging tools such as WiX on Windows. The script links an explicit Java runtime module set before jpackage, without --bind-services (Temurin JEP 493 does not permit linking jdk.jlink from a runtime image without JMODs). It preserves the native Java launchers required by DistributionLauncher and runs startup smoke checks before producing an installer. A successful build does not replace clean-machine interactive testing.
 
 ## Third-party components and source
 

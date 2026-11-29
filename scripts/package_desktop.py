@@ -353,13 +353,30 @@ def main():
 
     image_root = WORK / "image"
     image_root.mkdir()
-    modules = "java.se,jdk.unsupported,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.localedata,jdk.charsets,jdk.zipfs,jdk.accessibility,jdk.management"
+    # Temurin >=24 links from its runtime image (JEP 493). --bind-services
+    # pulls jdk.jlink into the result, which is not supported without JMODs.
+    # Link only explicit runtime modules; keep native java commands because
+    # DistributionLauncher starts a child JVM using java.home/bin/java.
+    modules = ",".join((
+        "java.se", "jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.cryptoki",
+        "jdk.localedata", "jdk.charsets", "jdk.zipfs", "jdk.accessibility",
+        "jdk.management", "jdk.net", "jdk.security.auth", "jdk.security.jgss",
+        "jdk.unsupported.desktop",
+    ))
+    runtime = WORK / "runtime"
+    run(java_tool("jlink"), "--add-modules", modules, "--output", runtime,
+        "--strip-debug", "--no-header-files", "--no-man-pages")
+    child_java = runtime / "bin" / ("java.exe" if args.platform == "windows" else "java")
+    if not child_java.is_file():
+        raise RuntimeError("Bundled runtime has no Java launcher")
+    if args.platform == "windows" and not (runtime / "bin/javaw.exe").is_file():
+        raise RuntimeError("Bundled runtime has no Windows GUI launcher")
+    run(child_java, "--version")
     command = [java_tool("jpackage"), "--type", "app-image", "--name", "SPARK",
         "--app-version", package_version, "--vendor", "SPARK P2P",
         "--input", INPUT, "--main-jar", "SPARK.jar",
         "--main-class", "io.github.q7nm.spark.packaging.DistributionLauncher",
-        "--dest", image_root, "--add-modules", modules,
-        "--jlink-options", "--strip-debug --no-header-files --no-man-pages --bind-services",
+        "--dest", image_root, "--runtime-image", runtime,
         "--java-options", "-Dspark.bundle.root=$APPDIR"]
     if args.platform == "macos":
         command += ["--mac-package-name", "SPARK", "--mac-package-identifier", "io.github.q7nm.spark"]
