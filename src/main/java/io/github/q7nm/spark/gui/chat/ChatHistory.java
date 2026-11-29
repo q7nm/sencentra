@@ -14,7 +14,8 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
 final class ChatHistory {
     interface Actions extends AttachmentWidgets.Actions {
         void retry(ConversationMessage message);
-        void delete(ConversationMessage message,boolean everyone);
+        void delete(ConversationMessage message);
+        void jumpToReply(ConversationMessage message);
     }
     private final AtomicBoolean closed;
     private final Actions actions;

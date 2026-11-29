@@ -37,7 +37,12 @@ final class MessageBubble {
             quote.addCssClass("spark-message-quote");
             quote.setHalign(Align.FILL);quote.setXalign(0);
             quote.setEllipsize(org.gnome.pango.EllipsizeMode.END);
-            quote.setMaxWidthChars(45);bubble.append(quote);
+            quote.setMaxWidthChars(45);
+            Button reference=new Button();
+            reference.setChild(quote);reference.addCssClass("spark-chat-action");
+            reference.setFocusOnClick(false);reference.setTooltipText("Go to original message");
+            reference.onClicked(()->{if(actions.available(message))actions.jumpToReply(message);});
+            bubble.append(reference);
         }
         if(attachment!=null)bubble.append(attachment.info);
         if(message.text()!=null&&!message.text().isEmpty()){
@@ -79,9 +84,8 @@ final class MessageBubble {
             if(attachment==null){
                 items.add(FORWARD,"Forward",()->actions.forward(message));
                 if(message.outgoing()&&"EXPIRED".equals(message.status()))items.add(RETRY,"Retry",()->actions.retry(message));
-                items.add(TRASH,"Delete locally",()->actions.delete(message,false));
-                if(message.outgoing())items.add(TRASH,"Delete for all",()->actions.delete(message,true));
             }else attachment.populateMenu(items);
+            items.add(TRASH,"Delete…",()->actions.delete(message));
         });
     }
 

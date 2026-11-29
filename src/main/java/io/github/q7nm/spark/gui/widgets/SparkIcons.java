@@ -17,7 +17,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class SparkIcons {
-    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR }
+    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR, PAPERCLIP, SEND, SAVE_EDIT }
     private static final EnumMap<Kind,Texture> CACHE=new EnumMap<>(Kind.class);
     private SparkIcons() {}
 
@@ -45,7 +45,8 @@ public final class SparkIcons {
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             g.scale(1.5,1.5);
-            g.setColor(new Color(kind==Kind.READ?0x398de5:kind==Kind.DELIVERY_ERROR?0xd34b4b:0x858c97));
+            g.setColor(new Color(kind==Kind.READ?0x398de5:kind==Kind.DELIVERY_ERROR?0xd34b4b:
+                    kind==Kind.SEND||kind==Kind.SAVE_EDIT?0xffffff:0x858c97));
             g.setStroke(new BasicStroke(1.9f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
             switch(kind) {
                 case NETWORK -> {
@@ -117,6 +118,14 @@ public final class SparkIcons {
                 case PAUSE -> {round(g,6,4,4,16,1);round(g,14,4,4,16,1);}
                 case DOWNLOAD -> {line(g,12,3,12,15);line(g,6,9,12,15);line(g,18,9,12,15);line(g,4,20,20,20);}
                 case IMAGE -> {round(g,3,3,18,18,2);g.draw(new Ellipse2D.Double(6,6,4,4));line(g,4,18,11,11);line(g,11,11,16,16);line(g,16,16,19,13);}
+                case PAPERCLIP -> {
+                    var p=new Path2D.Double();p.moveTo(9,15);p.lineTo(16,8);
+                    p.curveTo(20,4,23,9,19,13);p.lineTo(11,21);
+                    p.curveTo(5,26,0,19,5,14);p.lineTo(14,5);
+                    p.curveTo(19,0,24,7,20,11);g.draw(p);
+                }
+                case SEND -> {line(g,3,4,21,12);line(g,21,12,3,20);line(g,3,20,7,12);line(g,7,12,3,4);line(g,7,12,16,12);}
+                case SAVE_EDIT -> {line(g,4,12,9,17);line(g,9,17,20,6);}
                 case SECURITY -> {
                     var p=new Path2D.Double();p.moveTo(12,2);p.lineTo(21,6);p.lineTo(21,11);
                     p.curveTo(21,16,17,19,12,22);p.curveTo(7,19,3,16,3,11);p.lineTo(3,6);p.closePath();g.draw(p);

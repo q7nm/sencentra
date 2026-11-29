@@ -43,6 +43,21 @@ final class ChatStyle {
                     border-radius: 12px; padding: 4px 10px; font-size: 0.85em;
                 }
                 .spark-message-menu button { padding: 7px 10px; }
+                .spark-composer { padding: 3px 0; }
+                .spark-composer-input { background-color: alpha(currentColor,0.065); border-radius: 17px; }
+                .spark-composer-text, .spark-composer-text text { background-color: transparent; }
+                .spark-composer-context {
+                    border-left: 3px solid #4879c5; border-radius: 8px;
+                    background-color: alpha(currentColor,0.05); padding: 4px 8px;
+                }
+                .spark-composer-send {
+                    border: none; box-shadow: none; background-image: none; background-color: #4879c5;
+                    border-radius: 22px; padding: 8px;
+                    transition: background-color 160ms ease-out, opacity 160ms ease-out;
+                }
+                .spark-composer-send:hover { background-color: #398de5; }
+                .spark-composer-send:disabled { background-color: alpha(currentColor,0.18); opacity: 0.6; }
+                .spark-attachment-summary { background-color: alpha(currentColor,0.065); border-radius: 12px; padding: 12px; }
                 .spark-chat-latest {
                     border-radius: 24px; padding: 8px;
                     transition: background-color 160ms ease-out, box-shadow 160ms ease-out;

@@ -22,7 +22,6 @@ import org.gnome.gtk.EventControllerKey;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.TextView;
 import org.gnome.gtk.TextIter;
-import org.gnome.gtk.WrapMode;
 import java.lang.foreign.Arena;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
@@ -35,8 +34,6 @@ import org.gnome.gtk.Button;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-import org.gnome.gtk.PolicyType;
-import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Paned;
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 
@@ -80,7 +77,11 @@ public final class GtkMainWindow {
         public void export(ConversationMessage message) { chooseExport(message); }
         public void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.fileAction(operation,text); }
         public void confirmFile(String prompt,Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.confirmFile(prompt,operation,text); }
-        public void delete(ConversationMessage message,boolean everyone) { chooseDelete(message,everyone); }
+        public void delete(ConversationMessage message) { chooseDelete(message); }
+        public void jumpToReply(ConversationMessage message) {
+            if(available(message)&&message.replyToMessageId()!=null)
+                jumpTo(new GtkPanels.Jump(message.peerId(),selectedLabel,0,message.replyToMessageId()));
+        }
         public void retry(ConversationMessage message) {
             perform(() -> runtime.getChatService().retryText(message.peerId(),message.messageId()),"Message queued for retry.",() -> {});
         }
@@ -94,18 +95,13 @@ public final class GtkMainWindow {
     private final Button contacts = sidebar.contacts;
     private final Button archive = sidebar.archive;
     private final Button addContact = sidebar.addContact;
-    private final TextView composer = new TextView();
-    private final Button send = Button.withLabel("Send");
-    private final Button sendFile = Button.withLabel("Send file");
-    private final Button sendImage = Button.withLabel("Compress image");
-    private final Box contextBar = new Box(Orientation.HORIZONTAL, 4);
+    private final ChatComposer chatComposer=new ChatComposer();
+    private final TextView composer=chatComposer.field;
+    private final Button send=chatComposer.send,sendFile=chatComposer.attach,cancelContext=chatComposer.cancel;
     private boolean choosingFile;
     private final Label peerProfileStatus=chatHeader.status;
     private final Label typing=chatHeader.typing;
-    private final Box composeRow=new Box(Orientation.HORIZONTAL,6);
-    private final Label context = new Label("");
     private final Label actionStatus = new Label("");
-    private final Button cancelContext = Button.withLabel("Cancel");
     private final Map<String, Draft> drafts = new LinkedHashMap<>();
     private record Draft(String text, String reply, String edit, String original, String description) {}
     private String replyId, editId, originalDraft, description = "";
@@ -169,36 +165,14 @@ public final class GtkMainWindow {
         status.setWrap(true);
         UiUpdates.visible(status,false);
         chat.append(status);
-        context.setWrap(true);
-        context.setHexpand(true);
-        context.setHalign(Align.START);
-        contextBar.append(context);
-        contextBar.append(cancelContext);
-        UiUpdates.visible(contextBar,false);
-        chat.append(contextBar);
         actionStatus.setWrap(true);
         UiUpdates.visible(actionStatus,false);
         actionStatus.addCssClass("error");
         chat.append(actionStatus);
-        composer.setWrapMode(WrapMode.WORD_CHAR);
-        ScrolledWindow input = new ScrolledWindow();
-        input.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        input.setOverlayScrolling(false);
-        input.setSizeRequest(-1, 84);
-        input.setChild(composer);
-        composeRow.setMarginStart(12);composeRow.setMarginEnd(12);composeRow.setMarginBottom(12);
-        input.setHexpand(true);
-        composeRow.append(input);
-        composeRow.append(send);
-        composeRow.append(sendFile);
-        composeRow.append(sendImage);
-        chat.append(composeRow);
-        for (Button button : List.of(send, sendFile, sendImage, peerDetails, searchChat, cancelContext)) {
-            button.setFocusOnClick(false);
-        }
+        chat.append(chatComposer.widget());
+        peerDetails.setFocusOnClick(false);searchChat.setFocusOnClick(false);
         send.onClicked(this::submit);
-        sendFile.onClicked(() -> chooseFile(false));
-        sendImage.onClicked(() -> chooseFile(true));
+        sendFile.onClicked(this::chooseFile);
         cancelContext.onClicked(() -> {
             cancelAction();
             focusComposer();
@@ -213,6 +187,9 @@ public final class GtkMainWindow {
         EventControllerKey keys = new EventControllerKey();
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
         keys.onKeyPressed((key, code, modifiers) -> {
+            if(key==0xff1b&&(replyId!=null||editId!=null)&&!actionPending&&!choosingFile&&!confirmationOpen){
+                cancelAction();return true;
+            }
             if ((key == 0xff0d || key == 0xff8d)
                     && !modifiers.contains(ModifierType.SHIFT_MASK)
                     && !modifiers.contains(ModifierType.CONTROL_MASK)
@@ -506,6 +483,9 @@ public final class GtkMainWindow {
                 ||!last.history().equals(snapshot.history())||!last.operations().equals(snapshot.operations()))
             historyView.renderOperations(request.peerId(),snapshot.history(),snapshot.operations());
         historyView.render(request.peerId(),snapshot.history(),highlightedMessage);
+        if(highlightedMessage!=null&&snapshot.history().stream().noneMatch(item->highlightedMessage.equals(item.messageId()))){
+            highlightedMessage=null;showActionError("Original message unavailable.");
+        }
         historyLimit=Math.max(historyLimit,snapshot.history().size());
         historyPrefetchFailed=false;
         last = snapshot;
@@ -561,44 +541,66 @@ public final class GtkMainWindow {
         return Path.of(uri);
     }
 
-    private void chooseFile(boolean compressed) {
-        if (selected == null || actionPending || choosingFile || editId != null || confirmationOpen) return;
-        String peer = selected, reply = replyId, caption = composeText();
-        FileDialog dialog = new FileDialog();
-        dialog.setTitle(compressed ? "Choose PNG or JPEG to compress and send" : "Choose file to send as original");
-        dialog.setModal(true);
-        choosingFile = true;
+    private void chooseFile() {
+        if(selected==null||actionPending||choosingFile||editId!=null||confirmationOpen||panels.isOpen())return;
+        String peer=selected,reply=replyId,caption=composeText();
+        FileDialog dialog=new FileDialog();
+        dialog.setTitle("Choose a file or image");dialog.setModal(true);
+        choosingFile=true;updateComposer();
+        try{
+            dialog.open(window,null,result->{
+                Path chosen;
+                try{chosen=localPath(dialog.openFinish(result));}
+                catch(org.javagi.base.GErrorException dismissed){finishFileChoice("");return;}
+                catch(IllegalArgumentException invalid){finishFileChoice("Choose a local file.");return;}
+                if(closed.get()||!Objects.equals(selected,peer)){finishFileChoice("");return;}
+                try{
+                    worker.execute(()->{
+                        AttachmentDialog.Preview prepared=null;
+                        try{prepared=AttachmentDialog.prepare(chosen);}catch(Exception ignored){}
+                        AttachmentDialog.Preview preview=prepared;
+                        if(closed.get()){
+                            if(preview!=null&&preview.image()!=null)java.util.Arrays.fill(preview.image(),(byte)0);
+                            return;
+                        }
+                        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                            if(closed.get()||!Objects.equals(selected,peer)){
+                                if(preview!=null&&preview.image()!=null)java.util.Arrays.fill(preview.image(),(byte)0);
+                                finishFileChoice("");return false;
+                            }
+                            if(preview==null){finishFileChoice("Could not open the selected file.");return false;}
+                            try{
+                                AttachmentDialog.show(window,preview,caption,selection->{
+                                    choosingFile=false;updateComposer();
+                                    if(closed.get()||!Objects.equals(selected,peer))return;
+                                    stopTyping();
+                                    perform(()->{
+                                        var files=runtime.getFileOperations();
+                                        return (selection.compressed()?files.offerImage(peer,chosen,ImageCompression.Mode.COMPRESSED,selection.caption(),reply)
+                                                :files.offer(peer,chosen,selection.caption(),reply)).completion();
+                                    },"File offer queued.",()->{
+                                        setComposer("");replyId=editId=originalDraft=null;description="";
+                                        highlightedMessage=null;historyView.followNextRender(peer);
+                                    },true);
+                                },()->finishFileChoice(""));
+                            }catch(RuntimeException error){
+                                if(preview.image()!=null)java.util.Arrays.fill(preview.image(),(byte)0);
+                                finishFileChoice("Could not display the attachment.");
+                            }
+                            return false;
+                        });
+                    });
+                }catch(RuntimeException error){finishFileChoice("Could not prepare the attachment.");}
+            });
+        }catch(RuntimeException error){finishFileChoice("Could not open file chooser.");}
+    }
+
+    private void finishFileChoice(String error){
+        choosingFile=false;
+        if(closed.get())return;
         updateComposer();
-        dialog.open(window, null, result -> {
-            Path source = null;
-            try {
-                source = localPath(dialog.openFinish(result));
-            } catch (org.javagi.base.GErrorException dismissed) {
-            } catch (IllegalArgumentException invalid) {
-                if (!closed.get()) showActionError("Choose a local file.");
-            } finally {
-                choosingFile = false;
-            }
-            if (closed.get()) return;
-            updateComposer();
-            if (source == null || !Objects.equals(selected, peer)) {
-                restoreComposerFocus();
-                return;
-            }
-            Path chosen = source;
-            stopTyping();
-            perform(() -> {
-                var files = runtime.getFileOperations();
-                return (compressed ? files.offerImage(peer, chosen, ImageCompression.Mode.COMPRESSED, caption, reply)
-                        : files.offer(peer, chosen, caption, reply)).completion();
-            }, "File offer queued.", () -> {
-                setComposer("");
-                replyId = editId = originalDraft = null;
-                description = "";
-                highlightedMessage=null;
-                historyView.followNextRender(peer);
-            }, true);
-        });
+        if(!error.isEmpty())showActionError(error);
+        restoreComposerFocus();
     }
 
     private void chooseExport(ConversationMessage message) {
@@ -672,19 +674,10 @@ public final class GtkMainWindow {
 
     private void updateComposer() {
         boolean enabled = selected != null && !actionPending && !choosingFile && !confirmationOpen;
-        UiUpdates.visible(composeRow,selected!=null);
         UiUpdates.sensitive(peerDetails,enabled);
         UiUpdates.sensitive(searchChat,enabled);
-        UiUpdates.sensitive(sendFile,enabled && editId == null);
-        UiUpdates.sensitive(sendImage,enabled && editId == null);
-        UiUpdates.sensitive(composer,enabled);
         sidebar.setActionsEnabled(!actionPending&&!choosingFile&&!confirmationOpen,mode.name());
-        UiUpdates.sensitive(send,enabled && !composeText().isBlank());
-        UiUpdates.caption(send,editId == null ? "Send" : "Save edit");
-        UiUpdates.visible(cancelContext,editId != null || replyId != null);
-        UiUpdates.sensitive(cancelContext,enabled);
-        UiUpdates.text(context,description);
-        UiUpdates.visible(contextBar,editId != null || replyId != null);
+        chatComposer.update(selected!=null,enabled,editId!=null,replyId!=null,description,composeText());
 
     }
 
@@ -732,12 +725,25 @@ public final class GtkMainWindow {
         updateComposer();
     }
 
-    private void chooseDelete(ConversationMessage message, boolean everyone) {
-        if (!current(message)) return;
-        confirmAction(everyone ? "Delete this message for everyone? Remote deletion is best effort."
-                : "Delete this message from this device?","Delete",
-                () -> perform(() -> runtime.getChatService().deleteMessage(
-                        message.peerId(), message.messageId(), everyone), "Deletion requested.", () -> {},true));
+    private void chooseDelete(ConversationMessage message) {
+        if(closed.get()||!current(message)||choosingFile||confirmationOpen||panels.isOpen())return;
+        confirmationOpen=true;
+        updateComposer();
+        Runnable dismissed=()->{
+            confirmationOpen=false;updateComposer();restoreComposerFocus();
+        };
+        try{
+            DeleteDialog.show(window,message.outgoing(),message.attachment()!=null&&message.attachment().canCancel(),everyone->{
+                confirmationOpen=false;updateComposer();
+                if(!closed.get()&&current(message))
+                    perform(()->runtime.getChatService().deleteMessage(message.peerId(),message.messageId(),everyone),
+                            "Deletion requested.",()->{
+                                if(message.messageId().equals(replyId)||message.messageId().equals(editId))cancelAction();
+                            },true);
+            },dismissed);
+        }catch(RuntimeException error){
+            dismissed.run();showActionError("Could not display confirmation.");
+        }
     }
 
     private void showActionError(String message) {
