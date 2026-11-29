@@ -4,6 +4,7 @@ import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.notifications.NotificationPreferences;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
@@ -23,6 +24,10 @@ public final class GtkPanels {
     private final ExecutorService worker;
     private final Runnable changed;
     private Panel active;
+    // GTK-thread state shared across reopening the settings window.
+    private NotificationPreferences notificationDraft;
+    private long notificationRevision;
+    private Consumer<NotificationPreferences> notificationRollback=ignored->{};
 
     public GtkPanels(ApplicationWindow parent, NodeRuntime runtime, ExecutorService worker, Runnable changed) {
         this.parent = parent;
@@ -103,7 +108,10 @@ public final class GtkPanels {
             window.onCloseRequest(() -> {
                 if (busy) return true;
                 closed = true;
-                if (active == this) active = null;
+                if (active == this){
+                    active = null;
+                    notificationRollback=ignored->{};
+                }
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{onDismiss.run();return false;});
                 return false;
             });
@@ -138,6 +146,39 @@ public final class GtkPanels {
             if(settingsPages==null)return true;
             for(Widget node=widget;node!=null;node=node.getParent())if(node==body)return true;
             return false;
+        }
+
+        public NotificationPreferences notificationPreferences(){
+            return notificationDraft==null?runtime.getNotificationService().preferences():notificationDraft;
+        }
+
+        public void onNotificationSaveFailure(Consumer<NotificationPreferences> render){
+            notificationRollback=Objects.requireNonNull(render);
+        }
+
+        public void saveNotificationPreferences(NotificationPreferences next){
+            if(closed||next.equals(notificationPreferences()))return;
+            notificationDraft=next;
+            long revision=++notificationRevision;
+            // The application's shared worker is a single-thread executor.
+            // Submit immediately in event order, even when the dialog is closed/reopened.
+            try{
+                worker.execute(()->{
+                    boolean saved;
+                    try{runtime.getNotificationService().configure(next);saved=true;}
+                    catch(Exception error){saved=false;}
+                    boolean result=saved;
+                    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                        finishNotificationSave(revision,result);return false;
+                    });
+                });
+            }catch(RuntimeException error){finishNotificationSave(revision,false);}
+        }
+
+        private void finishNotificationSave(long revision,boolean saved){
+            if(revision!=notificationRevision)return;
+            notificationDraft=null;
+            if(!saved)notificationRollback.accept(runtime.getNotificationService().preferences());
         }
 
         public <T> void run(Callable<T> action, Consumer<T> done) {

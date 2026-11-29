@@ -70,9 +70,7 @@ public final class SettingsLayout {
                 .spark-settings .spark-settings-nav.spark-selected {
                     background-color: alpha(currentColor, 0.13);
                 }
-                .spark-settings .spark-settings-card button,
-                .spark-settings .spark-settings-card switch,
-                .spark-settings .spark-settings-card switch slider {
+                .spark-settings .spark-settings-card button {
                     transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                 }
                 .spark-settings .spark-settings-card button.spark-settings-secondary {

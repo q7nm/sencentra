@@ -39,10 +39,8 @@ public final class DesktopNotifications implements AutoCloseable {
                 if(!prefs.enabled() || policy.mutedPeers().contains(notice.peerId())
                         || notice.kind()==NotificationNotice.Kind.MESSAGE && !prefs.messageAlerts()
                         || notice.kind()==NotificationNotice.Kind.FILE_OFFER && !prefs.fileAlerts())return;
-                String type=notice.kind()==NotificationNotice.Kind.MESSAGE ? "New message" : "Incoming file offer";
-                String body=type;
-                if(prefs.previews() && notice.preview()!=null && !notice.preview().isBlank())
-                    body=notice.kind()==NotificationNotice.Kind.MESSAGE ? clean(notice.preview()) : type+": "+clean(notice.preview());
+                String type=notice.kind()==NotificationNotice.Kind.MESSAGE ? "New message" : "New attachment";
+                String body=notificationBody(notice,prefs.previews(),type);
                 byte[] avatar=null;
                 byte[] original=null;
                 try {
@@ -85,6 +83,11 @@ public final class DesktopNotifications implements AutoCloseable {
                 }
             });
         } catch(RejectedExecutionException ignored) {}
+    }
+
+    static String notificationBody(NotificationNotice notice,boolean previews,String fallback){
+        if(previews&&notice.preview()!=null&&!notice.preview().isBlank())return clean(notice.preview());
+        return fallback;
     }
 
     static String senderTitle(String label,String peer) {

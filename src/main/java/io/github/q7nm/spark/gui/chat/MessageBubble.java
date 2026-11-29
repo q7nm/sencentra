@@ -90,6 +90,16 @@ final class MessageBubble {
         Box line=new Box(Orientation.VERTICAL,0);
         line.setHexpand(true);line.setHalign(Align.FILL);line.setCanTarget(true);
         line.append(bubble);row.append(line);
+        GestureClick replyGesture=new GestureClick();
+        replyGesture.setButton(1);
+        replyGesture.setPropagationPhase(PropagationPhase.CAPTURE);
+        replyGesture.onPressed((count,x,y)->{
+            if(count!=2||!actions.available(message)||overButton(line,line,x,y))return;
+            replyGesture.setState(EventSequenceState.CLAIMED);
+            clearSelection();
+            actions.reply(message);
+        });
+        line.addController(replyGesture);
         menu=new MessageMenu(line,bubble,()->actions.available(message),items->{
             items.add(REPLY,"Reply",()->actions.reply(message));
             if(message.text()!=null&&!message.text().isEmpty())
@@ -102,6 +112,22 @@ final class MessageBubble {
             items.add(TRASH,"Delete…",()->actions.delete(message));
         });
         if(attachment!=null)attachment.onMenu(menu::open);
+    }
+
+    // File cards and quote links retain their normal single-click actions.
+    private static boolean overButton(Widget node,Box line,double x,double y){
+        if(!node.getVisible()||!node.getMapped())return false;
+        if(node instanceof Button){
+            try(var arena=java.lang.foreign.Arena.ofConfined()){
+                var bounds=new org.gnome.graphene.Rect(arena);
+                return node.computeBounds(line,bounds)
+                        &&x>=bounds.getX()&&y>=bounds.getY()
+                        &&x<bounds.getX()+bounds.getWidth()&&y<bounds.getY()+bounds.getHeight();
+            }
+        }
+        for(Widget child=node.getFirstChild();child!=null;child=child.getNextSibling())
+            if(overButton(child,line,x,y))return true;
+        return false;
     }
 
     private static ZonedDateTime at(ConversationMessage item){

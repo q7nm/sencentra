@@ -562,7 +562,8 @@ public class MessagingService {
                             if (row.isPresent() && "PENDING".equals(row.get().state())) {
                                 incomingFileHandler.accept(new io.github.q7nm.spark.messaging.model.ReceivedFileOffer(
                                         received.messageId(),received.sourceId(),file.manifest().fileName(),
-                                        file.attachment().caption()));
+                                        file.attachment().caption(),
+                                        file.attachment().presentation()==FileAttachmentMetadata.Presentation.PHOTO));
                             }
                         } catch (SQLException | RuntimeException exception) {
                             System.err.println("[spark] Incoming file notification unavailable");

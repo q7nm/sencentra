@@ -66,7 +66,13 @@ public final class NotificationCheck {
                     "Anonymous preview preferences did not persist independently");
             check("private message".equals(anonymousPreview.incomingMessage(message).orElseThrow().preview()),
                     "Enabled preview lost after restart with sender hidden");
+            var photo=new ReceivedFileOffer("p",PEER,"private-compressed.png","Vacation",true);
+            check("Photo · Vacation".equals(anonymousPreview.incomingFile(photo).orElseThrow().preview()),
+                    "Photo notification exposes internal filename or loses caption");
+            check("File · private.jpg · caption".equals(anonymousPreview.incomingFile(file).orElseThrow().preview()),
+                    "Document notification format");
             anonymousPreview.configure(new NotificationPreferences(true,true,true,false,false,false));
+            check(anonymousPreview.incomingFile(photo).orElseThrow().preview()==null,"Photo preview leaked");
             check(new NotificationService(settings,clock::get).incomingMessage(message).orElseThrow().preview()==null,
                     "Disabling previews did not persist");
             settings.saveSetting("notification_preferences","invalid");

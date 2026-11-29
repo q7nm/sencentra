@@ -105,9 +105,9 @@ final class AttachmentDialog {
         body.append(label("Caption"));
         TextView caption=new TextView();caption.setWrapMode(WrapMode.WORD_CHAR);
         caption.getBuffer().setText(draft,-1);
-        caption.setLeftMargin(8);caption.setRightMargin(8);caption.setTopMargin(6);caption.setBottomMargin(6);
+        caption.setLeftMargin(12);caption.setRightMargin(12);caption.setTopMargin(8);caption.setBottomMargin(8);
         caption.addCssClass("spark-composer-text");
-        body.append(ChatComposer.boundedInput(caption,48,120));
+        body.append(ChatComposer.boundedInput(caption,36,146));
         Box buttons=new Box(Orientation.HORIZONTAL,8);buttons.setHalign(Align.END);
         boolean[] confirmed={false},finished={false};
         Button cancel=button(buttons,"Cancel",dialog::close);

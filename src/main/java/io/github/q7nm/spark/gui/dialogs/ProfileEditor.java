@@ -25,8 +25,9 @@ final class ProfileEditor {
     void show(){
         FormFields.install(panel.window);
         panel.window.setDefaultSize(460,620);
-        panel.body.setMarginStart(16);panel.body.setMarginEnd(16);
-        panel.body.setMarginTop(14);panel.body.setMarginBottom(12);
+        // The viewport reaches the window edge. Only its content is inset.
+        panel.body.setMarginStart(0);panel.body.setMarginEnd(0);
+        panel.body.setMarginTop(0);panel.body.setMarginBottom(0);
         panel.body.setVexpand(true);
         panel.window.present();
         panel.run(this::read,self->{
@@ -44,6 +45,8 @@ final class ProfileEditor {
     private void build(){
         Self self=Objects.requireNonNull(current);
         Box form=new Box(Orientation.VERTICAL,12);
+        form.setMarginStart(16);form.setMarginEnd(16);
+        form.setMarginTop(14);form.setMarginBottom(12);
         Box header=new Box(Orientation.HORIZONTAL,12);
         header.append(avatar.widget());avatar.setImage(self.image());
         Box heading=new Box(Orientation.VERTICAL,5);heading.setHexpand(true);
@@ -52,10 +55,11 @@ final class ProfileEditor {
         Box photoActions=new Box(Orientation.HORIZONTAL,6);
         Button choose=Button.withLabel("Change photo");choose.addCssClass("flat");
         remove.addCssClass("flat");
-        photoActions.append(choose);photoActions.append(remove);heading.append(photoActions);
+        photoActions.setHalign(Align.START);
+        photoActions.append(choose);photoActions.append(remove);
         Label photoNote=label("Photo changes are saved immediately.");
         photoNote.addCssClass("dim-label");photoNote.addCssClass("caption");heading.append(photoNote);
-        header.append(heading);form.append(header);
+        header.append(heading);form.append(header);form.append(photoActions);
         choose.onClicked(this::choosePhoto);
         remove.onClicked(()->{
             if(panel.busy||panel.closed)return;
@@ -109,12 +113,14 @@ final class ProfileEditor {
         idRow.append(id);FormFields.append(identity,idRow);form.append(identity);
 
         ScrolledWindow scroll=scroll(form);
+        scroll.setHexpand(true);scroll.setHalign(Align.FILL);
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         scroll.setPropagateNaturalHeight(false);
         scroll.setPropagateNaturalWidth(false);
         panel.body.append(scroll);
 
         Box actions=new Box(Orientation.HORIZONTAL,8);actions.setHalign(Align.END);
+        actions.setMarginStart(16);actions.setMarginEnd(16);actions.setMarginBottom(12);
         Button close=Button.withLabel("Close");close.addCssClass("flat");close.onClicked(panel::close);
         Button save=Button.withLabel("Save changes");save.addCssClass("suggested-action");
         actions.append(close);actions.append(save);panel.body.append(actions);

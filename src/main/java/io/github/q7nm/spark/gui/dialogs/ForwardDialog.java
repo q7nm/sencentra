@@ -22,6 +22,8 @@ final class ForwardDialog {
     private final Label status=label("");
     private final ScrolledWindow scroll=GtkWidgets.scroll(results);
     private final Set<String> seen=new HashSet<>();
+    private final PeerAvatarCache avatars=new PeerAvatarCache(80);
+    private record Recipient(DirectoryEntry entry,byte[] avatar){}
     private long generation;
     private int offset;
     private boolean ready,more,loading,prefetch;
@@ -77,10 +79,16 @@ final class ForwardDialog {
         String text=query.getText().strip();int start=offset;
         try{
             worker.execute(()->{
-                List<DirectoryEntry> entries=null;
-                try{entries=runtime.getContactService().getContacts(text,BATCH+1,start);}
-                catch(Exception ignored){}
-                List<DirectoryEntry> batch=entries;
+                List<Recipient> entries=null;
+                try{
+                    entries=new ArrayList<>();
+                    for(var entry:runtime.getContactService().getContacts(text,BATCH+1,start)){
+                        byte[] image=avatars.peer(runtime,entry.nodeId(),entry.label());
+                        if(image==null)image=avatars.render(entry.nodeId(),entry.label(),null);
+                        entries.add(new Recipient(entry,image));
+                    }
+                }catch(Exception ignored){entries=null;}
+                List<Recipient> batch=entries;
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                     finish(expected,start,batch);return false;
                 });
@@ -88,23 +96,24 @@ final class ForwardDialog {
         }catch(RuntimeException error){finish(expected,start,null);}
     }
 
-    private void finish(long expected,int start,List<DirectoryEntry> entries){
+    private void finish(long expected,int start,List<Recipient> entries){
         loading=false;
         if(panel.closed)return;
         if(expected!=generation){load();return;}
         if(entries==null){more=false;UiUpdates.text(status,"Search unavailable. Change the query to retry.");UiUpdates.visible(status,true);return;}
         int count=Math.min(BATCH,entries.size());
         offset=start+count;more=entries.size()>BATCH;
-        for(var recipient:entries.subList(0,count))if(seen.add(recipient.nodeId()))add(recipient,expected);
+        for(var recipient:entries.subList(0,count))if(seen.add(recipient.entry().nodeId()))add(recipient,expected);
         UiUpdates.text(status,seen.isEmpty()?"No contacts.":"");
         UiUpdates.visible(status,seen.isEmpty());
         schedule();
     }
 
-    private void add(DirectoryEntry recipient,long expected){
+    private void add(Recipient result,long expected){
+        DirectoryEntry recipient=result.entry();
         Button button=new Button();button.addCssClass("spark-list-action");
         Box row=new Box(Orientation.HORIZONTAL,10);
-        row.append(SparkIcons.create(SparkIcons.Kind.CONTACTS));
+        AvatarView avatar=new AvatarView(40);avatar.setImage(result.avatar());row.append(avatar.widget());
         Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);
         Label name=label(recipient.label());name.addCssClass("heading");details.append(name);
         Label id=label(recipient.nodeId().substring(0,12));id.addCssClass("dim-label");details.append(id);

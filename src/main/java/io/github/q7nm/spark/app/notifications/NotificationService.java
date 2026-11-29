@@ -79,8 +79,10 @@ public final class NotificationService {
 
     public Optional<NotificationNotice> incomingFile(ReceivedFileOffer file) {
         Objects.requireNonNull(file);
-        return decide(file.sourceId(),file.transferId(),NotificationNotice.Kind.FILE_OFFER,
-                file.fileName()+(file.caption()==null || file.caption().isBlank()?"":" — "+file.caption()));
+        String caption=file.caption()==null?"":file.caption().strip();
+        String text=file.photo()?"Photo":"File · "+file.fileName();
+        if(!caption.isEmpty())text+=" · "+caption;
+        return decide(file.sourceId(),file.transferId(),NotificationNotice.Kind.FILE_OFFER,text);
     }
 
     private Optional<NotificationNotice> decide(String peer,String id,NotificationNotice.Kind kind,String text) {

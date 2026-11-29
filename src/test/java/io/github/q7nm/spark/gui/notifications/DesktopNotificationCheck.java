@@ -26,6 +26,10 @@ public final class DesktopNotificationCheck {
         check(DesktopNotifications.platform("Mac OS X").equals("mac"),"macOS backend");
         check(DesktopNotifications.platform("Darwin").equals("mac"),"Darwin not Windows");
         check(DesktopNotifications.platform("Linux").equals("linux"),"Linux backend");
+        var notice=new io.github.q7nm.spark.app.notifications.NotificationNotice("a".repeat(64),"photo",
+                io.github.q7nm.spark.app.notifications.NotificationNotice.Kind.FILE_OFFER,"Photo · Vacation",false);
+        check(DesktopNotifications.notificationBody(notice,true,"New attachment").equals("Photo · Vacation"),"Photo body duplicated type");
+        check(DesktopNotifications.notificationBody(notice,false,"New attachment").equals("New attachment"),"Disabled preview exposed text");
         check(DesktopNotifications.clean("x\n\u001by").equals("x  y"),"control stripping");
         check(DesktopNotifications.clean("😀".repeat(121)).equals("😀".repeat(120)+"…"),"Unicode preview bound");
         check(LinuxNotifications.escapeBody("<b>&").equals("&lt;b&gt;&amp;"),"notification markup escaped");
