@@ -79,7 +79,7 @@ public final class NetworkSettingsPage {
                 }
                 freshness.setVisible(false);
             },()->{freshness.setText("Network statistics unavailable");freshness.setVisible(true);});
-            form.button("Apply LAN discovery",() -> {
+            form.primary("Apply LAN discovery",() -> {
                 boolean enabled = lan.getActive();
                 panel.run(() -> { runtime.setLanDiscoveryEnabled(enabled); return null; },
                         ignored -> { show(); changed.run(); });
@@ -90,7 +90,7 @@ public final class NetworkSettingsPage {
             Entry port = form.entry("TCP port",Integer.toString(prefs.port()),5);
             Entry bind = form.entry("Listen on address (empty = all interfaces)",prefs.bindHost(),255);
             Entry host = form.entry("Advertised host (empty = automatic)",prefs.advertisedHost(),255);
-            form.button("Save startup settings",() -> {
+            form.primary("Save startup settings",() -> {
                 NetworkPreferences next;
                 try { next = new NetworkPreferences((int)quantity(port,1,65535),bind.getText(),host.getText()); }
                 catch (RuntimeException e) { form.invalid(); return; }

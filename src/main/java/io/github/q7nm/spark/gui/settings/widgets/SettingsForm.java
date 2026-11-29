@@ -23,14 +23,13 @@ public final class SettingsForm {
     public NodeRuntime runtime(){return runtime;}
     public Runnable changed(){return changed;}
     public void page(String title) {
-        clear(panel.body);
+        panel.beginSettingsPage(title);
         group=null;
         panel.status.setText("");
         Label header=label(title);
         header.addCssClass("title-1");
         header.setMarginBottom(12);
         panel.body.append(header);
-        io.github.q7nm.spark.gui.widgets.GtkMotion.fadeIn(panel.body,180);
     }
     public void section(String title) {
         Label heading=label(title);
@@ -75,9 +74,17 @@ public final class SettingsForm {
     public Entry entry(String title,String value,int max) {
         return FormFields.entry(group(),title,value,null,max);
     }
-    public Button button(String title,Runnable action) {
+    public Button button(String title,Runnable action){return actionButton(title,action,false);}
+
+    public Button primary(String title,Runnable action){return actionButton(title,action,true);}
+
+    public Button back(String title,Runnable action){
+        return actionButton(title,()->{panel.settingsDirection(false);action.run();},false);
+    }
+
+    private Button actionButton(String title,Runnable action,boolean primary){
         Button button=new Button();
-        button.addCssClass(title.startsWith("‹")?"flat":"suggested-action");
+        button.addCssClass(primary?"suggested-action":"spark-settings-secondary");
         button.setChild(label(title));
         button.setHalign(Align.START);
         button.onClicked(action::run);
@@ -113,9 +120,9 @@ public final class SettingsForm {
     public void manageIds(String title,Supplier<Set<String>> source,IdChange change,Runnable back,String add,String remove) {
         page(title);
         section("Manage nodes");
-        button("‹ Previous section",back);
+        back("‹ Previous section",back);
         Entry id=entry("Full Node ID","",128);
-        button(add,()->{
+        primary(add,()->{
             String peer=id.getText().strip().toLowerCase(Locale.ROOT);
             if(!peer.matches("[0-9a-f]{64}")||peer.equals(runtime.getNodeId())){invalid();return;}
             panel.run(()->{change.set(peer,true);return null;},ignored->{changed.run();manageIds(title,source,change,back,add,remove);});
@@ -132,7 +139,7 @@ public final class SettingsForm {
         // scroller is the only scroll surface and all entries remain reachable.
         int[] index={0};
         org.gnome.glib.GLib.idleAdd(org.gnome.glib.GLib.PRIORITY_DEFAULT_IDLE,()->{
-            if(panel.closed||list.getRoot()==null)return false;
+            if(panel.closed||!panel.currentPage(list))return false;
             int end=Math.min(ids.size(),index[0]+30);
             while(index[0]<end){
                 String peer=ids.get(index[0]++);

@@ -23,7 +23,6 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 public final class BackupSettingsPage {
     private final GtkPanels.Panel panel;
-    private final Box body;
     private final SettingsForm form;
     private long pageGeneration;
     private final BackupService service;
@@ -32,7 +31,6 @@ public final class BackupSettingsPage {
 
     public BackupSettingsPage(GtkPanels.Panel panel, NodeRuntime runtime) {
         this.panel = panel;
-        body = panel.body;
         form=new SettingsForm(panel,runtime,()->{});
         service = runtime.getBackupService();
     }
@@ -62,7 +60,7 @@ public final class BackupSettingsPage {
         };
         update.run();
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,1000,() -> {
-            if (panel.closed || generation!=pageGeneration || status.getRoot()==null) return false;
+            if (panel.closed || generation!=pageGeneration || !panel.currentPage(status)) return false;
             update.run();
             return true;
         });
@@ -72,7 +70,7 @@ public final class BackupSettingsPage {
         pageGeneration++;
         form.page(text);
         form.section("Backup options");
-        form.button("‹ Backups",this::show);
+        form.back("‹ Backups",this::show);
     }
 
     private static final class Selection {
@@ -99,18 +97,18 @@ public final class BackupSettingsPage {
     private void choose(String title,GtkFileChoice.Mode mode,String suggested,Consumer<Path> done) {
         if (panel.closed || panel.busy) return;
         panel.busy=true;
-        body.setSensitive(false);
+        panel.body.setSensitive(false);
         panel.navigation.setSensitive(false);
         try {
             GtkFileChoice.choose(panel.window,title,mode,suggested,path -> {
                 panel.busy=false;
-                body.setSensitive(true);
+                panel.body.setSensitive(true);
                 panel.navigation.setSensitive(true);
                 if (!panel.closed && path!=null) done.accept(path);
             });
         } catch (RuntimeException error) {
             panel.busy=false;
-            body.setSensitive(true);
+            panel.body.setSensitive(true);
             panel.navigation.setSensitive(true);
             panel.status.setText("Could not open file chooser.");
         }
@@ -142,7 +140,7 @@ public final class BackupSettingsPage {
         };
         for(CheckButton choice:recovery)choice.onToggled(recoveryChanged::run);
         recoveryChanged.run();
-        form.button("Save backup…",() -> {
+        form.primary("Save backup…",() -> {
             int mode=FormFields.selectedChoice(recovery);
             if (mode < 0 || mode > 2) return;
             if (mode==1 && !service.policy().recoveryEnabled()) {
@@ -195,7 +193,7 @@ public final class BackupSettingsPage {
         form.button("Choose / replace recovery key…",() -> choose("Choose private recovery key",GtkFileChoice.Mode.OPEN,null,path -> {
             key[0]=path;recovery.setActive(true);keyLabel.setText(pathText(path));
         }));
-        form.button("Save automatic backup policy",() -> {
+        form.primary("Save automatic backup policy",() -> {
             BackupPolicy next;
             Path keyPath=recovery.getActive()?key[0]:null;
             try {

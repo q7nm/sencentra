@@ -33,7 +33,7 @@ public final class SecuritySettingsPage {
         PasswordEntry current=password("Current password");
         PasswordEntry next=password("New password (at least 8 characters)");
         PasswordEntry repeat=password("Repeat new password");
-        form.button("Change master password",() -> {
+        form.primary("Change master password",() -> {
             if (panel.busy || panel.closed) return;
             char[] oldSecret = current.getText().toCharArray(), newSecret = next.getText().toCharArray(),
                     repeated = repeat.getText().toCharArray();

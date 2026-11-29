@@ -25,7 +25,7 @@ public final class PrivacySettingsPage {
         var read = form.toggle("Send read receipts",prefs.readReceipts());
         var typing = form.toggle("Share typing status",prefs.typing());
         form.info("Disabling receipts does not prevent local unread counts from being updated.");
-        form.button("Save privacy",() -> {
+        form.primary("Save privacy",() -> {
             var next = new PrivacyService.Preferences(contacts.getActive(),read.getActive(),typing.getActive());
             panel.run(() -> { runtime.configurePrivacy(next); return null; },ignored -> form.saved("Privacy saved."));
         });

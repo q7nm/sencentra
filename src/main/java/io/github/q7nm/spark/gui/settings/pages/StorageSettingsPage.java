@@ -82,7 +82,7 @@ public final class StorageSettingsPage {
             Entry retention = form.entry("Keep completed files (days; 0 = indefinitely)",
                     policy.retentionMillis()%DAY==0 ? Long.toString(policy.retentionMillis()/DAY)
                             : "",8);
-            form.button("Save file storage policy",() -> {
+            form.primary("Save file storage policy",() -> {
                 FileStoragePolicy next;
                 try {
                     long duration = quantity(retention,DAY,365L*DAY);

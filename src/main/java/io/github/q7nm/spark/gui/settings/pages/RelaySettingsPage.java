@@ -31,7 +31,7 @@ public final class RelaySettingsPage {
             var enabled = form.toggle("Relay text messages for other nodes",view.text().enabled());
             var contacts = form.toggle("Restrict text relay to contacts",view.text().contactsOnly());
             Entry rate = form.entry("Text relay rate (KiB/s; 0 = no additional limit)",units(view.text().bytesPerSecond(),1024),32);
-            form.button("Save text relay policy",() -> {
+            form.primary("Save text relay policy",() -> {
                 RelayPolicy.TextPolicy next;
                 try { next = new RelayPolicy.TextPolicy(enabled.getActive(),contacts.getActive(),quantity(rate,1024,64*MIB)); }
                 catch (RuntimeException e) { form.invalid(); return; }
@@ -39,7 +39,7 @@ public final class RelaySettingsPage {
             });
             form.section("File relay");
             Entry max = form.entry("Maximum size of each relayed file (MiB; 0 = off)",units(view.fileLimit(),MIB),32);
-            form.button("Save file relay limit",() -> {
+            form.primary("Save file relay limit",() -> {
                 long bytes;
                 try { bytes = quantity(max,MIB,1024L*1024*MIB); }
                 catch (RuntimeException e) { form.invalid(); return; }
@@ -77,7 +77,7 @@ public final class RelaySettingsPage {
                     ()->{freshness.setText("Relay statistics unavailable");freshness.setVisible(true);});
             Entry total = form.entry("Total relay quota (MiB)",units(capacity.quota(),MIB),32);
             Entry files = form.entry("File relay quota (MiB; part of total)",units(capacity.fileQuota(),MIB),32);
-            form.button("Save relay storage limits",() -> {
+            form.primary("Save relay storage limits",() -> {
                 long overall, file;
                 try {
                     overall = quantity(total,MIB,1024L*1024*MIB);

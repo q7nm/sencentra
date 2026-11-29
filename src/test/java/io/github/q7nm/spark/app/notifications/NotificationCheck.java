@@ -60,6 +60,15 @@ public final class NotificationCheck {
             var named=new NotificationService(settings,clock::get);
             check(named.preferences().sender() && !named.preferences().previews(),"Sender visibility not independent");
             check(named.incomingMessage(message).orElseThrow().preview()==null,"Named notification leaked text");
+            named.configure(new NotificationPreferences(true,true,true,true,false,false));
+            var anonymousPreview=new NotificationService(settings,clock::get);
+            check(anonymousPreview.preferences().previews()&&!anonymousPreview.preferences().sender(),
+                    "Anonymous preview preferences did not persist independently");
+            check("private message".equals(anonymousPreview.incomingMessage(message).orElseThrow().preview()),
+                    "Enabled preview lost after restart with sender hidden");
+            anonymousPreview.configure(new NotificationPreferences(true,true,true,false,false,false));
+            check(new NotificationService(settings,clock::get).incomingMessage(message).orElseThrow().preview()==null,
+                    "Disabling previews did not persist");
             settings.saveSetting("notification_preferences","invalid");
             check(!new NotificationService(settings,clock::get).preferences().enabled(),"Invalid settings failed open");
             check(!settings.findAllSettings().values().contains("private message"),"Preview persisted");

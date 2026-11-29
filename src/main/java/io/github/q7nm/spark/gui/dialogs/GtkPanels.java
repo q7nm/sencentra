@@ -50,7 +50,12 @@ public final class GtkPanels {
 
     public final class Panel {
         public final Window window = new Window();
-        public final Box body = new Box(Orientation.VERTICAL, 8);
+        public Box body = new Box(Orientation.VERTICAL, 8);
+        private Stack settingsPages;
+        private ScrolledWindow settingsScroll;
+        private long settingsGeneration;
+        private String settingsTitle;
+        private boolean settingsForward=true;
         public final Label status = label("");
         public final Box navigation = new Box(Orientation.VERTICAL, 4);
         public boolean closed, busy, profilePending;
@@ -83,9 +88,17 @@ public final class GtkPanels {
                 window.setChild(outer);
             } else {
                 var contentScroll=scroll(body);
-                outer.append(contentScroll);outer.append(status);
-                if(settings)window.setChild(SettingsLayout.create(window,navigation,body,outer,contentScroll));
-                else window.setChild(outer);
+                if(settings){
+                    settingsPages=new Stack();
+                    settingsPages.setVexpand(true);settingsPages.setHexpand(true);
+                    settingsPages.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
+                    settingsScroll=contentScroll;
+                    settingsPages.addNamed(contentScroll,"page0");
+                    outer.append(settingsPages);outer.append(status);
+                    window.setChild(SettingsLayout.create(window,navigation,body,outer,contentScroll));
+                }else{
+                    outer.append(contentScroll);outer.append(status);window.setChild(outer);
+                }
             }
             window.onCloseRequest(() -> {
                 if (busy) return true;
@@ -96,6 +109,37 @@ public final class GtkPanels {
             });
             closeOnEscape(window);
         }
+        public void settingsDirection(boolean forward){settingsForward=forward;}
+
+        public void beginSettingsPage(String title){
+            if(settingsPages==null||settingsTitle==null||Objects.equals(settingsTitle,title)){
+                clear(body);settingsTitle=title;settingsForward=true;return;
+            }
+            ScrolledWindow previous=settingsScroll;
+            body.setSensitive(false);
+            Box nextBody=new Box(Orientation.VERTICAL,8);
+            nextBody.addCssClass("spark-dialog");
+            ScrolledWindow next=scroll(nextBody);
+            SettingsLayout.configurePage(nextBody,next);
+            body=nextBody;settingsScroll=next;settingsTitle=title;
+            String name="page"+(++settingsGeneration);
+            settingsPages.addNamed(next,name);
+            io.github.q7nm.spark.gui.widgets.GtkMotion.slide(settingsPages,name,settingsForward);
+            settingsForward=true;
+            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE+80,()->{
+                if(!closed&&previous.getParent()==settingsPages&&previous!=settingsScroll)
+                    settingsPages.remove(previous);
+                return false;
+            });
+        }
+
+        public boolean currentPage(Widget widget){
+            if(widget.getRoot()==null)return false;
+            if(settingsPages==null)return true;
+            for(Widget node=widget;node!=null;node=node.getParent())if(node==body)return true;
+            return false;
+        }
+
         public <T> void run(Callable<T> action, Consumer<T> done) {
             stage(() -> {
                 try { return CompletableFuture.completedFuture(action.call()); }
@@ -154,7 +198,7 @@ public final class GtkPanels {
         public <T> void watch(Widget anchor,int interval,Supplier<? extends CompletionStage<T>> read,
                               Consumer<T> render,Runnable unavailable) {
             Runnable poll=()->{
-                if(closed||busy||backgroundPending||anchor.getRoot()==null)return;
+                if(closed||busy||backgroundPending||!currentPage(anchor))return;
                 backgroundPending=true;
                 try {
                     worker.execute(()->{
@@ -167,7 +211,7 @@ public final class GtkPanels {
             };
             poll.run();
             GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,interval,()->{
-                if(closed||anchor.getRoot()==null)return false;
+                if(closed||!currentPage(anchor))return false;
                 poll.run();
                 return true;
             });
@@ -175,7 +219,7 @@ public final class GtkPanels {
         private <T> void finishBackground(Widget anchor,T value,Throwable error,Consumer<T> render,Runnable unavailable) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                 backgroundPending=false;
-                if(!closed&&!busy&&anchor.getRoot()!=null) {
+                if(!closed&&!busy&&currentPage(anchor)) {
                     if(error!=null||value==null) unavailable.run();
                     else {
                         try { render.accept(value); }
@@ -188,7 +232,7 @@ public final class GtkPanels {
         private void backgroundFailed(Widget anchor,Runnable unavailable) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                 backgroundPending=false;
-                if(!closed&&!busy&&anchor.getRoot()!=null)unavailable.run();
+                if(!closed&&!busy&&currentPage(anchor))unavailable.run();
                 return false;
             });
         }
@@ -218,53 +262,12 @@ public final class GtkPanels {
     }
 
     public void forward(ConversationMessage message) {
-        Panel panel = open("Forward message");
-        if (panel == null) return;
-        Label heading=label("Forward message");heading.addCssClass("title-2");panel.body.append(heading);
-        Label intro=label("Choose a saved contact. A new encrypted copy will be sent.");
-        intro.addCssClass("dim-label");panel.body.append(intro);
-        Entry query=io.github.q7nm.spark.gui.widgets.FormFields.input("","Search contacts",256);
-        panel.body.append(query);
-        Box results=io.github.q7nm.spark.gui.widgets.FormFields.card();
-        panel.body.append(results);
-        final int[] offset = {0};
-        Button previous = Button.withLabel("Previous");
-        Button next = Button.withLabel("Next");
-        Runnable load = () -> {
-            String q = query.getText();
-            int page = offset[0];
-            panel.run(() -> runtime.getContactService().getContacts(q,51,page), entries -> {
-                clear(results);
-                previous.setSensitive(page>0);
-                next.setSensitive(entries.size()>50);
-                if (entries.isEmpty()) results.append(label("No contacts."));
-                for (var recipient : entries.subList(0,Math.min(50,entries.size()))) {
-                    Button recipientButton=new Button();recipientButton.addCssClass("spark-list-action");
-                    Box row=new Box(Orientation.HORIZONTAL,10);
-                    row.append(io.github.q7nm.spark.gui.widgets.SparkIcons.create(io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.CONTACTS));
-                    Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);
-                    Label name=label(recipient.label());name.addCssClass("heading");details.append(name);
-                    Label id=label(recipient.nodeId().substring(0,12));id.addCssClass("dim-label");details.append(id);
-                    row.append(details);row.append(io.github.q7nm.spark.gui.widgets.SparkIcons.create(io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.RIGHT));
-                    recipientButton.setChild(row);
-                    recipientButton.onClicked(() -> {
-                        panel.stage(() -> message.attachment()==null
-                                ? runtime.getChatService().forwardText(message.peerId(),message.messageId(),recipient.nodeId())
-                                : runtime.getFileOperations().forward(message.peerId(),message.messageId(),recipient.nodeId()).completion(),
-                                sentId -> { changed.run(); panel.close(); });
-                    });
-                    io.github.q7nm.spark.gui.widgets.FormFields.append(results,recipientButton);
-                }
-            });
-        };
-        button(panel.body,"Search",() -> { offset[0]=0; load.run(); }).addCssClass("suggested-action");
-        query.onActivate(() -> { offset[0]=0; load.run(); });
-        Box paging = new Box(Orientation.HORIZONTAL,5);
-        previous.addCssClass("flat");next.addCssClass("flat");
-        paging.setHalign(Align.CENTER);paging.append(previous);paging.append(next);panel.body.append(paging);
-        previous.onClicked(() -> { offset[0]=Math.max(0,offset[0]-50);load.run(); });
-        next.onClicked(() -> { offset[0]+=50;load.run(); });
-        load.run();
+        Panel panel=open("Forward message",false,true);
+        if(panel!=null){
+            panel.window.setResizable(true);panel.window.setDefaultSize(480,560);
+            new ForwardDialog(panel,runtime,worker,message,changed).show();
+            panel.window.present();
+        }
     }
 
     public static boolean previewable(io.github.q7nm.spark.messaging.model.FileAttachment file) {

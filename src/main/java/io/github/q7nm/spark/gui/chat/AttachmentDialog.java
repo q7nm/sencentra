@@ -35,7 +35,7 @@ final class AttachmentDialog {
                     try{
                         System.arraycopy(header,0,input,0,header.length);
                         System.arraycopy(rest,0,input,header.length,rest.length);
-                        if(input.length<=ImageCompression.MAX_INPUT_BYTES)image=ImageCompression.preview(input);
+                        if(input.length<=ImageCompression.MAX_INPUT_BYTES)image=ImageCompression.preview(input,340);
                     }catch(java.io.IOException unsupported){
                         image=null;
                     }finally{Arrays.fill(input,(byte)0);Arrays.fill(rest,(byte)0);}
@@ -47,9 +47,18 @@ final class AttachmentDialog {
 
     static void show(Window parent,Preview preview,String draft,Consumer<Selection> accepted,Runnable cancelled){
         Window dialog=new Window();
+        try{
+            showBuilt(dialog,parent,preview,draft,accepted,cancelled);
+        }catch(RuntimeException|LinkageError failure){
+            dialog.destroy();
+            throw failure;
+        }
+    }
+
+    private static void showBuilt(Window dialog,Window parent,Preview preview,String draft,Consumer<Selection> accepted,Runnable cancelled){
         boolean photo=preview.image()!=null;
         dialog.setTitle(photo?"Send an image":"Send a file");
-        dialog.setTransientFor(parent);dialog.setModal(true);dialog.setDestroyWithParent(true);
+        dialog.setTransientFor(parent);dialog.setDestroyWithParent(true);
         dialog.setResizable(false);dialog.setDefaultSize(420,-1);
         FormFields.install(dialog);
         Box body=new Box(Orientation.VERTICAL,12);
@@ -57,11 +66,8 @@ final class AttachmentDialog {
         body.setMarginStart(20);body.setMarginEnd(20);body.setMarginTop(20);body.setMarginBottom(20);
         Label title=label(photo?"Send an image":"Send a file");title.addCssClass("title-2");
         body.append(title);
-        Stack views=new Stack();
-        views.setVhomogeneous(false);
-        views.setInterpolateSize(true);
-        views.setVexpand(false);
-        views.setTransitionDuration(GtkMotion.SHORT);views.setTransitionType(StackTransitionType.CROSSFADE);
+        Box views=new Box(Orientation.VERTICAL,0);
+        Revealer fileReveal=modeReveal(),photoReveal=modeReveal();
         Box file=new Box(Orientation.HORIZONTAL,10);file.addCssClass("spark-attachment-summary");
         file.setValign(Align.CENTER);
         var fileIcon=SparkIcons.create(SparkIcons.Kind.DOCUMENT,28);
@@ -69,7 +75,7 @@ final class AttachmentDialog {
         Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);details.setValign(Align.CENTER);
         Label filename=label(preview.name());filename.addCssClass("heading");details.append(filename);
         Label size=label(AttachmentWidgets.bytes(preview.size()));size.addCssClass("dim-label");details.append(size);
-        file.append(details);views.addNamed(file,"file");
+        file.append(details);fileReveal.setChild(file);views.append(fileReveal);
         if(photo){
             Picture picture=new Picture();picture.setCanShrink(true);
             try{
@@ -82,18 +88,19 @@ final class AttachmentDialog {
                 throw new IllegalStateException("Could not decode attachment preview",invalid);
             }finally{Arrays.fill(preview.image(),(byte)0);}
             picture.setHalign(Align.CENTER);picture.setValign(Align.CENTER);
-            views.addNamed(picture,"photo");
+            photoReveal.setChild(picture);views.append(photoReveal);
         }
-        views.setVisibleChildName(photo?"photo":"file");
+        fileReveal.setRevealChild(!photo);
+        photoReveal.setRevealChild(photo);
         body.append(views);
         CheckButton asFile=check(body,"Send as file",!photo);
         asFile.setVisible(photo);
         asFile.onToggled(()->{
             boolean original=asFile.getActive();
-            views.setVisibleChildName(original?"file":"photo");
+            fileReveal.setRevealChild(original);
+            photoReveal.setRevealChild(!original);
             UiUpdatesTitle(title,original?"Send a file":"Send an image");
             dialog.setTitle(original?"Send a file":"Send an image");
-            dialog.setDefaultSize(420,-1);
         });
         body.append(label("Caption"));
         TextView caption=new TextView();caption.setWrapMode(WrapMode.WORD_CHAR);
@@ -131,7 +138,15 @@ final class AttachmentDialog {
             }
             return false;
         });
-        dialog.present();GtkMotion.fadeIn(body,GtkMotion.SHORT);caption.grabFocus();
+        dialog.setModal(true);
+        dialog.present();caption.grabFocus();
+    }
+
+    private static Revealer modeReveal(){
+        Revealer revealer=new Revealer();
+        revealer.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
+        revealer.setTransitionDuration(GtkMotion.SHORT);
+        return revealer;
     }
 
     private static void UiUpdatesTitle(Label label,String value){

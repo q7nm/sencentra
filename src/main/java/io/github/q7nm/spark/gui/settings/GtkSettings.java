@@ -15,6 +15,7 @@ public final class GtkSettings {
     private final NodeRuntime runtime;
     private final SettingsForm form;
     private final Map<Button,Runnable> sections=new LinkedHashMap<>();
+    private Button selected;
 
     public GtkSettings(GtkPanels.Panel panel,NodeRuntime runtime,Runnable changed) {
         this.panel=panel;this.runtime=runtime;
@@ -55,6 +56,9 @@ public final class GtkSettings {
     }
     private void select(Button button) {
         if(panel.busy||panel.closed)return;
+        var order=new java.util.ArrayList<>(sections.keySet());
+        panel.settingsDirection(selected==null||order.indexOf(button)>=order.indexOf(selected));
+        selected=button;
         sections.keySet().forEach(item->{
             item.removeCssClass("spark-selected");
         });

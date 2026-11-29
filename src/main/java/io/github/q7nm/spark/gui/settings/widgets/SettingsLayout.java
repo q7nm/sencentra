@@ -26,10 +26,17 @@ public final class SettingsLayout {
         shell.append(navScroll);
         shell.append(new Separator(Orientation.VERTICAL));
 
+        configurePage(body,contentScroll);
+        outer.setHexpand(true);
+        shell.append(outer);
+        window.setSizeRequest(760,440);
+        return shell;
+    }
+
+    public static void configurePage(Box body,ScrolledWindow contentScroll){
         contentScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         contentScroll.setMinContentWidth(480);
         contentScroll.setHexpand(true);
-        outer.setHexpand(true);
         body.setMarginTop(24);
         body.setMarginBottom(24);
         body.setMarginStart(24);
@@ -39,9 +46,6 @@ public final class SettingsLayout {
         body.setHexpand(true);
         body.addCssClass("spark-settings-page");
         contentScroll.setPropagateNaturalWidth(false);
-        shell.append(outer);
-        window.setSizeRequest(760,440);
-        return shell;
     }
 
     private static void installStyle(Window window) {
@@ -70,6 +74,14 @@ public final class SettingsLayout {
                 .spark-settings .spark-settings-card switch,
                 .spark-settings .spark-settings-card switch slider {
                     transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
+                }
+                .spark-settings .spark-settings-card button.spark-settings-secondary {
+                    background-image: none; background-color: alpha(currentColor,0.07);
+                    border: 1px solid alpha(currentColor,0.12); border-radius: 9px;
+                    box-shadow: none; padding: 7px 10px;
+                }
+                .spark-settings .spark-settings-card button.spark-settings-secondary:hover {
+                    background-color: alpha(currentColor,0.13);
                 }
                 .spark-settings .spark-metric {
                     padding: 4px 8px;

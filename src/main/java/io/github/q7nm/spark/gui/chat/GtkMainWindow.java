@@ -100,6 +100,7 @@ public final class GtkMainWindow {
     private final TextView composer=chatComposer.field;
     private final Button send=chatComposer.send,sendFile=chatComposer.attach,cancelContext=chatComposer.cancel;
     private boolean choosingFile;
+    private long attachmentPreparation;
     private final Label peerProfileStatus=chatHeader.status;
     private final Label typing=chatHeader.typing;
     private final Label actionStatus = new Label("");
@@ -651,23 +652,36 @@ public final class GtkMainWindow {
                 try{chosen=localPath(dialog.openFinish(result));}
                 catch(org.javagi.base.GErrorException dismissed){finishFileChoice("");return;}
                 catch(IllegalArgumentException invalid){finishFileChoice("Choose a local file.");return;}
-                prepareAttachment(chosen,peer,reply,caption);
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                    prepareAttachment(chosen,peer,reply,caption);
+                    return false;
+                });
             });
         }catch(RuntimeException error){finishFileChoice("Could not open file chooser.");}
     }
 
     private void prepareAttachment(Path source,String peer,String reply,String caption){
         if(closed.get()||!Objects.equals(selected,peer)){finishFileChoice("");return;}
+        long request=++attachmentPreparation;
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,15000,()->{
+            if(!closed.get()&&choosingFile&&attachmentPreparation==request)
+                finishFileChoice("Attachment preparation timed out.");
+            return false;
+        });
         try{
-            worker.execute(()->{
+            Thread.ofVirtual().name("spark-attachment-preview").start(()->{
                 AttachmentDialog.Preview prepared=null;
-                try{prepared=AttachmentDialog.prepare(source);}catch(Exception ignored){}
+                try{prepared=AttachmentDialog.prepare(source);}catch(Exception|LinkageError ignored){}
                 AttachmentDialog.Preview preview=prepared;
                 if(closed.get()){if(preview!=null)wipe(preview.image());return;}
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                    if(closed.get()||!Objects.equals(selected,peer)){
+                    if(closed.get()||request!=attachmentPreparation||!choosingFile){
+                        if(preview!=null)wipe(preview.image());return false;
+                    }
+                    if(!Objects.equals(selected,peer)){
                         if(preview!=null)wipe(preview.image());finishFileChoice("");return false;
                     }
+                    attachmentPreparation++;
                     if(preview==null){finishFileChoice("Could not open the selected file.");return false;}
                     showAttachment(peer,caption,preview,selection->{
                         var files=runtime.getFileOperations();
@@ -711,7 +725,7 @@ public final class GtkMainWindow {
             bytes=texture.saveToPngBytes();
             if(bytes==null||bytes.length==0||bytes.length>ImageCompression.MAX_INPUT_BYTES)
                 throw new IllegalArgumentException("Clipboard image too large");
-            thumbnail=ImageCompression.preview(bytes);
+            thumbnail=ImageCompression.preview(bytes,340);
             byte[] png=bytes;
             var preview=new AttachmentDialog.Preview("clipboard.png",png.length,thumbnail);
             if(closed.get()){wipe(png);wipe(thumbnail);return;}
@@ -746,14 +760,16 @@ public final class GtkMainWindow {
                 }catch(RuntimeException error){finishAction(false,"File offer queued.",()->{},true);}
                 finally{cleanup.run();}
             },()->{cleanup.run();finishFileChoice("");});
-        }catch(RuntimeException error){
+        }catch(RuntimeException|LinkageError error){
             wipe(preview.image());cleanup.run();finishFileChoice("Could not display the attachment.");
+            System.err.println("[spark] Attachment dialog failed: "+error.getClass().getSimpleName());
         }
     }
 
     private static void wipe(byte[] bytes){if(bytes!=null)java.util.Arrays.fill(bytes,(byte)0);}
 
     private void finishFileChoice(String error){
+        attachmentPreparation++;
         choosingFile=false;
         if(closed.get())return;
         updateComposer();
