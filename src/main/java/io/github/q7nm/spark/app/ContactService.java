@@ -31,8 +31,13 @@ public final class ContactService {
     }
 
     public void addContact(String nodeId, String nickname) throws SQLException {
+        addContact(nodeId,nickname,null,null);
+    }
+
+    public void addContact(String nodeId,String nickname,String host,Integer port) throws SQLException {
         validateId(nodeId);
-        contacts.add(nodeId, normalizeName(nickname));
+        String address=validatedHost(host,port);
+        contacts.add(nodeId,normalizeName(nickname),address,port);
         notifyChanged();
     }
 
@@ -56,6 +61,11 @@ public final class ContactService {
 
     public void setManualAddress(String nodeId, String host, Integer port) throws SQLException {
         validateId(nodeId);
+        contacts.setAddress(nodeId,validatedHost(host,port),port);
+        notifyChanged();
+    }
+
+    private static String validatedHost(String host,Integer port) {
         if (host != null) {
             host = host.strip();
             if (host.isEmpty() || host.length() > 255
@@ -67,8 +77,7 @@ public final class ContactService {
         } else if (port != null) {
             throw new IllegalArgumentException("Host is required");
         }
-        contacts.setAddress(nodeId, host, port);
-        notifyChanged();
+        return host;
     }
 
     public CompletableFuture<Void> resolveContact(String nodeId) {

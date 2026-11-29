@@ -102,7 +102,7 @@ final class SidebarList {
         }
         select(selected);
         empty.setText(switch(mode){
-            case "DISCOVERED"->"No discovered nodes. Add a contact by Node ID below.";
+            case "DISCOVERED"->"No discovered nodes. Use + to add a contact by Node ID.";
             case "CONTACTS"->"No matching contacts";
             case "ARCHIVE"->"No archived conversations";
             default->"No conversations yet";

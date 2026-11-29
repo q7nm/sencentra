@@ -94,12 +94,6 @@ public final class GtkMainWindow {
     private final Button contacts = sidebar.contacts;
     private final Button archive = sidebar.archive;
     private final Button addContact = sidebar.addContact;
-    private final Box manualContact = sidebar.manualContact;
-    private final Entry contactId = sidebar.contactId;
-    private final Entry contactName = sidebar.contactName;
-    private final Entry contactHost = sidebar.contactHost;
-    private final Entry contactPort = sidebar.contactPort;
-    private final Button saveContact = sidebar.saveContact;
     private final TextView composer = new TextView();
     private final Button send = Button.withLabel("Send");
     private final Button sendFile = Button.withLabel("Send file");
@@ -147,7 +141,7 @@ public final class GtkMainWindow {
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.profile();},
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.search(null,this::jumpTo);},
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.settings();},
-                window::close,()->switchMode(Mode.CHATS));
+                window::close,()->switchMode(Mode.CHATS),()->switchMode(Mode.CONTACTS));
         root.setStartChild(sidebar.widget());
 
         Box chat = new Box(Orientation.VERTICAL, 8);
@@ -258,9 +252,7 @@ public final class GtkMainWindow {
         chats.onClicked(() -> switchMode(Mode.CHATS));
         contacts.onClicked(() -> switchMode(Mode.CONTACTS));
         archive.onClicked(() -> switchMode(Mode.ARCHIVE));
-        addContact.onClicked(() -> switchMode(Mode.DISCOVERED));
-        saveContact.onClicked(this::saveManualContact);
-        contactPort.onActivate(this::saveManualContact);
+        addContact.onClicked(() -> openAddContact(null));
         search.onChanged(() -> { offset = 0; refresh(); });
         previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(); });
         next.onClicked(() -> { offset += PAGE_SIZE; refresh(); });
@@ -300,66 +292,18 @@ public final class GtkMainWindow {
         refresh();
     }
 
-    private void saveManualContact() {
-        if (actionPending) return;
-        String id = contactId.getText().strip().toLowerCase(java.util.Locale.ROOT);
-        String name = contactName.getText().strip();
-        String host = contactHost.getText().strip();
-        String portText = contactPort.getText().strip();
-        Integer port = null;
-        if (!id.matches("[0-9a-f]{64}") || id.equals(session.nodeId())) {
-            showActionError("Enter the other node's 64-character Node ID.");
-            return;
-        }
-        if (name.length() > 64 || name.chars().anyMatch(Character::isISOControl)) {
-            showActionError("Invalid nickname.");
-            return;
-        }
-        if (host.isEmpty() && !portText.isEmpty()) {
-            showActionError("Enter the peer address when specifying a port.");
-            return;
-        }
-        if (!host.isEmpty()) {
-            try {
-                port = portText.isEmpty() ? io.github.q7nm.spark.config.NetworkLimits.DEFAULT_PORT
-                        : Integer.parseInt(portText);
-                if (port < 1 || port > 65535 || host.length() > 255
-                        || host.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))) {
-                    throw new IllegalArgumentException();
-                }
-            } catch (IllegalArgumentException e) {
-                showActionError("Invalid peer address or TCP port.");
-                return;
-            }
-        }
-        saveNewContact(id, name.isEmpty() ? null : name, host.isEmpty() ? null : host,
-                port, name.isEmpty() ? id : name);
-    }
-
-    private void saveNewContact(String id, String name, String host, Integer port, String label) {
-        if (actionPending || closed.get()) return;
-        perform(() -> {
-            try {
-                var service = runtime.getContactService();
-                service.addContact(id, name);
-                if (host != null) service.setManualAddress(id, host, port);
-                try {
-                    service.resolveContact(id);
-                } catch (RuntimeException ignored) {
-                }
-                return java.util.concurrent.CompletableFuture.completedFuture(null);
-            } catch (Exception exception) {
-                return java.util.concurrent.CompletableFuture.failedFuture(exception);
-            }
-        }, "Contact saved. Messages can be queued even when the peer is offline.", () -> {
-            contactId.setText("");
-            contactName.setText("");
-            contactHost.setText("");
-            contactPort.setText("");
+    private void openAddContact(String peerId) {
+        if(closed.get()||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
+        panels.addContact(peerId,mode!=Mode.DISCOVERED,entry->{
+            if(closed.get())return;
             search.setText("");
             switchMode(Mode.CONTACTS);
-            select(new Row(id, label, "Contact"));
-        });
+            select(new Row(entry.nodeId(),entry.label(),"Contact"));
+        },()->{
+            switchMode(Mode.DISCOVERED);
+            search.setText("");
+            search.grabFocus();
+        },this::restoreComposerFocus);
     }
 
     private void select(Row row) {
@@ -516,7 +460,7 @@ public final class GtkMainWindow {
 
         sidebar.render(snapshot.rows(),request.mode().name(),selected,row->{
             if(actionPending||choosingFile||confirmationOpen||mode!=request.mode())return;
-            if(request.mode()==Mode.DISCOVERED)saveNewContact(row.peerId(),null,null,null,row.label());
+            if(request.mode()==Mode.DISCOVERED)openAddContact(row.peerId());
             else select(row);
         });
 
@@ -710,8 +654,7 @@ public final class GtkMainWindow {
 
     private void restoreComposerFocus() {
         var focus = window.getFocus();
-        if (focus != null && (focus.equals(search) || focus.isAncestor(search)
-                || focus.equals(manualContact) || focus.isAncestor(manualContact))) return;
+        if (focus != null && (focus.equals(search) || focus.isAncestor(search))) return;
         focusComposer();
     }
 

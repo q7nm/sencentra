@@ -46,8 +46,13 @@ public final class GtkPanels {
     }
 
     private Panel open(String title,boolean settings) {
+        return open(title,settings,false);
+    }
+
+    private Panel open(String title,boolean settings,boolean compact) {
         if (active != null) { active.window.present(); return null; }
-        active = new Panel(title,settings);
+        active = new Panel(title,settings,compact);
+        if(!compact)active.window.present();
         return active;
     }
 
@@ -58,33 +63,43 @@ public final class GtkPanels {
         public final Box navigation = new Box(Orientation.VERTICAL, 4);
         public boolean closed, busy, profilePending;
         private boolean backgroundPending;
-        Panel(String title,boolean settings) {
+        Runnable onDismiss=()->{};
+        Panel(String title,boolean settings,boolean compact) {
             window.setTitle(title);
             window.setTransientFor(parent);
             window.setDestroyWithParent(true);
             window.setModal(true);
-            window.setDefaultSize(settings ? 920 : 480, settings ? 680 : 560);
+            window.setDefaultSize(settings ? 920 : 480, compact ? -1 : settings ? 680 : 560);
+            if(compact)window.setResizable(false);
             body.setMarginTop(14);
             body.setMarginBottom(14);
             body.setMarginStart(14);
             body.setMarginEnd(14);
             Box outer = new Box(Orientation.VERTICAL, 6);
-            var contentScroll=scroll(body);
-            outer.append(contentScroll);
             status.setMarginStart(14);
             status.setMarginEnd(14);
             status.setMarginBottom(10);
-            outer.append(status);
-            if(settings) window.setChild(SettingsLayout.create(window,navigation,body,outer,contentScroll));
-            else window.setChild(outer);
+            if(compact) {
+                body.setMarginTop(20);body.setMarginBottom(16);
+                body.setMarginStart(20);body.setMarginEnd(20);
+                outer.append(body);outer.append(status);
+                status.setVisible(false);
+                status.onNotify("label",ignored->status.setVisible(!status.getText().isBlank()));
+                window.setChild(outer);
+            } else {
+                var contentScroll=scroll(body);
+                outer.append(contentScroll);outer.append(status);
+                if(settings)window.setChild(SettingsLayout.create(window,navigation,body,outer,contentScroll));
+                else window.setChild(outer);
+            }
             window.onCloseRequest(() -> {
                 if (busy) return true;
                 closed = true;
                 if (active == this) active = null;
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{onDismiss.run();return false;});
                 return false;
             });
             closeOnEscape(window);
-            window.present();
         }
         public <T> void run(Callable<T> action, Consumer<T> done) {
             stage(() -> {
@@ -183,6 +198,13 @@ public final class GtkPanels {
             });
         }
         public void close() { window.close(); }
+    }
+
+    public void addContact(String peerId,boolean browseAvailable,Consumer<DirectoryEntry> saved,Runnable browse,Runnable dismissed) {
+        Panel panel=open("Add contact",false,true);
+        if(panel==null)return;
+        panel.onDismiss=dismissed;
+        new AddContactDialog(panel,runtime,saved,browse).show(peerId,browseAvailable);
     }
 
     public void settings() {

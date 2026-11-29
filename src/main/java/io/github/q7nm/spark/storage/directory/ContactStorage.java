@@ -18,14 +18,21 @@ public final class ContactStorage {
     }
 
     public void add(String nodeId, String nickname) throws SQLException {
+        add(nodeId,nickname,null,null);
+    }
+
+    public void add(String nodeId,String nickname,String host,Integer port) throws SQLException {
         try (var connection = databaseManager.getConnection();
                 var statement = connection.prepareStatement("""
-                    INSERT INTO contacts (node_id, nickname, created_at)
-                    VALUES (?, ?, ?) ON CONFLICT(node_id) DO NOTHING
+                    INSERT INTO contacts (node_id, nickname, created_at, manual_host, manual_port)
+                    VALUES (?, ?, ?, ?, ?) ON CONFLICT(node_id) DO NOTHING
                     """)) {
             statement.setString(1, nodeId);
             statement.setString(2, nickname);
             statement.setLong(3, System.currentTimeMillis());
+            statement.setString(4,host);
+            if(port==null)statement.setNull(5,java.sql.Types.INTEGER);
+            else statement.setInt(5,port);
             statement.executeUpdate();
         }
     }

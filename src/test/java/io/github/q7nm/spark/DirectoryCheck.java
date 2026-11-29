@@ -42,6 +42,25 @@ public final class DirectoryCheck {
             check(service.getContacts("УЧАСТНИК 002",10,0).size()==1,"Contact public name search");
             service.addContact(id(3),null);
             check(service.searchDiscovered("участник 003",10,0).isEmpty(),"Selected contact still visible");
+            service.addContact(id(501),"New contact","2001:db8::1",57725);
+            var added=service.getEntry(id(501));
+            check(added.contact() && "New contact".equals(added.nickname())
+                    && "2001:db8::1".equals(added.manualHost())
+                    && Integer.valueOf(57725).equals(added.manualPort()),"Atomic contact address");
+            service.addContact(id(501),"Replacement","example.org",1234);
+            var retained=service.getEntry(id(501));
+            check(added.equals(retained),"Duplicate add changed contact");
+            try {
+                service.addContact(id(502),"Invalid","::1",65536);
+                throw new AssertionError("Invalid address accepted");
+            } catch(IllegalArgumentException expected) {}
+            check(!service.getEntry(id(502)).contact(),"Invalid add left a contact");
+            try {
+                service.addContact(id(503),"Invalid",null,57725);
+                throw new AssertionError("Port without host accepted");
+            } catch(IllegalArgumentException expected) {}
+            check(!service.getEntry(id(503)).contact(),"Port-only add left a contact");
+
             try {
                 service.searchDiscovered("",501,0);
                 throw new AssertionError("Invalid page accepted");
