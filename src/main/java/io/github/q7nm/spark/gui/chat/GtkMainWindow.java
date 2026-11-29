@@ -147,7 +147,7 @@ public final class GtkMainWindow {
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.profile();},
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.search(null,this::jumpTo);},
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.settings();},
-                window::close);
+                window::close,()->switchMode(Mode.CHATS));
         root.setStartChild(sidebar.widget());
 
         Box chat = new Box(Orientation.VERTICAL, 8);

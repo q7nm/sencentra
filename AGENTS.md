@@ -6,7 +6,7 @@
 
 Состояние на 29.11.2026. **Рабочая ветка `work/console-bootstrap`, репозиторий `q7nm/spark-p2p`.** Последний известный успешный полный CI: `4a80ecc1c8e5a1db40e637b0d3975270edb0b71a`; родитель текущего исправления 23.10.1 — `9d0a3d0d292b5852f2e44552b73ab3a21e922a87`.
 
-- **Точка продолжения: 23.10.2B nested archive and sidebar motion implemented; pending CI and owner visual verification.** Проверить оформление настроек и отправку нескольких сообщений подряд (Enter/Send), смену чата, редактирование и поиск. Next 23.10.2 only after settings and focus verified.
+- **Точка продолжения: 23.10.2B archive back callback compilation fix and shared Escape handling implemented; pending CI and owner visual verification.** Проверить оформление настроек и отправку нескольких сообщений подряд (Enter/Send), смену чата, редактирование и поиск. Next 23.10.2 only after settings and focus verified.
 - **CI:** 4a80ecc / 46228494451 success; 686e742 / 46229263170 failed constructor rename; cbd66d8 / 46229498550 in_progress at review; 9d0a3d0 / 46229769322 failed CSS method compilation (confirmed job log 141242748938). Current fix requires own full CI.
 - SQLite schema **14**, vault format **1**, без миграций. Файловая подсистема и смена мастер-пароля подтверждены владельцем; полные CI-проверки соответствующих исходных коммитов ещё выполняются.
 - **Общий прогресс: 22/23 этапов закрыты; этап 23 в работе.** Внутри этапа 15: 8/8 закрыты. Единственный актуальный порядок — раздел 10.
@@ -1072,3 +1072,11 @@ CI: run 46123582185 (0054473, пакетный рефакторинг) success, 
 ### Журнал: 23.10.2B nested archive and frame-synchronized motion
 
 - Parent ca16257. Owner approved sidebar direction, requests Telegram-like archive row above chats, no separate Archive tab. ChatSidebar owns layout and stack; SidebarList owns persistent per-mode lists and selection; SidebarRow owns each row/unread reveal. Native stack slide into/back from archive and crossfade other lists, no blanking old list while loading; native reveal for search/manual/pagination and unread indicator; frame callbacks for shared fade/progress, reduced-motion respected. Archive unread aggregate matches visible message filters and includes all pages; no schema change. Row always available even empty, archive has explicit back action. Native verification required: fast switches, scroll/focus, archive counts, no blank/duplicate rows, light/dark, progress and warnings. Row insertion/removal use native Revealer with stale-removal generation guard; direct row reordering remains instant. Archive badge and row unread reveal animate. ConversationManagementCheck asserts aggregate through pin/archive/duplicate/incoming/outgoing transitions. Main right-pane motion pending, not claimed complete.
+
+### Обязательное правило клавиатурной навигации (29.11.2026)
+
+- Escape закрывает верхнее активное всплывающее окно, диалог, меню или панель подтверждения, эквивалентно Cancel / закрытию крестиком, никогда не подтверждает действие и не закрывает главное окно мессенджера. Для собственных GTK Window использовать общий GtkWidgets.closeOnEscape, для нативных диалогов и popover сохранять стандартную обработку Escape. Не обходить onCloseRequest и защиту активных критических операций; после закрытия возвращать фокус в соответствующий родительский контекст. Все новые всплывающие элементы проверять с клавиатуры.
+
+### Журнал: 23.10.2B archive back compilation and Escape
+
+- Parent 802c317. Owner compiler error ChatSidebar:93 Button.activate() has protected access. Pass controller's explicit backToChats callback to sidebar.build; no synthetic click/protected GTK API. Shared closeOnEscape on confirmation, GtkPanels (settings/profile/contact/search/preview etc.) and startup restore windows. Uses normal Window.close so busy guards and cancel handlers remain intact. Main window and native file chooser untouched. Static review only; CI and owner checks required (return from archive, Escape in nested confirmation cancels only child, Escape in settings and restore, busy guard, no accidental exit). No schema/protocol changes.

@@ -83,6 +83,7 @@ public final class GtkPanels {
                 if (active == this) active = null;
                 return false;
             });
+            closeOnEscape(window);
             window.present();
         }
         public <T> void run(Callable<T> action, Consumer<T> done) {

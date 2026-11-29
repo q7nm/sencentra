@@ -43,6 +43,17 @@ public final class GtkWidgets {
         return button;
     }
 
+    public static void closeOnEscape(Window window) {
+        EventControllerKey keys=new EventControllerKey();
+        keys.setPropagationPhase(PropagationPhase.CAPTURE);
+        keys.onKeyPressed((key,code,modifiers)->{
+            if(key!=0xff1b)return false;
+            window.close();
+            return true;
+        });
+        window.addController(keys);
+    }
+
     public static void confirm(Window parent,String prompt,String accept,Runnable action) {
         confirm(parent,prompt,accept,action,()->{});
     }
@@ -77,15 +88,7 @@ public final class GtkWidgets {
         content.append(actions);
         dialog.setChild(content);
         dialog.setDefaultWidget(cancel);
-        EventControllerKey keys=new EventControllerKey();
-        keys.onKeyPressed((key,code,modifiers)->{
-            if(key==0xff1b) {
-                dialog.close();
-                return true;
-            }
-            return false;
-        });
-        dialog.addController(keys);
+        closeOnEscape(dialog);
         dialog.onCloseRequest(()->{
             if(!finished[0]) {
                 finished[0]=true;

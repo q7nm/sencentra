@@ -125,6 +125,7 @@ public final class GtkRestoreWindow {
             });
         });
         button(body,"Cancel",window::close);
+        closeOnEscape(window);
         window.present();
     }
 

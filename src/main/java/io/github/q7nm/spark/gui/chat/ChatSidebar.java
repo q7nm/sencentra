@@ -40,7 +40,7 @@ final class ChatSidebar {
 
     Box widget(){return root;}
 
-    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable settings,Runnable quit) {
+    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable settings,Runnable quit,Runnable backToChats) {
         installStyle(window);
         root.addCssClass("spark-chat-sidebar");
         root.setSizeRequest(244,-1);
@@ -90,7 +90,7 @@ final class ChatSidebar {
         Label backTitle=new Label("Archived chats");
         backTitle.setHexpand(true);backTitle.setHalign(Align.START);backRow.append(backTitle);
         back.setChild(backRow);back.addCssClass("spark-sidebar-archive");
-        back.setTooltipText("Back to chats");back.onClicked(()->chats.activate());
+        back.setTooltipText("Back to chats");back.onClicked(backToChats::run);
         Objects.requireNonNull(lists.get("ARCHIVE")).prepend(back);
         root.append(pages);
         pages.setVisibleChildName("CHATS");
