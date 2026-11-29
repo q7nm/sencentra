@@ -3,6 +3,14 @@ package io.github.q7nm.spark.gui;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.startup.GtkRestoreWindow;
 import io.github.q7nm.spark.gui.chat.GtkMainWindow;
+import io.github.q7nm.spark.gui.widgets.FormFields;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.startup.StartupStyle;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gio.ApplicationFlags;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Application;
@@ -53,7 +61,7 @@ public final class GtkApplication {
                     ApplicationWindow window = new ApplicationWindow(application);
                     active[0] = window;
                     window.setTitle("SPARK");
-                    window.setDefaultSize(480, 360);
+                    window.setDefaultSize(440,440);
                     showUnlock(window, worker, session, vaultExists, startup, restore);
                     window.present();
                 });
@@ -70,35 +78,82 @@ public final class GtkApplication {
 
     private static void showUnlock(ApplicationWindow window, ExecutorService worker,
             AtomicReference<Session> session, BooleanSupplier vaultExists, Startup startup, Restore restore) {
-        Box content = panel();
-        Label title = new Label("SPARK");
-        title.addCssClass("title-1");
-        content.append(title);
-        Label prompt = new Label("");
-        prompt.setWrap(true);
-        content.append(prompt);
-        PasswordEntry password = new PasswordEntry();
-        content.append(password);
-        Label repeatLabel = new Label("Repeat master password");
-        content.append(repeatLabel);
-        PasswordEntry confirmation = new PasswordEntry();
-        content.append(confirmation);
-        Label status = new Label("");
-        status.setWrap(true);
-        content.append(status);
-        Button submit = Button.withLabel("Unlock");
-        content.append(submit);
-        Button restoreButton = Button.withLabel("Restore from backup…");
-        content.append(restoreButton);
-        Button quit = Button.withLabel("Quit");
-        content.append(quit);
+        StartupStyle.install(window);
+        FormFields.install(window);
+        Box content=panel();
+        content.addCssClass("spark-startup");
+        Box heading=new Box(Orientation.VERTICAL,7);
+        heading.setHalign(Align.CENTER);
+        Box emblem=new Box(Orientation.VERTICAL,0);
+        emblem.addCssClass("spark-startup-emblem");
+        emblem.setSizeRequest(64,64);emblem.setHalign(Align.CENTER);
+        var icon=SparkIcons.create(SparkIcons.Kind.SECURITY,34);
+        icon.setHalign(Align.CENTER);icon.setValign(Align.CENTER);icon.setVexpand(true);
+        emblem.append(icon);heading.append(emblem);
+        Label title=new Label("SPARK");title.addCssClass("title-1");
+        heading.append(title);
+        Label prompt=new Label("");
+        prompt.setWrap(true);prompt.addCssClass("heading");heading.append(prompt);
+        Label detail=new Label("");
+        detail.setWrap(true);detail.setJustify(org.gnome.gtk.Justification.CENTER);
+        detail.addCssClass("dim-label");heading.append(detail);
+        content.append(heading);
 
+        Box card=FormFields.card();
+        Box passwordRow=new Box(Orientation.VERTICAL,5);
+        Label passwordLabel=new Label("Master password");
+        passwordLabel.setHalign(Align.START);passwordLabel.addCssClass("dim-label");
+        PasswordEntry password=new PasswordEntry();
+        password.addCssClass("spark-startup-password");
+        passwordRow.append(passwordLabel);passwordRow.append(password);
+        FormFields.append(card,passwordRow);
+
+        Box repeatRow=new Box(Orientation.VERTICAL,5);
+        Label repeatLabel=new Label("Repeat master password");
+        repeatLabel.setHalign(Align.START);repeatLabel.addCssClass("dim-label");
+        PasswordEntry confirmation=new PasswordEntry();
+        confirmation.addCssClass("spark-startup-password");
+        repeatRow.append(repeatLabel);repeatRow.append(confirmation);
+        Revealer repeatReveal=new Revealer();
+        repeatReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
+        repeatReveal.setTransitionDuration(GtkMotion.SHORT);repeatReveal.setChild(repeatRow);
+        FormFields.append(card,repeatReveal);
+        content.append(card);
+
+        Label status=new Label("");
+        status.setWrap(true);status.setHalign(Align.START);status.setVisible(false);
+        content.append(status);
+        Button submit=Button.withLabel("Unlock");
+        submit.addCssClass("suggested-action");submit.addCssClass("spark-startup-submit");
+        content.append(submit);
+        Box actions=new Box(Orientation.HORIZONTAL,8);
+        actions.setHomogeneous(true);
+        Button restoreButton=Button.withLabel("Restore from backup…");
+        restoreButton.addCssClass("spark-startup-secondary");restoreButton.addCssClass("flat");
+        Button quit=Button.withLabel("Quit");
+        quit.addCssClass("spark-startup-secondary");quit.addCssClass("flat");
+        actions.append(restoreButton);actions.append(quit);content.append(actions);
+
+        java.util.function.BiConsumer<String,Boolean> feedback=(message,error)->{
+            UiUpdates.text(status,message);
+            UiUpdates.css(status,"error",error);
+            UiUpdates.css(status,"dim-label",!error);
+            UiUpdates.visible(status,!message.isBlank());
+        };
         boolean[] busy = {false};
         boolean[] create = {!vaultExists.getAsBoolean()};
         Runnable refresh = () -> {
-            prompt.setText(create[0] ? "Create master password" : "Enter master password");
-            repeatLabel.setVisible(create[0]);
-            confirmation.setVisible(create[0]);
+            prompt.setText(create[0]?"Create your profile":"Welcome back");
+            detail.setText(create[0]?"Choose a master password for your local encrypted profile."
+                    :"Unlock your local encrypted profile to continue.");
+            if(create[0]){
+                repeatReveal.setVisible(true);
+                UiUpdates.reveal(repeatReveal,true);
+            }else{
+                UiUpdates.reveal(repeatReveal,false);
+                repeatReveal.setVisible(false);
+            }
+            window.setDefaultSize(440,create[0]?490:410);
             submit.setLabel(create[0] ? "Create profile" : "Unlock");
         };
         refresh.run();
@@ -106,6 +161,7 @@ public final class GtkApplication {
             if (busy[0]) return;
             password.setText("");
             confirmation.setText("");
+            feedback.accept("",false);
             busy[0] = true;
             content.setSensitive(false);
             new GtkRestoreWindow(window, worker, restore, () -> {
@@ -127,7 +183,7 @@ public final class GtkApplication {
             if (create[0] && !Arrays.equals(secret, repeated)) {
                 Arrays.fill(secret, '\0');
                 Arrays.fill(repeated, '\0');
-                status.setText("Passwords do not match.");
+                feedback.accept("Passwords do not match.",true);
                 return;
             }
             busy[0] = true;
@@ -136,7 +192,7 @@ public final class GtkApplication {
             restoreButton.setSensitive(false);
             password.setSensitive(false);
             confirmation.setSensitive(false);
-            status.setText("Starting SPARK…");
+            feedback.accept("Starting SPARK…",false);
             worker.execute(() -> {
                 Session opened = null;
                 boolean existing = true;
@@ -161,7 +217,7 @@ public final class GtkApplication {
                     } else {
                         create[0] = needsCreation;
                         refresh.run();
-                        status.setText(message);
+                        feedback.accept(message,true);
                         password.setSensitive(true);
                         confirmation.setSensitive(true);
                         submit.setSensitive(true);
@@ -185,11 +241,12 @@ public final class GtkApplication {
     }
 
     private static Box panel() {
-        Box content = new Box(Orientation.VERTICAL, 12);
-        content.setMarginTop(24);
-        content.setMarginBottom(24);
-        content.setMarginStart(24);
-        content.setMarginEnd(24);
+        Box content = new Box(Orientation.VERTICAL, 14);
+        content.setValign(Align.CENTER);
+        content.setMarginTop(22);
+        content.setMarginBottom(22);
+        content.setMarginStart(28);
+        content.setMarginEnd(28);
         return content;
     }
 

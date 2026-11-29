@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.startup;
 import io.github.q7nm.spark.gui.GtkApplication;
 import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
+import io.github.q7nm.spark.gui.widgets.FormFields;
 
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
@@ -25,6 +26,8 @@ public final class GtkRestoreWindow {
     }
 
     public void show() {
+        StartupStyle.install(window);
+        FormFields.install(window);
         window.setTitle("Restore encrypted backup");
         window.setTransientFor(parent);
         window.setModal(true);
@@ -32,7 +35,8 @@ public final class GtkRestoreWindow {
         window.setDefaultSize(480,600);
         body.setMarginTop(14);body.setMarginBottom(14);body.setMarginStart(14);body.setMarginEnd(14);
         var scroll=new ScrolledWindow();
-        scroll.setPolicy(PolicyType.AUTOMATIC,PolicyType.AUTOMATIC);
+        scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        scroll.addCssClass("spark-contact-scroll");
         body.setMarginEnd(20);
         scroll.setOverlayScrolling(false);
         scroll.setVexpand(true);
@@ -46,7 +50,9 @@ public final class GtkRestoreWindow {
             if(!closed){closed=true;finished.run();}
             return false;
         });
-        body.append(label("Restore before unlocking. An existing profile is moved aside, not merged. Never operate two copies of the same identity at once."));
+        Label title=label("Restore your profile");title.addCssClass("title-2");body.append(title);
+        Label intro=label("Restore before unlocking. An existing profile is moved aside, not merged. Never operate two copies of the same identity at once.");
+        intro.addCssClass("dim-label");body.append(intro);
         Label archiveLabel=label("No backup selected");
         body.append(archiveLabel);
         button(body,"Choose backup…",() -> choose("Choose encrypted backup",path -> {
@@ -57,7 +63,7 @@ public final class GtkRestoreWindow {
         body.append(useRecovery);
         Box passwordBox=new Box(Orientation.VERTICAL,5);
         passwordBox.append(label("Password used when backup was created"));
-        PasswordEntry password=new PasswordEntry();
+        PasswordEntry password=new PasswordEntry();password.addCssClass("spark-startup-password");
         passwordBox.append(password);
         body.append(passwordBox);
         Box recoveryBox=new Box(Orientation.VERTICAL,5);
@@ -67,9 +73,9 @@ public final class GtkRestoreWindow {
             recovery=path;keyLabel.setText(path.toString());
         }));
         recoveryBox.append(label("New master password"));
-        PasswordEntry newPassword=new PasswordEntry();recoveryBox.append(newPassword);
+        PasswordEntry newPassword=new PasswordEntry();newPassword.addCssClass("spark-startup-password");recoveryBox.append(newPassword);
         recoveryBox.append(label("Repeat new master password"));
-        PasswordEntry repeat=new PasswordEntry();recoveryBox.append(repeat);
+        PasswordEntry repeat=new PasswordEntry();repeat.addCssClass("spark-startup-password");recoveryBox.append(repeat);
         recoveryBox.setVisible(false);
         body.append(recoveryBox);
         useRecovery.onToggled(() -> {

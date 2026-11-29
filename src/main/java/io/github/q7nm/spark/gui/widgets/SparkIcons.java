@@ -94,7 +94,17 @@ public final class SparkIcons {
                 case LOGOUT -> {line(g,11,3,4,3);line(g,4,3,4,21);line(g,4,21,11,21);line(g,10,12,21,12);line(g,17,8,21,12);line(g,17,16,21,12);}
                 case LEFT -> {line(g,15,5,8,12);line(g,8,12,15,19);}
                 case RIGHT -> {line(g,9,5,16,12);line(g,16,12,9,19);}
-                case PIN -> {line(g,9,3,16,10);line(g,6,6,13,13);line(g,9,3,6,6);line(g,16,10,13,13);line(g,10,10,3,17);line(g,3,17,2,22);}
+                case PIN -> {
+                    var before=g.getTransform();
+                    g.rotate(Math.PI/4,12,12);
+                    var p=new Path2D.Double();
+                    p.moveTo(7,3);p.lineTo(17,3);p.lineTo(15,6);
+                    p.lineTo(15,10);p.lineTo(18,13);p.lineTo(18,15);
+                    p.lineTo(6,15);p.lineTo(6,13);p.lineTo(9,10);
+                    p.lineTo(9,6);p.closePath();g.draw(p);
+                    line(g,12,15,12,22);
+                    g.setTransform(before);
+                }
                 case DOWN -> {line(g,5,9,12,16);line(g,12,16,19,9);}
                 case REPLY -> {
                     line(g,3,10,10,3);line(g,3,10,10,17);

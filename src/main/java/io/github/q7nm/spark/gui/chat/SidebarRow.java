@@ -18,7 +18,7 @@ final class SidebarRow {
     final Button button=new Button();
     private final AvatarView avatar=new AvatarView(44);
     final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
-    final Image pin=SparkIcons.create(SparkIcons.Kind.PIN);
+    final Image pin=SparkIcons.create(SparkIcons.Kind.PIN,14);
     private final Revealer unreadReveal=new Revealer();
     private Row row;
     private Consumer<Row> action;
@@ -33,6 +33,7 @@ final class SidebarRow {
         labels.append(upper);
         Box lower=new Box(Orientation.HORIZONTAL,5);
         compact(detail);detail.setHexpand(true);detail.addCssClass("dim-label");lower.append(detail);
+        pin.setValign(Align.CENTER);pin.setTooltipText("Pinned chat");
         UiUpdates.visible(pin,false);lower.append(pin);
         unread.addCssClass("spark-unread");
         unreadReveal.setChild(unread);unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_LEFT);
