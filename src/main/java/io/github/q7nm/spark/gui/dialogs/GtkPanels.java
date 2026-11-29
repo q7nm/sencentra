@@ -1,5 +1,6 @@
 package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.gui.settings.GtkSettings;
+import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
@@ -71,29 +72,14 @@ public final class GtkPanels {
             body.setMarginStart(14);
             body.setMarginEnd(14);
             Box outer = new Box(Orientation.VERTICAL, 6);
-            outer.append(scroll(body));
+            var contentScroll=scroll(body);
+            outer.append(contentScroll);
             status.setMarginStart(14);
             status.setMarginEnd(14);
             status.setMarginBottom(10);
             outer.append(status);
-            if(settings) {
-                Box shell=new Box(Orientation.HORIZONTAL,0);
-                navigation.setSizeRequest(200,-1);
-                navigation.setMarginTop(14);
-                navigation.setMarginStart(10);
-                navigation.setMarginEnd(10);
-                navigation.setMarginBottom(14);
-                var navScroll=scroll(navigation);
-                navScroll.setVexpand(true);
-                shell.append(navScroll);
-                shell.append(new Separator(Orientation.VERTICAL));
-                outer.setHexpand(true);
-                body.setMarginTop(24);
-                body.setMarginStart(32);
-                body.setMarginEnd(32);
-                shell.append(outer);
-                window.setChild(shell);
-            } else window.setChild(outer);
+            if(settings) window.setChild(SettingsLayout.create(window,navigation,body,outer,contentScroll));
+            else window.setChild(outer);
             window.onCloseRequest(() -> {
                 if (busy) return true;
                 closed = true;

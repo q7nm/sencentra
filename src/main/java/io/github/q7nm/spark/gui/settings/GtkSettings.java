@@ -29,26 +29,31 @@ public final class GtkSettings {
         add("Network",new NetworkSettingsPage(form)::show);
         add("Privacy",new PrivacySettingsPage(form)::show);
         add("Notifications",new NotificationsSettingsPage(form)::show);
-        add("Relay and offline storage",new RelaySettingsPage(form)::show);
+        add("Relay",new RelaySettingsPage(form)::show);
         add("Files and storage",new StorageSettingsPage(form)::show);
-        add("Backups",()->new BackupSettingsPage(panel,runtime,this::show).show());
+        add("Backups",()->new BackupSettingsPage(panel,runtime,()->{}).show());
         add("Security",new SecuritySettingsPage(form)::show);
         select(sections.keySet().iterator().next());
     }
     private void add(String title,Runnable page) {
-        Button button=button(panel.navigation,title,()->{});
+        Button button=new Button();
+        Label caption=label(title);
+        caption.setXalign(0);
+        caption.setHexpand(true);
+        button.setChild(caption);
+        button.setHexpand(true);
         button.addCssClass("flat");
+        button.addCssClass("spark-settings-nav");
+        panel.navigation.append(button);
         sections.put(button,page);
         button.onClicked(()->select(button));
     }
     private void select(Button button) {
         if(panel.busy||panel.closed)return;
         sections.keySet().forEach(item->{
-            item.removeCssClass("suggested-action");
-            item.addCssClass("flat");
+            item.removeCssClass("spark-selected");
         });
-        button.removeCssClass("flat");
-        button.addCssClass("suggested-action");
+        button.addCssClass("spark-selected");
         sections.get(button).run();
     }
 }

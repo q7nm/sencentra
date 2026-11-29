@@ -36,9 +36,8 @@ public final class SettingsForm {
         heading.setMarginTop(16);
         panel.body.append(heading);
         group=new Box(Orientation.VERTICAL,0);
-        Frame frame=new Frame();
-        frame.setChild(group);
-        panel.body.append(frame);
+        group.addCssClass("spark-settings-card");
+        panel.body.append(group);
     }
     private Box group() {
         if(group==null)section("General");
@@ -48,7 +47,7 @@ public final class SettingsForm {
         Box box=group();
         if(box.getFirstChild()!=null)box.append(new Separator(Orientation.HORIZONTAL));
         Box row=new Box(Orientation.VERTICAL,4);
-        row.setMarginStart(14);row.setMarginEnd(14);row.setMarginTop(10);row.setMarginBottom(10);
+        row.setMarginStart(16);row.setMarginEnd(16);row.setMarginTop(12);row.setMarginBottom(12);
         row.append(widget);
         box.append(row);
     }
@@ -59,6 +58,7 @@ public final class SettingsForm {
         text.setValign(Align.CENTER);
         line.append(text);
         control.setValign(Align.CENTER);
+        control.setHalign(Align.END);
         line.append(control);
         append(line);
     }
@@ -90,6 +90,7 @@ public final class SettingsForm {
     public Button button(String title,Runnable action) {
         Button button=new Button();
         button.setChild(label(title));
+        button.setHalign(Align.START);
         button.onClicked(action::run);
         append(button);
         return button;
