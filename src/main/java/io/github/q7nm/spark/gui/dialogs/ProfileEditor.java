@@ -86,16 +86,15 @@ final class ProfileEditor {
         Box access=new Box(Orientation.VERTICAL,5);
         Label caption=label("Who can see your photo, status and about");caption.addCssClass("dim-label");
         access.append(caption);
-        Box visibility=new Box(Orientation.HORIZONTAL,12);
-        CheckButton onlyMe=check(visibility,"Only me",false);
-        CheckButton contacts=check(visibility,"My contacts",false);
-        CheckButton everyone=check(visibility,"Everyone",false);
-        contacts.setGroup(onlyMe);everyone.setGroup(onlyMe);
-        switch(self.details().visibility()){
-            case LOCAL -> onlyMe.setActive(true);
-            case CONTACTS -> contacts.setActive(true);
-            case PUBLIC -> everyone.setActive(true);
-        }
+        Box visibility=new Box(Orientation.VERTICAL,0);
+        int selectedVisibility=switch(self.details().visibility()){
+            case LOCAL -> 0;
+            case CONTACTS -> 1;
+            case PUBLIC -> 2;
+        };
+        CheckButton[] choices=FormFields.radioChoices(visibility,Orientation.HORIZONTAL,selectedVisibility,
+                "Only me","My contacts","Everyone");
+        CheckButton onlyMe=choices[0],contacts=choices[1],everyone=choices[2];
         access.append(visibility);
         Label explanation=label("Your display name is shared separately with the network.");
         explanation.addCssClass("dim-label");access.append(explanation);

@@ -16,11 +16,12 @@ public final class FormFields {
                     border-radius: 9px;
                     transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                 }
-                .spark-dialog button.suggested-action {
+                .spark-dialog button.suggested-action, .spark-settings .spark-settings-card button.suggested-action {
                     background-image: none; background-color: #4879c5; color: white;
                 }
-                .spark-dialog button.suggested-action:hover { background-color: #398de5; }
-                .spark-dialog button.suggested-action:disabled { opacity: 0.6; }
+                .spark-dialog button.suggested-action:hover, .spark-settings .spark-settings-card button.suggested-action:hover { background-color: #398de5; }
+                .spark-dialog button.suggested-action:disabled, .spark-settings .spark-settings-card button.suggested-action:disabled { opacity: 0.6; }
+                .spark-dialog button.suggested-action:active, .spark-settings .spark-settings-card button.suggested-action:active { background-color: #315c88; }
                 .spark-dialog button.flat, .spark-dialog button.spark-list-action {
                     background-image: none; background-color: transparent; box-shadow: none; border: none;
                 }
@@ -49,29 +50,6 @@ public final class FormFields {
                 }
                 .spark-form-text:focus-within { border-color: alpha(currentColor, 0.48); }
                 .spark-form-text textview, .spark-form-text textview text { background-color: transparent; }
-                .spark-contact-scroll scrollbar.vertical {
-                    background-color: transparent;
-                    border: none;
-                    box-shadow: none;
-                    min-width: 8px;
-                }
-                .spark-contact-scroll scrollbar.vertical trough {
-                    background-color: transparent;
-                    border: none;
-                    min-width: 8px;
-                }
-                .spark-contact-scroll scrollbar.vertical slider {
-                    background-color: alpha(currentColor, 0.27);
-                    border: 2px solid transparent;
-                    background-clip: padding-box;
-                    border-radius: 6px;
-                    min-width: 5px;
-                    min-height: 28px;
-                    transition: background-color 160ms ease-out;
-                }
-                .spark-contact-scroll scrollbar.vertical slider:hover {
-                    background-color: alpha(currentColor, 0.45);
-                }
                 .spark-form-card separator {
                     background-color: alpha(currentColor, 0.09);
                     min-height: 1px;
@@ -100,6 +78,24 @@ public final class FormFields {
         };
         widget.onNotify("visible",ignored->visibility.run());
         visibility.run();
+    }
+
+    public static CheckButton[] radioChoices(Box container,Orientation orientation,int selected,String... options){
+        if(options.length==0||selected<0||selected>=options.length)throw new IllegalArgumentException("Invalid choices");
+        Box row=new Box(orientation,orientation==Orientation.HORIZONTAL?12:8);
+        CheckButton[] choices=new CheckButton[options.length];
+        for(int i=0;i<options.length;i++){
+            choices[i]=GtkWidgets.check(row,options[i],false);
+            if(i>0)choices[i].setGroup(choices[0]);
+        }
+        choices[selected].setActive(true);
+        container.append(row);
+        return choices;
+    }
+
+    public static int selectedChoice(CheckButton[] choices){
+        for(int i=0;i<choices.length;i++)if(choices[i].getActive())return i;
+        return -1;
     }
 
     public static Entry input(String value,String placeholder,int max){

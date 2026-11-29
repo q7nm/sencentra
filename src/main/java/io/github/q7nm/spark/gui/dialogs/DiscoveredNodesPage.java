@@ -59,7 +59,6 @@ final class DiscoveredNodesPage {
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         scroll.setOverlayScrolling(false);scroll.setSizeRequest(-1,240);
         scroll.setPropagateNaturalWidth(false);scroll.setPropagateNaturalHeight(false);
-        scroll.addCssClass("spark-contact-scroll");
         rows.setMarginEnd(8);
         scroll.setVexpand(true);rows.addCssClass("spark-form-card");
         scroll.setChild(rows);root.append(scroll);

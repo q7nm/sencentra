@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.settings.pages;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
+import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 
 import io.github.q7nm.spark.app.NodeRuntime;
@@ -124,9 +125,10 @@ public final class BackupSettingsPage {
         form.section("Include in archive");
         Selection selection = new Selection(form,BackupSelection.defaults());
         form.section("Recovery");
-        DropDown recovery = choices("Password only", "Use configured recovery key", "Use a separate recovery key file");
-        recovery.setSelected(0);
-        form.append(recovery);
+        Box modes=new Box(Orientation.VERTICAL,5);
+        CheckButton[] recovery=FormFields.radioChoices(modes,Orientation.VERTICAL,0,
+                "Password only","Use configured recovery key","Use a separate recovery key file");
+        form.append(modes);
         Path[] key = {null};
         Label keyLabel = label("Recovery key: not selected");
         form.append(keyLabel);
@@ -135,13 +137,13 @@ public final class BackupSettingsPage {
                     key[0]=path; keyLabel.setText("Recovery key: "+pathText(path));
                 }));
         Runnable recoveryChanged = () -> {
-            keyButton.setVisible(recovery.getSelected()==2);
-            keyLabel.setVisible(recovery.getSelected()==2);
+            keyButton.setVisible(FormFields.selectedChoice(recovery)==2);
+            keyLabel.setVisible(FormFields.selectedChoice(recovery)==2);
         };
-        recovery.onNotify("selected", ignored -> recoveryChanged.run());
+        for(CheckButton choice:recovery)choice.onToggled(recoveryChanged::run);
         recoveryChanged.run();
         form.button("Save backup…",() -> {
-            int mode=recovery.getSelected();
+            int mode=FormFields.selectedChoice(recovery);
             if (mode < 0 || mode > 2) return;
             if (mode==1 && !service.policy().recoveryEnabled()) {
                 panel.status.setText("No configured recovery key.");return;
@@ -177,9 +179,12 @@ public final class BackupSettingsPage {
         }));
         form.append(label("Backup interval"));
         int[] hours={6,12,24,168};
-        DropDown interval=choices("Every 6 hours", "Every 12 hours", "Every 24 hours", "Weekly");
-        for(int i=0;i<hours.length;i++) if(hours[i]==old.intervalHours()) interval.setSelected(i);
-        form.append(interval);
+        int selectedInterval=0;
+        for(int i=0;i<hours.length;i++)if(hours[i]==old.intervalHours())selectedInterval=i;
+        Box intervals=new Box(Orientation.VERTICAL,5);
+        CheckButton[] interval=FormFields.radioChoices(intervals,Orientation.VERTICAL,selectedInterval,
+                "Every 6 hours","Every 12 hours","Every 24 hours","Weekly");
+        form.append(intervals);
         Entry retention=form.entry("Keep latest versions (1–30)",Integer.toString(old.retention()),2);
         form.section("Include in archive");
         Selection selection=new Selection(form,old.selection());
@@ -194,7 +199,7 @@ public final class BackupSettingsPage {
             BackupPolicy next;
             Path keyPath=recovery.getActive()?key[0]:null;
             try {
-                next=new BackupPolicy(enabled.getActive(),directory[0],hours[interval.getSelected()],
+                next=new BackupPolicy(enabled.getActive(),directory[0],hours[FormFields.selectedChoice(interval)],
                         Integer.parseInt(retention.getText().strip()),selection.value(),recovery.getActive());
                 if (next.recoveryEnabled() && !old.recoveryEnabled() && keyPath==null)
                     throw new IllegalArgumentException("Recovery key required");

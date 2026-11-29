@@ -25,7 +25,6 @@ public final class GtkWidgets {
         var scroll = new ScrolledWindow();
         scroll.setPolicy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
         scroll.setOverlayScrolling(false);
-        scroll.addCssClass("spark-contact-scroll");
         scroll.setVexpand(true);
         child.setMarginEnd(child.getMarginEnd() + 6);
         scroll.setChild(child);

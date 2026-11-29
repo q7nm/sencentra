@@ -77,7 +77,7 @@ public final class SettingsForm {
     }
     public Button button(String title,Runnable action) {
         Button button=new Button();
-        button.addCssClass("spark-list-action");
+        button.addCssClass(title.startsWith("‹")?"flat":"suggested-action");
         button.setChild(label(title));
         button.setHalign(Align.START);
         button.onClicked(action::run);
@@ -122,24 +122,40 @@ public final class SettingsForm {
         });
         var ids=source.get().stream().sorted().toList();
         section(ids.size()+" nodes");
-        Box list=new Box(Orientation.VERTICAL,6);
+        Box list=new Box(Orientation.VERTICAL,4);
         append(list);
-        int[] offset={0};
-        Button previous=Button.withLabel("Previous"),next=Button.withLabel("Next");
-        Runnable render=()->{
-            clear(list);
-            int end=Math.min(ids.size(),offset[0]+30);
-            for(String peer:ids.subList(offset[0],end)){
-                list.append(copyableLabel(peer));
-                io.github.q7nm.spark.gui.widgets.GtkWidgets.button(list,remove,()->panel.run(()->{change.set(peer,false);return null;},
-                        ignored->{changed.run();manageIds(title,source,change,back,add,remove);}));
+        if(ids.isEmpty()){
+            Label empty=label("No nodes");empty.addCssClass("dim-label");list.append(empty);
+            return;
+        }
+        // Render in bounded batches on the GTK main loop; the outer settings
+        // scroller is the only scroll surface and all entries remain reachable.
+        int[] index={0};
+        org.gnome.glib.GLib.idleAdd(org.gnome.glib.GLib.PRIORITY_DEFAULT_IDLE,()->{
+            if(panel.closed||list.getRoot()==null)return false;
+            int end=Math.min(ids.size(),index[0]+30);
+            while(index[0]<end){
+                String peer=ids.get(index[0]++);
+                Box row=new Box(Orientation.HORIZONTAL,8);
+                Label node=copyableLabel(peer);node.addCssClass("monospace");node.setHexpand(true);
+                node.setValign(Align.CENTER);row.append(node);
+                Button removeButton=new Button();
+                removeButton.setChild(io.github.q7nm.spark.gui.widgets.SparkIcons.create(
+                        io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.TRASH));
+                removeButton.setTooltipText(remove);
+                removeButton.addCssClass("flat");removeButton.addCssClass("destructive-action");
+                removeButton.setValign(Align.CENTER);
+                removeButton.onClicked(()->{
+                    if(panel.closed||panel.busy)return;
+                    panel.run(()->{change.set(peer,false);return null;},ignored->{
+                        changed.run();manageIds(title,source,change,back,add,remove);
+                    });
+                });
+                row.append(removeButton);
+                if(list.getFirstChild()!=null)list.append(new Separator(Orientation.HORIZONTAL));
+                list.append(row);
             }
-            previous.setSensitive(offset[0]>0);next.setSensitive(end<ids.size());
-        };
-        Box pages=new Box(Orientation.HORIZONTAL,6);
-        pages.append(previous);pages.append(next);append(pages);
-        previous.onClicked(()->{offset[0]=Math.max(0,offset[0]-30);render.run();});
-        next.onClicked(()->{offset[0]+=30;render.run();});
-        render.run();
+            return index[0]<ids.size();
+        });
     }
 }

@@ -167,7 +167,6 @@ final class AddContactDialog {
         formScroll.setPropagateNaturalHeight(false);
         formScroll.setPropagateNaturalWidth(false);
         formScroll.setOverlayScrolling(false);
-        formScroll.addCssClass("spark-contact-scroll");
         formScroll.setVexpand(true);
         formScroll.setChild(body);
         Box formPage=new Box(Orientation.VERTICAL,8);

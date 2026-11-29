@@ -78,6 +78,8 @@ final class AttachmentDialog {
                 picture.setSizeRequest(Math.max(1,(int)Math.round(texture.getWidth()*scale)),
                         Math.max(1,(int)Math.round(texture.getHeight()*scale)));
                 picture.setPaintable(texture);
+            }catch(org.javagi.base.GErrorException invalid){
+                throw new IllegalStateException("Could not decode attachment preview",invalid);
             }finally{Arrays.fill(preview.image(),(byte)0);}
             picture.setHalign(Align.CENTER);picture.setValign(Align.CENTER);
             views.addNamed(picture,"photo");

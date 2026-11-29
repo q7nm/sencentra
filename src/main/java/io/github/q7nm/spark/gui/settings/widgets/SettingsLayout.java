@@ -26,7 +26,7 @@ public final class SettingsLayout {
         shell.append(navScroll);
         shell.append(new Separator(Orientation.VERTICAL));
 
-        contentScroll.setPolicy(PolicyType.NEVER,PolicyType.ALWAYS);
+        contentScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         contentScroll.setMinContentWidth(480);
         contentScroll.setHexpand(true);
         outer.setHexpand(true);

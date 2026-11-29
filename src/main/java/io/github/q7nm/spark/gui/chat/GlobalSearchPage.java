@@ -88,7 +88,7 @@ final class GlobalSearchPage {
             pane.scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
             pane.scroll.setOverlayScrolling(false);pane.scroll.setPropagateNaturalWidth(false);
             pane.scroll.setVexpand(true);pane.scroll.setChild(pane.rows);pane.root.append(pane.scroll);
-            pane.scroll.addCssClass("spark-contact-scroll");pane.rows.setMarginEnd(4);
+            pane.rows.setMarginEnd(4);
             pane.status.setWrap(true);pane.status.setHalign(Align.CENTER);pane.status.addCssClass("dim-label");
             pane.root.append(pane.status);
             var adjustment=pane.scroll.getVadjustment();

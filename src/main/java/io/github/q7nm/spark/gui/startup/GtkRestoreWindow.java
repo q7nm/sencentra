@@ -41,7 +41,6 @@ public final class GtkRestoreWindow {
         body.setMarginTop(20);body.setMarginBottom(20);body.setMarginStart(20);body.setMarginEnd(20);
         var scroll=new ScrolledWindow();
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
-        scroll.addCssClass("spark-contact-scroll");
         body.setMarginEnd(20);
         scroll.setOverlayScrolling(false);
         scroll.setVexpand(true);
