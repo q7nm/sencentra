@@ -89,7 +89,36 @@ public final class CoreConcurrencyCheck {
         System.out.println("SPARK independent recipient outbox checks passed");
     }
 
+    private static void checkEndpointRetries() {
+        var retries = new EndpointRetryCache();
+        var old = new io.github.q7nm.spark.peer.PeerAddress("old", "192.168.1.135", 57726, null);
+        var moved = new io.github.q7nm.spark.peer.PeerAddress("old", "192.168.1.135", 57727, null);
+        var replacement = new io.github.q7nm.spark.peer.PeerAddress("new", "192.168.1.135", 57726, null);
+        long now = 1000;
+        check(retries.ready(old,now),"First endpoint attempt denied");
+        retries.failed(old,now);
+        check(!retries.ready(old,now),"Failed endpoint retried immediately");
+        check(retries.ready(moved,now),"New port was blocked");
+        check(retries.ready(replacement,now),"Another Node ID at the same endpoint was blocked");
+        check(retries.ready(old,now+EndpointRetryCache.FIRST_DELAY),"Endpoint never recovered");
+        now += EndpointRetryCache.FIRST_DELAY;
+        retries.failed(old,now);
+        check(!retries.ready(old,now+EndpointRetryCache.FIRST_DELAY),"Repeated failures did not back off");
+        retries.succeeded(old);
+        check(retries.ready(old,now),"Successful connection did not reset backoff");
+        var v6 = new io.github.q7nm.spark.peer.PeerAddress("old","[FD05::1]",57726,null);
+        var same = new io.github.q7nm.spark.peer.PeerAddress("old","fd05::1",57726,null);
+        retries.failed(v6,now);
+        check(!retries.ready(same,now),"Equivalent host spelling bypassed backoff");
+        for (int i=0;i<EndpointRetryCache.CAPACITY;i++) {
+            retries.failed(new io.github.q7nm.spark.peer.PeerAddress("peer-"+i,"localhost",57725,null),now);
+        }
+        check(retries.ready(v6,now),"Failure cache did not evict old entries");
+        System.out.println("SPARK dynamic endpoint retry isolation checks passed");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkEndpointRetries();
         checkRecipientIsolation();
         try(var tasks=new BoundedTasks("spark-test-queue",1,2)) {
             var entered=new CountDownLatch(1);

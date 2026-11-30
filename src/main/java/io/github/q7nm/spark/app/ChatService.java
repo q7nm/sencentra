@@ -277,7 +277,8 @@ public final class ChatService implements AutoCloseable {
                     cause = cause.getCause();
                 }
                 System.err.println("[spark] Outbox direct attempt failed for "
-                        + message.destinationId() + ": " + cause.getClass().getSimpleName());
+                        + message.destinationId() + ": " + cause.getClass().getSimpleName()
+                        + (cause.getMessage() == null ? "" : ": " + cause.getMessage()));
                 Message pending=message;
                 var placement = offlineDelivery.place(message,()->!closed && !Thread.currentThread().isInterrupted()
                         && messagingService.allowPendingSend(pending));

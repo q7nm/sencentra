@@ -130,6 +130,8 @@ public final class NodeRuntime implements AutoCloseable {
     private final LanDiscoveryService lanDiscovery;
     private volatile boolean lanEnabled;
     private final Set<String> connecting = ConcurrentHashMap.newKeySet();
+    private final EndpointRetryCache addressRetries = new EndpointRetryCache();
+    private List<String> lastAdvertisedAddresses = List.of();
     private final ScheduledExecutorService heartbeat =
             Executors.newSingleThreadScheduledExecutor(task -> {
                 Thread thread = new Thread(task, "spark-heartbeat");
@@ -448,7 +450,7 @@ public final class NodeRuntime implements AutoCloseable {
             }
             packetDispatcher.pingPeers();
         }, 15, 15, TimeUnit.SECONDS);
-        heartbeat.scheduleWithFixedDelay(packetDispatcher::flushPeerUpdates,
+        heartbeat.scheduleWithFixedDelay(this::refreshPeerAnnouncements,
                 NetworkLimits.GOSSIP_INTERVAL_MILLIS, NetworkLimits.GOSSIP_INTERVAL_MILLIS,
                 TimeUnit.MILLISECONDS);
         heartbeat.scheduleWithFixedDelay(typingService::expire, 1, 1, TimeUnit.SECONDS);
@@ -461,6 +463,19 @@ public final class NodeRuntime implements AutoCloseable {
         offlineFiles.start();
         backupService.start();
         events.publish(new AppEvent.NetworkChanged());
+    }
+
+    private void refreshPeerAnnouncements() {
+        try {
+            var current = getAdvertisedAddresses();
+            if (!current.equals(lastAdvertisedAddresses)) {
+                packetDispatcher.announceToPeers();
+                lastAdvertisedAddresses = current;
+            }
+        } catch (Exception exception) {
+            System.err.println("[spark] Address refresh failed: " + exception.getClass().getSimpleName());
+        }
+        packetDispatcher.flushPeerUpdates();
     }
 
     public void prioritizePeerProfiles(java.util.Collection<String> peers){
@@ -897,33 +912,28 @@ public final class NodeRuntime implements AutoCloseable {
                         manual.manualHost(), manual.manualPort(), null));
             }
 
-            for (LanPeer peer : lanDiscovery.getPeers()) {
+            List<PeerAddress> local = new ArrayList<>();
+            for (LanPeer peer : lanDiscovery.getPeers().stream()
+                    .sorted(java.util.Comparator.comparingLong(LanPeer::seenAt).reversed()).toList()) {
                 if (peer.nodeId().equals(destinationId)) {
-                    addCandidate(addresses, new PeerAddress(destinationId,
-                            peer.host(), peer.port(), null));
+                    local.add(new PeerAddress(destinationId, peer.host(), peer.port(), null));
                 }
             }
+            appendPreferred(addresses, local);
 
             List<PeerAddress> learned = peerStorage.findAddresses(destinationId);
             if (!learned.isEmpty()) {
-                addCandidate(addresses, learned.getFirst());
+                long newest = learned.getFirst().announcedAt();
+                appendPreferred(addresses, learned.stream()
+                        .filter(address -> address.announcedAt() == newest).toList());
             }
 
             reconnectService.find(destinationId).ifPresent(neighbor ->
                     addCandidate(addresses, new PeerAddress(destinationId,
                             neighbor.host(), neighbor.port(), null)));
 
-            for (PeerAddress address : learned) {
-                addCandidate(addresses, address);
-            }
-
-            List<PeerAddress> preferred = new ArrayList<>();
-            var ipv6 = addresses.stream().filter(a -> NetworkAddresses.familyPriority(a.host()) == 0).toList();
-            var other = addresses.stream().filter(a -> NetworkAddresses.familyPriority(a.host()) != 0).toList();
-            for (int i = 0; i < Math.max(ipv6.size(), other.size()); i++) {
-                if (i < ipv6.size()) preferred.add(ipv6.get(i));
-                if (i < other.size()) preferred.add(other.get(i));
-            }
+            appendPreferred(addresses, learned);
+            List<PeerAddress> preferred = addresses;
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
             for (PeerAddress address : preferred) {
                 if (!allowed.getAsBoolean() || Thread.currentThread().isInterrupted()) {
@@ -961,6 +971,15 @@ public final class NodeRuntime implements AutoCloseable {
         }
     }
 
+    private void appendPreferred(List<PeerAddress> addresses, List<PeerAddress> candidates) {
+        var ipv6 = candidates.stream().filter(a -> NetworkAddresses.familyPriority(a.host()) == 0).toList();
+        var other = candidates.stream().filter(a -> NetworkAddresses.familyPriority(a.host()) != 0).toList();
+        for (int i = 0; i < Math.max(ipv6.size(), other.size()); i++) {
+            if (i < ipv6.size()) addCandidate(addresses, ipv6.get(i));
+            if (i < other.size()) addCandidate(addresses, other.get(i));
+        }
+    }
+
     private void addCandidate(List<PeerAddress> addresses, PeerAddress address) {
         if (addresses.stream().noneMatch(candidate ->
                 candidate.host().equals(address.host()) && candidate.port() == address.port())) {
@@ -969,6 +988,20 @@ public final class NodeRuntime implements AutoCloseable {
     }
 
     private boolean tryConnectAddress(String nodeId, PeerAddress address,
+            long overallDeadline, int timeout, BooleanSupplier allowed,
+            Consumer<String> authenticated) {
+        if (peerManager.isConnected(nodeId)) return true;
+        if (!allowed.getAsBoolean() || Thread.currentThread().isInterrupted()
+                || !addressRetries.ready(address, EndpointRetryCache.now())) return false;
+        boolean connected = dialAddress(nodeId, address, overallDeadline, timeout, allowed, authenticated);
+        if (!connected && !closed && allowed.getAsBoolean()
+                && !Thread.currentThread().isInterrupted() && !peerManager.isConnected(nodeId)) {
+            addressRetries.failed(address, EndpointRetryCache.now());
+        }
+        return connected || peerManager.isConnected(nodeId);
+    }
+
+    private boolean dialAddress(String nodeId, PeerAddress address,
             long overallDeadline, int timeout, BooleanSupplier allowed,
             Consumer<String> authenticated) {
         PeerConnection connection;
@@ -1009,6 +1042,7 @@ public final class NodeRuntime implements AutoCloseable {
     }
 
     private void markAddressSuccessful(String nodeId, PeerAddress address) {
+        addressRetries.succeeded(address);
         try {
             peerStorage.updateAddressLastSuccessful(nodeId, address.host(),
                     address.port(), System.currentTimeMillis());
