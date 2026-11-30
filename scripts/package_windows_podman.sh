@@ -19,7 +19,8 @@ cache="$(cd -- "$cache" && pwd -P)"
 case "$cache/" in "$root/"*) echo "Cache must be outside the repository." >&2; exit 1;; esac
 image="${SPARK_WINDOWS_IMAGE:-localhost/spark-windows-builder:java25}"
 podman build --userns=private --network=pasta --tag "$image" --file "$root/packaging/windows/Containerfile" "$root/packaging/windows"
-podman run --rm --network=pasta --userns=keep-id --user "$(id -u):$(id -g)" \
+# xvfb-run waits for SIGUSR1 from Xvfb; it must not be PID 1.
+podman run --rm --init --network=pasta --userns=keep-id --user "$(id -u):$(id -g)" \
     --cap-drop=ALL --security-opt=no-new-privileges \
     --volume "$root:/workspace:Z" --volume "$cache:/cache:Z" \
     --workdir /workspace --env HOME=/cache \
