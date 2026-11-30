@@ -240,7 +240,10 @@ public class PacketDispatcher {
 
         if (session.expectedNodeId != null
                 && !session.expectedNodeId.equals(payload.nodeId())) {
-            throw new SecurityException("Connected node does not match expected Node ID");
+            throw new SecurityException("Connected node does not match expected Node ID"
+                    + " (endpoint=" + session.connection.getSocket().getRemoteSocketAddress()
+                    + ", expected=" + session.expectedNodeId
+                    + ", received=" + payload.nodeId() + ")");
         }
 
         if (identity.nodeId().equals(payload.nodeId())) {
