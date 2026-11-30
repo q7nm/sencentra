@@ -21,6 +21,14 @@ import zipfile
 from package_desktop import ROOT, verify_jar
 
 REPO = "https://repo.msys2.org/mingw/ucrt64/"
+# Official MSYS2 mirrorlist.mingw entries. Prefer the last working mirror.
+MSYS2_MIRRORS = [
+    REPO,
+    "https://mirror.msys2.org/mingw/ucrt64/",
+    "https://mirror.accum.se/mirror/msys2.org/mingw/ucrt64/",
+    "https://ftp.nluug.nl/pub/os/windows/msys2/builds/mingw/ucrt64/",
+    "https://mirror.selfnet.de/msys2/mingw/ucrt64/",
+]
 PREFIX = "mingw-w64-ucrt-x86_64-"
 ROOT_PACKAGES = [PREFIX + name for name in ("gtk4", "adwaita-icon-theme",
                                              "shared-mime-info", "gdk-pixbuf2", "librsvg")]
@@ -49,15 +57,18 @@ def fetch(url, destination, expected=None):
     if urllib.parse.urlsplit(url).scheme != "https":
         raise RuntimeError("HTTPS download required")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    attempts = 4
-    for attempt in range(1, attempts + 1):
-        print(f"Download [{attempt}/{attempts}]: {url}", flush=True)
+    is_msys2 = url.startswith(REPO)
+    mirrors = list(MSYS2_MIRRORS) if is_msys2 else [None] * 4
+    attempts = len(mirrors)
+    for attempt, mirror in enumerate(mirrors, 1):
+        source = mirror + url[len(REPO):] if mirror else url
+        print(f"Download [{attempt}/{attempts}]: {source}", flush=True)
         partial = None
         try:
             with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:
                 partial = Path(tmp.name)
-                request = urllib.request.Request(url, headers={"User-Agent": "SPARK-Windows-builder/1"})
-                with urllib.request.urlopen(request, timeout=60) as response:
+                request = urllib.request.Request(source, headers={"User-Agent": "SPARK-Windows-builder/1"})
+                with urllib.request.urlopen(request, timeout=30 if is_msys2 else 60) as response:
                     if urllib.parse.urlsplit(response.geturl()).scheme != "https":
                         raise RuntimeError("Non-HTTPS redirect")
                     shutil.copyfileobj(response, tmp)
@@ -67,19 +78,27 @@ def fetch(url, destination, expected=None):
             if expected and sha256(partial) != expected.lower():
                 raise RuntimeError("SHA-256 mismatch: " + destination.name)
             partial.replace(destination)
+            if mirror:
+                MSYS2_MIRRORS.remove(mirror)
+                MSYS2_MIRRORS.insert(0, mirror)
             return destination
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as exc:
-            if isinstance(exc, urllib.error.HTTPError) and exc.code not in (408, 429, 500, 502, 503, 504):
+            retryable = (408, 429, 500, 502, 503, 504)
+            if is_msys2:
+                retryable += (404, 410)
+            if isinstance(exc, urllib.error.HTTPError) and exc.code not in retryable:
                 raise
             if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, ssl.SSLCertVerificationError):
                 raise
             if attempt == attempts:
                 raise RuntimeError(f"Download failed after {attempts} attempts: {url}") from exc
-            print(f"Download failed: {exc}; retrying in {2 ** attempt}s", flush=True)
+            delay = 1 if is_msys2 else 2 ** attempt
+            print(f"Download failed: {exc}; "
+                  f"{'trying next mirror' if is_msys2 else 'retrying'} in {delay}s", flush=True)
         finally:
             if partial is not None:
                 partial.unlink(missing_ok=True)
-        time.sleep(2 ** attempt)
+        time.sleep(delay)
 
 
 def fields(text):
