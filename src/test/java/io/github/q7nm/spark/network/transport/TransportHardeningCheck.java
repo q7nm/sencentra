@@ -2,6 +2,7 @@ package io.github.q7nm.spark.network.transport;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.network.discovery.NetworkAddresses;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.protocol.*;
 import java.io.*;
@@ -100,6 +101,35 @@ public final class TransportHardeningCheck {
             for (int i=0;i<16;i++) check(connection.admitInboundFrame(1024*1024),"authenticated byte burst");
             connection.markAuthenticated();
             check(!connection.admitInboundFrame(1024*1024),"repeat authentication reset byte budget");
+        }
+        var loopback4 = InetAddress.getByName("127.0.0.1");
+        var loopback6 = InetAddress.getByName("::1");
+        check(NetworkAddresses.isLocalListener(loopback4,57725,null,57725),"IPv4 own listener");
+        check(NetworkAddresses.isLocalListener(loopback6,57725,null,57725),"IPv6 own listener");
+        check(!NetworkAddresses.isLocalListener(loopback4,57726,null,57725),"Another local profile");
+        check(!NetworkAddresses.isLocalListener(loopback4,57725,loopback6,57725),"Different explicit bind");
+        check(NetworkAddresses.isLocalListener(loopback6,57725,loopback6,57725),"Matching explicit bind");
+        for (var iface : NetworkInterface.networkInterfaces().toList()) {
+            for (var address : iface.inetAddresses().toList()) {
+                check(NetworkAddresses.isLocalListener(address,57725,null,57725),"Local interface listener");
+                check(!NetworkAddresses.isLocalListener(address,57726,null,57725),"Other local port");
+            }
+        }
+        try (var own = new ServerSocket(0,8,loopback4);
+                var other = new ServerSocket(0,8,loopback4)) {
+            var tcp = new TcpClient(codec,p->{},e->{},c->{},1000,
+                    ep -> !NetworkAddresses.isLocalListener(ep.getAddress(),ep.getPort(),null,own.getLocalPort()));
+            try {
+                tcp.connect("127.0.0.1",own.getLocalPort()).close();
+                throw new AssertionError("Own listener was dialed");
+            } catch (IOException expected) {
+                check(expected.getMessage().startsWith("No permitted endpoint"),"Unexpected rejection");
+            }
+            other.setSoTimeout(2000);
+            try (var connected = tcp.connect("127.0.0.1",other.getLocalPort());
+                    var accepted = other.accept()) {
+                check(connected.isOpen(),"Other profile connection was rejected");
+            }
         }
         var settingsRoot = java.nio.file.Files.createTempDirectory("spark-network-settings-");
         try {

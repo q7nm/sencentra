@@ -34,6 +34,23 @@ public final class NetworkAddresses {
                 .toList();
     }
 
+    /**
+     * A local address is only our own listener when its port and bind also match.
+     * Other SPARK profiles on the same host may use different ports or binds.
+     */
+    public static boolean isLocalListener(InetAddress address, int port,
+            InetAddress bind, int listenerPort) {
+        if (port != listenerPort) return false;
+        if (bind != null && !bind.isAnyLocalAddress()) return bind.equals(address);
+        if (address.isAnyLocalAddress() || address.isLoopbackAddress()) return true;
+        try {
+            return NetworkInterface.getByInetAddress(address) != null;
+        } catch (SocketException ignored) {
+            // The authenticated HELLO checks remain the fallback.
+            return false;
+        }
+    }
+
     public static List<String> advertised(InetAddress bind, String override) {
         if (override != null) return List.of(normalizeHost(override));
         if (bind != null) return bind.isLinkLocalAddress() ? List.of() : List.of(unscoped(bind));

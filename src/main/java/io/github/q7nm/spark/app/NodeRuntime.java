@@ -405,7 +405,9 @@ public final class NodeRuntime implements AutoCloseable {
                 },
                 this::handleNetworkError,
                 this::prepareConnection,
-                5000);
+                5000,
+                endpoint -> !NetworkAddresses.isLocalListener(endpoint.getAddress(),
+                        endpoint.getPort(), bindAddress, port));
 
         this.reconnectService = new ReconnectService(new NeighborStorage(databaseManager),
                 peerManager::isConnected, this::restoreNeighbor);

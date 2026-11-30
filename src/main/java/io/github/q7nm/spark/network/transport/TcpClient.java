@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class TcpClient {
 
@@ -17,6 +18,7 @@ public class TcpClient {
     private final Consumer<Throwable> errorHandler;
     private final Consumer<PeerConnection> connectionHandler;
     private final int connectTimeout;
+    private final Predicate<InetSocketAddress> endpointAllowed;
 
     public TcpClient(
             FrameCodec codec,
@@ -24,6 +26,16 @@ public class TcpClient {
             Consumer<Throwable> errorHandler,
             Consumer<PeerConnection> connectionHandler,
             int connectTimeout) {
+        this(codec, packetHandler, errorHandler, connectionHandler, connectTimeout, endpoint -> true);
+    }
+
+    public TcpClient(
+            FrameCodec codec,
+            Consumer<Packet> packetHandler,
+            Consumer<Throwable> errorHandler,
+            Consumer<PeerConnection> connectionHandler,
+            int connectTimeout,
+            Predicate<InetSocketAddress> endpointAllowed) {
         if (codec == null || packetHandler == null
                 || errorHandler == null || connectionHandler == null) {
             throw new IllegalArgumentException("Arguments must not be null");
@@ -38,6 +50,7 @@ public class TcpClient {
         this.errorHandler = errorHandler;
         this.connectionHandler = connectionHandler;
         this.connectTimeout = connectTimeout;
+        this.endpointAllowed = java.util.Objects.requireNonNull(endpointAllowed);
     }
 
     public PeerConnection connect(String host, int port) throws IOException {
@@ -57,7 +70,10 @@ public class TcpClient {
             throw new IllegalArgumentException("Invalid port");
         }
 
-        var addresses = NetworkAddresses.resolve(host);
+        var addresses = NetworkAddresses.resolve(host).stream()
+                .filter(address -> endpointAllowed.test(new InetSocketAddress(address, port)))
+                .toList();
+        if (addresses.isEmpty()) throw new IOException("No permitted endpoint: " + host + ":" + port);
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeout);
         IOException failure = new IOException("No reachable address: " + host);
         for (int i = 0; i < addresses.size(); i++) {
