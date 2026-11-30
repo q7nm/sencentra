@@ -15,3 +15,5 @@ replay_pid*
 *.db
 *.db-shm
 *.db-wal
+/dist/
+__pycache__/

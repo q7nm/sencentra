@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+    echo "Linux x86_64 is required." >&2
+    exit 1
+fi
+if [[ "$(id -u)" == 0 ]]; then
+    echo "Run without sudo (rootless Podman)." >&2
+    exit 1
+fi
+command -v podman >/dev/null || { echo "Install Podman first." >&2; exit 1; }
+
+cache="${SPARK_WINDOWS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/spark-windows-podman}"
+mkdir -p -- "$cache"
+cache="$(cd -- "$cache" && pwd -P)"
+case "$cache/" in "$root/"*) echo "Cache must be outside the repository." >&2; exit 1;; esac
+image="${SPARK_WINDOWS_IMAGE:-localhost/spark-windows-builder:java25}"
+podman build --tag "$image" --file "$root/packaging/windows/Containerfile" "$root/packaging/windows"
+podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" \
+    --cap-drop=ALL --security-opt=no-new-privileges \
+    --volume "$root:/workspace:Z" --volume "$cache:/cache:Z" \
+    --workdir /workspace --env HOME=/cache \
+    "$image" "$@"
