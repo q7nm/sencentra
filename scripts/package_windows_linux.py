@@ -2,14 +2,18 @@
 """Build a self-contained Windows x64 NSIS installer from Linux."""
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import platform
 import re
 import shutil
+import ssl
 import subprocess
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -40,26 +44,42 @@ def fetch(url, destination, expected=None):
     if expected and not re.fullmatch(r"[a-fA-F0-9]{64}", expected):
         raise RuntimeError("Missing or invalid upstream SHA-256")
     if expected and destination.is_file() and sha256(destination) == expected.lower():
+        print("Cached:", destination.name, flush=True)
         return destination
     if urllib.parse.urlsplit(url).scheme != "https":
         raise RuntimeError("HTTPS download required")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:
-        partial = Path(tmp.name)
+    attempts = 4
+    for attempt in range(1, attempts + 1):
+        print(f"Download [{attempt}/{attempts}]: {url}", flush=True)
+        partial = None
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": "SPARK-Windows-builder/1"})
-            with urllib.request.urlopen(request, timeout=120) as response:
-                if urllib.parse.urlsplit(response.geturl()).scheme != "https":
-                    raise RuntimeError("Non-HTTPS redirect")
-                shutil.copyfileobj(response, tmp)
-            tmp.flush()
+            with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:
+                partial = Path(tmp.name)
+                request = urllib.request.Request(url, headers={"User-Agent": "SPARK-Windows-builder/1"})
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    if urllib.parse.urlsplit(response.geturl()).scheme != "https":
+                        raise RuntimeError("Non-HTTPS redirect")
+                    shutil.copyfileobj(response, tmp)
+                    length = response.headers.get("Content-Length")
+                    if length is not None and tmp.tell() != int(length):
+                        raise http.client.IncompleteRead(b"", int(length) - tmp.tell())
             if expected and sha256(partial) != expected.lower():
                 raise RuntimeError("SHA-256 mismatch: " + destination.name)
-        except BaseException:
-            partial.unlink(missing_ok=True)
-            raise
-    partial.replace(destination)
-    return destination
+            partial.replace(destination)
+            return destination
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, ssl.SSLCertVerificationError):
+                raise
+            if attempt == attempts:
+                raise RuntimeError(f"Download failed after {attempts} attempts: {url}") from exc
+            print(f"Download failed: {exc}; retrying in {2 ** attempt}s", flush=True)
+        finally:
+            if partial is not None:
+                partial.unlink(missing_ok=True)
+        time.sleep(2 ** attempt)
 
 
 def fields(text):
