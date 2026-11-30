@@ -67,11 +67,12 @@ public final class OfflineDeliveryService {
 
     @FunctionalInterface public interface Admission { boolean allowed() throws Exception; }
 
-    public synchronized Optional<Placement> place(Message message) throws Exception {
+    public Optional<Placement> place(Message message) throws Exception {
         return place(message,()->true);
     }
 
-    public synchronized Optional<Placement> place(Message message,Admission admission) throws Exception {
+    // The database atomically claims each message; no network wait needs a global monitor.
+    public Optional<Placement> place(Message message,Admission admission) throws Exception {
         Objects.requireNonNull(message);
         Objects.requireNonNull(admission);
         if(!admission.allowed()) return Optional.empty();

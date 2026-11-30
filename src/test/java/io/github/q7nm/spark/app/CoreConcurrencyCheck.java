@@ -9,7 +9,88 @@ public final class CoreConcurrencyCheck {
         if(!value) throw new AssertionError(message);
     }
 
+    private static void checkRecipientIsolation() throws Exception {
+        var root=java.nio.file.Files.createTempDirectory("spark-recipient-outbox-");
+        try {
+            var database=new io.github.q7nm.spark.storage.DatabaseManager(root.resolve("spark.db"));
+            database.initialize();
+            var storage=new io.github.q7nm.spark.storage.messaging.MessageStorage(database);
+            String source="a".repeat(64), slow="b".repeat(64), fast="c".repeat(64);
+            long now=System.currentTimeMillis();
+            for (var message : java.util.List.of(
+                    new io.github.q7nm.spark.messaging.model.Message("slow-1",source,slow,new byte[0],new byte[]{1},now-4,"QUEUED",false,true),
+                    new io.github.q7nm.spark.messaging.model.Message("slow-2",source,slow,new byte[0],new byte[]{1},now-3,"QUEUED",false),
+                    new io.github.q7nm.spark.messaging.model.Message("fast-1",source,fast,new byte[0],new byte[]{1},now-2,"QUEUED",false),
+                    new io.github.q7nm.spark.messaging.model.Message("fast-2",source,fast,new byte[0],new byte[]{1},now-1,"QUEUED",false))) {
+                storage.saveMessage(message);
+            }
+            check(storage.findNextPending(source,now).orElseThrow().messageId().equals("slow-1"),"Pending order");
+            check(storage.findNextPending(source,now,java.util.Set.of(slow)).orElseThrow().messageId().equals("fast-1"),"Recipient exclusion");
+            check(storage.findNextPending(source,now,java.util.Set.of(slow,fast)).isEmpty(),"Excluded recipient selected");
+            var slowStarted=new CountDownLatch(1);
+            var releaseSlow=new CountDownLatch(1);
+            var fastStarted=new CountDownLatch(1);
+            var releaseFast=new CountDownLatch(1);
+            var fastSecond=new CountDownLatch(1);
+            var slowSecond=new CountDownLatch(1);
+            var failure=new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            var seen=new java.util.concurrent.ConcurrentLinkedQueue<String>();
+            try (var queue=new RecipientOutbox(2)) {
+                RecipientOutbox.Pending pending=excluded->storage.findNextPending(source,System.currentTimeMillis(),excluded);
+                java.util.function.Consumer<io.github.q7nm.spark.messaging.model.Message> deliver=message->{
+                    try {
+                        long tick=System.currentTimeMillis();
+                        check(storage.reserveAttempt(message.messageId(),tick,tick+60000),"Duplicate reservation");
+                        seen.add(message.messageId());
+                        switch(message.messageId()) {
+                            case "slow-1" -> {slowStarted.countDown();releaseSlow.await();}
+                            case "fast-1" -> {fastStarted.countDown();releaseFast.await();}
+                            case "fast-2" -> fastSecond.countDown();
+                            case "slow-2" -> slowSecond.countDown();
+                            default -> throw new AssertionError("Unexpected delivery");
+                        }
+                    } catch(Throwable e) {failure.compareAndSet(null,e);}
+                };
+                try {
+                    queue.dispatch(pending,deliver);
+                    check(slowStarted.await(5,TimeUnit.SECONDS),"Slow recipient never started");
+                    check(fastStarted.await(5,TimeUnit.SECONDS),"Fast recipient blocked by slow recipient");
+                    queue.dispatch(pending,deliver);
+                    check(seen.size()==2,"Concurrent attempts for a single recipient");
+                    releaseFast.countDown();
+                    long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                    while(fastSecond.getCount()!=0 && System.nanoTime()<deadline) {
+                        queue.dispatch(pending,deliver);
+                        fastSecond.await(20,TimeUnit.MILLISECONDS);
+                    }
+                    check(fastSecond.getCount()==0,"Second fast message blocked by slow recipient");
+                    check(slowSecond.getCount()==1,"Second slow message ran before first completed");
+                    releaseSlow.countDown();
+                    deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                    while(slowSecond.getCount()!=0 && System.nanoTime()<deadline) {
+                        queue.dispatch(pending,deliver);
+                        slowSecond.await(20,TimeUnit.MILLISECONDS);
+                    }
+                    check(slowSecond.getCount()==0,"Slow recipient did not resume");
+                    check(failure.get()==null,"Delivery worker failure: "+failure.get());
+                } finally {
+                    releaseSlow.countDown();
+                    releaseFast.countDown();
+                }
+                queue.close();
+                check(queue.awaitTermination(5000),"Outbox workers did not terminate");
+            }
+        } finally {
+            try(var files=java.nio.file.Files.walk(root)) {
+                for(var file:files.sorted(java.util.Comparator.reverseOrder()).toList())
+                    java.nio.file.Files.deleteIfExists(file);
+            }
+        }
+        System.out.println("SPARK independent recipient outbox checks passed");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkRecipientIsolation();
         try(var tasks=new BoundedTasks("spark-test-queue",1,2)) {
             var entered=new CountDownLatch(1);
             var release=new CountDownLatch(1);

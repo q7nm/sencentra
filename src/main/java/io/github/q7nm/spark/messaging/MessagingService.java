@@ -621,6 +621,11 @@ public class MessagingService {
         return messageStorage.findNextPending(identity.nodeId(), now);
     }
 
+    public java.util.Optional<Message> findNextPending(long now, java.util.Set<String> excludedRecipients)
+            throws SQLException {
+        return messageStorage.findNextPending(identity.nodeId(), now, excludedRecipients);
+    }
+
     public boolean reserveAttempt(String messageId, long now, long retryAt)
             throws SQLException {
         return messageStorage.reserveAttempt(messageId, now, retryAt);

@@ -46,6 +46,7 @@ public final class ChatService implements AutoCloseable {
         thread.setDaemon(true);
         return thread;
     });
+    private final RecipientOutbox outboxDeliveries = new RecipientOutbox(8);
     private final AtomicBoolean started = new AtomicBoolean();
     private final BoundedTasks mutations=new BoundedTasks("spark-chat-mutations",1,32);
     private volatile boolean closed;
@@ -233,16 +234,25 @@ public final class ChatService implements AutoCloseable {
     private void processOutbox() {
         if (closed) return;
 
-        Message message = null;
         try {
             try {
                 messagingService.queuePendingReadReceipt();
             } catch (Exception exception) {
                 System.err.println("[spark] Read receipt queue deferred: " + exception.getClass().getSimpleName());
             }
+            outboxDeliveries.dispatch(
+                    excluded -> messagingService.findNextPending(System.currentTimeMillis(), excluded),
+                    this::deliverPending);
+        } catch (Exception exception) {
+            if (!closed) System.err.println("[spark] Outbox dispatch error: " + exception.getMessage());
+        }
+    }
+
+    private void deliverPending(Message message) {
+        if (closed || Thread.currentThread().isInterrupted()) return;
+        try {
             long now = System.currentTimeMillis();
-            message = messagingService.findNextPending(now).orElse(null);
-            if (message == null || !messagingService.reserveAttempt(
+            if (!messagingService.reserveAttempt(
                     message.messageId(), now, now + 60_000)) {
                 return;
             }
@@ -279,7 +289,7 @@ public final class ChatService implements AutoCloseable {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (Exception exception) {
-            if (message != null && !closed) {
+            if (!closed && !Thread.currentThread().isInterrupted()) {
                 try {
                     messagingService.deferAttempt(message.messageId(),
                             System.currentTimeMillis() + 15_000);
@@ -303,6 +313,7 @@ public final class ChatService implements AutoCloseable {
         }
         if (abandoned != null) abandoned.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed"));
         outbox.shutdownNow();
+        outboxDeliveries.close();
         mutations.close();
         List<CompletableFuture<Void>> preparations;
         synchronized(pendingPreparations) {
@@ -318,7 +329,9 @@ public final class ChatService implements AutoCloseable {
         long remaining=Math.max(0,TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()));
         if(!historyWorker.awaitTermination(remaining,TimeUnit.MILLISECONDS)) return false;
         remaining=Math.max(0,TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()));
-        return outbox.awaitTermination(remaining,TimeUnit.MILLISECONDS);
+        if (!outbox.awaitTermination(remaining,TimeUnit.MILLISECONDS)) return false;
+        remaining=Math.max(0,TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()));
+        return outboxDeliveries.awaitTermination(remaining);
     }
 
     public Optional<Route> findRoute(String destinationId) {

@@ -1404,6 +1404,14 @@ public class MessageStorage {
 
     public Optional<Message> findNextPending(String sourceId, long now)
             throws SQLException {
+        return findNextPending(sourceId, now, java.util.Set.of());
+    }
+
+    public Optional<Message> findNextPending(String sourceId, long now,
+            java.util.Set<String> excludedRecipients) throws SQLException {
+        var excluded = List.copyOf(excludedRecipients);
+        String exclusion = excluded.isEmpty() ? "" : " AND destination_id NOT IN ("
+                + String.join(",", java.util.Collections.nCopies(excluded.size(), "?")) + ")\n";
         String sql = """
                 SELECT message_id, source_id, destination_id,
                        encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
@@ -1413,6 +1421,7 @@ public class MessageStorage {
                   AND next_attempt_at <= ?
                   AND (depends_on IS NULL OR EXISTS (SELECT 1 FROM messages original
                     WHERE original.message_id=messages.depends_on AND original.status IN ('DELIVERED','READ')))
+                """ + exclusion + """
                 ORDER BY CASE WHEN next_attempt_at = 0 THEN created_at ELSE next_attempt_at END,
                          created_at, message_id
                 LIMIT 1
@@ -1422,6 +1431,7 @@ public class MessageStorage {
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, sourceId);
             statement.setLong(2, now);
+            for (int i = 0; i < excluded.size(); i++) statement.setString(i + 3, excluded.get(i));
             try (ResultSet result = statement.executeQuery()) {
                 return result.next() ? Optional.of(mapMessage(result)) : Optional.empty();
             }
