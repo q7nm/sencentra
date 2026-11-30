@@ -17,7 +17,7 @@ mkdir -p -- "$cache"
 cache="$(cd -- "$cache" && pwd -P)"
 case "$cache/" in "$root/"*) echo "Cache must be outside the repository." >&2; exit 1;; esac
 image="${SPARK_WINDOWS_IMAGE:-localhost/spark-windows-builder:java25}"
-podman build --tag "$image" --file "$root/packaging/windows/Containerfile" "$root/packaging/windows"
+podman build --userns=private --tag "$image" --file "$root/packaging/windows/Containerfile" "$root/packaging/windows"
 podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" \
     --cap-drop=ALL --security-opt=no-new-privileges \
     --volume "$root:/workspace:Z" --volume "$cache:/cache:Z" \

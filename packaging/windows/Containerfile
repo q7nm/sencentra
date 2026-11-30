@@ -1,9 +1,23 @@
 FROM docker.io/library/maven:3.9-eclipse-temurin-25-noble
 
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    python3 git ca-certificates libarchive-tools wine wine64 \
-    gcc-mingw-w64-x86-64 nsis xvfb xauth gpgv fonts-dejavu-core \
-    && rm -rf /var/lib/apt/lists/*
+# Fresh APT directories avoid copy-up of inherited _apt-owned partial directories.
+# Only this rootless image-build step runs APT downloads as container root.
+# Repository signature and package hash verification remain enabled.
+RUN set -eu; \
+    apt_dir="$(mktemp -d /tmp/spark-apt.XXXXXX)"; \
+    mkdir -p "$apt_dir/lists/partial" "$apt_dir/archives/partial"; \
+    if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
+        sed -i 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources; \
+    fi; \
+    apt_build() { apt-get -o APT::Sandbox::User=root \
+        -o "Dir::State::lists=$apt_dir/lists" \
+        -o "Dir::Cache::archives=$apt_dir/archives" \
+        -o Acquire::Retries=3 "$@"; }; \
+    apt_build update; \
+    DEBIAN_FRONTEND=noninteractive apt_build install -y --no-install-recommends \
+        python3 git ca-certificates libarchive-tools wine wine64 \
+        gcc-mingw-w64-x86-64 nsis xvfb xauth gpgv fonts-dejavu-core; \
+    rm -rf "$apt_dir" /var/lib/apt/lists/*
 
 WORKDIR /workspace
 ENV HOME=/cache MAVEN_CONFIG=/cache/m2 MAVEN_OPTS="-Duser.home=/cache -Dmaven.repo.local=/cache/m2/repository" LANG=C.UTF-8
