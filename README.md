@@ -373,7 +373,7 @@ For this feature run `python3 scripts/check_pre_gui.py --only typing`. Use `--ch
 
 ### File transfer foundation (development)
 
-File transfer is not yet available in the console or runtime. The first implementation adds FileManifest (canonical bounded metadata, current 1 GiB limit, SHA-256 of the entire file) and FileChunkCipher (independent 240 KiB chunks, AES-256-GCM, per-file random key and fresh nonce, manifest/index-bound AAD). The encrypted chunk fits the existing relay chunk limit. Key delivery, immutable encrypted temporary storage, file acceptance, live transfers, offline distribution and final full-file hash verification are subsequent stages. See AGENTS.md for agreed policy and the implementation roadmap. Run the independent component suite with `python3 scripts/check_pre_gui.py --only file-crypto`; no old network suites need rerunning for isolated changes to these classes. Database schema remains 3.
+File transfer is not yet available in the console or runtime. The first implementation adds FileManifest (canonical bounded metadata, current 1 GiB limit, SHA-256 of the entire file) and FileChunkCipher (independent 240 KiB chunks, AES-256-GCM, per-file random key and fresh nonce, manifest/index-bound AAD). The encrypted chunk fits the existing relay chunk limit. Key delivery, immutable encrypted temporary storage, file acceptance, live transfers, offline distribution and final full-file hash verification are subsequent stages. Run the independent component suite with `python3 scripts/check_pre_gui.py --only file-crypto`; no old network suites need rerunning for isolated changes to these classes. Database schema remains 3.
 
 ### Local file spool (development)
 
@@ -381,7 +381,7 @@ FileSpool now provides persistent encrypted chunk storage, separate vault-derive
 
 ### Source layout
 
-Packages are grouped by responsibility: network transport/discovery/metrics/relay RPC, protocol payload domains, session/vault/offline security, domain-specific SQLite storage, message models and typing, offline application services, and file crypto/storage. See AGENTS.md for the current package map. Entry point, protocol formats and database schema are unchanged by this refactoring.
+Packages are grouped by responsibility: network transport/discovery/metrics/relay RPC, protocol payload domains, session/vault/offline security, domain-specific SQLite storage, message models and typing, offline application services, and file crypto/storage. Entry point, protocol formats and database schema are unchanged by this refactoring.
 
 ### File offers (development)
 
@@ -394,7 +394,7 @@ Accepted offers now start live encrypted chunk transfer automatically. Each 240 
 
 ### Development roadmap
 
-The canonical development order, status and historical task-ID mapping are maintained in [AGENTS.md, section 10](AGENTS.md#10-согласованная-дорожная-карта-единая-нумерация). The plan includes GTK as the final stage; file-transfer milestones are nested under stage 15 rather than counted as separate main stages.
+The internal development roadmap and historical task-ID mapping are maintained separately from this public repository. The plan includes GTK as the final stage; file-transfer milestones are nested under stage 15 rather than counted as separate main stages.
 
 File progress is available through the immutable attachment view, including selective acknowledged bytes, pending/paused/verifying/delivered/terminal phases, separate local and remote pause, local copy availability and export status. `file-progress <transferId>` uses the same view as conversation history. The maintainer confirmed the view checks. The application facade `NodeRuntime.getFileOperations()` now exposes asynchronous local preparation, export, offer and lifecycle actions via a bounded queue and a separate bounded read lane. Local operation snapshots report hashing, encryption, verification and export bytes, or indeterminate compression/publishing; delivery progress remains independent. Use completion stages without blocking the GUI thread, and refresh on `FileOperationsChanged`. The maintainer confirmed the queue and interruption checks. Offline file receipt polling is independent of shard downloads, failed placement attempts have bounded per-transfer cooldowns, and durable partial imports report progress even if a later chunk fails. The maintainer confirmed the final offline hardening regression. File transfer is complete in the canonical roadmap, subject to the final CI run.
 
