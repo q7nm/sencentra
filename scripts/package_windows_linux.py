@@ -337,8 +337,14 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
     if cache.is_relative_to(ROOT / "target"):
         parser.error("Cache must be outside target/ (Maven clean deletes target)")
-    run("mvn", "-B", "clean", "package", "-DskipTests")
-    jars = list((ROOT / "target").glob("spark-p2p-*.jar"))
+    with tempfile.TemporaryDirectory(prefix="spark-windows-build-", dir=cache) as directory:
+        build_windows(args, cache, makensis, Path(directory))
+
+
+def build_windows(args, cache, makensis, work):
+    build = work / "maven"
+    run("mvn", "-B", "-Dspark.build.directory=" + str(build), "package", "-DskipTests")
+    jars = list(build.glob("spark-p2p-*.jar"))
     if len(jars) != 1:
         raise RuntimeError("Expected one packaged SPARK JAR")
     verify_jar(jars[0])
@@ -346,8 +352,6 @@ def main():
     dirty = bool(run("git", "status", "--porcelain", "--untracked-files=no", capture=True).strip())
     version = jars[0].stem.removeprefix("spark-p2p-").split("-")[0]
     name = f"SPARK-{version}-{sha[:12]}-windows-x64" + ("-dirty" if dirty else "")
-    work = ROOT / "target/windows-cross"
-    work.mkdir()
     bundle = work / "bundle"
     notices = bundle / "notices"
     notices.mkdir(parents=True)

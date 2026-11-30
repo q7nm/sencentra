@@ -1826,10 +1826,18 @@ def main():
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
-    subprocess.run(["mvn", "-B", "clean", "test-compile", "dependency:build-classpath",
-                    "-Dmdep.outputFile=target/audit-classpath.txt"], cwd=ROOT, check=True)
-    deps = (ROOT / "target/audit-classpath.txt").read_text(encoding="utf-8").strip()
-    classpath = os.pathsep.join([str(ROOT / "target/classes"), str(ROOT / "target/test-classes"), deps])
+    with tempfile.TemporaryDirectory(prefix="spark-audit-build-") as directory:
+        build = pathlib.Path(directory).resolve()
+        deps_file = build / "audit-classpath.txt"
+        subprocess.run(["mvn", "-B", "-Dspark.build.directory=" + str(build),
+                        "test-compile", "dependency:build-classpath",
+                        "-Dmdep.outputFile=" + str(deps_file)], cwd=ROOT, check=True)
+        deps = deps_file.read_text(encoding="utf-8").strip()
+        classpath = os.pathsep.join([str(build / "classes"), str(build / "test-classes"), deps])
+        run_suites(suites, classpath)
+
+
+def run_suites(suites, classpath):
     if "core-hardening" in suites:
         for check in ("io.github.q7nm.spark.network.transport.TransportHardeningCheck",
                       "io.github.q7nm.spark.app.CoreConcurrencyCheck",

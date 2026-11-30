@@ -14,6 +14,7 @@
 
   <properties>
     <maven.compiler.release>25</maven.compiler.release>
+    <spark.build.directory>${project.basedir}/target</spark.build.directory>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <spark.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED</spark.gtk.jvmArgs>
     <spark.gtk.args></spark.gtk.args>
@@ -46,6 +47,7 @@
   </dependencies>
 
   <build>
+    <directory>${spark.build.directory}</directory>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
       <resource><directory>data</directory><includes><include>icons/**/*.svg</include></includes></resource>
