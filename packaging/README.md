@@ -20,16 +20,18 @@ Run `mvn clean package -DskipTests` using JDK 25. Install native GTK for the tar
 
 ## Build a Windows x64 installer on Linux (without CI)
 
-The recommended Linux x86_64 route is rootless Podman. On Fedora install only Podman (if not already installed):
+The recommended Linux x86_64 route is rootless Podman. On Fedora install Podman and its alternative rootless networking helper (if not already installed):
 
 ```bash
-sudo dnf install podman
+sudo dnf install podman slirp4netns
 bash scripts/package_windows_podman.sh
 ```
 
 The wrapper builds a reusable Ubuntu-based image from `packaging/windows/Containerfile` (official Maven 3.9/Temurin 25 base), then runs the existing cross-builder in it using Xvfb. Wine, Java, Maven, MinGW, NSIS and GTK preparation tools are **inside** the container. No host graphical session or Wine installation is required. Run without sudo. The project is mounted read/write (Maven clean replaces target/); output is `dist/windows-cross/`. Files are owned by the invoking user through keep-id; Podman applies private SELinux labels to the project and dedicated cache mounts. No host home directory, user profile, display socket or privileged container is mounted. Do not run two builds against the same checkout/cache concurrently. Initial build requires internet access and several GB of disk; later builds reuse image layers, Maven dependencies and Windows downloads under `~/.cache/spark-windows-podman` (override with SPARK_WINDOWS_CACHE outside the checkout). The container is removed at exit; image and cache remain. To refresh the base image explicitly use `podman pull docker.io/library/maven:3.9-eclipse-temurin-25-noble` before rebuilding.
 
 If APT fails with `open (75: Value too large for defined data type)`, the Containerfile uses fresh download directories and the APT root download user only during the rootless image build, with repository signature verification intact. The wrapper explicitly selects a private build user namespace. No host configuration or runtime privileges are changed. If the error persists, inspect `podman info --debug` and `podman unshare cat /proc/self/uid_map /proc/self/gid_map` to diagnose storage and ID mapping. Do not reset Podman storage or disable signature verification as a workaround.
+
+The wrapper explicitly uses `--network=slirp4netns` for both image build and container run to avoid repeated Fedora SELinux denials from `pasta.avx2` (pasta_t attempting to read container_t). This is a per-build workaround, not a change to the host's default networking or SELinux policy. Stop any previous running build before retrying. Keep SELinux enforcing; do not generate a broad allow rule or use host networking to silence the alerts. If needed, update Podman, passt and SELinux policy packages through Fedora's normal package updates.
 
 For users who already have the tools installed, the direct `python3 scripts/package_windows_linux.py` route remains available. Both routes build the JAR, download Windows x64 Temurin 25 JRE and UCRT64 GTK, generate resources with Wine, compile the launcher, run the package smoke check and produce the NSIS installer. The target Windows 10/11 x64 machine needs no Java, MSYS2, Wine or Maven.
 
