@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
-public final class ChatService implements AutoCloseable {
+public final class ChatService implements ChatApi, AutoCloseable {
     private static final System.Logger LOG = System.getLogger(ChatService.class.getName());
 
     private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
@@ -97,6 +97,7 @@ public final class ChatService implements AutoCloseable {
         }
     }
 
+    @Override
     public CompletableFuture<Void> prepareConversation(String destinationId) {
         return prepareConversation(destinationId, false);
     }
@@ -146,17 +147,20 @@ public final class ChatService implements AutoCloseable {
         return preparation.copy();
     }
 
+    @Override
     public CompletableFuture<String> sendMessage(
             String destinationId,
             String text) {
         return sendMessage(destinationId, text, null);
     }
 
+    @Override
     public CompletableFuture<String> sendMessage(String destinationId, String text,
             String replyToMessageId) {
         return sendMessage(destinationId,text,replyToMessageId,false);
     }
 
+    @Override
     public CompletableFuture<String> sendMessage(String destinationId, String text,
             String replyToMessageId, boolean markEarlierRead) {
 
@@ -179,11 +183,13 @@ public final class ChatService implements AutoCloseable {
         });
     }
 
+    @Override
     public java.util.concurrent.CompletionStage<String> retryText(String peer,String id) {
         validateNodeId(peer);
         return submitHistory(()->messagingService.retryText(peer,id));
     }
 
+    @Override
     public java.util.concurrent.CompletionStage<String> forwardText(String peer,String id,String destination) {
         validateNodeId(peer);validateNodeId(destination);
         return submitHistory(()->messagingService.forwardText(peer,id,destination));
@@ -198,16 +204,19 @@ public final class ChatService implements AutoCloseable {
         if(blocked) typingService.clearPeer(peer);
     }
 
+    @Override
     public CompletableFuture<Boolean> setTyping(String peerId, boolean active) {
         validateNodeId(peerId);
         if (closed) return CompletableFuture.completedFuture(false);
         return typingService.setTyping(peerId, active);
     }
 
+    @Override
     public java.util.Set<String> getTypingPeers() {
         return typingService.activePeers();
     }
 
+    @Override
     public CompletableFuture<Long> editMessage(String destinationId, String messageId, String text) {
         validateNodeId(destinationId);
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
@@ -220,6 +229,7 @@ public final class ChatService implements AutoCloseable {
         });
     }
 
+    @Override
     public CompletableFuture<Boolean> deleteMessage(String peerId, String messageId, boolean forEveryone) {
         validateNodeId(peerId);
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
@@ -336,22 +346,26 @@ public final class ChatService implements AutoCloseable {
         return outboxDeliveries.awaitTermination(remaining);
     }
 
+    @Override
     public Optional<Route> findRoute(String destinationId) {
         validateNodeId(destinationId);
         return routingTable.findRoute(destinationId);
     }
 
+    @Override
     public boolean hasSecureSession(String destinationId) {
         validateNodeId(destinationId);
         return sessionCoordinator.findSession(destinationId).isPresent();
     }
 
+    @Override
     public java.util.concurrent.CompletionStage<io.github.q7nm.spark.messaging.model.HistorySearchPage> searchHistory(
             String peerId, String query, int limit,
             io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before) {
         return submitHistory(() -> messagingService.searchHistory(peerId,query,limit,before));
     }
 
+    @Override
     public java.util.concurrent.CompletionStage<io.github.q7nm.spark.messaging.HistoryExport.Result> exportHistory(
             String peerId, java.nio.file.Path destination,
             io.github.q7nm.spark.messaging.HistoryExport.Format format, boolean confirmPlaintext) {
@@ -389,6 +403,7 @@ public final class ChatService implements AutoCloseable {
         return result.minimalCompletionStage();
     }
 
+    @Override
     public List<ConversationMessage> getConversationHistory(
             String peerId,
             int limit) throws Exception {
@@ -396,55 +411,66 @@ public final class ChatService implements AutoCloseable {
         return messagingService.getConversationHistory(peerId, limit);
     }
 
+    @Override
     public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
             throws Exception {
         validateNodeId(peerId);
         return messagingService.getConversationHistory(peerId, limit, offset);
     }
 
+    @Override
     public List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception {
         validateNodeId(peerId);
         return messagingService.getConversationHistoryPrefix(peerId,limit);
     }
 
+    @Override
     public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.historyOffset(peerId, messageId);
     }
 
+    @Override
     public java.util.concurrent.CompletionStage<Integer> clearHistory(String peerId,boolean confirmed) {
         validateNodeId(peerId);
         return submitHistory(()->messagingService.clearHistory(peerId,confirmed));
     }
 
+    @Override
     public java.util.concurrent.CompletionStage<Void> setConversationState(String peerId,
             io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState state) {
         validateNodeId(peerId);
         return submitHistory(()->{ messagingService.setConversationState(peerId,state);return null; });
     }
 
+    @Override
     public io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.conversationState(peerId);
     }
 
+    @Override
     public long archivedUnreadCount() throws SQLException {
         return messagingService.archivedUnreadCount();
     }
 
+    @Override
     public List<ConversationSummary> getConversations(int limit,int offset,boolean archived) throws Exception {
         return messagingService.getConversations(limit,offset,archived);
     }
 
+    @Override
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
         return messagingService.getConversations(limit, offset);
     }
 
+    @Override
     public int markRead(String peerId, List<String> messageIds) throws SQLException {
         validateNodeId(peerId);
         return messagingService.markRead(peerId, List.copyOf(messageIds));
     }
 
+    @Override
     public int markConversationRead(String peerId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.markConversationRead(peerId);

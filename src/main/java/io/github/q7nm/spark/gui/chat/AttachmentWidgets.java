@@ -1,4 +1,5 @@
 package io.github.q7nm.spark.gui.chat;
+import io.github.q7nm.spark.app.FileApi;
 import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
@@ -28,10 +29,10 @@ final class AttachmentWidgets {
         final Label local = new Label(" ");
         private final ConversationMessage message;
         private final Actions host;
-        private final FileOperations files;
+        private final FileApi files;
         FileAttachment file;
 
-        AttachmentWidgets(ConversationMessage message, Actions host, FileOperations files) {
+        AttachmentWidgets(ConversationMessage message, Actions host, FileApi files) {
             this.message=message;this.host=host;this.files=files;
             card.addCssClass("spark-file-card");card.setHalign(Align.FILL);
             card.setFocusOnClick(false);

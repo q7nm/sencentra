@@ -8,7 +8,7 @@ import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.backup.BackupPolicy;
 import io.github.q7nm.spark.backup.BackupSelection;
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
-import io.github.q7nm.spark.backup.BackupService;
+import io.github.q7nm.spark.backup.BackupApi;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.nio.file.Path;
@@ -25,7 +25,7 @@ public final class BackupSettingsPage {
     private final GtkPanels.Panel panel;
     private final SettingsForm form;
     private long pageGeneration;
-    private final BackupService service;
+    private final BackupApi service;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 

@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
-public final class BackupService implements AutoCloseable {
+public final class BackupService implements BackupApi, AutoCloseable {
     private static final String POLICY_SETTING = "backup_policy";
     private static final String STATUS_SETTING = "backup_status";
     private static final long RETRY_MILLIS = TimeUnit.MINUTES.toMillis(5);
@@ -87,10 +87,12 @@ public final class BackupService implements AutoCloseable {
         }
     }
 
+    @Override
     public BackupPolicy policy() { return policy; }
 
     public record Usage(long files,long bytes,boolean available) {}
 
+    @Override
     public synchronized Usage usage() throws GeneralSecurityException,IOException {
         Path parent=policy.directory();
         if(parent==null) return new Usage(0,0,true);
@@ -109,20 +111,24 @@ public final class BackupService implements AutoCloseable {
         }
         return new Usage(count,bytes,true);
     }
+    @Override
     public Status status() { return status; }
 
 
+    @Override
     public boolean operationPending() {
         synchronized (submissionLock) {
             return pendingOperation != null;
         }
     }
 
+    @Override
     public CompletionStage<Void> configureAsync(BackupPolicy requested, byte[] recoveryKey) {
         byte[] copy = recoveryKey == null ? null : recoveryKey.clone();
         return submit(() -> { configure(requested, copy); return null; }, () -> wipe(copy));
     }
 
+    @Override
     public CompletionStage<Path> createManual(Path destination, BackupSelection selection,
                                                boolean useConfiguredRecovery, byte[] recoveryKey) {
         Objects.requireNonNull(destination);

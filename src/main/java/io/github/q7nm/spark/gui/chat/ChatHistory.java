@@ -3,6 +3,7 @@ package io.github.q7nm.spark.gui.chat;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
+import io.github.q7nm.spark.app.FileApi;
 import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import org.gnome.glib.GLib;
@@ -19,7 +20,7 @@ final class ChatHistory {
     }
     private final AtomicBoolean closed;
     private final Actions actions;
-    private final FileOperations files;
+    private final FileApi files;
     private final PhotoCache photos;
     private final Box messages = new Box(Orientation.VERTICAL, 4);
     private final Box content=new Box(Orientation.VERTICAL,8);
@@ -39,7 +40,7 @@ final class ChatHistory {
     private String lastPeer,unreadBoundary;
     private List<ConversationMessage> lastHistory=List.of();
 
-    ChatHistory(AtomicBoolean closed,Actions actions,FileOperations files) {
+    ChatHistory(AtomicBoolean closed,Actions actions,FileApi files) {
         this.closed=closed;this.actions=actions;this.files=files;
         photos=new PhotoCache(files,closed);
         historyScroll=new ScrolledWindow();

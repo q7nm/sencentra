@@ -649,10 +649,16 @@ def run_file_offers(classpath):
             wait("offline offer stored", lambda: a.scalar(
                 "SELECT state FROM offline_placements WHERE message_id=?", transfer) == "STORED")
             assert state(a, transfer) == "PENDING"
+            a.command("file-offers")
+            wait("outgoing offer summary", lambda: transfer + " OUT PENDING 2048 bytes offer sample.bin"
+                 in a.log.read_text(encoding="utf-8"))
             assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE kind='FILE'") == 0
             a.stop()
             b.start()
             wait("offline offer imported", lambda: state(b, transfer) == "PENDING")
+            b.command("file-offers")
+            wait("incoming offer summary", lambda: transfer + " IN PENDING 2048 bytes offer sample.bin"
+                 in b.log.read_text(encoding="utf-8"))
             assert b.scalar("SELECT COUNT(*) FROM file_spools") == 0
             assert b.scalar("SELECT unread FROM messages WHERE message_id=?",transfer)==1
             assert b.scalar("SELECT length(attachment_metadata) FROM messages WHERE message_id=?",transfer)>29
@@ -661,6 +667,9 @@ def run_file_offers(classpath):
                  "[FILE offer sample.bin" in b.log.read_text(encoding="utf-8"))
             b.command("file-accept " + transfer)
             wait("manual acceptance", lambda: state(b, transfer) == "ACCEPTED")
+            b.command("file-offers")
+            wait("accepted offer summary", lambda: transfer + " IN ACCEPTED 2048 bytes offer sample.bin"
+                 in b.log.read_text(encoding="utf-8"))
             assert b.scalar("SELECT state FROM file_spools WHERE transfer_id=?", transfer) == "RECEIVING"
             assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks") == 0
             decision = wait("acceptance queued", lambda: b.scalar(

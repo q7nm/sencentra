@@ -674,10 +674,9 @@ public final class ConsoleApplication implements AutoCloseable {
     private void listFileOffers(String[] parts) throws Exception {
         int offset = parts.length >= 2 ? Integer.parseInt(parts[1]) : 0;
         if (parts.length > 2) throw new IllegalArgumentException("Usage: file-offers [offset]");
-        for (var offer : runtime.getFileTransfers().list(50, offset)) {
-            var file = offer.manifest();
-            System.out.println(file.transferId() + " " + (offer.outgoing() ? "OUT" : "IN")
-                    + " " + offer.state() + (offer.paused() && offer.state().name().equals("ACCEPTED") ? "/PAUSED" : "") + " " + file.size() + " bytes " + file.fileName());
+        for (var offer : runtime.getFileOperations().listOffers(50, offset)) {
+            System.out.println(offer.transferId() + " " + (offer.outgoing() ? "OUT" : "IN")
+                    + " " + offer.state() + (offer.paused() && offer.state().name().equals("ACCEPTED") ? "/PAUSED" : "") + " " + offer.size() + " bytes " + offer.fileName());
         }
     }
 

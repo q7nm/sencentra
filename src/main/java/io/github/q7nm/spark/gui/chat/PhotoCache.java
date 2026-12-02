@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.chat;
 
-import io.github.q7nm.spark.app.FileOperations;
+import io.github.q7nm.spark.app.FileApi;
 import org.gnome.gdk.Texture;
 import org.gnome.glib.GLib;
 import java.util.*;
@@ -8,14 +8,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class PhotoCache {
     private static final int CAPACITY=24,PARALLEL=2;
-    private final FileOperations files;
+    private final FileApi files;
     private final AtomicBoolean closed;
     private final LinkedHashMap<String,Texture> images=new LinkedHashMap<>(32,0.75f,true);
     private final Map<String,Long> failures=new HashMap<>();
     private final Set<String> pending=new HashSet<>();
     private Set<String> allowed=Set.of();
 
-    PhotoCache(FileOperations files,AtomicBoolean closed){
+    PhotoCache(FileApi files,AtomicBoolean closed){
         this.files=files;this.closed=closed;
     }
 

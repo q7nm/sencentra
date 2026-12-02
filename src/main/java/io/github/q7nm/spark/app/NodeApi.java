@@ -1,6 +1,5 @@
 package io.github.q7nm.spark.app;
 
-import io.github.q7nm.spark.files.transfer.FileTransferService;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.discovery.LanPeer;
 import io.github.q7nm.spark.peer.Neighbor;
@@ -19,7 +18,7 @@ import java.util.function.Consumer;
 public interface NodeApi {
     void prioritizePeerProfiles(java.util.Collection<String> peers);
 
-    io.github.q7nm.spark.backup.BackupService getBackupService();
+    io.github.q7nm.spark.backup.BackupApi getBackupService();
 
     void connect(String host, int port) throws IOException;
 
@@ -99,9 +98,7 @@ public interface NodeApi {
 
     Runnable subscribe(Consumer<AppEvent> listener);
 
-    FileOperations getFileOperations();
-
-    FileTransferService getFileTransfers();
+    FileApi getFileOperations();
 
     io.github.q7nm.spark.app.privacy.PrivacyService.Preferences getPrivacyPreferences();
 
@@ -111,7 +108,7 @@ public interface NodeApi {
 
     void setBlocked(String peer,boolean blocked) throws Exception;
 
-    ChatService getChatService();
+    ChatApi getChatService();
 
     void changeMasterPassword(char[] currentPassword,char[] newPassword) throws IOException,java.security.GeneralSecurityException;
 
