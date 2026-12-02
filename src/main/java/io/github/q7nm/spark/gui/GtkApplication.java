@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui;
 
 import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.ProfileAccess;
 import io.github.q7nm.spark.gui.startup.GtkRestoreWindow;
 import io.github.q7nm.spark.gui.chat.GtkMainWindow;
 import io.github.q7nm.spark.gui.widgets.FormFields;
@@ -24,7 +25,6 @@ import org.gnome.gtk.PasswordEntry;
 import java.util.Arrays;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 public final class GtkApplication {
@@ -35,7 +35,7 @@ public final class GtkApplication {
     }
 
     @FunctionalInterface
-    public interface Startup {
+    private interface Startup {
         Session open(char[] password, char[] confirmation) throws Exception;
     }
 
@@ -48,39 +48,49 @@ public final class GtkApplication {
     public record Session(NodeRuntime runtime, String nodeId, String profileName, int port) {
     }
 
-    public static void run(BooleanSupplier vaultExists, Startup startup, Restore restore) throws Exception {
+    public static void run(ProfileAccess profile, boolean networkDefaults,
+            Integer port, String bindHost, String advertisedHost) throws Exception {
+        Startup startup = (password, confirmation) -> {
+            try {
+                NodeRuntime runtime = profile.createRuntime(password, confirmation,
+                        networkDefaults, port, bindHost, advertisedHost);
+                profile.startRuntime();
+                return new Session(runtime, runtime.getNodeId(), runtime.getProfileName(), runtime.getPort());
+            } catch (Exception | LinkageError failure) {
+                try {
+                    profile.closeRuntime();
+                } catch (RuntimeException | LinkageError cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
+        };
         Application application = new Application(APPLICATION_ID, ApplicationFlags.NON_UNIQUE);
-        AtomicReference<Session> session = new AtomicReference<>();
         ApplicationWindow[] active = new ApplicationWindow[1];
 
-        try {
-            try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
-                application.onActivate(() -> {
-                    if (active[0] != null) {
-                        active[0].present();
-                        return;
-                    }
-                    ApplicationWindow window = new ApplicationWindow(application);
-                    active[0] = window;
-                    window.setTitle("SPARK");
-                    window.setDefaultSize(440,440);
-                    showUnlock(window, worker, session, vaultExists, startup, restore);
-                    window.present();
-                    MacWindowActivation.activateAfterPresent();
-                });
-                int result = application.run(new String[0]);
-                if (result != 0) {
-                    throw new IllegalStateException("GTK application exited with status " + result);
+        try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
+            application.onActivate(() -> {
+                if (active[0] != null) {
+                    active[0].present();
+                    return;
                 }
+                ApplicationWindow window = new ApplicationWindow(application);
+                active[0] = window;
+                window.setTitle("SPARK");
+                window.setDefaultSize(440,440);
+                showUnlock(window, worker, profile::exists, startup, profile::restore);
+                window.present();
+                MacWindowActivation.activateAfterPresent();
+            });
+            int result = application.run(new String[0]);
+            if (result != 0) {
+                throw new IllegalStateException("GTK application exited with status " + result);
             }
-        } finally {
-            Session opened = session.get();
-            if (opened != null) opened.runtime().close();
         }
     }
 
     private static void showUnlock(ApplicationWindow window, ExecutorService worker,
-            AtomicReference<Session> session, BooleanSupplier vaultExists, Startup startup, Restore restore) {
+            BooleanSupplier vaultExists, Startup startup, Restore restore) {
         StartupStyle.install(window);
         FormFields.install(window);
         Box content=panel();
@@ -202,7 +212,6 @@ public final class GtkApplication {
                 String error = null;
                 try {
                     opened = startup.open(secret, repeated);
-                    session.set(opened);
                 } catch (Exception | LinkageError failure) {
                     existing = vaultExists.getAsBoolean();
                     error = "Could not unlock or start SPARK. Check the password and local network settings.";

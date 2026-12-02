@@ -1,11 +1,8 @@
 package io.github.q7nm.spark;
 
-import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.ProfileAccess;
 import io.github.q7nm.spark.cli.ConsoleLauncher;
 import io.github.q7nm.spark.gui.GtkApplication;
-import io.github.q7nm.spark.config.AppPaths;
-import io.github.q7nm.spark.config.ProfileLock;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.cli.ConsoleColors;
 
@@ -32,32 +29,11 @@ public final class SparkApplication {
                 return;
             }
 
-            try (var profileLock = ProfileLock.acquire(AppPaths.getDataDirectory())) {
-                profileLock.recoverInterruptedReplacement();
-
-                try (ProfileAccess profile = new ProfileAccess(profileLock)) {
-                    if (options.gui()) {
-                        GtkApplication.run(profile::exists, (password, confirmation) -> {
-                            NodeRuntime runtime = null;
-                            try {
-                                AppPaths.initialize();
-                                runtime = profile.createRuntime(password, confirmation,
-                                        options.networkDefaults(), options.port(), options.bindHost(), options.advertisedHost());
-                                runtime.start();
-                                return new GtkApplication.Session(runtime, runtime.getNodeId(),
-                                        runtime.getProfileName(), runtime.getPort());
-                            } catch (Exception | LinkageError failure) {
-                                try {
-                                    if (runtime != null) runtime.close();
-                                } finally {
-                                    profile.lock();
-                                }
-                                throw failure;
-                            }
-                        }, profile::restore);
-                        return;
-                    }
-
+            try (ProfileAccess profile = ProfileAccess.open()) {
+                if (options.gui()) {
+                    GtkApplication.run(profile, options.networkDefaults(),
+                            options.port(), options.bindHost(), options.advertisedHost());
+                } else {
                     ConsoleLauncher.run(profile, options.networkDefaults(),
                             options.port(), options.bindHost(), options.advertisedHost());
                 }

@@ -18,27 +18,25 @@ public final class ConsoleLauncher {
     public static void run(ProfileAccess profile, boolean networkDefaults,
             Integer port, String bindHost, String advertisedHost) throws Exception {
         BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
-        AppPaths.initialize();
-        try (NodeRuntime runtime = openRuntime(profile, input, networkDefaults, port, bindHost, advertisedHost)) {
-            try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
-                runtime.start();
+        NodeRuntime runtime = openRuntime(profile, input, networkDefaults, port, bindHost, advertisedHost);
+        try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
+            profile.startRuntime();
 
-                System.out.println();
-                System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
-                System.out.println(ConsoleColors.green("SPARK is running."));
-                System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
-                if (runtime.getProfileName() != null) {
-                    System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
-                }
-                System.out.println("Listening on port: "
-                        + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
-                System.out.println("Bind: " + runtime.getBindHost());
-                System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
-                System.out.println("Type " + ConsoleColors.yellow("help")
-                        + " to see available commands.");
-
-                console.run();
+            System.out.println();
+            System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
+            System.out.println(ConsoleColors.green("SPARK is running."));
+            System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
+            if (runtime.getProfileName() != null) {
+                System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
             }
+            System.out.println("Listening on port: "
+                    + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
+            System.out.println("Bind: " + runtime.getBindHost());
+            System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
+            System.out.println("Type " + ConsoleColors.yellow("help")
+                    + " to see available commands.");
+
+            console.run();
         }
     }
 

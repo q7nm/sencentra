@@ -1,3 +1,4 @@
+import sys
 import argparse
 import os
 import pathlib
@@ -1885,6 +1886,19 @@ def run_suites(suites, classpath):
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.BackupArchiveCheck"],cwd=ROOT,check=True)
     if "vault" in suites:
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.VaultPasswordCheck"],cwd=ROOT,check=True)
+        with tempfile.TemporaryDirectory(prefix="spark-profile-access-") as directory:
+            root = pathlib.Path(directory).resolve()
+            env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
+                       LOCALAPPDATA=str(root / "data"), APPDATA=str(root / "config"))
+            if sys.platform == "win32":
+                profile_path = root / "data" / "SPARK"
+            elif sys.platform == "darwin":
+                profile_path = root / "Library" / "Application Support" / "SPARK"
+            else:
+                profile_path = root / "data" / "spark"
+            subprocess.run(["java", "-Duser.home=" + str(root), "-cp", classpath,
+                            "io.github.q7nm.spark.app.ProfileAccessCheck", str(profile_path)],
+                           cwd=ROOT, env=env, check=True)
         run_vault_password(classpath)
     if "core" in suites:
         subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.PreGuiCheck"],

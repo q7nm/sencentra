@@ -2,6 +2,7 @@ package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
 import io.github.q7nm.spark.backup.BackupRestore;
+import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.config.NetworkPreferences;
 import io.github.q7nm.spark.config.ProfileLock;
 import io.github.q7nm.spark.identity.IdentityManager;
@@ -14,7 +15,6 @@ import io.github.q7nm.spark.storage.SettingsStorage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Objects;
 
 public final class ProfileAccess implements AutoCloseable {
     private final ProfileLock profileLock;
@@ -22,36 +22,84 @@ public final class ProfileAccess implements AutoCloseable {
     private final IdentityStorage identityStorage = new IdentityStorage(vaultManager);
     private final IdentityManager identityManager = new IdentityManager(identityStorage);
 
-    public ProfileAccess(ProfileLock profileLock) {
-        this.profileLock = Objects.requireNonNull(profileLock);
+    private NodeRuntime runtime;
+    private boolean closed;
+
+    private ProfileAccess(ProfileLock profileLock) {
+        this.profileLock = profileLock;
+    }
+
+    public static ProfileAccess open() throws IOException {
+        ProfileLock lock = ProfileLock.acquire(AppPaths.getDataDirectory());
+        try {
+            lock.recoverInterruptedReplacement();
+            return new ProfileAccess(lock);
+        } catch (IOException | RuntimeException | Error failure) {
+            try {
+                lock.close();
+            } catch (IOException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+    private void requireOpen() {
+        if (closed) throw new IllegalStateException("Profile access is closed");
     }
 
     public boolean exists() {
         return vaultManager.exists();
     }
 
-    public boolean needsCreation() throws IOException {
+    public synchronized boolean needsCreation() throws IOException {
+        requireOpen();
+        AppPaths.initialize();
         validateIdentityFiles();
         return !exists();
     }
 
-    public NodeRuntime createRuntime(char[] password, char[] confirmation,
+    public synchronized NodeRuntime createRuntime(char[] password, char[] confirmation,
             boolean networkDefaults, Integer port, String bindHost, String advertisedHost) throws Exception {
-        NodeIdentity identity;
         try {
-            identity = authenticateIdentity(password, confirmation);
+            requireOpen();
+            if (runtime != null) throw new IllegalStateException("Profile runtime already exists");
+            try {
+                AppPaths.initialize();
+                NodeIdentity identity;
+                try {
+                    identity = authenticateIdentity(password, confirmation);
+                } finally {
+                    clearPasswords(password, confirmation);
+                }
+                var network = networkPreferences(networkDefaults, port, bindHost, advertisedHost);
+                runtime = new NodeRuntime(identity, network.port(), network.bindHost(),
+                        network.advertisedHost(), vaultManager);
+                return runtime;
+            } catch (Exception | LinkageError failure) {
+                vaultManager.lock();
+                throw failure;
+            }
         } finally {
-            if (password != null) Arrays.fill(password, '\0');
-            if (confirmation != null) Arrays.fill(confirmation, '\0');
+            clearPasswords(password, confirmation);
         }
-        var network = networkPreferences(networkDefaults, port, bindHost, advertisedHost);
-        return new NodeRuntime(identity, network.port(), network.bindHost(),
-                network.advertisedHost(), vaultManager);
     }
 
-    public BackupRestore.Result restore(Path archive, char[] password, Path recovery,
+    private static void clearPasswords(char[] password, char[] confirmation) {
+        if (password != null) Arrays.fill(password, '\0');
+        if (confirmation != null) Arrays.fill(confirmation, '\0');
+    }
+
+    public synchronized void startRuntime() throws IOException {
+        requireOpen();
+        if (runtime == null) throw new IllegalStateException("Profile runtime not created");
+        runtime.start();
+    }
+
+    public synchronized BackupRestore.Result restore(Path archive, char[] password, Path recovery,
             char[] newPassword, boolean replace) throws Exception {
-        if (vaultManager.isUnlocked()) throw new IllegalStateException("Profile is unlocked");
+        requireOpen();
+        if (runtime != null || vaultManager.isUnlocked()) throw new IllegalStateException("Profile is unlocked");
         byte[] key = null;
         try {
             if (recovery != null) key = BackupRecoveryKeyFile.read(recovery);
@@ -61,13 +109,22 @@ public final class ProfileAccess implements AutoCloseable {
         }
     }
 
-    public void lock() {
-        vaultManager.lock();
+    public synchronized void closeRuntime() {
+        try {
+            if (runtime != null) runtime.close();
+        } finally {
+            runtime = null;
+            vaultManager.lock();
+        }
     }
 
     @Override
-    public void close() {
-        vaultManager.close();
+    public synchronized void close() throws IOException {
+        if (closed) return;
+        closed = true;
+        try (profileLock) {
+            closeRuntime();
+        }
     }
 
     private void validateIdentityFiles() throws IOException {
