@@ -1,18 +1,12 @@
 package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.ProfileAccess;
 import io.github.q7nm.spark.cli.ConsoleApplication;
 import io.github.q7nm.spark.gui.GtkApplication;
-import io.github.q7nm.spark.identity.IdentityManager;
-import io.github.q7nm.spark.identity.IdentityStorage;
-import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.config.ProfileLock;
 import io.github.q7nm.spark.config.NetworkLimits;
-import io.github.q7nm.spark.config.NetworkPreferences;
-import io.github.q7nm.spark.storage.DatabaseManager;
-import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.cli.ConsoleColors;
 import io.github.q7nm.spark.cli.PasswordInput;
 
@@ -20,7 +14,6 @@ import io.github.q7nm.spark.backup.BackupRestore;
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
 import java.nio.file.Path;
 import java.io.BufferedReader;
-import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.Arrays;
 
@@ -50,66 +43,38 @@ public final class SparkApplication {
                 BufferedReader input = new BufferedReader(
                         new InputStreamReader(System.in));
 
-                try (VaultManager vaultManager = new VaultManager()) {
-                    IdentityStorage identityStorage = new IdentityStorage(vaultManager);
-                    IdentityManager identityManager = new IdentityManager(identityStorage);
-
+                try (ProfileAccess profile = new ProfileAccess(profileLock)) {
                     if (options.gui()) {
-                        GtkApplication.run(vaultManager::exists, (password, confirmation) -> {
+                        GtkApplication.run(profile::exists, (password, confirmation) -> {
                             NodeRuntime runtime = null;
                             try {
                                 AppPaths.initialize();
-                                NodeIdentity identity = authenticateIdentity(identityManager, identityStorage,
-                                        vaultManager, password, confirmation);
-                                var network = networkPreferences(options);
-                                runtime = new NodeRuntime(identity, network.port(), network.bindHost(),
-                                        network.advertisedHost(), vaultManager);
+                                runtime = profile.createRuntime(password, confirmation,
+                                        options.networkDefaults(), options.port(), options.bindHost(), options.advertisedHost());
                                 runtime.start();
-                                return new GtkApplication.Session(runtime, identity.nodeId(),
+                                return new GtkApplication.Session(runtime, runtime.getNodeId(),
                                         runtime.getProfileName(), runtime.getPort());
                             } catch (Exception | LinkageError failure) {
                                 try {
                                     if (runtime != null) runtime.close();
                                 } finally {
-                                    vaultManager.lock();
+                                    profile.lock();
                                 }
                                 throw failure;
                             }
-                        }, (archive, password, recovery, newPassword, replace) -> {
-                            if (vaultManager.isUnlocked()) throw new IllegalStateException("Profile is unlocked");
-                            byte[] key = null;
-                            try {
-                                if (recovery != null) key = BackupRecoveryKeyFile.read(recovery);
-                                return BackupRestore.restoreLocked(archive, profileLock, password, key, newPassword, replace);
-                            } finally {
-                                if (key != null) Arrays.fill(key, (byte)0);
-                            }
-                        });
+                        }, profile::restore);
                         return;
                     }
 
                     AppPaths.initialize();
-                    NodeIdentity identity = loadOrCreateIdentity(
-                            identityManager,
-                            identityStorage,
-                            vaultManager,
-                            input);
-
-                    var network = networkPreferences(options);
-                    try (NodeRuntime runtime = new NodeRuntime(
-                            identity,
-                            network.port(),
-                            network.bindHost(),
-                            network.advertisedHost(),
-                            vaultManager)) {
-
+                    try (NodeRuntime runtime = openConsoleRuntime(profile, options, input)) {
                         try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
                             runtime.start();
 
                             System.out.println();
                             System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
                             System.out.println(ConsoleColors.green("SPARK is running."));
-                            System.out.println("Node ID: " + ConsoleColors.cyan(identity.nodeId()));
+                            System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
                             if (runtime.getProfileName() != null) {
                                 System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
                             }
@@ -160,37 +125,9 @@ public final class SparkApplication {
         }
     }
 
-    private static void validateIdentityFiles(IdentityStorage identityStorage, VaultManager vaultManager)
-            throws IOException {
-        if (vaultManager.exists() != identityStorage.exists()) {
-            throw new IOException("Vault and identity files do not match. Preserve the profile and restore a valid backup.");
-        }
-    }
-
-    private static NodeIdentity authenticateIdentity(IdentityManager identityManager,
-            IdentityStorage identityStorage, VaultManager vaultManager, char[] password,
-            char[] confirmation) throws Exception {
-        validateIdentityFiles(identityStorage, vaultManager);
-        if (vaultManager.exists()) {
-            vaultManager.unlock(password);
-            return identityManager.loadIdentity();
-        }
-        if (!Arrays.equals(password, confirmation)) {
-            throw new IllegalArgumentException("Passwords do not match");
-        }
-        vaultManager.create(password);
-        try {
-            return identityManager.createIdentity();
-        } catch (Exception exception) {
-            vaultManager.deleteVault();
-            throw exception;
-        }
-    }
-
-    private static NodeIdentity loadOrCreateIdentity(IdentityManager identityManager,
-            IdentityStorage identityStorage, VaultManager vaultManager, BufferedReader input) throws Exception {
-        validateIdentityFiles(identityStorage, vaultManager);
-        boolean create = !vaultManager.exists();
+    private static NodeRuntime openConsoleRuntime(ProfileAccess profile, Options options,
+            BufferedReader input) throws Exception {
+        boolean create = profile.needsCreation();
         if (create) {
             System.out.println(ConsoleColors.yellow("No identity found. Creating a new SPARK vault."));
         }
@@ -199,22 +136,12 @@ public final class SparkApplication {
         try {
             password = PasswordInput.read(input, create ? "Create master password: " : "Master password: ");
             if (create) confirmation = PasswordInput.read(input, "Repeat master password: ");
-            return authenticateIdentity(identityManager, identityStorage, vaultManager, password, confirmation);
+            return profile.createRuntime(password, confirmation, options.networkDefaults(),
+                    options.port(), options.bindHost(), options.advertisedHost());
         } finally {
             if (password != null) Arrays.fill(password, '\0');
             if (confirmation != null) Arrays.fill(confirmation, '\0');
         }
-    }
-
-    private static NetworkPreferences networkPreferences(Options options) throws Exception {
-        NetworkPreferences saved;
-        if (options.networkDefaults()) saved = NetworkPreferences.defaults();
-        else {
-            var database = new DatabaseManager();
-            database.initialize();
-            saved = NetworkPreferences.load(new SettingsStorage(database));
-        }
-        return saved.override(options.port(), options.bindHost(), options.advertisedHost());
     }
 
     private static Options parseOptions(String[] args) throws Exception {
