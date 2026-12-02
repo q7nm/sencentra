@@ -22,6 +22,8 @@ import java.util.concurrent.*;
 import java.util.function.Supplier;
 
 public final class ProfileExchange implements AutoCloseable {
+    private static final System.Logger LOG = System.getLogger(ProfileExchange.class.getName());
+
     private static final long REQUEST_TTL=TimeUnit.SECONDS.toNanos(30);
     private static final long PEER_INTERVAL=TimeUnit.SECONDS.toNanos(5);
     private static final int MAX_PENDING=16,MAX_RECENT=256;
@@ -65,7 +67,7 @@ public final class ProfileExchange implements AutoCloseable {
                 cache.update(entry.getKey(),Optional.of(entry.getValue()));
                 persisted.add(entry.getKey());
             }
-        }catch(Exception error){System.err.println("[spark] Remote profile cache could not be loaded");}
+        }catch(Exception error){LOG.log(System.Logger.Level.WARNING, "[spark] Remote profile cache could not be loaded");}
     }
 
     private boolean blocked(String peer) { return privacy!=null && privacy.isBlocked(peer); }
@@ -197,7 +199,7 @@ public final class ProfileExchange implements AutoCloseable {
                 }
             }catch(Exception error){
                 persisted.remove(peer);
-                System.err.println("[spark] Remote profile cache could not be updated");
+                LOG.log(System.Logger.Level.WARNING, "[spark] Remote profile cache could not be updated");
             }
         }
     }

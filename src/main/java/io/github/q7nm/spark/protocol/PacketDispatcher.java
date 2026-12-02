@@ -31,6 +31,7 @@ import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 
 public class PacketDispatcher {
+    private static final System.Logger LOG = System.getLogger(PacketDispatcher.class.getName());
 
     private final NodeIdentity identity;
     private final HelloService helloService;
@@ -395,7 +396,7 @@ public class PacketDispatcher {
             lastGossip = System.nanoTime();
         } catch (Exception exception) {
             gossipDirty.set(true);
-            System.err.println("[spark] Peer list refresh failed: " + exception.getClass().getSimpleName());
+            LOG.log(System.Logger.Level.WARNING, "[spark] Peer list refresh failed: " + exception.getClass().getSimpleName());
         }
     }
 
@@ -444,7 +445,7 @@ public class PacketDispatcher {
     private void report(Session session, Packet packet, Exception e) {
         String peer = session.peerId == null ? "unauthenticated" : session.peerId;
 
-        System.err.println("[spark] " + packet.type() + " from " + peer
+        LOG.log(System.Logger.Level.WARNING, "[spark] " + packet.type() + " from " + peer
                 + " failed: " + e);
     }
 

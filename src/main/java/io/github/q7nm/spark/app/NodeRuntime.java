@@ -83,6 +83,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 public final class NodeRuntime implements AutoCloseable {
+    private static final System.Logger LOG = System.getLogger(NodeRuntime.class.getName());
 
     private final NodeIdentity identity;
     private final VaultManager vaultManager;
@@ -423,12 +424,12 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         tcpServer.start();
-        System.out.println("[spark] TCP transport: Netty");
+        LOG.log(System.Logger.Level.INFO, "[spark] TCP transport: Netty");
         if (lanEnabled) {
             try {
                 lanDiscovery.start();
             } catch (IOException | RuntimeException exception) {
-                System.err.println("[spark] LAN discovery unavailable: " + exception.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "[spark] LAN discovery unavailable: " + exception.getMessage());
             }
         }
         reconnectService.start();
@@ -440,7 +441,7 @@ public final class NodeRuntime implements AutoCloseable {
             try {
                 relayStorage.cleanupExpired();
             } catch (SQLException exception) {
-                System.err.println("[spark] Relay storage cleanup failed");
+                LOG.log(System.Logger.Level.WARNING, "[spark] Relay storage cleanup failed");
             }
             packetDispatcher.pingPeers();
         }, 15, 15, TimeUnit.SECONDS);
@@ -467,7 +468,7 @@ public final class NodeRuntime implements AutoCloseable {
                 lastAdvertisedAddresses = current;
             }
         } catch (Exception exception) {
-            System.err.println("[spark] Address refresh failed: " + exception.getClass().getSimpleName());
+            LOG.log(System.Logger.Level.WARNING, "[spark] Address refresh failed: " + exception.getClass().getSimpleName());
         }
         packetDispatcher.flushPeerUpdates();
     }
@@ -508,7 +509,7 @@ public final class NodeRuntime implements AutoCloseable {
                         reconnectService.remember(new Neighbor(peerId, host, port));
                         events.publish(new AppEvent.NetworkChanged());
                     } catch (SQLException exception) {
-                        System.err.println("[spark] Cannot save neighbor: " + exception.getMessage());
+                        LOG.log(System.Logger.Level.WARNING, "[spark] Cannot save neighbor: " + exception.getMessage());
                     }
                 }), 5000);
     }
@@ -948,7 +949,7 @@ public final class NodeRuntime implements AutoCloseable {
                             reconnectService.refresh(restoring, address.host(), address.port());
                             events.publish(new AppEvent.NetworkChanged());
                         } catch (SQLException exception) {
-                            System.err.println("[spark] Cannot update neighbor: " + exception.getMessage());
+                            LOG.log(System.Logger.Level.WARNING, "[spark] Cannot update neighbor: " + exception.getMessage());
                         }
                     }
                 };
@@ -1042,7 +1043,7 @@ public final class NodeRuntime implements AutoCloseable {
             peerStorage.updateAddressLastSuccessful(nodeId, address.host(),
                     address.port(), System.currentTimeMillis());
         } catch (SQLException exception) {
-            System.err.println("[spark] Cannot update peer address: " + exception.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "[spark] Cannot update peer address: " + exception.getMessage());
         }
     }
 
@@ -1071,7 +1072,7 @@ public final class NodeRuntime implements AutoCloseable {
         if (!closed) {
             String message = error.getMessage();
 
-            System.err.println("[spark] Network error: "
+            LOG.log(System.Logger.Level.WARNING, "[spark] Network error: "
                     + (message == null ? error.getClass().getSimpleName() : message));
         }
     }
@@ -1102,7 +1103,7 @@ public final class NodeRuntime implements AutoCloseable {
         fileTransfers.close();
         try {
             if(!chatService.awaitTermination(5000) || !connectionTasks.awaitTermination(5000))
-                System.err.println("[spark] Background operations did not stop within deadline");
+                LOG.log(System.Logger.Level.WARNING, "[spark] Background operations did not stop within deadline");
         } catch(InterruptedException e) {
             Thread.currentThread().interrupt();
         }

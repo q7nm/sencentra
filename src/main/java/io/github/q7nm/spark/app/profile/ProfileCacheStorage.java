@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.function.Predicate;
 
 public final class ProfileCacheStorage {
+    private static final System.Logger LOG = System.getLogger(ProfileCacheStorage.class.getName());
+
     private static final String PREFIX="profile_cache_v1_";
     private static final String PATTERN=PREFIX+"*";
     private static final int CAPACITY=256;
@@ -49,7 +51,7 @@ public final class ProfileCacheStorage {
             }
         }
         for(String key:invalid){
-            try{deleteKey(key);}catch(SQLException error){System.err.println("[spark] Invalid remote profile cache entry could not be removed");}
+            try{deleteKey(key);}catch(SQLException error){LOG.log(System.Logger.Level.WARNING, "[spark] Invalid remote profile cache entry could not be removed");}
         }
         return entries;
     }

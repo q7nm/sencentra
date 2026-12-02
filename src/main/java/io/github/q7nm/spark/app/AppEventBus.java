@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 final class AppEventBus implements AutoCloseable {
+    private static final System.Logger LOG = System.getLogger(AppEventBus.class.getName());
 
     private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();
     private final Set<Class<? extends AppEvent>> pendingRefreshes = new HashSet<>();
@@ -69,7 +70,7 @@ final class AppEventBus implements AutoCloseable {
                 try {
                     subscription.listener.accept(event);
                 } catch (RuntimeException exception) {
-                    System.err.println("[spark] Application event listener failed: "
+                    LOG.log(System.Logger.Level.WARNING, "[spark] Application event listener failed: "
                             + exception.getMessage());
                 }
             }

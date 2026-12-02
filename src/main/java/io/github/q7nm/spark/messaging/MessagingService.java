@@ -47,6 +47,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Objects;
 
 public class MessagingService {
+    private static final System.Logger LOG = System.getLogger(MessagingService.class.getName());
 
     private final NodeIdentity identity;
     private final E2ESessionAccess sessionAccess;
@@ -160,7 +161,7 @@ public class MessagingService {
             try {
                 listener.run();
             } catch (RuntimeException exception) {
-                System.err.println("[spark] Conversation listener failed: " + exception.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "[spark] Conversation listener failed: " + exception.getMessage());
             }
         }
     }
@@ -193,7 +194,7 @@ public class MessagingService {
         try {
             fileOffersChanged.run();
         } catch (RuntimeException exception) {
-            System.err.println("[spark] File offer listener failed: " + exception.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "[spark] File offer listener failed: " + exception.getMessage());
         }
     }
 
@@ -568,7 +569,7 @@ public class MessagingService {
                                         file.attachment().presentation()==FileAttachmentMetadata.Presentation.PHOTO));
                             }
                         } catch (SQLException | RuntimeException exception) {
-                            System.err.println("[spark] Incoming file notification unavailable");
+                            LOG.log(System.Logger.Level.WARNING, "[spark] Incoming file notification unavailable");
                         }
                     }
                 }
@@ -767,7 +768,7 @@ public class MessagingService {
                             payload.messageId(), packet.sourceId(), content.text(), receivedAt,
                             content.replyToMessageId()));
                 } catch (RuntimeException exception) {
-                    System.err.println("[spark] Message listener failed: " + exception.getMessage());
+                    LOG.log(System.Logger.Level.WARNING, "[spark] Message listener failed: " + exception.getMessage());
                 }
             } else {
                 verifyDuplicate(messageStorage.findMessageById(payload.messageId())
@@ -843,7 +844,7 @@ public class MessagingService {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
                     content.text(), receivedAt, content.replyToMessageId()));
         } catch (RuntimeException exception) {
-            System.err.println("[spark] Message listener failed: " + exception.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "[spark] Message listener failed: " + exception.getMessage());
         }
     }
 
@@ -1148,7 +1149,7 @@ public class MessagingService {
             if (!stored.get().control()) try {
                 deliveryHandler.accept(receipt.messageId());
             } catch (RuntimeException exception) {
-                System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "[spark] Delivery listener failed: " + exception.getMessage());
             }
         }
     }
@@ -1194,7 +1195,7 @@ public class MessagingService {
             if (!storedMessage.control()) try {
                 deliveryHandler.accept(payload.messageId());
             } catch (RuntimeException exception) {
-                System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "[spark] Delivery listener failed: " + exception.getMessage());
             }
         }
     }

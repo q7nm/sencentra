@@ -14,6 +14,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
 public final class ContactService {
+    private static final System.Logger LOG = System.getLogger(ContactService.class.getName());
+
     private final String localNodeId;
     private final ContactStorage contacts;
     private final PeerStorage peers;
@@ -128,7 +130,7 @@ public final class ContactService {
             try {
                 listener.run();
             } catch (RuntimeException exception) {
-                System.err.println("[spark] Contact listener failed: " + exception.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "[spark] Contact listener failed: " + exception.getMessage());
             }
         }
     }

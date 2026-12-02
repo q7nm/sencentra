@@ -29,6 +29,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 public final class ChatService implements AutoCloseable {
+    private static final System.Logger LOG = System.getLogger(ChatService.class.getName());
 
     private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
@@ -238,13 +239,13 @@ public final class ChatService implements AutoCloseable {
             try {
                 messagingService.queuePendingReadReceipt();
             } catch (Exception exception) {
-                System.err.println("[spark] Read receipt queue deferred: " + exception.getClass().getSimpleName());
+                LOG.log(System.Logger.Level.WARNING, "[spark] Read receipt queue deferred: " + exception.getClass().getSimpleName());
             }
             outboxDeliveries.dispatch(
                     excluded -> messagingService.findNextPending(System.currentTimeMillis(), excluded),
                     this::deliverPending);
         } catch (Exception exception) {
-            if (!closed) System.err.println("[spark] Outbox dispatch error: " + exception.getMessage());
+            if (!closed) LOG.log(System.Logger.Level.WARNING, "[spark] Outbox dispatch error: " + exception.getMessage());
         }
     }
 
@@ -276,7 +277,7 @@ public final class ChatService implements AutoCloseable {
                         && cause.getCause() != cause; depth++) {
                     cause = cause.getCause();
                 }
-                System.err.println("[spark] Outbox direct attempt failed for "
+                LOG.log(System.Logger.Level.WARNING, "[spark] Outbox direct attempt failed for "
                         + message.destinationId() + ": " + cause.getClass().getSimpleName()
                         + (cause.getMessage() == null ? "" : ": " + cause.getMessage()));
                 Message pending=message;
@@ -295,10 +296,10 @@ public final class ChatService implements AutoCloseable {
                     messagingService.deferAttempt(message.messageId(),
                             System.currentTimeMillis() + 15_000);
                 } catch (Exception storageError) {
-                    System.err.println("[spark] Outbox storage error: " + storageError.getMessage());
+                    LOG.log(System.Logger.Level.WARNING, "[spark] Outbox storage error: " + storageError.getMessage());
                 }
             } else if (!closed) {
-                System.err.println("[spark] Outbox error: " + exception.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "[spark] Outbox error: " + exception.getMessage());
             }
         }
     }
