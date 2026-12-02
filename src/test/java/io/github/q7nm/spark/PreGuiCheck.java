@@ -4,7 +4,7 @@ import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.metrics.TokenBucket;
-import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.network.transport.StreamFrameCodec;
 import io.github.q7nm.spark.protocol.JsonDecoding;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
@@ -310,7 +310,7 @@ public final class PreGuiCheck {
                 check(result.next() && "preserve".equals(result.getString(1)), "old database modified");
             }
 
-            var codec = new FrameCodec(new NetworkStatistics());
+            var codec = new StreamFrameCodec(new NetworkStatistics());
             var packet = new Packet(PacketType.PING, sender.nodeId(), relay.nodeId(), null,
                     0, List.of(), 0, new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode());
             var bytes = new ByteArrayOutputStream();

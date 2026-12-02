@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.network.transport.StreamFrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.netty.buffer.ByteBuf;
@@ -53,7 +54,7 @@ public final class NettyFrameCheck {
 
     public static void main(String[] args) throws Exception {
         var statistics = new NetworkStatistics();
-        var codec = new FrameCodec(statistics);
+        var codec = new StreamFrameCodec(statistics);
         var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
                 "netty-check", 0, List.of(), 0, new ObjectMapper().createObjectNode());
         var stream = new ByteArrayOutputStream();

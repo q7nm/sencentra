@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
-import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.network.transport.StreamFrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.protocol.payload.files.FileChunkPayload;
@@ -24,7 +24,7 @@ public final class FileTransitCheck {
     public static void main(String[] args) throws Exception {
         AtomicLong clock = new AtomicLong();
         FileTransitGuard guard = new FileTransitGuard(clock::get);
-        FrameCodec codec = new FrameCodec(new NetworkStatistics());
+        StreamFrameCodec codec = new StreamFrameCodec(new NetworkStatistics());
         String id = UUID.randomUUID().toString();
         long bytes = FileManifest.CHUNK_BYTES + 5;
         Packet first = chunk(id, bytes, 0, FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD);

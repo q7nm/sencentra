@@ -9,7 +9,7 @@ import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
 import io.github.q7nm.spark.network.transport.PeerConnection;
-import io.github.q7nm.spark.network.transport.SocketPeerConnection;
+import io.github.q7nm.spark.network.transport.netty.NettyTestLinks;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.security.offline.OfflineReceipt;
@@ -17,9 +17,6 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.storage.relay.RelayStorage;
 
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.KeyPairGenerator;
@@ -65,12 +62,7 @@ public final class FileShardReceiptCheck {
             senderDb.initialize();recipientDb.initialize();
             try(var relayConnections=new ConnectionManager();
                     var senderConnections=new ConnectionManager();
-                    var recipientConnections=new ConnectionManager();
-                    var listener=new ServerSocket(0,4,InetAddress.getLoopbackAddress());
-                    var socketA=new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
-                    var socketRA=listener.accept();
-                    var socketB=new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
-                    var socketRB=listener.accept()){
+                    var recipientConnections=new ConnectionManager()){
                 var relayPeers=new PeerManager(relayConnections,relay.nodeId());
                 var senderPeers=new PeerManager(senderConnections,sender.nodeId());
                 var recipientPeers=new PeerManager(recipientConnections,recipient.nodeId());
@@ -79,8 +71,13 @@ public final class FileShardReceiptCheck {
                 var aService=new StorageCapacityService(sender,senderPeers,mapper,new RelayStorage(senderDb,new SettingsStorage(senderDb)));
                 var bService=new StorageCapacityService(recipient,recipientPeers,mapper,new RelayStorage(recipientDb,new SettingsStorage(recipientDb)));
                 var errors=new AtomicReference<Throwable>();
-                try(var a=connection(socketA,errors);var ra=connection(socketRA,errors);
-                        var b=connection(socketB,errors);var rb=connection(socketRB,errors)){
+                try(var links=new NettyTestLinks(new FrameCodec(new NetworkStatistics()),errors::set)){
+                    var firstLink=links.connect();
+                    var secondLink=links.connect();
+                    var a=firstLink.client();
+                    var ra=firstLink.server();
+                    var b=secondLink.client();
+                    var rb=secondLink.server();
                     link(a,ra,sender,relay,senderPeers,relayPeers,aService,server,errors);
                     link(b,rb,recipient,relay,recipientPeers,relayPeers,bService,server,errors);
                     require(bService.receipts().submitFile(relay.nodeId(),receipt).get(12,TimeUnit.SECONDS),"network submit");
@@ -160,15 +157,11 @@ public final class FileShardReceiptCheck {
         require(storage.commit(sender.nodeId(),h.reservationId(),relay.nodeId()),"commit fixture");
         return h;
     }
-    private static PeerConnection connection(Socket socket,AtomicReference<Throwable> errors){
-        return new SocketPeerConnection(socket,new FrameCodec(new NetworkStatistics()),p->{},errors::set);
-    }
     private static void link(PeerConnection a,PeerConnection b,NodeIdentity ia,NodeIdentity ib,
             PeerManager pa,PeerManager pb,StorageCapacityService sa,StorageCapacityService sb,AtomicReference<Throwable> errors){
         a.setPacketHandler(p->{try{sa.handle(p,ib.nodeId(),a,ib.keyPair().getPublic());}catch(Exception e){errors.set(e);throw new IllegalStateException(e);}});
         b.setPacketHandler(p->{try{sb.handle(p,ia.nodeId(),b,ia.keyPair().getPublic());}catch(Exception e){errors.set(e);throw new IllegalStateException(e);}});
         pa.registerAuthenticatedPeer(ib.nodeId(),a);pb.registerAuthenticatedPeer(ia.nodeId(),b);
-        a.start();b.start();
     }
     private static NodeIdentity identity() throws Exception {
         var pair=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();

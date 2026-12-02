@@ -3,6 +3,7 @@ package io.github.q7nm.spark.network.transport.netty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.network.transport.StreamFrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.netty.bootstrap.Bootstrap;
@@ -41,7 +42,7 @@ public final class NettyConnectionCheck {
         var group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
         var statistics = new NetworkStatistics();
         var codec = new FrameCodec(statistics);
-        var rawCodec = new FrameCodec(new NetworkStatistics());
+        var rawCodec = new StreamFrameCodec(new NetworkStatistics());
         var errors = new LinkedBlockingQueue<Throwable>();
         var received = new LinkedBlockingQueue<String>();
         var entered = new CountDownLatch(1);

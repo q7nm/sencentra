@@ -121,7 +121,7 @@ public final class NettyPeerConnection implements PeerConnection {
 
     @Override public void markAuthenticated() { authenticated = true; }
 
-    private boolean admitInboundFrame(int length) {
+    boolean admitInboundFrame(int length) {
         return inboundFrames.tryConsume(1)
                 && (authenticated ? authenticatedInboundBytes : inboundBytes).tryConsume(length);
     }

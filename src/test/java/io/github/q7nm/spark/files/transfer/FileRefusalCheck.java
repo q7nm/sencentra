@@ -6,7 +6,7 @@ import io.github.q7nm.spark.files.transit.FileRouteRefusal;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
-import io.github.q7nm.spark.network.transport.SocketPeerConnection;
+import io.github.q7nm.spark.network.transport.netty.NettyTestLinks;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
@@ -15,10 +15,6 @@ import io.github.q7nm.spark.protocol.payload.files.FileChunkPayload;
 import io.github.q7nm.spark.routing.DataRoutingService;
 import io.github.q7nm.spark.routing.RoutingTable;
 
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.net.SocketTimeoutException;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -80,35 +76,32 @@ public final class FileRefusalCheck {
     private static void checkRelay(NodeIdentity relay) throws Exception {
         var statistics = new NetworkStatistics();
         var codec = new FrameCodec(statistics);
-        var loop = InetAddress.getLoopbackAddress();
-        try (var listener = new ServerSocket(0, 4, loop);
-                var a = new Socket(loop, listener.getLocalPort());
-                var relayA = listener.accept();
-                var b = new Socket(loop, listener.getLocalPort());
-                var relayB = listener.accept();
+        var errors = new java.util.concurrent.LinkedBlockingQueue<Throwable>();
+        var atA = new java.util.concurrent.LinkedBlockingQueue<Packet>();
+        var atB = new java.util.concurrent.LinkedBlockingQueue<Packet>();
+        try (var links = new NettyTestLinks(codec, errors::add);
                 var manager = new ConnectionManager()) {
-            a.setSoTimeout(2000);
-            b.setSoTimeout(250);
+            var a = links.connect();
+            var b = links.connect();
+            a.client().setPacketHandler(atA::add);
+            b.client().setPacketHandler(atB::add);
             var peers = new PeerManager(manager, relay.nodeId());
-            peers.registerAuthenticatedPeer(A, new SocketPeerConnection(relayA, codec, p -> {}, e -> {}));
-            peers.registerAuthenticatedPeer(B, new SocketPeerConnection(relayB, codec, p -> {}, e -> {}));
+            peers.registerAuthenticatedPeer(A, a.server());
+            peers.registerAuthenticatedPeer(B, b.server());
             var routing = new DataRoutingService(relay.nodeId(), peers,
                     new RoutingTable(relay.nodeId(), statistics), p -> {}, statistics);
             routing.setFileRefusalIdentity(relay);
             List<String> path = List.of(A, relay.nodeId(), B);
             Packet original = chunk(path);
             routing.processRoutedPacket(original, A);
-            Packet rejection = codec.read(a.getInputStream());
-            require(rejection.type() == PacketType.FILE_REJECT, "relay emits refusal");
+            Packet rejection = atA.poll(2, TimeUnit.SECONDS);
+            require(rejection != null && rejection.type() == PacketType.FILE_REJECT, "relay emits refusal");
             require(FileRouteRefusal.verifies(rejection, FileRouteRefusal.read(rejection, MAPPER),
                     FileRouteRefusal.Attempt.from(original, path)), "actual relay signature");
             require(statistics.snapshot().failedForwardings() == 1
                     && statistics.snapshot().relayedPackets() == 0, "denied forwarding counted");
-            try {
-                b.getInputStream().read();
-                throw new AssertionError("Denied packet reached recipient");
-            } catch (SocketTimeoutException expected) {
-            }
+            require(atB.poll(250, TimeUnit.MILLISECONDS) == null, "Denied packet reached recipient");
+            require(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
         }
     }
 

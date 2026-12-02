@@ -1,16 +1,14 @@
 package io.github.q7nm.spark.network.transport;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.network.discovery.NetworkAddresses;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.protocol.*;
+import io.github.q7nm.spark.network.transport.netty.NettyTransport;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class TransportHardeningCheck {
     private static void check(boolean value,String message) {
@@ -25,7 +23,7 @@ public final class TransportHardeningCheck {
         return bytes.toByteArray();
     }
 
-    private static void reject(FrameCodec codec,byte[] bytes) throws Exception {
+    private static void reject(StreamFrameCodec codec,byte[] bytes) throws Exception {
         try {
             codec.read(new ByteArrayInputStream(bytes));
             throw new AssertionError("Invalid frame accepted");
@@ -34,7 +32,7 @@ public final class TransportHardeningCheck {
 
     public static void main(String[] args) throws Exception {
         var statistics=new NetworkStatistics();
-        var codec=new FrameCodec(statistics);
+        var codec=new StreamFrameCodec(statistics);
         var mapper=new ObjectMapper();
         var packet=new Packet(PacketType.PING,"a".repeat(64),"b".repeat(64),"test",0,List.of(),0,mapper.createObjectNode());
         byte[] valid=mapper.writeValueAsBytes(packet);
@@ -76,53 +74,6 @@ public final class TransportHardeningCheck {
         } catch(IOException expected) {
             check(denied.available()==valid.length,"Body read before admission");
         }
-        try(var listener=new ServerSocket(0,8,InetAddress.getLoopbackAddress());
-            var client=new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
-            var server=listener.accept()) {
-            server.setSoTimeout(2000);
-            var worker=Executors.newSingleThreadExecutor();
-            try {
-                var reading=worker.submit(()->SocketFrameReader.read(codec,server,n->true,350));
-                var out=client.getOutputStream();
-                out.write(new byte[]{0,0,1,0});out.flush();
-                for(int i=0;i<8;i++) {
-                    Thread.sleep(90);
-                    if(reading.isDone()) break;
-                    out.write(0);out.flush();
-                }
-                try {
-                    reading.get(2,TimeUnit.SECONDS);
-                    throw new AssertionError("Slow frame not rejected");
-                } catch(ExecutionException expected) {
-                    check(expected.getCause() instanceof SocketTimeoutException,"Wrong slow frame failure");
-                }
-                check(server.getSoTimeout()==2000,"Idle timeout not restored");
-            } finally { worker.shutdownNow(); }
-        }
-        try(var listener=new ServerSocket(0,8,InetAddress.getLoopbackAddress());
-            var client=new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
-            var server=listener.accept()) {
-            server.setSoTimeout(2000);
-            var worker=Executors.newSingleThreadExecutor();
-            try {
-                var reading=worker.submit(()->SocketFrameReader.read(codec,server,n->true,200));
-                Thread.sleep(350);
-                client.getOutputStream().write(frame(valid));client.getOutputStream().flush();
-                check(reading.get(2,TimeUnit.SECONDS).equals(packet),"Idle time counted against frame");
-            } finally { worker.shutdownNow(); }
-        }
-
-        try (var connection = new SocketPeerConnection(new Socket(),codec,p->{},e->{})) {
-            check(NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND > NetworkLimits.INPUT_BYTES_PER_SECOND
-                    && NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND < NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND,
-                    "authenticated/direct rate separation");
-            for (int i=0;i<8;i++) check(connection.admitInboundFrame(1024*1024),"pre-auth byte burst");
-            check(!connection.admitInboundFrame(1024*1024),"pre-auth limit removed");
-            connection.markAuthenticated();
-            for (int i=0;i<16;i++) check(connection.admitInboundFrame(1024*1024),"authenticated byte burst");
-            connection.markAuthenticated();
-            check(!connection.admitInboundFrame(1024*1024),"repeat authentication reset byte budget");
-        }
         var loopback4 = InetAddress.getByName("127.0.0.1");
         var loopback6 = InetAddress.getByName("::1");
         check(NetworkAddresses.isLocalListener(loopback4,57725,null,57725),"IPv4 own listener");
@@ -137,9 +88,9 @@ public final class TransportHardeningCheck {
             }
         }
         try (var own = new ServerSocket(0,8,loopback4);
-                var other = new ServerSocket(0,8,loopback4)) {
-            var tcp = new TcpClient(codec,p->{},e->{},c->{},1000,
-                    ep -> !NetworkAddresses.isLocalListener(ep.getAddress(),ep.getPort(),null,own.getLocalPort()));
+                var other = new ServerSocket(0,8,loopback4);
+                var tcp = new NettyTransport(0,loopback4,codec,p->{},e->{},c->{},1000,
+                    ep -> !NetworkAddresses.isLocalListener(ep.getAddress(),ep.getPort(),null,own.getLocalPort()))) {
             try {
                 tcp.connect("127.0.0.1",own.getLocalPort()).close();
                 throw new AssertionError("Own listener was dialed");
@@ -188,40 +139,6 @@ public final class TransportHardeningCheck {
                     java.nio.file.Files.deleteIfExists(file);
             }
         }
-        var stalled=new StalledSocket();
-        var connection=new SocketPeerConnection(stalled,codec,p->{},e->{},false,1000,200);
-        var worker=Executors.newSingleThreadExecutor();
-        try {
-            var sending=worker.submit(()->connection.send(packet));
-            check(stalled.entered.await(2,TimeUnit.SECONDS),"Write never started");
-            try {
-                sending.get(3,TimeUnit.SECONDS);
-                throw new AssertionError("Stalled write succeeded");
-            } catch(ExecutionException expected) {
-                check(expected.getCause() instanceof IOException && stalled.isClosed(),"Stalled write not interrupted");
-            }
-        } finally { connection.close();worker.shutdownNow(); }
-        System.out.println("SPARK adversarial frame parsing, slow-reader and stalled-write deadline checks passed");
-    }
-
-    private static final class StalledSocket extends Socket {
-        private final CountDownLatch entered=new CountDownLatch(1);
-        private final CountDownLatch release=new CountDownLatch(1);
-        private final AtomicBoolean closed=new AtomicBoolean();
-        @Override public OutputStream getOutputStream() {
-            return new OutputStream() {
-                @Override public void write(int value) throws IOException {
-                    entered.countDown();
-                    try {
-                        if(!release.await(5,TimeUnit.SECONDS)) throw new IOException("Fixture timeout");
-                    } catch(InterruptedException e) {
-                        Thread.currentThread().interrupt();throw new IOException(e);
-                    }
-                    throw new IOException("Socket closed");
-                }
-            };
-        }
-        @Override public boolean isClosed() { return closed.get(); }
-        @Override public void close() { closed.set(true);release.countDown(); }
+        System.out.println("SPARK adversarial frame parsing, endpoint filtering and network settings checks passed");
     }
 }

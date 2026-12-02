@@ -65,6 +65,17 @@ public final class NettyEdgeCheck {
                  var connection = new NettyPeerConnection(channel, codec, p -> {}, errors::add, true)) {
                 remote.setReceiveBufferSize(4096);
                 connection.setCloseHandler(peer -> callbacks.incrementAndGet());
+                check(NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND > NetworkLimits.INPUT_BYTES_PER_SECOND
+                                && NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND < NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND,
+                        "Authenticated/direct rate separation");
+                for (int i = 0; i < 8; i++)
+                    check(connection.admitInboundFrame(1024 * 1024), "Pre-auth byte burst");
+                check(!connection.admitInboundFrame(1024 * 1024), "Pre-auth limit removed");
+                connection.markAuthenticated();
+                for (int i = 0; i < 16; i++)
+                    check(connection.admitInboundFrame(1024 * 1024), "Authenticated byte burst");
+                connection.markAuthenticated();
+                check(!connection.admitInboundFrame(1024 * 1024), "Repeat authentication reset byte budget");
                 connection.setReadTimeoutMillis(0);
                 connection.start();
                 var write = new FutureTask<Integer>(() -> {

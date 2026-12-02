@@ -11,7 +11,7 @@ import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
-import io.github.q7nm.spark.network.transport.SocketPeerConnection;
+import io.github.q7nm.spark.network.transport.netty.NettyTestLinks;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.security.vault.VaultManager;
@@ -20,9 +20,6 @@ import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import io.github.q7nm.spark.storage.relay.RelayStorage;
 
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.KeyPairGenerator;
@@ -51,10 +48,7 @@ public final class FileShardImportCheck {
             new java.security.SecureRandom().nextBytes(original);
             Files.write(source,original);
             try(var aVault=new VaultManager(root.resolve("a.vault"));var bVault=new VaultManager(root.resolve("b.vault"));
-                    var bConnections=new ConnectionManager();var rConnections=new ConnectionManager();
-                    var listener=new ServerSocket(0,4,InetAddress.getLoopbackAddress());
-                    var socketB=new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
-                    var socketR=listener.accept()){
+                    var bConnections=new ConnectionManager();var rConnections=new ConnectionManager()){
                 aVault.create("test-file-source-password".toCharArray());
                 bVault.create("test-file-target-password".toCharArray());
                 try(var aSpool=FileSpool.open(aDb,sender.nodeId(),aVault);var bSpool=FileSpool.open(bDb,recipient.nodeId(),bVault)){
@@ -64,13 +58,14 @@ public final class FileShardImportCheck {
                     var client=new StorageCapacityService(recipient,bPeers,mapper,new RelayStorage(bDb,new SettingsStorage(bDb)));
                     var server=new StorageCapacityService(relay,rPeers,mapper,relayStore);
                     var errors=new AtomicReference<Throwable>();
-                    try(var b=new SocketPeerConnection(socketB,new FrameCodec(new NetworkStatistics()),p->{},errors::set);
-                            var r=new SocketPeerConnection(socketR,new FrameCodec(new NetworkStatistics()),p->{},errors::set)){
+                    try(var links=new NettyTestLinks(new FrameCodec(new NetworkStatistics()),errors::set)){
+                        var link=links.connect();
+                        var b=link.client();
+                        var r=link.server();
                         b.setPacketHandler(p->{try{client.handle(p,relay.nodeId(),b,relay.keyPair().getPublic());}catch(Exception e){errors.set(e);throw new IllegalStateException(e);}});
                         r.setPacketHandler(p->{try{server.handle(p,recipient.nodeId(),r,recipient.keyPair().getPublic());}catch(Exception e){errors.set(e);throw new IllegalStateException(e);}});
                         bPeers.registerAuthenticatedPeer(relay.nodeId(),b);
                         rPeers.registerAuthenticatedPeer(recipient.nodeId(),r);
-                        b.start();r.start();
                         var manifest=aSpool.prepareOutgoing(source,recipient.nodeId(),"application/octet-stream");
                         var tail=store(relayStore,sender,relay,manifest,aSpool,2,1,false);
                         var head=store(relayStore,sender,relay,manifest,aSpool,0,2,false);

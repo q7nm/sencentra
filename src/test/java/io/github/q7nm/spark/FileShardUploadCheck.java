@@ -11,7 +11,7 @@ import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
-import io.github.q7nm.spark.network.transport.SocketPeerConnection;
+import io.github.q7nm.spark.network.transport.netty.NettyTestLinks;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.security.vault.VaultManager;
@@ -20,9 +20,6 @@ import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import io.github.q7nm.spark.storage.relay.RelayStorage;
 
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.file.Files;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
@@ -55,10 +52,7 @@ public final class FileShardUploadCheck {
             Files.write(source, original);
             try (var vault = new VaultManager(root.resolve("vault.bin"));
                     var senderConnections = new ConnectionManager();
-                    var relayConnections = new ConnectionManager();
-                    var listener = new ServerSocket(0, 4, InetAddress.getLoopbackAddress());
-                    var socketA = new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
-                    var socketR = listener.accept()) {
+                    var relayConnections = new ConnectionManager()) {
                 vault.create("test-file-upload-password".toCharArray());
                 try (var spool = FileSpool.open(senderDb,sender.nodeId(),vault)) {
                     var senderPeers = new PeerManager(senderConnections,sender.nodeId());
@@ -67,8 +61,10 @@ public final class FileShardUploadCheck {
                     var client = new StorageCapacityService(sender,senderPeers,mapper,senderStore);
                     var server = new StorageCapacityService(relay,relayPeers,mapper,relayStore);
                     var errors = new AtomicReference<Throwable>();
-                    try (var a = new SocketPeerConnection(socketA,new FrameCodec(new NetworkStatistics()),p->{},errors::set);
-                            var r = new SocketPeerConnection(socketR,new FrameCodec(new NetworkStatistics()),p->{},errors::set)) {
+                    try (var links = new NettyTestLinks(new FrameCodec(new NetworkStatistics()),errors::set)) {
+                        var link = links.connect();
+                        var a = link.client();
+                        var r = link.server();
                         a.setPacketHandler(p -> {
                             try { client.handle(p,relay.nodeId(),a,relay.keyPair().getPublic()); }
                             catch(Exception e) { errors.set(e); throw new IllegalStateException(e); }
@@ -79,8 +75,6 @@ public final class FileShardUploadCheck {
                         });
                         senderPeers.registerAuthenticatedPeer(relay.nodeId(),a);
                         relayPeers.registerAuthenticatedPeer(sender.nodeId(),r);
-                        a.start();
-                        r.start();
                         var manifest=spool.prepareOutgoing(source,recipient.nodeId(),"application/octet-stream");
                         long now=System.currentTimeMillis();
                         messages.recordFileOffer(new Message(manifest.transferId(),sender.nodeId(),recipient.nodeId(),
