@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import org.gnome.adw.HeaderBar;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -21,7 +22,7 @@ final class WindowHeaderControls {
     private final Label port = new Label("—");
 
     void install(HeaderBar header, Runnable settings) {
-        network.setIconName("network-offline-symbolic");
+        network.setChild(SparkIcons.create(SparkIcons.Kind.RELAY));
         network.setTooltipText("Network status");
         Box content = new Box(Orientation.VERTICAL, 10);
         content.setMarginStart(12); content.setMarginEnd(12);
@@ -64,8 +65,6 @@ final class WindowHeaderControls {
     }
 
     void updateNetwork(boolean running, int connected, int routeCount, int localPort) {
-        String icon = connected > 0 ? "network-transmit-receive-symbolic" : "network-offline-symbolic";
-        if (!icon.equals(network.getIconName())) network.setIconName(icon);
         String summary = !running ? "Network listener stopped"
                 : connected == 0 ? "No direct peers" : "Direct peers connected";
         UiUpdates.text(state, summary);

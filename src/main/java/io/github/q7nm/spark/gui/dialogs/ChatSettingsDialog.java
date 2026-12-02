@@ -2,11 +2,18 @@ package io.github.q7nm.spark.gui.dialogs;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.config.NetworkLimits;
-import io.github.q7nm.spark.gui.widgets.*;
+import io.github.q7nm.spark.gui.widgets.FormFields;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
 import java.util.concurrent.ExecutorService;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
@@ -47,8 +54,8 @@ final class ChatSettingsDialog {
         copy.onClicked(()->copy.getClipboard().setText(peer));
         idLine.append(id);idLine.append(copy);idRow.append(heading);idRow.append(idLine);
         FormFields.append(identity,idRow);
-        Label connection=label(entry.directlyConnected()?"Directly connected":"Not directly connected");
-        connection.addCssClass("dim-label");FormFields.append(identity,connection);
+        Box routeCard=section("Connection route");
+        new ConnectionRouteSection(panel,runtime,worker,peer,routeCard).start();
 
         Box contact=section("Contact");
         Entry nickname=FormFields.entry(contact,"Local nickname",entry.nickname(),"Optional nickname",64);
