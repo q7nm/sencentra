@@ -161,7 +161,7 @@ public class PeerStorage {
         String sql = """
                 SELECT node_id, public_key, display_name, nickname, first_seen, last_seen
                 FROM peers
-                ORDER BY last_seen DESC
+                ORDER BY last_seen DESC, rowid ASC
                 """;
 
         List<PeerInfo> peers = new ArrayList<>();
@@ -270,7 +270,7 @@ public class PeerStorage {
                 WHERE node_id = ?
                   AND announced_at >= ?
                   AND signature IS NOT NULL
-                ORDER BY announced_at DESC, last_successful DESC
+                ORDER BY announced_at DESC, last_successful DESC, id ASC
                 LIMIT ?
                 """;
 
@@ -288,24 +288,48 @@ public class PeerStorage {
 
                 while (resultSet.next()) {
 
-                    long lastSuccessful = resultSet.getLong("last_successful");
-
-                    Long timestamp = resultSet.wasNull()
-                            ? null
-                            : lastSuccessful;
-
-                    addresses.add(new PeerAddress(
-                            resultSet.getString("node_id"),
-                            resultSet.getString("host"),
-                            resultSet.getInt("port"),
-                            timestamp,
-                            resultSet.getLong("announced_at"),
-                            resultSet.getBytes("signature")));
+                    addresses.add(mapAddress(resultSet));
                 }
             }
         }
 
         return addresses;
+    }
+
+    public record AnnouncedAddress(PeerInfo peer, PeerAddress address) {}
+
+    public List<AnnouncedAddress> findAnnouncedAddresses(String localId) throws SQLException {
+        String sql = """
+                WITH ranked AS (
+                    SELECT a.*,ROW_NUMBER() OVER(PARTITION BY a.node_id
+                        ORDER BY a.announced_at DESC,a.last_successful DESC,a.id ASC) AS position
+                    FROM peer_addresses a
+                    WHERE a.node_id<>? AND a.announced_at>=? AND a.signature IS NOT NULL
+                )
+                SELECT p.node_id,p.public_key,p.display_name,p.nickname,p.first_seen,p.last_seen,
+                    a.host,a.port,a.last_successful,a.announced_at,a.signature
+                FROM peers p JOIN ranked a ON a.node_id=p.node_id
+                WHERE a.position<=?
+                ORDER BY p.last_seen DESC,p.rowid ASC,a.position ASC
+                """;
+        var addresses = new ArrayList<AnnouncedAddress>();
+        try (var connection = databaseManager.getConnection();
+                var query = connection.prepareStatement(sql)) {
+            query.setString(1, localId);
+            query.setLong(2, System.currentTimeMillis() - PeerAddress.ADDRESS_TTL_MILLIS);
+            query.setInt(3, NetworkLimits.MAX_ADDRESSES_PER_PEER);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) addresses.add(new AnnouncedAddress(mapPeer(rows), mapAddress(rows)));
+            }
+        }
+        return addresses;
+    }
+
+    private PeerAddress mapAddress(ResultSet row) throws SQLException {
+        long successful = row.getLong("last_successful");
+        Long timestamp = row.wasNull() ? null : successful;
+        return new PeerAddress(row.getString("node_id"), row.getString("host"), row.getInt("port"),
+                timestamp, row.getLong("announced_at"), row.getBytes("signature"));
     }
 
     public void deleteExpiredAddresses(long cutoff)

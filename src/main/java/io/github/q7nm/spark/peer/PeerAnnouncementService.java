@@ -15,11 +15,9 @@ import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Supplier;
 
 public class PeerAnnouncementService {
@@ -120,34 +118,20 @@ public class PeerAnnouncementService {
             throws SQLException, GeneralSecurityException {
 
         List<PeerAnnouncePayload> announcements = new ArrayList<>();
-        Set<String> includedIds = new HashSet<>();
-
         announcements.addAll(createLocalAnnouncements());
-        includedIds.add(localIdentity.nodeId());
+        if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS) return List.copyOf(announcements);
 
-        for (PeerInfo peer : peerStorage.findAllPeers()) {
+        for (var entry : peerStorage.findAnnouncedAddresses(localIdentity.nodeId())) {
             if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS) break;
-            if (!includedIds.add(peer.nodeId())) {
-                continue;
-            }
-
-            List<PeerAddress> addresses = peerStorage.findAddresses(peer.nodeId());
-
-            if (addresses.isEmpty()) {
-                continue;
-            }
-
-            for (PeerAddress address : addresses) {
-                if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS) break;
-                if (address.signature() == null) continue;
-                PeerAnnouncePayload candidate = new PeerAnnouncePayload(
-                        peer.nodeId(), peer.publicKey(), peer.displayName(),
-                        address.host(), address.port(), address.announcedAt(), address.signature());
-                try {
-                    verifyAnnouncement(candidate);
-                    announcements.add(candidate);
-                } catch (GeneralSecurityException | SecurityException ignored) {
-                }
+            PeerInfo peer = entry.peer();
+            PeerAddress address = entry.address();
+            PeerAnnouncePayload candidate = new PeerAnnouncePayload(
+                    peer.nodeId(), peer.publicKey(), peer.displayName(),
+                    address.host(), address.port(), address.announcedAt(), address.signature());
+            try {
+                verifyAnnouncement(candidate);
+                announcements.add(candidate);
+            } catch (GeneralSecurityException | SecurityException ignored) {
             }
         }
 

@@ -2,6 +2,7 @@ package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.app.ContactService;
 import io.github.q7nm.spark.peer.PeerInfo;
+import io.github.q7nm.spark.peer.PeerAddress;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.directory.*;
 import java.nio.file.*;
@@ -95,6 +96,30 @@ public final class DirectoryCheck {
             var discovered=service.getEntry(id(1200));
             check(discovered.discovered()&&"Awaiting discovery".equals(discovered.nickname()),
                     "Discovery must clear unknown state and preserve nickname");
+            long now = System.currentTimeMillis();
+            peers.updateLastSeen(id(4), now);
+            peers.updateLastSeen(id(5), now - 1);
+            peers.saveAddress(new PeerAddress(id(4), "2001:db8::4", 1001, null, now - 1000, new byte[]{1}));
+            peers.saveAddress(new PeerAddress(id(4), "2001:db8::4", 1002, now, now - 1000, new byte[]{2}));
+            peers.saveAddress(new PeerAddress(id(4), "2001:db8::4", 1003, null, now, new byte[]{3}));
+            peers.saveAddress(new PeerAddress(id(5), "2001:db8::5", 1001, null, now, new byte[]{4}));
+            peers.saveAddress(new PeerAddress(id(6), "2001:db8::6", 1001, null,
+                    now - PeerAddress.ADDRESS_TTL_MILLIS - 1000, new byte[]{5}));
+            peers.saveAddress(new PeerAddress(id(7), "2001:db8::7", 1001, null, now, null));
+            peers.saveAddress(new PeerAddress(id(1), "2001:db8::1", 1001, null, now, new byte[]{6}));
+            var announced = peers.findAnnouncedAddresses(id(1));
+            check(announced.size()==4, "Joined announcements exclude local, expired, unsigned and addressless peers");
+            check(announced.stream().map(row->row.address().port()).toList().equals(List.of(1003,1002,1001,1001)),
+                    "Joined announcement ordering");
+            check(announced.stream().map(row->row.peer().nodeId()).toList().equals(List.of(id(4),id(4),id(4),id(5))),
+                    "Joined address ownership");
+            var separate = peers.findAddresses(id(4));
+            for(int i=0;i<separate.size();i++) {
+                var joined=announced.get(i).address();
+                var address=separate.get(i);
+                check(joined.port()==address.port() && Objects.equals(joined.lastSuccessful(),address.lastSuccessful())
+                        && Arrays.equals(joined.signature(),address.signature()),"Joined address fields");
+            }
             System.out.println("SPARK directory and continuous scroll prefix checks passed");
         } finally {
             try(var paths=Files.walk(root)) {
