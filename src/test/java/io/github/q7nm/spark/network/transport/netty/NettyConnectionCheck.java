@@ -8,6 +8,7 @@ import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.nio.NioIoHandler;
@@ -49,13 +50,20 @@ public final class NettyConnectionCheck {
         var release = new CountDownLatch(1);
         var closed = new CountDownLatch(1);
         var closeCount = new AtomicInteger();
+        var readCount = new AtomicInteger();
         var reference = new AtomicReference<NettyPeerConnection>();
 
         try (var listener = new ServerSocket(0, 8, InetAddress.getLoopbackAddress())) {
             listener.setSoTimeout(5000);
             var channel = (SocketChannel) new Bootstrap().group(group)
                     .channel(NioSocketChannel.class).option(ChannelOption.AUTO_READ, false)
-                    .handler(new ChannelInboundHandlerAdapter())
+                    .handler(new ChannelInboundHandlerAdapter() {
+                        @Override
+                        public void channelRead(ChannelHandlerContext ctx, Object msg) {
+                            readCount.incrementAndGet();
+                            ctx.fireChannelRead(msg);
+                        }
+                    })
                     .connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), listener.getLocalPort()))
                     .sync().channel();
             try (var remote = listener.accept();
@@ -107,9 +115,13 @@ public final class NettyConnectionCheck {
                 check(entered.await(5, TimeUnit.SECONDS), "First packet not processed");
                 check("first".equals(received.poll(1, TimeUnit.SECONDS)), "First packet order");
                 check(received.isEmpty(), "Second packet bypassed first handler");
+                int readsWhileBlocked = readCount.get();
+                rawCodec.write(remote.getOutputStream(), packet("queued-during-handler"));
                 connection.setReadTimeoutMillis(200);
+                channel.eventLoop().submit(() -> {}).get(2, TimeUnit.SECONDS);
                 Thread.sleep(500);
                 check(connection.isOpen() && errors.isEmpty(), "Application work counted as read idle");
+                check(readCount.get() == readsWhileBlocked, "Socket read while previous batch was processing");
                 connection.setReadTimeoutMillis(5000);
                 check(channel.eventLoop().submit(() -> true).get(2, TimeUnit.SECONDS),
                         "I/O loop blocked by packet handler");
@@ -128,6 +140,8 @@ public final class NettyConnectionCheck {
                         "Send from packet handler did not complete");
                 check("second".equals(received.poll(5, TimeUnit.SECONDS)),
                         "Second packet lost; error=" + errors.peek() + ", open=" + connection.isOpen());
+                check("queued-during-handler".equals(received.poll(5, TimeUnit.SECONDS)),
+                        "Packet queued during handler was lost");
                 var largePayload = new ObjectMapper().createObjectNode().put("data", "x".repeat(200_000));
                 var large = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
                         "large", 0, List.of(), 0, largePayload);
@@ -142,7 +156,7 @@ public final class NettyConnectionCheck {
                 for (int i = 0; i < 32; i++)
                     check(("batch-" + i).equals(received.poll(5, TimeUnit.SECONDS)), "Batch packet order");
                 check("large".equals(received.poll(5, TimeUnit.SECONDS)), "Fragmented trailing frame lost");
-                check(statistics.snapshot().receivedFrames() == 36, "Read accounting");
+                check(statistics.snapshot().receivedFrames() == 37, "Read accounting");
                 check(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
                 check(channel.eventLoop().submit(() -> {
                     try {
