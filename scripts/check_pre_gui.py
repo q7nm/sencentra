@@ -14,7 +14,6 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PASSWORD = "spark-audit-test-password"
 TIMEOUT = 180
 MAIN = "io.github.q7nm.spark.SparkApplication"
-NODE_JVM_ARGS = []
 
 
 def wait(description, predicate, timeout=TIMEOUT):
@@ -73,7 +72,7 @@ class Node:
                    XDG_CONFIG_HOME=str(self.directory / "config"))
         with self.log.open("w", encoding="utf-8") as log:
             self.process = subprocess.Popen(
-                ["java", *NODE_JVM_ARGS, "-cp", self.classpath, MAIN, "--bind", "127.0.0.1",
+                ["java", "-cp", self.classpath, MAIN, "--bind", "127.0.0.1",
                  "--host", self.advertised_host, "--port", str(self.port)],
                 cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=log,
                 stderr=subprocess.STDOUT, text=True, encoding="utf-8")
@@ -91,9 +90,8 @@ class Node:
         if self.node_id is not None and node_id != self.node_id:
             raise AssertionError("Identity changed after restart")
         self.node_id = node_id
-        if NODE_JVM_ARGS:
-            assert "[spark] TCP transport: Netty" in self.log.read_text(encoding="utf-8"), (
-                self.name + " did not start with Netty")
+        assert "[spark] TCP transport: Netty" in self.log.read_text(encoding="utf-8"), (
+            self.name + " did not start with Netty")
         self.command("lan off")
         wait(self.name + " LAN disabled", lambda: self.scalar(
             "SELECT setting_value FROM settings WHERE setting_key='lan_discovery_enabled'") == "false")
@@ -1824,12 +1822,7 @@ def main():
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
-    parser.add_argument("--netty", action="store_true",
-                        help="Use experimental Netty TCP transport in integration-test nodes")
     args = parser.parse_args()
-    if args.netty:
-        NODE_JVM_ARGS.append("-Dspark.test.netty=true")
-        print("Integration-test node transport: Netty", flush=True)
     suites = set(args.only) if args.only else (
         select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay", "storage-maintenance", "core-hardening"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)

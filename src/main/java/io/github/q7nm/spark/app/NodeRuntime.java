@@ -21,12 +21,10 @@ import io.github.q7nm.spark.network.discovery.LanPeer;
 import io.github.q7nm.spark.network.discovery.NetworkAddresses;
 import java.net.InetAddress;
 import io.github.q7nm.spark.network.transport.PeerConnection;
-import io.github.q7nm.spark.network.transport.TcpClient;
 import io.github.q7nm.spark.network.transport.TransportDialer;
 import io.github.q7nm.spark.network.transport.ReconnectService;
 import io.github.q7nm.spark.peer.Neighbor;
 import io.github.q7nm.spark.storage.directory.NeighborStorage;
-import io.github.q7nm.spark.network.transport.TcpServer;
 import io.github.q7nm.spark.network.transport.TransportListener;
 import io.github.q7nm.spark.network.transport.netty.NettyTransport;
 import io.github.q7nm.spark.peer.PeerAnnouncementService;
@@ -399,19 +397,11 @@ public final class NodeRuntime implements AutoCloseable {
         java.util.function.Predicate<java.net.InetSocketAddress> endpointAllowed =
                 endpoint -> !NetworkAddresses.isLocalListener(endpoint.getAddress(),
                         endpoint.getPort(), bindAddress, port);
-        if (Boolean.getBoolean("spark.test.netty")) {
-            NettyTransport transport = new NettyTransport(port, bindAddress, frameCodec,
-                    packet -> {}, this::handleNetworkError, this::prepareConnection,
-                    5000, endpointAllowed);
-            this.tcpServer = transport;
-            this.tcpClient = transport;
-        } else {
-            this.tcpServer = new TcpServer(port, bindAddress, frameCodec,
-                    packet -> {}, this::handleNetworkError, this::prepareConnection);
-            this.tcpClient = new TcpClient(frameCodec,
-                    packet -> {}, this::handleNetworkError, this::prepareConnection,
-                    5000, endpointAllowed);
-        }
+        NettyTransport transport = new NettyTransport(port, bindAddress, frameCodec,
+                packet -> {}, this::handleNetworkError, this::prepareConnection,
+                5000, endpointAllowed);
+        this.tcpServer = transport;
+        this.tcpClient = transport;
 
         this.reconnectService = new ReconnectService(new NeighborStorage(databaseManager),
                 peerManager::isConnected, this::restoreNeighbor);
@@ -432,7 +422,7 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         tcpServer.start();
-        if (tcpServer instanceof NettyTransport) System.out.println("[spark] TCP transport: Netty");
+        System.out.println("[spark] TCP transport: Netty");
         if (lanEnabled) {
             try {
                 lanDiscovery.start();
