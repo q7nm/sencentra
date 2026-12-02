@@ -5,11 +5,16 @@ import io.github.q7nm.spark.messaging.model.ReceivedFileOffer;
 import io.github.q7nm.spark.storage.SettingsStorage;
 
 import java.sql.SQLException;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-public final class NotificationService {
+public final class NotificationService implements NotificationApi {
     private static final String PREFERENCES = "notification_preferences";
     private static final String MUTE_PREFIX = "notification_muted_";
     private static final int MAX_MUTED = 10000;
@@ -42,15 +47,19 @@ public final class NotificationService {
         muted=Set.copyOf(peers);
     }
 
+    @Override
     public NotificationPreferences preferences() { return preferences; }
+    @Override
     public Set<String> mutedPeers() { return muted; }
 
+    @Override
     public synchronized void configure(NotificationPreferences next) throws SQLException {
         Objects.requireNonNull(next);
         settings.saveSetting(PREFERENCES,encode(next));
         preferences=next;
     }
 
+    @Override
     public synchronized void setMuted(String peerId,boolean value) throws SQLException {
         if(!validPeer(peerId)) throw new IllegalArgumentException("Invalid notification peer");
         var next=new HashSet<>(muted);
@@ -66,6 +75,7 @@ public final class NotificationService {
         muted=Set.copyOf(next);
     }
 
+    @Override
     public void setFocusedPeer(String peerId) {
         if(peerId!=null && !validPeer(peerId))
             throw new IllegalArgumentException("Invalid focused conversation");

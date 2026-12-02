@@ -1,10 +1,10 @@
 package io.github.q7nm.spark.app;
 
-import io.github.q7nm.spark.app.notifications.NotificationService;
+import io.github.q7nm.spark.app.notifications.NotificationApi;
 import io.github.q7nm.spark.app.privacy.PrivacyService;
 import io.github.q7nm.spark.app.profile.ProfileCache;
 import io.github.q7nm.spark.app.profile.ProfileDetails;
-import io.github.q7nm.spark.app.profile.ProfileService;
+import io.github.q7nm.spark.app.profile.ProfileApi;
 import io.github.q7nm.spark.backup.BackupApi;
 import io.github.q7nm.spark.config.NetworkPreferences;
 import io.github.q7nm.spark.network.discovery.LanPeer;
@@ -80,13 +80,13 @@ public interface NodeApi {
 
     ProfileCache.Observation observePeerProfile(String peerId);
 
-    ProfileService getProfileService();
+    ProfileApi getProfileService();
 
     String getProfileName() throws SQLException;
 
     String getPeerLabel(String peerId) throws SQLException;
 
-    ContactService getContactService();
+    ContactApi getContactService();
 
     NetworkStatistics.Snapshot getNetworkStatistics();
 
@@ -106,7 +106,7 @@ public interface NodeApi {
 
     CompletableFuture<Boolean> probeRoute(String destinationId, int rank) throws IOException;
 
-    NotificationService getNotificationService();
+    NotificationApi getNotificationService();
 
     Runnable subscribe(Consumer<AppEvent> listener);
 

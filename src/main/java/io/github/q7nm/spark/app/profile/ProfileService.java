@@ -5,7 +5,11 @@ import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
 import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.SettingsStorage;
 
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
@@ -13,7 +17,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Objects;
 
-public final class ProfileService {
+public final class ProfileService implements ProfileApi {
     public static final String SETTING="profile_details_v1";
     private final String nodeId;
     private final SettingsStorage settings;
@@ -32,13 +36,16 @@ public final class ProfileService {
         current=stored.isEmpty()?ProfileDetails.defaults():decodeStored(stored.get());
     }
 
+    @Override
     public synchronized ProfileDetails get() { return current; }
 
+    @Override
     public synchronized ProfileDetails updateText(String description,String status,ProfileDetails.Visibility visibility)
             throws SQLException,IOException,GeneralSecurityException {
         return save(new ProfileDetails(description,status,current.avatar(),visibility,nextRevision()));
     }
 
+    @Override
     public synchronized ProfileDetails importAvatar(Path path)
             throws SQLException,IOException,GeneralSecurityException {
         byte[] image=ImageCompression.profileAvatar(path);
@@ -47,6 +54,7 @@ public final class ProfileService {
         } finally { Arrays.fill(image,(byte)0); }
     }
 
+    @Override
     public synchronized ProfileDetails clearAvatar() throws SQLException,IOException,GeneralSecurityException {
         return save(new ProfileDetails(current.description(),current.status(),null,current.visibility(),nextRevision()));
     }

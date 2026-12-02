@@ -6,7 +6,7 @@ import io.github.q7nm.spark.app.notifications.NotificationNotice;
 import java.io.IOException;
 import java.util.Arrays;
 import io.github.q7nm.spark.gui.widgets.AvatarImages;
-import io.github.q7nm.spark.app.notifications.NotificationService;
+import io.github.q7nm.spark.app.notifications.NotificationApi;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.*;
@@ -18,7 +18,7 @@ public final class DesktopNotifications implements AutoCloseable {
         default void close() {}
     }
 
-    private final NotificationService policy;
+    private final NotificationApi policy;
     private final NodeApi runtime;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(16),task -> {
