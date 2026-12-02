@@ -14,7 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** One bounded, asynchronous route snapshot for the chat header and visible contact page. */
+/** One bounded, asynchronous route snapshot for the chat header and visible sidebar page. */
 final class ChatRouteIndicator {
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -23,7 +23,7 @@ final class ChatRouteIndicator {
     private final ChatSidebar sidebar;
     private final AtomicBoolean dirty=new AtomicBoolean();
     private String selected;
-    private List<String> contacts=List.of();
+    private List<String> visiblePeers=List.of();
     private Map<String,ConnectionRoute> states=Map.of();
     private long generation;
     private boolean pending;
@@ -43,10 +43,10 @@ final class ChatRouteIndicator {
         tick();
     }
 
-    void contacts(List<String> peers){
+    void visiblePeers(List<String> peers){
         List<String> next=List.copyOf(peers);
-        if(!contacts.equals(next)){
-            contacts=next;
+        if(!visiblePeers.equals(next)){
+            visiblePeers=next;
             generation++;
             invalidate();
         }
@@ -59,7 +59,7 @@ final class ChatRouteIndicator {
 
     void tick(){
         if(closed.get()||pending||!dirty.getAndSet(false))return;
-        var ids=new LinkedHashSet<>(contacts);
+        var ids=new LinkedHashSet<>(visiblePeers);
         if(selected!=null)ids.add(selected);
         if(ids.isEmpty()){states=Map.of();return;}
         long expected=generation;

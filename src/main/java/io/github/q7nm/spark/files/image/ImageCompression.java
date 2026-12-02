@@ -28,6 +28,9 @@ public final class ImageCompression {
     public static final int MAX_INPUT_BYTES = 32 * 1024 * 1024;
     public static final int MAX_PIXELS = 16_000_000;
     public static final int MAX_DIMENSION = 16_384;
+    private static final int MAX_AVATAR_INPUT_BYTES = 64 * 1024 * 1024;
+    private static final long MAX_AVATAR_INPUT_PIXELS = 100_000_000L;
+    private static final int MAX_AVATAR_INPUT_DIMENSION = 32_768;
     public static final int MAX_EDGE = 2048;
     public static final float JPEG_QUALITY = 0.80f;
 
@@ -93,18 +96,19 @@ public final class ImageCompression {
     }
 
     public static byte[] profileAvatar(Path source) throws IOException {
-        if (!Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS) || Files.size(source)>MAX_INPUT_BYTES)
-            throw new IOException("Avatar must be a regular PNG or JPEG file of at most 32 MiB");
+        if (!Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS) || Files.size(source)>MAX_AVATAR_INPUT_BYTES)
+            throw new IOException("Choose a regular PNG, JPEG or SVG file of at most 64 MiB.");
         byte[] input;
         try(var stream=Files.newInputStream(source,LinkOption.NOFOLLOW_LINKS)) {
-            input=stream.readNBytes(MAX_INPUT_BYTES+1);
+            input=stream.readNBytes(MAX_AVATAR_INPUT_BYTES+1);
         }
         try {
-            if(input.length>MAX_INPUT_BYTES) throw new IOException("Avatar exceeds input limit");
-            Format format=inspect(input);
-            BufferedImage decoded=decode(input,format.name());
+            if(input.length==0||input.length>MAX_AVATAR_INPUT_BYTES) throw new IOException("Avatar exceeds input limit");
+            boolean raster=isRaster(input);
+            Format format=raster?inspect(input,true):new Format("svg",1);
+            BufferedImage decoded=raster?decode(input,format.name(),true):SvgAvatarRenderer.render(input);
             try {
-                for(int edge=256;edge>=32;edge/=2) {
+                for(int edge:new int[]{256,224,192,160,128,96,64,32}) {
                     BufferedImage scaled=scale(decoded,edge);
                     try {
                         BufferedImage oriented=orient(scaled,format.orientation());
@@ -140,15 +144,24 @@ public final class ImageCompression {
         decoded.flush();
     }
 
+    private static boolean isRaster(byte[] data){
+        return data.length>=8&&Arrays.equals(data,0,8,new byte[]{(byte)137,80,78,71,13,10,26,10},0,8)
+                ||data.length>=2&&u8(data,0)==255&&u8(data,1)==216;
+    }
+
     private static Format inspect(byte[] data) throws IOException {
+        return inspect(data,false);
+    }
+
+    private static Format inspect(byte[] data,boolean avatarImport) throws IOException {
         if(data.length>=8 && Arrays.equals(data,0,8,new byte[]{(byte)137,80,78,71,13,10,26,10},0,8))
-            return new Format("png",pngOrientation(data));
+            return new Format("png",pngOrientation(data,avatarImport));
         if(data.length>=4 && u8(data,0)==255 && u8(data,1)==216)
             return new Format("jpeg",jpegOrientation(data));
         throw new IOException("Compression supports static JPEG and PNG only; use original mode");
     }
 
-    private static int pngOrientation(byte[] data) throws IOException {
+    private static int pngOrientation(byte[] data,boolean avatarImport) throws IOException {
         var buffer=ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN);
         int pos=8, orientation=1;
         boolean exif=false, end=false, first=true, imageData=false;
@@ -162,7 +175,7 @@ public final class ImageCompression {
                 throw new IOException("Invalid PNG checksum");
             if(first) {
                 if(type!=0x49484452 || count!=13) throw new IOException("Invalid PNG header");
-                validateDimensions(buffer.getInt(offset),buffer.getInt(offset+4));
+                validateDimensions(buffer.getInt(offset),buffer.getInt(offset+4),avatarImport);
                 first=false;
             } else if(type==0x49484452) throw new IOException("Duplicate PNG header");
             if(type==0x6163544c || type==0x6663544c || type==0x66644154)
@@ -250,12 +263,18 @@ public final class ImageCompression {
 
     private static int u8(byte[] data,int index) { return Byte.toUnsignedInt(data[index]); }
 
-    private static void validateDimensions(int width,int height) throws IOException {
-        if(width<=0 || height<=0 || width>MAX_DIMENSION || height>MAX_DIMENSION
-                || (long)width*height>MAX_PIXELS) throw new IOException("Image dimensions exceed compression limits");
+    private static void validateDimensions(int width,int height,boolean avatarImport) throws IOException {
+        int edge=avatarImport?MAX_AVATAR_INPUT_DIMENSION:MAX_DIMENSION;
+        long pixels=avatarImport?MAX_AVATAR_INPUT_PIXELS:MAX_PIXELS;
+        if(width<=0 || height<=0 || width>edge || height>edge || (long)width*height>pixels)
+            throw new IOException("Image dimensions exceed compression limits");
     }
 
     private static BufferedImage decode(byte[] input,String format) throws IOException {
+        return decode(input,format,false);
+    }
+
+    private static BufferedImage decode(byte[] input,String format,boolean avatarImport) throws IOException {
         try(var stream=new MemoryCacheImageInputStream(new ByteArrayInputStream(input))) {
             var readers=ImageIO.getImageReadersByFormatName(format);
             if(!readers.hasNext()) throw new IOException("Image decoder unavailable");
@@ -263,12 +282,15 @@ public final class ImageCompression {
             try {
                 reader.setInput(stream,true,true);
                 int width=reader.getWidth(0),height=reader.getHeight(0);
-                validateDimensions(width,height);
+                validateDimensions(width,height,avatarImport);
                 boolean[] warning={false};
                 reader.addIIOReadWarningListener((source,message)->warning[0]=true);
                 ImageReadParam param=reader.getDefaultReadParam();
+                int step=avatarImport?Math.max(1,(Math.max(width,height)+1023)/1024):1;
+                if(step>1)param.setSourceSubsampling(step,step,0,0);
                 BufferedImage image=reader.read(0,param);
-                if(image==null || warning[0] || image.getWidth()!=width || image.getHeight()!=height) {
+                if(image==null || warning[0] || image.getWidth()!=(width+step-1)/step
+                        || image.getHeight()!=(height+step-1)/step) {
                     if(image!=null) image.flush();
                     throw new IOException("Invalid or incomplete image");
                 }

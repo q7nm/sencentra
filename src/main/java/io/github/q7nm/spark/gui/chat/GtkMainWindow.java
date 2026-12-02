@@ -384,7 +384,7 @@ public final class GtkMainWindow {
         offset = 0;
         sidebar.mode(mode.name(),changed);
         if(changed){
-            chatRoute.contacts(List.of());
+            chatRoute.visiblePeers(List.of());
             sidebar.select(selected);
         }
         refresh();
@@ -587,8 +587,7 @@ public final class GtkMainWindow {
             if(actionPending||choosingFile||confirmationOpen||mode!=request.mode())return;
             select(row);
         });
-        chatRoute.contacts(request.mode()==Mode.CONTACTS
-                ?snapshot.rows().stream().map(Row::peerId).toList():List.of());
+        chatRoute.visiblePeers(snapshot.rows().stream().map(Row::peerId).toList());
 
         if(last==null||lastRequest==null||!Objects.equals(lastRequest.peerId(),request.peerId())
                 ||!last.history().equals(snapshot.history())||!last.operations().equals(snapshot.operations()))

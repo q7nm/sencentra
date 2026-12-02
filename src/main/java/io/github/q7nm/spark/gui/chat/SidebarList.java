@@ -32,11 +32,12 @@ final class SidebarList {
     private boolean initialized;
 
     private static final class Slot {
-        final SidebarRow row=new SidebarRow();
+        final SidebarRow row;
         final Revealer wrapper=new Revealer();
         boolean retiring;
         long generation;
-        Slot(){
+        Slot(boolean contact){
+            row=new SidebarRow(contact);
             wrapper.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
             wrapper.setTransitionDuration(GtkMotion.PAGE);
             Box spacing=new Box(Orientation.VERTICAL,0);
@@ -68,7 +69,6 @@ final class SidebarList {
         }
     }
     void updateConnections(Map<String,ConnectionRoute> states){
-        if(!"CONTACTS".equals(mode))return;
         for(var entry:views.entrySet()){
             Slot slot=entry.getValue();
             if(!slot.retiring)slot.row.connection(states.get(entry.getKey()));
@@ -102,7 +102,7 @@ final class SidebarList {
         for(Row row:data){
             Slot slot=views.get(row.peerId());
             if(slot==null){
-                slot=new Slot();
+                slot=new Slot("CONTACTS".equals(mode));
                 views.put(row.peerId(),slot);
                 if(!initialized||!rows.getMapped()){
                     slot.wrapper.setTransitionDuration(0);

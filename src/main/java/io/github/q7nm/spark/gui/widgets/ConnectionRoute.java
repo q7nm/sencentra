@@ -3,6 +3,7 @@ package io.github.q7nm.spark.gui.widgets;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.routing.Route;
 import org.gnome.gtk.Label;
+import org.gnome.gtk.Widget;
 
 import java.util.List;
 
@@ -54,10 +55,14 @@ public record ConnectionRoute(Kind kind, List<String> path) {
 
     public void apply(Label label){
         UiUpdates.text(label,caption());
-        UiUpdates.css(label,"dim-label",kind==Kind.UNKNOWN);
-        UiUpdates.css(label,"success",kind==Kind.DIRECT);
-        UiUpdates.css(label,"warning",kind==Kind.RELAYED);
-        UiUpdates.css(label,"error",kind==Kind.NONE);
+        applyStyle(label);
         UiUpdates.tooltip(label,explanation());
+    }
+
+    public void applyStyle(Widget widget){
+        UiUpdates.css(widget,"dim-label",kind==Kind.UNKNOWN);
+        UiUpdates.css(widget,"success",kind==Kind.DIRECT);
+        UiUpdates.css(widget,"warning",kind==Kind.RELAYED);
+        UiUpdates.css(widget,"error",kind==Kind.NONE);
     }
 }

@@ -243,7 +243,8 @@ final class ChatSidebar {
     }
 
     void updateConnections(Map<String,ConnectionRoute> states){
-        if("CONTACTS".equals(currentMode))lists.get("CONTACTS").updateConnections(states);
+        SidebarList list=lists.get(currentMode);
+        if(list!=null)list.updateConnections(states);
     }
 
     private static void selectedClass(Button button,boolean selected){
@@ -278,6 +279,12 @@ final class ChatSidebar {
                 .spark-chat-sidebar .spark-unread {
                     background-color: #4879c5; color: white; border-radius: 10px;
                     padding: 2px 7px; font-size: 0.86em; font-weight: bold;
+                }
+                .spark-chat-sidebar .spark-connection-dot {
+                    background-color: currentColor;
+                    border: 2px solid @window_bg_color;
+                    border-radius: 999px;
+                    min-width: 9px; min-height: 9px;
                 }
                 .spark-chat-sidebar entry { border-radius: 8px; padding: 5px 8px; }
                 """);

@@ -21,6 +21,39 @@ public final class ProfileCheck {
         if(!value) throw new AssertionError(message);
     }
 
+    private static void checkAvatarImports(Path root) throws Exception {
+        Path large=root.resolve("large-avatar.png");
+        BufferedImage photo=new BufferedImage(4200,4100,BufferedImage.TYPE_INT_RGB);
+        photo.setRGB(2100,2050,0xffffff);
+        check(ImageIO.write(photo,"png",large.toFile()),"Large PNG writer");
+        photo.flush();
+        byte[] resized=ImageCompression.profileAvatar(large);
+        ImageCompression.validateProfileAvatar(resized);
+        BufferedImage small=ImageIO.read(new ByteArrayInputStream(resized));
+        check(small.getWidth()<=256&&small.getHeight()<=256,"Large avatar resized");
+        small.flush();
+        Path svg=Files.writeString(root.resolve("avatar.svg"),"""
+                <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+                  <circle cx="32" cy="32" r="30" fill="#6699cc"/>
+                </svg>
+                """);
+        byte[] raster=ImageCompression.profileAvatar(svg);
+        ImageCompression.validateProfileAvatar(raster);
+        BufferedImage icon=ImageIO.read(new ByteArrayInputStream(raster));
+        check(icon.getColorModel().hasAlpha()&&(icon.getRGB(128,128)&0x00ffffff)==0x6699cc,
+                "SVG rendered with color and alpha");
+        icon.flush();
+        for(String invalidSvg:List.of(
+                "<!DOCTYPE svg [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><svg xmlns='http://www.w3.org/2000/svg'>&x;</svg>",
+                "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
+                "<svg xmlns='http://www.w3.org/2000/svg'><image href='file:///etc/passwd'/></svg>",
+                "<svg xmlns='http://www.w3.org/2000/svg'><style>@import 'https://example.com/a.css';</style></svg>")){
+            Files.writeString(svg,invalidSvg);
+            try{ImageCompression.profileAvatar(svg);throw new AssertionError("Unsafe SVG accepted");}
+            catch(IOException expected){}
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Path root=Files.createTempDirectory("spark-profile-check-");
         char[] password="profile-password".toCharArray();
@@ -41,6 +74,7 @@ public final class ProfileCheck {
                 throw new AssertionError("Oversized text accepted");
             } catch(IllegalArgumentException expected) {}
             check(service.get().revision()==text.revision(),"Invalid update changed revision");
+            checkAvatarImports(root);
             var image=new BufferedImage(640,480,BufferedImage.TYPE_INT_ARGB);
             var random=new Random(42);
             for(int y=0;y<480;y++) for(int x=0;x<640;x++) image.setRGB(x,y,random.nextInt());

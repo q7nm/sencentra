@@ -5,6 +5,7 @@ import io.github.q7nm.spark.app.profile.ProfileDetails;
 import io.github.q7nm.spark.gui.widgets.*;
 import org.gnome.gtk.*;
 import java.net.URI;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
@@ -164,10 +165,12 @@ final class ProfileEditor {
         changed.run();panel.status.setText(message);
     }
 
+    private record AvatarImport(Self saved,String error){}
+
     private void choosePhoto(){
         if(panel.busy||panel.closed)return;
         FileDialog dialog=new FileDialog();
-        dialog.setTitle("Choose PNG or JPEG");dialog.setModal(true);
+        dialog.setTitle("Choose PNG, JPEG or SVG");dialog.setModal(true);
         panel.busy=true;panel.body.setSensitive(false);
         dialog.open(panel.window,null,result->{
             Path selected=null;
@@ -181,7 +184,14 @@ final class ProfileEditor {
             panel.busy=false;panel.body.setSensitive(true);
             if(selected==null||panel.closed)return;
             Path path=selected;
-            panel.run(()->{runtime.getProfileService().importAvatar(path);return read();},saved->accept(saved,"Photo saved."));
+            panel.run(()->{
+                try{runtime.getProfileService().importAvatar(path);}
+                catch(IOException error){return new AvatarImport(null,error.getMessage());}
+                return new AvatarImport(read(),null);
+            },resultValue->{
+                if(resultValue.saved()!=null)accept(resultValue.saved(),"Photo saved.");
+                else panel.status.setText(resultValue.error()==null?"Could not import image.":resultValue.error());
+            });
         });
     }
 }

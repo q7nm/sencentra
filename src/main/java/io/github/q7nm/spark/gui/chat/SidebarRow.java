@@ -12,6 +12,7 @@ import org.gnome.gtk.Button;
 import org.gnome.gtk.Image;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Overlay;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.pango.EllipsizeMode;
@@ -24,15 +25,30 @@ import java.util.function.Consumer;
 final class SidebarRow {
     final Button button=new Button();
     private final AvatarView avatar=new AvatarView(44);
+    private final Label connectionDot=new Label("");
+    private final boolean contact;
     final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
     final Image pin=SparkIcons.create(SparkIcons.Kind.PIN,14);
     private final Revealer unreadReveal=new Revealer();
     private Row row;
     private Consumer<Row> action;
-    SidebarRow(){
+    SidebarRow(boolean contact){
+        this.contact=contact;
         button.addCssClass("spark-sidebar-row");button.setHexpand(true);
         Box content=new Box(Orientation.HORIZONTAL,10);
-        content.append(avatar.widget());
+        if(contact)content.append(avatar.widget());
+        else{
+            Overlay portrait=new Overlay();
+            portrait.setChild(avatar.widget());
+            portrait.setHalign(Align.CENTER);portrait.setValign(Align.CENTER);
+            connectionDot.addCssClass("spark-connection-dot");
+            connectionDot.setHalign(Align.END);connectionDot.setValign(Align.END);
+            connectionDot.setCanTarget(false);
+            connectionDot.setVisible(false);
+            portrait.addOverlay(connectionDot);
+            portrait.setMeasureOverlay(connectionDot,false);
+            content.append(portrait);
+        }
         Box labels=new Box(Orientation.VERTICAL,5);labels.setHexpand(true);
         Box upper=new Box(Orientation.HORIZONTAL,6);
         compact(title);title.setHexpand(true);title.addCssClass("heading");upper.append(title);
@@ -66,9 +82,16 @@ final class SidebarRow {
     }
 
     void connection(ConnectionRoute state){
-        detail.addCssClass("caption");
-        if(state==null)ConnectionRoute.applyUnknown(detail,"Checking…");
-        else state.apply(detail);
+        if(contact){
+            detail.addCssClass("caption");
+            if(state==null)ConnectionRoute.applyUnknown(detail,"Checking…");
+            else state.apply(detail);
+        }else{
+            UiUpdates.visible(connectionDot,state!=null&&state.kind()!=ConnectionRoute.Kind.UNKNOWN);
+            if(state!=null&&state.kind()!=ConnectionRoute.Kind.UNKNOWN)state.applyStyle(connectionDot);
+            if(row!=null)UiUpdates.tooltip(button,row.label()+"\n"+row.peerId()+"\n"+
+                    (state==null?"Checking…":state.caption()));
+        }
     }
 
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm");
