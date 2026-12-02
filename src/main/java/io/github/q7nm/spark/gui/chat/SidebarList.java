@@ -1,15 +1,24 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.widgets.ConnectionRoute;
 
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Widget;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -58,6 +67,14 @@ final class SidebarList {
             UiUpdates.css(entry.getValue().row.button,"spark-selected",Objects.equals(peer,entry.getKey()));
         }
     }
+    void updateConnections(Map<String,ConnectionRoute> states){
+        if(!"CONTACTS".equals(mode))return;
+        for(var entry:views.entrySet()){
+            Slot slot=entry.getValue();
+            if(!slot.retiring)slot.row.connection(states.get(entry.getKey()));
+        }
+    }
+
     private void retire(String id,Slot slot){
         if(slot.retiring)return;
         if(!rows.getMapped()){

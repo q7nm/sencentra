@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.widgets.ConnectionRoute;
 
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
@@ -241,6 +242,10 @@ final class ChatSidebar {
         }
     }
 
+    void updateConnections(Map<String,ConnectionRoute> states){
+        if("CONTACTS".equals(currentMode))lists.get("CONTACTS").updateConnections(states);
+    }
+
     private static void selectedClass(Button button,boolean selected){
         UiUpdates.css(button,"spark-selected",selected);
     }
@@ -274,7 +279,6 @@ final class ChatSidebar {
                     background-color: #4879c5; color: white; border-radius: 10px;
                     padding: 2px 7px; font-size: 0.86em; font-weight: bold;
                 }
-                .spark-chat-sidebar .spark-connected { color: #438d67; }
                 .spark-chat-sidebar entry { border-radius: 8px; padding: 5px 8px; }
                 """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);

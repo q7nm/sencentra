@@ -141,7 +141,7 @@ public final class GtkMainWindow {
         this.header = header;
         this.session = session;
         this.runtime = session.runtime();
-        this.chatRoute = new ChatRouteIndicator(runtime, worker, closed, chatHeader.connection);
+        this.chatRoute = new ChatRouteIndicator(runtime, worker, closed, chatHeader.connection, sidebar);
         this.worker = worker;
         this.panels = new GtkPanels(window, runtime, worker, this::refresh);
         this.globalSearch = new GlobalSearchPage(window,runtime,worker,closed,this::closeGlobalSearch,
@@ -383,7 +383,10 @@ public final class GtkMainWindow {
         mode = nextMode;
         offset = 0;
         sidebar.mode(mode.name(),changed);
-        if(changed)sidebar.select(selected);
+        if(changed){
+            chatRoute.contacts(List.of());
+            sidebar.select(selected);
+        }
         refresh();
     }
 
@@ -526,8 +529,7 @@ public final class GtkMainWindow {
         if (request.mode() == Mode.CONTACTS) {
             List<DirectoryEntry> found = runtime.getContactService().getContacts(request.query(), PAGE_SIZE + 1, request.offset());
             entries = found.stream().<Row>map(entry -> new Row(entry.nodeId(), entry.label(),
-                    entry.directlyConnected() ? "Directly connected" : entry.discovered() ? "Contact" : "Not yet discovered",
-                    0,false,0,entry.directlyConnected(),avatars.peer(runtime,entry.nodeId(),entry.label()))).toList();
+                    "Checking…",0,false,0,false,avatars.peer(runtime,entry.nodeId(),entry.label()))).toList();
         } else {
             List<ConversationSummary> found = runtime.getChatService().getConversations(
                     PAGE_SIZE + 1, request.offset(), request.mode() == Mode.ARCHIVE);
@@ -585,6 +587,8 @@ public final class GtkMainWindow {
             if(actionPending||choosingFile||confirmationOpen||mode!=request.mode())return;
             select(row);
         });
+        chatRoute.contacts(request.mode()==Mode.CONTACTS
+                ?snapshot.rows().stream().map(Row::peerId).toList():List.of());
 
         if(last==null||lastRequest==null||!Objects.equals(lastRequest.peerId(),request.peerId())
                 ||!last.history().equals(snapshot.history())||!last.operations().equals(snapshot.operations()))

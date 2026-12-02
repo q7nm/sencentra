@@ -1,11 +1,19 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.widgets.ConnectionRoute;
 
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Image;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.pango.EllipsizeMode;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -53,9 +61,14 @@ final class SidebarRow {
         UiUpdates.visible(pin,value.pinned());
         if(value.unread()>0)UiUpdates.text(unread,value.unread()>999?"999+":Long.toString(value.unread()));
         UiUpdates.reveal(unreadReveal,value.unread()>0);
-        UiUpdates.css(detail,"spark-connected",value.connected());
         UiUpdates.tooltip(button,value.label()+"\n"+value.peerId());
         avatar.setImage(value.avatar());
+    }
+
+    void connection(ConnectionRoute state){
+        detail.addCssClass("caption");
+        if(state==null)ConnectionRoute.applyUnknown(detail,"Checking…");
+        else state.apply(detail);
     }
 
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm");

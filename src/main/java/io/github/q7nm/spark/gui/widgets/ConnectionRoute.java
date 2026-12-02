@@ -8,7 +8,7 @@ import java.util.List;
 
 /** Local observation, not a proof of end-to-end availability or a message trace. */
 public record ConnectionRoute(Kind kind, List<String> path) {
-    public enum Kind { DIRECT, RELAYED, NONE }
+    public enum Kind { DIRECT, RELAYED, NONE, UNKNOWN }
 
     public ConnectionRoute {
         path=List.copyOf(path);
@@ -29,6 +29,7 @@ public record ConnectionRoute(Kind kind, List<String> path) {
             case DIRECT -> "Direct connection";
             case RELAYED -> "Relayed connection";
             case NONE -> "No connection";
+            case UNKNOWN -> "Connection unknown";
         };
     }
 
@@ -36,14 +37,24 @@ public record ConnectionRoute(Kind kind, List<String> path) {
         return switch(kind){
             case DIRECT -> "An authenticated direct link is available.";
             case RELAYED -> "Preferred known route; the first hop is connected. The complete path may change.";
+            case UNKNOWN -> "Connection information unavailable.";
             case NONE -> path.isEmpty()?"No known route. Offline delivery may still be possible."
                     :"Cached route; its first hop is unavailable. Offline delivery may still be possible.";
         };
     }
 
+    public static void applyUnknown(Label label,String text){
+        UiUpdates.text(label,text);
+        UiUpdates.css(label,"success",false);
+        UiUpdates.css(label,"warning",false);
+        UiUpdates.css(label,"error",false);
+        UiUpdates.css(label,"dim-label",true);
+        UiUpdates.tooltip(label,text);
+    }
+
     public void apply(Label label){
         UiUpdates.text(label,caption());
-        UiUpdates.css(label,"dim-label",false);
+        UiUpdates.css(label,"dim-label",kind==Kind.UNKNOWN);
         UiUpdates.css(label,"success",kind==Kind.DIRECT);
         UiUpdates.css(label,"warning",kind==Kind.RELAYED);
         UiUpdates.css(label,"error",kind==Kind.NONE);
