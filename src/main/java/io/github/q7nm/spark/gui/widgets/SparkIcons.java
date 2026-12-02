@@ -18,7 +18,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class SparkIcons {
-    public enum Kind { NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR, PAPERCLIP, SEND, SAVE_EDIT, DOCUMENT }
+    public enum Kind { APPEARANCE, NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR, PAPERCLIP, SEND, SAVE_EDIT, DOCUMENT }
     private static final Map<Kind,Texture> CACHE=new HashMap<>();
     private SparkIcons() {}
 
@@ -50,6 +50,13 @@ public final class SparkIcons {
                     kind==Kind.SEND||kind==Kind.SAVE_EDIT?0xffffff:0x858c97));
             g.setStroke(new BasicStroke(1.9f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
             switch(kind) {
+                case APPEARANCE -> {
+                    g.draw(new Ellipse2D.Double(7,7,10,10));
+                    line(g,12,2,12,4);line(g,12,20,12,22);
+                    line(g,2,12,4,12);line(g,20,12,22,12);
+                    line(g,5,5,6,6);line(g,18,18,19,19);
+                    line(g,5,19,6,18);line(g,18,6,19,5);
+                }
                 case NETWORK -> {
                     round(g,3,3,18,12,2);line(g,12,15,12,20);line(g,7,20,17,20);
                 }

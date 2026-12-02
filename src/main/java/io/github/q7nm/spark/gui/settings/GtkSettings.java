@@ -14,7 +14,6 @@ import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
-import org.gnome.gtk.Image;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import java.util.LinkedHashMap;
@@ -34,7 +33,7 @@ public final class GtkSettings {
     public void show() {
         clear(panel.navigation);
         sections.clear();
-        add("Appearance",Image.fromIconName("weather-clear-symbolic"),new AppearanceSettingsPage(form)::show);
+        add("Appearance",SparkIcons.Kind.APPEARANCE,new AppearanceSettingsPage(form)::show);
         add("Network",SparkIcons.Kind.NETWORK,new NetworkSettingsPage(form)::show);
         add("Privacy",SparkIcons.Kind.PRIVACY,new PrivacySettingsPage(form)::show);
         add("Notifications",SparkIcons.Kind.BELL,new NotificationsSettingsPage(form)::show);
@@ -45,15 +44,13 @@ public final class GtkSettings {
         select(sections.keySet().iterator().next());
     }
     private void add(String title,SparkIcons.Kind kind,Runnable page) {
-        add(title,SparkIcons.create(kind),page);
-    }
-    private void add(String title,Image icon,Runnable page) {
+
         Button button=new Button();
         Label caption=label(title);
         caption.setXalign(0);
         caption.setHexpand(true);
         Box row=new Box(Orientation.HORIZONTAL,10);
-        row.append(icon);
+        row.append(SparkIcons.create(kind));
         row.append(caption);
         button.setChild(row);
         button.setHexpand(true);
