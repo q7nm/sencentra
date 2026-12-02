@@ -5,7 +5,7 @@ import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.routing.Route;
-import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import io.github.q7nm.spark.messaging.model.ConversationState;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -55,9 +55,9 @@ public interface ChatApi {
 
     CompletionStage<Integer> clearHistory(String peerId,boolean confirmed);
 
-    CompletionStage<Void> setConversationState(String peerId, MessageStorage.ConversationState state);
+    CompletionStage<Void> setConversationState(String peerId, ConversationState state);
 
-    MessageStorage.ConversationState conversationState(String peerId) throws SQLException;
+    ConversationState conversationState(String peerId) throws SQLException;
 
     long archivedUnreadCount() throws SQLException;
 

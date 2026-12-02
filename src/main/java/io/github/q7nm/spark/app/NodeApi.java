@@ -2,7 +2,7 @@ package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.app.notifications.NotificationApi;
 import io.github.q7nm.spark.app.privacy.PrivacyService;
-import io.github.q7nm.spark.app.profile.ProfileCache;
+import io.github.q7nm.spark.app.profile.ProfileObservation;
 import io.github.q7nm.spark.app.profile.ProfileDetails;
 import io.github.q7nm.spark.app.profile.ProfileApi;
 import io.github.q7nm.spark.backup.BackupApi;
@@ -78,7 +78,7 @@ public interface NodeApi {
 
     Optional<ProfileDetails> getCachedPeerProfile(String peerId);
 
-    ProfileCache.Observation observePeerProfile(String peerId);
+    ProfileObservation observePeerProfile(String peerId);
 
     ProfileApi getProfileService();
 

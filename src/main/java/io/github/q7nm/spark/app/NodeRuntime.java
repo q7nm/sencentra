@@ -5,7 +5,7 @@ import io.github.q7nm.spark.app.notifications.NotificationService;
 import io.github.q7nm.spark.app.offline.OfflineDeliveryService;
 import io.github.q7nm.spark.app.offline.OfflineInboxService;
 import io.github.q7nm.spark.app.privacy.PrivacyService;
-import io.github.q7nm.spark.app.profile.ProfileCache;
+import io.github.q7nm.spark.app.profile.ProfileObservation;
 import io.github.q7nm.spark.app.profile.ProfileCacheStorage;
 import io.github.q7nm.spark.app.profile.ProfileDetails;
 import io.github.q7nm.spark.app.profile.ProfileExchange;
@@ -733,7 +733,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     }
 
     @Override
-    public ProfileCache.Observation observePeerProfile(String peerId) {
+    public ProfileObservation observePeerProfile(String peerId) {
         return profileExchange.observe(peerId);
     }
 

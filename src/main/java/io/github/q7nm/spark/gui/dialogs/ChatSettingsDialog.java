@@ -4,7 +4,7 @@ import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.gui.widgets.*;
 import io.github.q7nm.spark.peer.DirectoryEntry;
-import io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState;
+import io.github.q7nm.spark.messaging.model.ConversationState;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.util.concurrent.ExecutorService;

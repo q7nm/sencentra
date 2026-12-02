@@ -18,7 +18,7 @@ import io.github.q7nm.spark.security.vault.*;
 import io.github.q7nm.spark.storage.*;
 import io.github.q7nm.spark.storage.directory.*;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
-import io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState;
+import io.github.q7nm.spark.messaging.model.ConversationState;
 import java.nio.file.*;
 import java.util.*;
 

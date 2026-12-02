@@ -14,7 +14,7 @@ import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
 import io.github.q7nm.spark.security.session.E2ESessionCoordinator;
-import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import io.github.q7nm.spark.messaging.model.ConversationState;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -450,13 +450,13 @@ public final class ChatService implements ChatApi, AutoCloseable {
 
     @Override
     public CompletionStage<Void> setConversationState(String peerId,
-            MessageStorage.ConversationState state) {
+            ConversationState state) {
         validateNodeId(peerId);
         return submitHistory(()->{ messagingService.setConversationState(peerId,state);return null; });
     }
 
     @Override
-    public MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
+    public ConversationState conversationState(String peerId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.conversationState(peerId);
     }

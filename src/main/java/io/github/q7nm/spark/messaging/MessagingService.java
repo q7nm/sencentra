@@ -30,6 +30,7 @@ import io.github.q7nm.spark.security.offline.OfflineReceipt;
 import io.github.q7nm.spark.app.privacy.PrivacyService;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.security.session.SessionKeys;
+import io.github.q7nm.spark.messaging.model.ConversationState;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import io.github.q7nm.spark.storage.directory.PeerStorage;
 
@@ -933,13 +934,13 @@ public class MessagingService {
         return List.copyOf(conversations);
     }
 
-    public synchronized void setConversationState(String peerId,MessageStorage.ConversationState state) throws SQLException {
+    public synchronized void setConversationState(String peerId,ConversationState state) throws SQLException {
         validateConversationPeer(peerId);
         messageStorage.setConversationState(identity.nodeId(),peerId,state);
         notifyConversationsChanged();
     }
 
-    public MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
+    public ConversationState conversationState(String peerId) throws SQLException {
         validateConversationPeer(peerId);
         return messageStorage.conversationState(peerId);
     }

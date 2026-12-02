@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.gui.widgets;
 
 import io.github.q7nm.spark.app.NodeApi;
-import io.github.q7nm.spark.app.profile.ProfileCache;
+import io.github.q7nm.spark.app.profile.ProfileObservation;
 
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -24,7 +24,7 @@ public final class PeerAvatarCache {
         return peer(peer,label,runtime.observePeerProfile(peer));
     }
 
-    public byte[] peer(String peer,String label,ProfileCache.Observation observation) {
+    public byte[] peer(String peer,String label,ProfileObservation observation) {
         var profile=observation.details().orElse(null);
         Cached previous=cache.get(peer);
         if(profile==null&&!observation.avatarAbsent()&&previous!=null&&previous.fingerprint()!=null)return previous.png();

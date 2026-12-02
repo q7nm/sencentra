@@ -123,7 +123,7 @@ public final class ProfileExchange implements AutoCloseable {
         return observe(peer).details();
     }
 
-    public synchronized ProfileCache.Observation observe(String peer) {
+    public synchronized ProfileObservation observe(String peer) {
         if(blocked(peer))cache.update(peer,Optional.empty());
         return cache.observe(peer);
     }

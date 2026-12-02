@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.profile.ProfileCache;
+import io.github.q7nm.spark.app.profile.ProfileObservation;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
 import io.github.q7nm.spark.gui.widgets.PeerAvatarCache;
 import org.gnome.gtk.*;
@@ -12,7 +12,7 @@ final class RemoteProfileView {
     private final AvatarView avatar=new AvatarView(72);
     private final PeerAvatarCache images=new PeerAvatarCache(128);
     private final Label status=label(""),description=label(""),unavailable=label("No shared profile available.");
-    private ProfileCache.Observation last;
+    private ProfileObservation last;
 
     RemoteProfileView(String peer,String name){
         this.peer=peer;this.name=name;
@@ -27,7 +27,7 @@ final class RemoteProfileView {
 
     Box widget(){return root;}
 
-    void update(ProfileCache.Observation observation){
+    void update(ProfileObservation observation){
         if(observation.equals(last))return;
         last=observation;
         avatar.setImage(images.peer(peer,name,observation));

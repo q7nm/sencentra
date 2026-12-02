@@ -17,7 +17,7 @@ import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.messaging.model.ReceivedMessage;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.routing.Route;
-import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import io.github.q7nm.spark.messaging.model.ConversationState;
 import io.github.q7nm.spark.backup.BackupPolicy;
 import io.github.q7nm.spark.backup.BackupSelection;
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
@@ -969,12 +969,12 @@ public final class ConsoleApplication implements AutoCloseable {
         var service=runtime.getChatService();
         var current=service.conversationState(parts[1]);
         var next=switch(parts[0]) {
-            case "pin" -> MessageStorage.ConversationState.PINNED;
-            case "archive" -> MessageStorage.ConversationState.ARCHIVED;
-            case "unpin" -> current==MessageStorage.ConversationState.PINNED
-                    ?MessageStorage.ConversationState.NORMAL:current;
-            case "unarchive" -> current==MessageStorage.ConversationState.ARCHIVED
-                    ?MessageStorage.ConversationState.NORMAL:current;
+            case "pin" -> ConversationState.PINNED;
+            case "archive" -> ConversationState.ARCHIVED;
+            case "unpin" -> current==ConversationState.PINNED
+                    ?ConversationState.NORMAL:current;
+            case "unarchive" -> current==ConversationState.ARCHIVED
+                    ?ConversationState.NORMAL:current;
             default -> throw new IllegalArgumentException("Invalid conversation action");
         };
         if(current!=next) service.setConversationState(parts[1],next).toCompletableFuture().get();
