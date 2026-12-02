@@ -58,7 +58,7 @@ public final class FileOperations implements FileApi, AutoCloseable {
     @Override
     public List<OfferSummary> listOffers(int limit, int offset) throws Exception {
         return transfers.list(limit, offset).stream()
-                .map(offer -> new OfferSummary(offer.manifest().transferId(), offer.manifest().fileName(),
+                .<OfferSummary>map(offer -> new OfferSummary(offer.manifest().transferId(), offer.manifest().fileName(),
                         offer.manifest().size(), offer.state(), offer.outgoing(), offer.paused()))
                 .toList();
     }
