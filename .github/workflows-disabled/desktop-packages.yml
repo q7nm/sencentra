@@ -42,10 +42,10 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-1 libgtk-4-bin libnotify4 libgdk-pixbuf2.0-bin adwaita-icon-theme hicolor-icon-theme shared-mime-info xvfb xauth
+          sudo apt-get install -y libgtk-4-1 libgtk-4-bin libadwaita-1-0 libnotify4 libgdk-pixbuf2.0-bin adwaita-icon-theme hicolor-icon-theme shared-mime-info xvfb xauth
       - name: Install macOS GTK
         if: matrix.platform == 'macos'
-        run: brew install gtk4 adwaita-icon-theme shared-mime-info
+        run: brew install gtk4 libadwaita adwaita-icon-theme shared-mime-info
       - uses: msys2/setup-msys2@v2
         if: matrix.platform == 'windows'
         with:
@@ -53,6 +53,7 @@ jobs:
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-libadwaita
             mingw-w64-ucrt-x86_64-adwaita-icon-theme
             mingw-w64-ucrt-x86_64-shared-mime-info
       - name: Locate Windows GTK

@@ -14,8 +14,10 @@ import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gio.ApplicationFlags;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.Application;
-import org.gnome.gtk.ApplicationWindow;
+import org.gnome.adw.Application;
+import org.gnome.adw.ApplicationWindow;
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.ToolbarView;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
@@ -78,7 +80,10 @@ public final class GtkApplication {
                 active[0] = window;
                 window.setTitle("SPARK");
                 window.setDefaultSize(440,440);
-                showUnlock(window, worker, profile::exists, startup, profile::restore);
+                ToolbarView toolbar = new ToolbarView();
+                toolbar.addTopBar(new HeaderBar());
+                window.setContent(toolbar);
+                showUnlock(window, toolbar, worker, profile::exists, startup, profile::restore);
                 window.present();
                 MacWindowActivation.activateAfterPresent();
             });
@@ -89,7 +94,7 @@ public final class GtkApplication {
         }
     }
 
-    private static void showUnlock(ApplicationWindow window, ExecutorService worker,
+    private static void showUnlock(ApplicationWindow window, ToolbarView toolbar, ExecutorService worker,
             BooleanSupplier vaultExists, Startup startup, Restore restore) {
         StartupStyle.install(window);
         FormFields.install(window);
@@ -225,7 +230,7 @@ public final class GtkApplication {
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                     busy[0] = false;
                     if (result != null) {
-                        new GtkMainWindow(window, result, worker).show();
+                        new GtkMainWindow(window, toolbar, result, worker).show();
                     } else {
                         create[0] = needsCreation;
                         refresh.run();
@@ -248,7 +253,7 @@ public final class GtkApplication {
             else unlock.run();
         });
         confirmation.onActivate(unlock::run);
-        window.setChild(content);
+        toolbar.setContent(content);
         password.grabFocus();
     }
 

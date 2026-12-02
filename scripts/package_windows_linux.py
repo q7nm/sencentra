@@ -30,7 +30,7 @@ MSYS2_MIRRORS = [
     "https://mirror.selfnet.de/msys2/mingw/ucrt64/",
 ]
 PREFIX = "mingw-w64-ucrt-x86_64-"
-ROOT_PACKAGES = [PREFIX + name for name in ("gtk4", "adwaita-icon-theme",
+ROOT_PACKAGES = [PREFIX + name for name in ("gtk4", "libadwaita", "adwaita-icon-theme",
                                              "shared-mime-info", "gdk-pixbuf2", "librsvg")]
 TEMURIN = ("https://api.adoptium.net/v3/assets/latest/25/hotspot"
            "?architecture=x64&image_type=jre&os=windows&vendor=eclipse")
@@ -250,6 +250,8 @@ def prepare_gtk(prefix, gtk, notices, env):
         shutil.copy2(dll, target / dll.name)
     if not (target / "libgtk-4-1.dll").is_file():
         raise RuntimeError("Missing Windows GTK4 DLL")
+    if not (target / "libadwaita-1-0.dll").is_file():
+        raise RuntimeError("Missing Windows Libadwaita DLL")
     for name in ("glib-2.0/schemas", "icons/Adwaita", "icons/hicolor", "mime", "gtk-4.0", "themes"):
         merge(prefix / "share" / name, gtk / "share" / name)
     merge(prefix / "etc/fonts", gtk / "etc/fonts")

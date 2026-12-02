@@ -25,7 +25,14 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Arrays;
-import org.gnome.gtk.*;
+import org.gnome.adw.Adw;
+import org.gnome.adw.Application;
+import org.gnome.adw.ApplicationWindow;
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.ToolbarView;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.FileDialog;
+import org.gnome.gtk.Gtk;
 import org.gnome.gio.ApplicationFlags;
 import org.gnome.glib.GLib;
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
@@ -86,6 +93,8 @@ public final class PackageCheck {
         if(Gtk.getMajorVersion()!=4||Gtk.getMinorVersion()<10)
             throw new IllegalStateException("GTK 4.10 or later is required");
         FileDialog.getType();
+        if(Adw.getMajorVersion()!=1||Adw.getMinorVersion()<4)
+            throw new IllegalStateException("Libadwaita 1.4 or later is required");
         if(System.getProperty("os.name","").toLowerCase(Locale.ROOT).contains("mac")
                 && !Arrays.asList(args).contains("--gui")){
             if(!GraphicsEnvironment.isHeadless())throw new IllegalStateException("macOS AWT must be headless");
@@ -100,7 +109,10 @@ public final class PackageCheck {
                 ApplicationWindow window=new ApplicationWindow(application);
                 window.setTitle("SPARK package check");
                 Button button=Button.withLabel("SPARK");
-                window.setChild(button);
+                ToolbarView toolbar=new ToolbarView();
+                toolbar.addTopBar(new HeaderBar());
+                toolbar.setContent(button);
+                window.setContent(toolbar);
                 button.onClicked(()->{clicked.set(true);window.close();});
                 window.present();
                 MacWindowActivation.activateAfterPresent();
@@ -115,9 +127,10 @@ public final class PackageCheck {
                 });
             });
             if(application.run(new String[0])!=0||!clicked.get())
-                throw new IllegalStateException("GTK mapped window and clicked signal smoke check");
+                throw new IllegalStateException("Libadwaita mapped window and clicked signal smoke check");
         }
-        System.out.println("SPARK package check passed; GTK "+Gtk.getMajorVersion()+"."+Gtk.getMinorVersion());
+        System.out.println("SPARK package check passed; GTK "+Gtk.getMajorVersion()+"."+Gtk.getMinorVersion()
+                +"; Libadwaita "+Adw.getMajorVersion()+"."+Adw.getMinorVersion());
         String marker=System.getenv("SPARK_PACKAGE_CHECK_MARKER");
         if(marker!=null)Files.writeString(Path.of(marker),"OK");
     }

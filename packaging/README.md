@@ -6,16 +6,16 @@ These are development builds, not signed production releases.
 
 Open the Desktop packages workflow on GitHub Actions, choose the successful run for the commit you want, and download the artifact for your platform. Extract the outer ZIP first. Each artifact includes BUILD.txt and SHA256SUMS.txt. Linux JAR is uploaded independently before attempting the optional portable image. Installers use increasing numeric package versions; the exact Maven version and commit appear in BUILD.txt.
 
-- Windows x64: run the EXE installer. Java 25 and GTK are included; no MSYS2 installation should be required.
-- macOS Apple Silicon (aarch64) or Intel (x64): open the matching DMG and copy SPARK to Applications. Java 25 and GTK are included. These builds are ad-hoc signed, not Developer ID signed or notarized. Gatekeeper may block them. Use only a verified trusted package.
-- Linux: run `java -jar SPARK-...jar` with Java 25 and GTK 4.10+ installed. Fedora: `sudo dnf install gtk4 libnotify`. Ubuntu 24.04+: `sudo apt install libgtk-4-1 libnotify4`. No Maven required.
-- Linux portable: extract the tar.gz without losing executable permissions and run `./SPARK/bin/SPARK`. This includes the Java runtime and GTK libraries built on Ubuntu 24.04 x64. It still needs compatible glibc, system graphics drivers, fonts, and a working desktop session; older distributions may not work.
+- Windows x64: run the EXE installer. Java 25, GTK and Libadwaita are included; no MSYS2 installation should be required.
+- macOS Apple Silicon (aarch64) or Intel (x64): open the matching DMG and copy SPARK to Applications. Java 25, GTK and Libadwaita are included. These builds are ad-hoc signed, not Developer ID signed or notarized. Gatekeeper may block them. Use only a verified trusted package.
+- Linux: run `java -jar SPARK-...jar` with Java 25 and GTK 4.10+ and Libadwaita 1.4+ installed. Fedora: `sudo dnf install gtk4 libadwaita libnotify`. Ubuntu 24.04+: `sudo apt install libgtk-4-1 libadwaita-1-0 libnotify4`. No Maven required.
+- Linux portable: extract the tar.gz without losing executable permissions and run `./SPARK/bin/SPARK`. This includes the Java runtime, GTK and Libadwaita libraries built on Ubuntu 24.04 x64. It still needs compatible glibc, system graphics drivers, fonts, and a working desktop session; older distributions may not work.
 
 The executable JAR defaults to the GUI; `--cli` opens the console. Existing profile location and network arguments are unchanged. Keep a backup before updating experimental builds. Do not copy one unlocked identity to multiple machines.
 
 ## Rebuild locally
 
-Run `mvn clean package -DskipTests` using JDK 25. Install native GTK for the target platform as shown in the workflow; on Windows set SPARK_GTK_PREFIX to the MSYS2 UCRT64 directory. Run `python scripts/package_desktop.py --platform linux --arch x64` (or windows/macos and the matching architecture). jpackage requires native packaging tools such as WiX on Windows. The script links an explicit Java runtime module set before jpackage, without --bind-services (Temurin JEP 493 does not permit linking jdk.jlink from a runtime image without JMODs). It preserves the native Java launchers required by DistributionLauncher and runs startup smoke checks before producing an installer. A successful build does not replace clean-machine interactive testing.
+Run `mvn clean package -DskipTests` using JDK 25. Install native GTK and Libadwaita for the target platform as shown in the workflow; on Windows set SPARK_GTK_PREFIX to the MSYS2 UCRT64 directory. Run `python scripts/package_desktop.py --platform linux --arch x64` (or windows/macos and the matching architecture). jpackage requires native packaging tools such as WiX on Windows. The script links an explicit Java runtime module set before jpackage, without --bind-services (Temurin JEP 493 does not permit linking jdk.jlink from a runtime image without JMODs). It preserves the native Java launchers required by DistributionLauncher and runs startup smoke checks before producing an installer. A successful build does not replace clean-machine interactive testing.
 
 
 ## Build a Windows x64 installer on Linux (without CI)

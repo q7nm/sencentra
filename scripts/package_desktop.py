@@ -85,6 +85,8 @@ def windows_gtk():
         shutil.copy2(dll, target / dll.name)
     if not (target / "libgtk-4-1.dll").exists():
         raise RuntimeError("MSYS2 UCRT64 GTK not found")
+    if not (target / "libadwaita-1-0.dll").exists():
+        raise RuntimeError("MSYS2 UCRT64 Libadwaita not found")
     resources(prefix)
     merge(prefix / "etc/fonts", GTK / "etc/fonts")
     modules = loader_modules(prefix)
@@ -105,7 +107,7 @@ def brew_prefix(formula):
 
 
 def mac_gtk():
-    roots = ("gtk4", "adwaita-icon-theme", "shared-mime-info")
+    roots = ("gtk4", "libadwaita", "adwaita-icon-theme", "shared-mime-info")
     formulas = set(roots)
     for formula in roots:
         formulas.update(run("brew", "deps", "--formula", formula, capture=True).splitlines())
@@ -149,6 +151,8 @@ def mac_gtk():
                     shutil.copy2(file, license_dir / file.name)
     if not list(lib.glob("libgtk-4*.dylib")):
         raise RuntimeError("Homebrew GTK not found")
+    if not list(lib.glob("libadwaita-1*.dylib")):
+        raise RuntimeError("Homebrew Libadwaita not found")
     cache_template(prefixes["gdk-pixbuf"] / "bin/gdk-pixbuf-query-loaders", modules)
     if (GTK / "share/glib-2.0/schemas").is_dir():
         run(prefixes["glib"] / "bin/glib-compile-schemas", GTK / "share/glib-2.0/schemas")
@@ -214,7 +218,7 @@ def linux_gtk():
         shutil.copy2(source.resolve(strict=True), dst)
         queue.append(dst)
 
-    for name in ("libgtk-4.so.1", "libnotify.so.4", "libglib-2.0.so.0",
+    for name in ("libgtk-4.so.1", "libadwaita-1.so.0", "libnotify.so.4", "libglib-2.0.so.0",
                  "libgobject-2.0.so.0", "libgio-2.0.so.0", "libgdk_pixbuf-2.0.so.0"):
         if name not in cache:
             raise RuntimeError("Missing Linux library " + name)

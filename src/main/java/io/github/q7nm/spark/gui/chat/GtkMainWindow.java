@@ -27,6 +27,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.gnome.adw.ToolbarView;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -51,6 +52,7 @@ public final class GtkMainWindow {
                             boolean older, int connected, long archiveUnread, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus, byte[] peerAvatar) {}
 
     private final ApplicationWindow window;
+    private final ToolbarView toolbar;
     private final GtkApplication.Session session;
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -121,8 +123,9 @@ public final class GtkMainWindow {
     private Snapshot last;
     private Request lastRequest;
 
-    public GtkMainWindow(ApplicationWindow window, GtkApplication.Session session, ExecutorService worker) {
+    public GtkMainWindow(ApplicationWindow window, ToolbarView toolbar, GtkApplication.Session session, ExecutorService worker) {
         this.window = window;
+        this.toolbar = toolbar;
         this.session = session;
         this.runtime = session.runtime();
         this.worker = worker;
@@ -248,7 +251,7 @@ public final class GtkMainWindow {
         root.setShrinkEndChild(false);
         root.setWideHandle(true);
         root.setPosition(320);
-        window.setChild(root);
+        toolbar.setContent(root);
         EventControllerKey searchKeys=new EventControllerKey();
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key,code,modifiers)->{

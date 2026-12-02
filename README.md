@@ -15,7 +15,7 @@ The current development version is controlled through an interactive console; an
 mvn clean package
 ```
 
-The executable JAR in `target/` contains the Java runtime dependencies (original dependency JARs, including signed Bouncy Castle and SQLite native resources). It defaults to the GTK interface; use `--cli` for the console. Java 25 and native GTK 4.10+ are required when running the JAR directly.
+The executable JAR in `target/` contains the Java runtime dependencies (original dependency JARs, including signed Bouncy Castle and SQLite native resources). It defaults to the GTK interface; use `--cli` for the console. Java 25 is required; the GUI additionally requires native GTK 4.10+ and Libadwaita 1.4+.
 
 ```bash
 java -jar target/spark-p2p-0.1.0-SNAPSHOT.jar
@@ -32,11 +32,11 @@ mvn exec:java
 
 ### Experimental GTK interface
 
-Install the native GTK 4 libraries for your platform:
+Install the native GTK 4 and Libadwaita libraries for your platform:
 
-- Fedora: `sudo dnf install gtk4`.
-- macOS: `brew install gtk4`.
-- Windows: MSYS2 MINGW64 terminal, `pacman -S mingw-w64-x86_64-gtk4`; add the matching MSYS2 bin directory to PATH for dependent DLLs. Use an x64 JDK with x64 libraries.
+- Fedora: `sudo dnf install gtk4 libadwaita`.
+- macOS: `brew install gtk4 libadwaita`.
+- Windows: MSYS2 MINGW64 terminal, `pacman -S mingw-w64-x86_64-gtk4 mingw-w64-x86_64-libadwaita`; add the matching MSYS2 bin directory to PATH for dependent DLLs. Use an x64 JDK with x64 libraries.
 
 Run from the project directory on any of these systems:
 
