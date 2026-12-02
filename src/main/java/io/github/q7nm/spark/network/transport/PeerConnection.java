@@ -113,11 +113,6 @@ public class PeerConnection implements AutoCloseable {
         socket.setSoTimeout(timeoutMillis);
     }
 
-    // Temporary bridge until all callers have been checked.
-    public Socket getSocket() {
-        return socket;
-    }
-
     public void setPacketHandler(Consumer<Packet> packetHandler) {
         if (packetHandler == null) {
             throw new IllegalArgumentException("Packet handler must not be null");
@@ -172,7 +167,7 @@ public class PeerConnection implements AutoCloseable {
     private void readLoop() {
         try {
             while (!this.isClosed()) {
-                Packet packet = codec.read(socket,
+                Packet packet = SocketFrameReader.read(codec, socket,
                         this::admitInboundFrame,frameDeadlineMillis);
 
                 if (packet == null) {

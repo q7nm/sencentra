@@ -33,11 +33,32 @@ public final class TransportHardeningCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        var codec=new FrameCodec(new NetworkStatistics());
+        var statistics=new NetworkStatistics();
+        var codec=new FrameCodec(statistics);
         var mapper=new ObjectMapper();
         var packet=new Packet(PacketType.PING,"a".repeat(64),"b".repeat(64),"test",0,List.of(),0,mapper.createObjectNode());
         byte[] valid=mapper.writeValueAsBytes(packet);
-        check(codec.read(new ByteArrayInputStream(frame(valid))).equals(packet),"Valid frame changed");
+        byte[] expectedFrame=frame(valid);
+        var encoded=new ByteArrayOutputStream();
+        check(codec.write(encoded,packet)==expectedFrame.length,"Wire byte count changed");
+        check(java.util.Arrays.equals(encoded.toByteArray(),expectedFrame),"Wire bytes changed");
+        check(codec.write(encoded,packet,size->false)==0,"Denied write returned bytes");
+        check(java.util.Arrays.equals(encoded.toByteArray(),expectedFrame),"Denied write emitted bytes");
+        check(statistics.snapshot().sentFrames()==1 && statistics.snapshot().sentBytes()==expectedFrame.length,
+                "Sent frame accounting changed");
+        var concatenated=new ByteArrayOutputStream();
+        concatenated.write(expectedFrame);
+        concatenated.write(expectedFrame);
+        var input=new ByteArrayInputStream(concatenated.toByteArray()) {
+            @Override public synchronized int read(byte[] b,int off,int len) {
+                return super.read(b,off,Math.min(len,1));
+            }
+        };
+        check(codec.read(input).equals(packet),"Fragmented frame changed");
+        check(codec.read(input).equals(packet),"Adjacent frame changed");
+        check(codec.read(input)==null,"Frame boundary changed");
+        check(statistics.snapshot().receivedFrames()==2 && statistics.snapshot().receivedBytes()==2L*expectedFrame.length,
+                "Received frame accounting changed");
         check(codec.read(new ByteArrayInputStream(new byte[0]))==null,"EOF changed");
         reject(codec,new byte[]{0,0,0,0});
         reject(codec,new byte[]{-1,-1,-1,-1});
@@ -61,7 +82,7 @@ public final class TransportHardeningCheck {
             server.setSoTimeout(2000);
             var worker=Executors.newSingleThreadExecutor();
             try {
-                var reading=worker.submit(()->codec.read(server,n->true,350));
+                var reading=worker.submit(()->SocketFrameReader.read(codec,server,n->true,350));
                 var out=client.getOutputStream();
                 out.write(new byte[]{0,0,1,0});out.flush();
                 for(int i=0;i<8;i++) {
@@ -84,7 +105,7 @@ public final class TransportHardeningCheck {
             server.setSoTimeout(2000);
             var worker=Executors.newSingleThreadExecutor();
             try {
-                var reading=worker.submit(()->codec.read(server,n->true,200));
+                var reading=worker.submit(()->SocketFrameReader.read(codec,server,n->true,200));
                 Thread.sleep(350);
                 client.getOutputStream().write(frame(valid));client.getOutputStream().flush();
                 check(reading.get(2,TimeUnit.SECONDS).equals(packet),"Idle time counted against frame");

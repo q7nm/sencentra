@@ -67,52 +67,6 @@ public class FrameCodec {
         return data.length + HEADER_SIZE;
     }
 
-    public Packet read(java.net.Socket socket,java.util.function.IntPredicate admitFrame,long timeoutMillis) throws IOException {
-        if(timeoutMillis<=0 || timeoutMillis>60_000) throw new IllegalArgumentException("Invalid frame deadline");
-        int idleTimeout=socket.getSoTimeout();
-        InputStream input=socket.getInputStream();
-        try {
-            return read(new InputStream() {
-                private long deadline;
-                private boolean started;
-
-                private void beforeRead() throws IOException {
-                    if(!started) return;
-                    long remaining=deadline-System.nanoTime();
-                    if(remaining<=0) throw new java.net.SocketTimeoutException("Frame deadline exceeded");
-                    int millis=(int)Math.max(1,java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remaining));
-                    socket.setSoTimeout(idleTimeout==0?millis:Math.min(idleTimeout,millis));
-                }
-
-                private void afterRead(int count) throws IOException {
-                    if(count<=0) return;
-                    if(!started) {
-                        started=true;
-                        deadline=System.nanoTime()+java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
-                    } else if(deadline-System.nanoTime()<=0) {
-                        throw new java.net.SocketTimeoutException("Frame deadline exceeded");
-                    }
-                }
-
-                @Override public int read() throws IOException {
-                    beforeRead();
-                    int value=input.read();
-                    afterRead(value<0?0:1);
-                    return value;
-                }
-
-                @Override public int read(byte[] bytes,int offset,int length) throws IOException {
-                    beforeRead();
-                    int count=input.read(bytes,offset,length);
-                    afterRead(count);
-                    return count;
-                }
-            },admitFrame);
-        } finally {
-            if(!socket.isClosed()) socket.setSoTimeout(idleTimeout);
-        }
-    }
-
     public Packet read(InputStream input) throws IOException {
         return read(input, length -> true);
     }
