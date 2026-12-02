@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.cli;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.ProfileAccess;
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
 import io.github.q7nm.spark.backup.BackupRestore;
@@ -18,7 +18,7 @@ public final class ConsoleLauncher {
     public static void run(ProfileAccess profile, boolean networkDefaults,
             Integer port, String bindHost, String advertisedHost) throws Exception {
         BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
-        NodeApi runtime = openRuntime(profile, input, networkDefaults, port, bindHost, advertisedHost);
+        NodeRuntime runtime = openRuntime(profile, input, networkDefaults, port, bindHost, advertisedHost);
         try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
             profile.startRuntime();
 
@@ -66,7 +66,7 @@ public final class ConsoleLauncher {
         }
     }
 
-    private static NodeApi openRuntime(ProfileAccess profile, BufferedReader input,
+    private static NodeRuntime openRuntime(ProfileAccess profile, BufferedReader input,
             boolean networkDefaults, Integer port, String bindHost, String advertisedHost) throws Exception {
         boolean create = profile.needsCreation();
         if (create) {

@@ -3,8 +3,6 @@ package io.github.q7nm.spark.app.profile;
 import io.github.q7nm.spark.protocol.JsonDecoding;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-
-import io.github.q7nm.spark.app.privacy.PrivacyService;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService.E2ESessionAccess;
 import io.github.q7nm.spark.protocol.Packet;
@@ -24,8 +22,6 @@ import java.util.concurrent.*;
 import java.util.function.Supplier;
 
 public final class ProfileExchange implements AutoCloseable {
-    private static final System.Logger LOG = System.getLogger(ProfileExchange.class.getName());
-
     private static final long REQUEST_TTL=TimeUnit.SECONDS.toNanos(30);
     private static final long PEER_INTERVAL=TimeUnit.SECONDS.toNanos(5);
     private static final int MAX_PENDING=16,MAX_RECENT=256;
@@ -59,9 +55,9 @@ public final class ProfileExchange implements AutoCloseable {
                 return thread;
             });
     private volatile boolean closed;
-    private volatile PrivacyService privacy;
+    private volatile io.github.q7nm.spark.app.privacy.PrivacyService privacy;
 
-    public void setPrivacy(PrivacyService value) {
+    public void setPrivacy(io.github.q7nm.spark.app.privacy.PrivacyService value) {
         privacy=Objects.requireNonNull(value);
         try{
             var saved=storage.load(value::isBlocked);
@@ -69,7 +65,7 @@ public final class ProfileExchange implements AutoCloseable {
                 cache.update(entry.getKey(),Optional.of(entry.getValue()));
                 persisted.add(entry.getKey());
             }
-        }catch(Exception error){LOG.log(System.Logger.Level.WARNING, "[spark] Remote profile cache could not be loaded");}
+        }catch(Exception error){System.err.println("[spark] Remote profile cache could not be loaded");}
     }
 
     private boolean blocked(String peer) { return privacy!=null && privacy.isBlocked(peer); }
@@ -123,7 +119,7 @@ public final class ProfileExchange implements AutoCloseable {
         return observe(peer).details();
     }
 
-    public synchronized ProfileObservation observe(String peer) {
+    public synchronized ProfileCache.Observation observe(String peer) {
         if(blocked(peer))cache.update(peer,Optional.empty());
         return cache.observe(peer);
     }
@@ -201,7 +197,7 @@ public final class ProfileExchange implements AutoCloseable {
                 }
             }catch(Exception error){
                 persisted.remove(peer);
-                LOG.log(System.Logger.Level.WARNING, "[spark] Remote profile cache could not be updated");
+                System.err.println("[spark] Remote profile cache could not be updated");
             }
         }
     }

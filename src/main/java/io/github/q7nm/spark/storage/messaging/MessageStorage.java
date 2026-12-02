@@ -3,7 +3,6 @@ import io.github.q7nm.spark.protocol.payload.files.FileControl;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.model.FileOffer;
-import io.github.q7nm.spark.messaging.model.ConversationState;
 import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.config.NetworkLimits;
@@ -930,6 +929,8 @@ public class MessageStorage {
             }
         }
     }
+
+    public enum ConversationState { NORMAL, PINNED, ARCHIVED }
 
     private static String conversationKey(String peer) { return "conversation_state_"+peer; }
 

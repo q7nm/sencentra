@@ -1,14 +1,12 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.PeerAvatarCache;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
 import io.github.q7nm.spark.peer.DirectoryEntry;
-
-import java.util.ArrayList;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import org.gnome.pango.EllipsizeMode;
@@ -27,7 +25,7 @@ final class DiscoveredNodesPage {
     private record NodeView(DirectoryEntry entry,byte[] avatar){}
     private final PeerAvatarCache avatars=new PeerAvatarCache(80,Integer.MAX_VALUE);
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final Consumer<DirectoryEntry> selected;
     private final Box root=new Box(Orientation.VERTICAL,12);
@@ -43,7 +41,7 @@ final class DiscoveredNodesPage {
     private long generation;
     private boolean active,loading,more,failed,checkQueued,rendering;
 
-    DiscoveredNodesPage(GtkPanels.Panel panel,NodeApi runtime,ExecutorService worker,Runnable back,Consumer<DirectoryEntry> selected){
+    DiscoveredNodesPage(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Runnable back,Consumer<DirectoryEntry> selected){
         this.panel=panel;this.runtime=runtime;this.worker=worker;this.selected=selected;
         installStyle(panel.window);
         Box header=new Box(Orientation.HORIZONTAL,8);
@@ -132,7 +130,7 @@ final class DiscoveredNodesPage {
         double rowHeight=Math.max(40,adjustment.getUpper()/renderedEntries.size());
         int first=Math.max(0,Math.min(renderedEntries.size()-1,(int)(adjustment.getValue()/rowHeight)));
         int end=Math.min(renderedEntries.size(),first+Math.min(16,Math.max(4,(int)Math.ceil(adjustment.getPageSize()/rowHeight)+3)));
-        var peers=new ArrayList<String>();
+        var peers=new java.util.ArrayList<String>();
         for(int i=first;i<end;i++)peers.add(renderedEntries.get(i).entry().nodeId());
         runtime.prioritizePeerProfiles(peers);
     }

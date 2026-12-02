@@ -4,17 +4,15 @@ import io.github.q7nm.spark.protocol.JsonDecoding;
 
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
-import io.github.q7nm.spark.files.crypto.FileProof;
 import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
-import io.github.q7nm.spark.files.model.FileOffer;
-import io.github.q7nm.spark.messaging.model.*;
+import io.github.q7nm.spark.messaging.model.ConversationSummary;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.messaging.model.MessageContent;
+import io.github.q7nm.spark.messaging.model.ReceivedMessage;
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.protocol.payload.files.FileControl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
-
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.protocol.payload.messaging.DataPayload;
@@ -27,10 +25,8 @@ import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
 import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
 import io.github.q7nm.spark.security.offline.OfflineReceipt;
-import io.github.q7nm.spark.app.privacy.PrivacyService;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.security.session.SessionKeys;
-import io.github.q7nm.spark.messaging.model.ConversationState;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import io.github.q7nm.spark.storage.directory.PeerStorage;
 
@@ -40,13 +36,17 @@ import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import java.util.Arrays;
 import java.util.function.Consumer;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Objects;
 
 public class MessagingService {
-    private static final System.Logger LOG = System.getLogger(MessagingService.class.getName());
 
     private final NodeIdentity identity;
     private final E2ESessionAccess sessionAccess;
@@ -60,13 +60,13 @@ public class MessagingService {
 
     private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
-    private volatile PrivacyService privacy;
+    private volatile io.github.q7nm.spark.app.privacy.PrivacyService privacy;
 
-    public void setPrivacy(PrivacyService value) {
+    public void setPrivacy(io.github.q7nm.spark.app.privacy.PrivacyService value) {
         privacy=Objects.requireNonNull(value);
     }
 
-    public synchronized void configurePrivacy(PrivacyService.Preferences next) throws Exception {
+    public synchronized void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception {
         if(!next.readReceipts() || !privacy.preferences().readReceipts()) discardReads(null);
         privacy.configure(next);
     }
@@ -114,7 +114,7 @@ public class MessagingService {
     }
 
     private volatile Runnable fileOffersChanged = () -> {};
-    private volatile Consumer<ReceivedFileOffer> incomingFileHandler = file -> {};
+    private volatile Consumer<io.github.q7nm.spark.messaging.model.ReceivedFileOffer> incomingFileHandler = file -> {};
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
     };
     private volatile Consumer<String> deliveryHandler = messageId -> {
@@ -160,7 +160,7 @@ public class MessagingService {
             try {
                 listener.run();
             } catch (RuntimeException exception) {
-                LOG.log(System.Logger.Level.WARNING, "[spark] Conversation listener failed: " + exception.getMessage());
+                System.err.println("[spark] Conversation listener failed: " + exception.getMessage());
             }
         }
     }
@@ -181,7 +181,7 @@ public class MessagingService {
         this.deliveryHandler = handler;
     }
 
-    public void setIncomingFileHandler(Consumer<ReceivedFileOffer> handler) {
+    public void setIncomingFileHandler(Consumer<io.github.q7nm.spark.messaging.model.ReceivedFileOffer> handler) {
         incomingFileHandler = Objects.requireNonNull(handler);
     }
 
@@ -193,7 +193,7 @@ public class MessagingService {
         try {
             fileOffersChanged.run();
         } catch (RuntimeException exception) {
-            LOG.log(System.Logger.Level.WARNING, "[spark] File offer listener failed: " + exception.getMessage());
+            System.err.println("[spark] File offer listener failed: " + exception.getMessage());
         }
     }
 
@@ -237,9 +237,9 @@ public class MessagingService {
             byte[] key = offer.copyKey();
             byte[] proof = null;
             try {
-                proof = FileProof.create(offer.manifest(), key, true, -1);
+                proof = io.github.q7nm.spark.files.crypto.FileProof.create(offer.manifest(), key, true, -1);
                 String id = UUID.nameUUIDFromBytes(("SPARK-FILE-COMPLETE-V1:" + transferId + ":" + identity.nodeId())
-                        .getBytes(StandardCharsets.US_ASCII)).toString();
+                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII)).toString();
                 try (var control = FileControl.completion(transferId, proof)) {
                     return queueFileControl(row.sourceId(), id, control);
                 }
@@ -295,7 +295,7 @@ public class MessagingService {
     private boolean recordFileCompletion(Message message, FileControl completion) throws Exception {
         var row = messageStorage.findFileOffer(completion.transferId());
         if (row.isEmpty() || ("RECEIVED".equals(message.status())
-                && (row.get().delivered() || row.get().state() != FileOffer.State.ACCEPTED)))
+                && (row.get().delivered() || row.get().state() != io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED)))
             return messageStorage.recordFileCompletion(message, completion.transferId(), -1);
         try (var offer = readFileOffer(completion.transferId())) {
             var manifest = offer.manifest();
@@ -304,7 +304,7 @@ public class MessagingService {
             byte[] key = offer.copyKey();
             byte[] proof = completion.copyProof();
             try {
-                if (!FileProof.verify(manifest, key, true, -1, proof))
+                if (!io.github.q7nm.spark.files.crypto.FileProof.verify(manifest, key, true, -1, proof))
                     throw new SecurityException("Invalid final file proof");
                 return messageStorage.recordFileCompletion(message, completion.transferId(), manifest.chunkCount());
             } finally {
@@ -491,8 +491,8 @@ public class MessagingService {
             throws Exception {
         if (!forEveryone) {
             var active=messageStorage.findFileOffer(messageId).filter(row -> !row.delivered()
-                    && (row.state()==FileOffer.State.PENDING
-                        || row.state()==FileOffer.State.ACCEPTED));
+                    && (row.state()==io.github.q7nm.spark.files.model.FileOffer.State.PENDING
+                        || row.state()==io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED));
             if(active.isPresent()) {
                 var row=active.get();
                 boolean source=identity.nodeId().equals(row.sourceId()) && peerId.equals(row.destinationId());
@@ -562,13 +562,13 @@ public class MessagingService {
                         try {
                             var row=messageStorage.findAttachment(received.messageId());
                             if (row.isPresent() && "PENDING".equals(row.get().state())) {
-                                incomingFileHandler.accept(new ReceivedFileOffer(
+                                incomingFileHandler.accept(new io.github.q7nm.spark.messaging.model.ReceivedFileOffer(
                                         received.messageId(),received.sourceId(),file.manifest().fileName(),
                                         file.attachment().caption(),
                                         file.attachment().presentation()==FileAttachmentMetadata.Presentation.PHOTO));
                             }
                         } catch (SQLException | RuntimeException exception) {
-                            LOG.log(System.Logger.Level.WARNING, "[spark] Incoming file notification unavailable");
+                            System.err.println("[spark] Incoming file notification unavailable");
                         }
                     }
                 }
@@ -585,7 +585,7 @@ public class MessagingService {
         }
         if (!content.isEdit()) return messageStorage.importVisibleMessage(received);
 
-        if (messageStorage.findMessageById(content.editMessageId()).filter(nonnullValue -> Objects.requireNonNull(nonnullValue).fileOffer()).isPresent())
+        if (messageStorage.findMessageById(content.editMessageId()).filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).fileOffer()).isPresent())
             FileAttachmentMetadata.validateCaption(content.text());
         byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(),
                 received.sourceId(), received.destinationId());
@@ -617,11 +617,11 @@ public class MessagingService {
         }
     }
 
-    public Optional<Message> findNextPending(long now) throws SQLException {
+    public java.util.Optional<Message> findNextPending(long now) throws SQLException {
         return messageStorage.findNextPending(identity.nodeId(), now);
     }
 
-    public Optional<Message> findNextPending(long now, Set<String> excludedRecipients)
+    public java.util.Optional<Message> findNextPending(long now, java.util.Set<String> excludedRecipients)
             throws SQLException {
         return messageStorage.findNextPending(identity.nodeId(), now, excludedRecipients);
     }
@@ -767,7 +767,7 @@ public class MessagingService {
                             payload.messageId(), packet.sourceId(), content.text(), receivedAt,
                             content.replyToMessageId()));
                 } catch (RuntimeException exception) {
-                    LOG.log(System.Logger.Level.WARNING, "[spark] Message listener failed: " + exception.getMessage());
+                    System.err.println("[spark] Message listener failed: " + exception.getMessage());
                 }
             } else {
                 verifyDuplicate(messageStorage.findMessageById(payload.messageId())
@@ -843,7 +843,7 @@ public class MessagingService {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
                     content.text(), receivedAt, content.replyToMessageId()));
         } catch (RuntimeException exception) {
-            LOG.log(System.Logger.Level.WARNING, "[spark] Message listener failed: " + exception.getMessage());
+            System.err.println("[spark] Message listener failed: " + exception.getMessage());
         }
     }
 
@@ -876,15 +876,15 @@ public class MessagingService {
         }
     }
 
-    public HistoryExport.Result exportHistory(String peerId, Path destination,
+    public HistoryExport.Result exportHistory(String peerId, java.nio.file.Path destination,
             HistoryExport.Format format, boolean confirmPlaintext) throws Exception {
         return new HistoryExport(identity.nodeId(),messageStorage,historyEncryptionService)
                 .export(peerId,destination,format,confirmPlaintext);
     }
 
-    public HistorySearchPage searchHistory(
+    public io.github.q7nm.spark.messaging.model.HistorySearchPage searchHistory(
             String peerId, String query, int limit,
-            HistorySearchPage.Cursor before) throws Exception {
+            io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before) throws Exception {
         return new HistorySearch(identity.nodeId(),messageStorage,historyEncryptionService)
                 .search(peerId,query,limit,before);
     }
@@ -912,7 +912,7 @@ public class MessagingService {
         return List.copyOf(history);
     }
 
-    public OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
+    public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
         validateConversationPeer(peerId);
         return messageStorage.historyOffset(identity.nodeId(), peerId, messageId);
     }
@@ -934,13 +934,13 @@ public class MessagingService {
         return List.copyOf(conversations);
     }
 
-    public synchronized void setConversationState(String peerId,ConversationState state) throws SQLException {
+    public synchronized void setConversationState(String peerId,MessageStorage.ConversationState state) throws SQLException {
         validateConversationPeer(peerId);
         messageStorage.setConversationState(identity.nodeId(),peerId,state);
         notifyConversationsChanged();
     }
 
-    public ConversationState conversationState(String peerId) throws SQLException {
+    public MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
         validateConversationPeer(peerId);
         return messageStorage.conversationState(peerId);
     }
@@ -1035,9 +1035,9 @@ public class MessagingService {
         }
     }
 
-    public Optional<FileAttachment> findFileAttachment(String transferId) throws Exception {
+    public java.util.Optional<FileAttachment> findFileAttachment(String transferId) throws Exception {
         var found=messageStorage.findAttachment(transferId);
-        if(found.isEmpty()) return Optional.empty();
+        if(found.isEmpty()) return java.util.Optional.empty();
         var row=found.get();
         if(!(identity.nodeId().equals(row.sourceId()) || identity.nodeId().equals(row.destinationId())))
             throw new SecurityException("Foreign attachment");
@@ -1047,7 +1047,7 @@ public class MessagingService {
             plain=historyEncryptionService.decrypt(sealed,transferId,row.sourceId(),row.destinationId());
             var metadata=FileAttachmentMetadata.decode(plain);
             if(!transferId.equals(metadata.manifest().transferId())) throw new GeneralSecurityException("Invalid attachment context");
-            return Optional.of(attachmentView(row,metadata));
+            return java.util.Optional.of(attachmentView(row,metadata));
         } finally {
             Arrays.fill(sealed,(byte)0);
             if(plain!=null) Arrays.fill(plain,(byte)0);
@@ -1148,7 +1148,7 @@ public class MessagingService {
             if (!stored.get().control()) try {
                 deliveryHandler.accept(receipt.messageId());
             } catch (RuntimeException exception) {
-                LOG.log(System.Logger.Level.WARNING, "[spark] Delivery listener failed: " + exception.getMessage());
+                System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
             }
         }
     }
@@ -1194,7 +1194,7 @@ public class MessagingService {
             if (!storedMessage.control()) try {
                 deliveryHandler.accept(payload.messageId());
             } catch (RuntimeException exception) {
-                LOG.log(System.Logger.Level.WARNING, "[spark] Delivery listener failed: " + exception.getMessage());
+                System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
             }
         }
     }
@@ -1270,6 +1270,6 @@ public class MessagingService {
 
     @FunctionalInterface
     public interface E2ESessionAccess {
-        Optional<SessionKeys> findSession(String remoteNodeId);
+        java.util.Optional<SessionKeys> findSession(String remoteNodeId);
     }
 }

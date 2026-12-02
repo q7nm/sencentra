@@ -45,7 +45,7 @@ public final class ProfileAccessCheck {
         check(AppPaths.getDataDirectory().toAbsolutePath().normalize().equals(expected)
                 && !Files.exists(expected), "Test profile must be new and isolated");
         String nodeId;
-        NodeApi running;
+        NodeRuntime running;
         int port;
         try (ProfileAccess profile = ProfileAccess.open()) {
             check(profile.needsCreation(), "New profile expected");
@@ -59,7 +59,7 @@ public final class ProfileAccessCheck {
             try (ServerSocket occupied = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {
                 port = occupied.getLocalPort();
                 char[] secret = password(), confirmation = password();
-                NodeApi failed = profile.createRuntime(secret, confirmation, true, port, "127.0.0.1", "127.0.0.1");
+                NodeRuntime failed = profile.createRuntime(secret, confirmation, true, port, "127.0.0.1", "127.0.0.1");
                 nodeId = failed.getNodeId();
                 check(cleared(secret) && cleared(confirmation), "Password arrays not cleared");
                 reject(IOException.class, profile::startRuntime);
@@ -88,7 +88,7 @@ public final class ProfileAccessCheck {
         check(!running.isRunning(), "Profile close did not stop runtime");
         try (ProfileAccess reopened = ProfileAccess.open()) {
             check(!reopened.needsCreation(), "Profile did not persist");
-            NodeApi next = reopened.createRuntime(password(), null, true, port, "127.0.0.1", "127.0.0.1");
+            NodeRuntime next = reopened.createRuntime(password(), null, true, port, "127.0.0.1", "127.0.0.1");
             check(next.getNodeId().equals(nodeId), "Identity changed after reopening");
             reopened.startRuntime();
             check(next.isRunning(), "Profile port or lock not released");

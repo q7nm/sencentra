@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.widgets.AvatarImages;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
 import io.github.q7nm.spark.gui.widgets.PeerAvatarCache;
@@ -13,7 +13,7 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 final class ContactPreview {
     private record Result(String name,boolean known,boolean shared,byte[] avatar){}
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final Entry id,name;
     private final Box root=new Box(Orientation.HORIZONTAL,12);
@@ -25,7 +25,7 @@ final class ContactPreview {
     private long generation,attempted=-1;
     private boolean networkPending,known,manualName,changingName;
 
-    ContactPreview(GtkPanels.Panel panel,NodeApi runtime,ExecutorService worker,Entry id,Entry name){
+    ContactPreview(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Entry id,Entry name){
         this.panel=panel;this.runtime=runtime;this.worker=worker;this.id=id;this.name=name;
         byte[] empty;
         try{empty=AvatarImages.render(null,null,null,96);}

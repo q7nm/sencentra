@@ -1,11 +1,8 @@
 package io.github.q7nm.spark.gui.settings.pages;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.routing.RelayPolicy;
-import io.github.q7nm.spark.storage.relay.RelayStorage;
-
-import java.util.function.Consumer;
 import org.gnome.gtk.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsMetrics;
@@ -17,14 +14,14 @@ import static io.github.q7nm.spark.gui.settings.widgets.SettingsForm.*;
 public final class RelaySettingsPage {
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
 
     public RelaySettingsPage(SettingsForm form) {
         this.form=form;this.panel=form.panel();this.runtime=form.runtime();
     }
 
     private record RelayView(RelayPolicy.TextPolicy text, long fileLimit,
-                             RelayStorage.Capacity capacity) {}
+                             io.github.q7nm.spark.storage.relay.RelayStorage.Capacity capacity) {}
 
     public void show() {
         form.page("Relay and offline storage");
@@ -66,7 +63,7 @@ public final class RelaySettingsPage {
             report.append(totalUsage.widget());report.append(fileUsage.widget());
             report.append(available.widget());report.append(availableFiles.widget());
             report.append(reservations.widget());report.append(slots.widget());
-            Consumer<RelayStorage.Capacity> render=value->{
+            java.util.function.Consumer<io.github.q7nm.spark.storage.relay.RelayStorage.Capacity> render=value->{
                 totalUsage.set(value.allocated(),value.quota());
                 fileUsage.set(value.fileAllocated(),value.fileQuota());
                 available.set(size(value.available()));

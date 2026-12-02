@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final class ProfileCache {
+    public record Observation(Optional<ProfileDetails> details,boolean withdrawn,boolean avatarAbsent,boolean avatarKnown) {}
     private enum AvatarState { WITHDRAWN, NO_AVATAR, HAS_AVATAR }
     private final int capacity,stateCapacity;
     private final LinkedHashMap<String,ProfileDetails> profiles=new LinkedHashMap<>(16,0.75f,true);
@@ -15,15 +16,15 @@ public final class ProfileCache {
         this.capacity=capacity;this.stateCapacity=stateCapacity;
     }
 
-    public synchronized ProfileObservation observe(String peer){
+    public synchronized Observation observe(String peer){
         ProfileDetails profile=profiles.get(peer);
         AvatarState state=states.get(peer);
-        return new ProfileObservation(Optional.ofNullable(profile),state==AvatarState.WITHDRAWN,
+        return new Observation(Optional.ofNullable(profile),state==AvatarState.WITHDRAWN,
                 state==AvatarState.WITHDRAWN||state==AvatarState.NO_AVATAR||profile!=null&&!profile.hasAvatar(),state==AvatarState.HAS_AVATAR||profile!=null&&profile.hasAvatar());
     }
 
     public synchronized boolean update(String peer,Optional<? extends ProfileDetails> result){
-        ProfileObservation before=observe(peer);
+        Observation before=observe(peer);
         if(result.isEmpty()){
             profiles.remove(peer);
             states.put(peer,AvatarState.WITHDRAWN);

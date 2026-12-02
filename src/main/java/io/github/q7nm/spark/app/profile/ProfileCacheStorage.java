@@ -6,12 +6,14 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
-import java.util.*;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 
 public final class ProfileCacheStorage {
-    private static final System.Logger LOG = System.getLogger(ProfileCacheStorage.class.getName());
-
     private static final String PREFIX="profile_cache_v1_";
     private static final String PATTERN=PREFIX+"*";
     private static final int CAPACITY=256;
@@ -25,7 +27,7 @@ public final class ProfileCacheStorage {
 
     public Map<String,ProfileDetails> load(Predicate<String> blocked) throws SQLException {
         var entries=new LinkedHashMap<String,ProfileDetails>();
-        var invalid=new ArrayList<String>();
+        var invalid=new java.util.ArrayList<String>();
         try(var connection=database.getConnection();
             var query=connection.prepareStatement("""
                 SELECT setting_key,setting_value FROM (
@@ -47,7 +49,7 @@ public final class ProfileCacheStorage {
             }
         }
         for(String key:invalid){
-            try{deleteKey(key);}catch(SQLException error){LOG.log(System.Logger.Level.WARNING, "[spark] Invalid remote profile cache entry could not be removed");}
+            try{deleteKey(key);}catch(SQLException error){System.err.println("[spark] Invalid remote profile cache entry could not be removed");}
         }
         return entries;
     }

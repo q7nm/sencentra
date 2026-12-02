@@ -1,10 +1,9 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import org.gnome.glib.GLib;
-import org.gnome.graphene.Rect;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.ScrolledWindow;
@@ -15,7 +14,7 @@ import java.util.concurrent.atomic.*;
 import java.util.function.Supplier;
 
 final class ConversationActivity {
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final AtomicBoolean closed;
     private final Supplier<String> selectedPeer;
@@ -34,9 +33,9 @@ final class ConversationActivity {
     private String typingPeer;
     private String preparationPeer;
     private long preparationAt;
-    private CompletableFuture<Void> typingPreparation;
+    private java.util.concurrent.CompletableFuture<Void> typingPreparation;
 
-    ConversationActivity(NodeApi runtime,ExecutorService worker,AtomicBoolean closed,
+    ConversationActivity(NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,
                          Supplier<String> selectedPeer,Label typing) {
         this.runtime=runtime;this.worker=worker;this.closed=closed;
         this.selectedPeer=selectedPeer;this.typing=typing;
@@ -74,9 +73,9 @@ final class ConversationActivity {
             previouslyVisibleUnread=Set.of();
             return;
         }
-        var visible=new HashSet<String>();
+        var visible=new java.util.HashSet<String>();
         try(Arena arena=Arena.ofConfined()) {
-            var bounds=new Rect(arena);
+            var bounds=new org.gnome.graphene.Rect(arena);
             double height=adjustment.getPageSize(),top=adjustment.getValue()-adjustment.getLower();
             var horizontalAdjustment=historyScroll.getHadjustment();
             double width=horizontalAdjustment.getPageSize(),left=horizontalAdjustment.getValue()-horizontalAdjustment.getLower();
@@ -109,7 +108,7 @@ final class ConversationActivity {
                     return false;
                 });
             });
-        } catch (RejectedExecutionException exception) { readPending = false; }
+        } catch (java.util.concurrent.RejectedExecutionException exception) { readPending = false; }
     }
 
     private void requestConversationWork() {
@@ -130,7 +129,7 @@ final class ConversationActivity {
                 } catch (RuntimeException ignored) {
                 } finally { conversationWork.set(false); }
             });
-        } catch (RejectedExecutionException exception) { conversationWork.set(false); }
+        } catch (java.util.concurrent.RejectedExecutionException exception) { conversationWork.set(false); }
     }
 
     void updateTyping(String peer) {
@@ -148,7 +147,7 @@ final class ConversationActivity {
                     typingWork.set(false);
                 }
             });
-        } catch (RejectedExecutionException exception) {
+        } catch (java.util.concurrent.RejectedExecutionException exception) {
             typingWork.set(false);
         }
     }

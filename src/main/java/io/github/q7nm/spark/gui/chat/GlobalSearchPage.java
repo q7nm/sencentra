@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.chat;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.*;
 import io.github.q7nm.spark.messaging.model.HistorySearchPage;
@@ -12,10 +12,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
@@ -28,7 +25,7 @@ final class GlobalSearchPage {
     private record Request(long generation,String query,Scope scope,HistorySearchPage.Cursor cursor,int offset,String peer){}
     private record Result(String peer,String label,String detail,String date,String messageId,byte[] avatar){}
     private record Batch(List<Result> results,HistorySearchPage.Cursor next,boolean more,int offset){}
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final AtomicBoolean closed;
     private final Consumer<GtkPanels.Jump> jump;
@@ -39,7 +36,7 @@ final class GlobalSearchPage {
     private final PeerAvatarCache avatars=new PeerAvatarCache(80);
     private final Box header=new Box(Orientation.HORIZONTAL,6),root=new Box(Orientation.VERTICAL,8);
     private final Stack pages=new Stack();
-    private final Map<Scope,ResultPane> panes=new LinkedHashMap<>();
+    private final java.util.Map<Scope,ResultPane> panes=new java.util.LinkedHashMap<>();
     private static final class ResultPane {
         final Box root=new Box(Orientation.VERTICAL,8),rows=new Box(Orientation.VERTICAL,4);
         final Label status=new Label("Search messages or contacts");
@@ -54,12 +51,12 @@ final class GlobalSearchPage {
     private HistorySearchPage.Cursor cursor;
     private Scope scope=Scope.MESSAGES;
 
-    GlobalSearchPage(Window window,NodeApi runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
+    GlobalSearchPage(Window window,NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
                      Consumer<GtkPanels.Jump> jump,Consumer<ChatSidebar.Row> select,BooleanSupplier canSelect){
         this(window,runtime,worker,closed,back,jump,select,canSelect,false);
     }
 
-    GlobalSearchPage(Window window,NodeApi runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
+    GlobalSearchPage(Window window,NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
                      Consumer<GtkPanels.Jump> jump,Consumer<ChatSidebar.Row> select,BooleanSupplier canSelect,
                      boolean conversationOnly){
         this.conversationOnly=conversationOnly;
@@ -118,7 +115,7 @@ final class GlobalSearchPage {
 
     void open(String targetPeer){
         if(conversationOnly&&targetPeer==null)return;
-        if(!open||!Objects.equals(peer,targetPeer)){
+        if(!open||!java.util.Objects.equals(peer,targetPeer)){
             open=false;peer=targetPeer;query.setText("");open=true;
             scope=Scope.MESSAGES;pages.setVisibleChildName(scope.name());updateTabs();restart();
         }
@@ -145,7 +142,7 @@ final class GlobalSearchPage {
         UiUpdates.css(contacts,"spark-selected",scope==Scope.CONTACTS);
     }
 
-    private ResultPane pane(){return Objects.requireNonNull(panes.get(scope));}
+    private ResultPane pane(){return java.util.Objects.requireNonNull(panes.get(scope));}
 
     private void clearResults(){
         ResultPane pane=pane();

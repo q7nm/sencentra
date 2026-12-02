@@ -1,17 +1,12 @@
 package io.github.q7nm.spark.gui.chat;
-import io.github.q7nm.spark.app.FileApi;
+import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
-
-import java.util.Locale;
-import org.gnome.gdk.Texture;
 import org.gnome.gtk.*;
-import org.gnome.pango.EllipsizeMode;
-import org.gnome.pango.WrapMode;
 import java.util.Objects;
 import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
 import java.util.function.Supplier;
@@ -22,21 +17,21 @@ final class AttachmentWidgets {
         private final Button photo=new Button();
         private final Stack photoContent=new Stack();
         private final Picture picture=new Picture();
-        private Texture shown;
+        private org.gnome.gdk.Texture shown;
         private final Stack symbols=new Stack();
         private Runnable menuAction=()->{};
         final Label name = new Label("");
         final Label state = new Label("");
         final Label pauseOwner = new Label(" ");
         final ProgressBar progress = new ProgressBar();
-        final GtkMotion.Progress progressMotion = new GtkMotion.Progress(progress);
+        final io.github.q7nm.spark.gui.widgets.GtkMotion.Progress progressMotion = new io.github.q7nm.spark.gui.widgets.GtkMotion.Progress(progress);
         final Label local = new Label(" ");
         private final ConversationMessage message;
         private final Actions host;
-        private final FileApi files;
+        private final FileOperations files;
         FileAttachment file;
 
-        AttachmentWidgets(ConversationMessage message, Actions host, FileApi files) {
+        AttachmentWidgets(ConversationMessage message, Actions host, FileOperations files) {
             this.message=message;this.host=host;this.files=files;
             card.addCssClass("spark-file-card");card.setHalign(Align.FILL);
             card.setFocusOnClick(false);
@@ -70,11 +65,11 @@ final class AttachmentWidgets {
             symbol.append(symbols);row.append(symbol);
             Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);details.setValign(Align.CENTER);
             name.setHalign(Align.START);name.setXalign(0);
-            name.setEllipsize(EllipsizeMode.MIDDLE);name.setMaxWidthChars(38);
+            name.setEllipsize(org.gnome.pango.EllipsizeMode.MIDDLE);name.setMaxWidthChars(38);
             name.addCssClass("heading");name.addCssClass("spark-file-name");
             for(Label label:new Label[]{state,pauseOwner,local}){
                 label.setHalign(Align.START);label.setXalign(0);label.setWrap(true);
-                label.setWrapMode(WrapMode.WORD_CHAR);
+                label.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
                 label.setMaxWidthChars(38);label.addCssClass("dim-label");label.addCssClass("caption");
             }
             progress.setShowText(true);progress.setHexpand(true);
@@ -224,13 +219,13 @@ final class AttachmentWidgets {
         void forward(ConversationMessage message);
         void preview(ConversationMessage message);
         void export(ConversationMessage message);
-        void fileAction(Supplier<? extends FileApi.Operation<?>> operation,String text);
-        void confirmFile(String prompt,Supplier<? extends FileApi.Operation<?>> operation,String text);
+        void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String text);
+        void confirmFile(String prompt,Supplier<? extends FileOperations.Operation<?>> operation,String text);
     }
     static String bytes(long value) {
         if (value < 1024) return value + " B";
-        if (value < 1024 * 1024) return String.format(Locale.ROOT, "%.1f KiB", value / 1024.0);
-        return String.format(Locale.ROOT, "%.1f MiB", value / (1024.0 * 1024));
+        if (value < 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f KiB", value / 1024.0);
+        return String.format(java.util.Locale.ROOT, "%.1f MiB", value / (1024.0 * 1024));
     }
 
 

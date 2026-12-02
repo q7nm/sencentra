@@ -41,7 +41,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class LiveFileTransferService implements AutoCloseable {
-    private static final System.Logger LOG = System.getLogger(LiveFileTransferService.class.getName());
 
     public record Snapshot(String transferId, long totalBytes, long confirmedBytes,
             boolean outgoing, boolean delivered, boolean localCopyAvailable, boolean paused) {}
@@ -325,7 +324,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             } catch (Exception exception) {
-                if (!closed) LOG.log(System.Logger.Level.WARNING, "[spark] File packet rejected: " + exception.getClass().getSimpleName());
+                if (!closed) System.err.println("[spark] File packet rejected: " + exception.getClass().getSimpleName());
             }
         }
     }
@@ -407,7 +406,7 @@ public final class LiveFileTransferService implements AutoCloseable {
                 if (!row.delivered()) {
                     spool.complete(row.transferId());
                     messaging.queueFileCompletion(row.transferId());
-                    if (!progress.find(row.transferId()).filter(nonnullValue -> Objects.requireNonNull(nonnullValue).delivered()).isPresent()) return;
+                    if (!progress.find(row.transferId()).filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).delivered()).isPresent()) return;
                 }
                 acknowledge(packet, manifest, key, -1);
             } finally {
@@ -463,7 +462,7 @@ public final class LiveFileTransferService implements AutoCloseable {
         var local = spool.snapshot(transferId);
         boolean outgoing = localId.equals(row.sourceId());
         long confirmed = outgoing ? progress.confirmedBytes(manifest)
-                : row.delivered() ? total : local.map(nonnullValue -> Objects.requireNonNull(nonnullValue).confirmedPlaintextBytes()).orElse(0L);
+                : row.delivered() ? total : local.map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).confirmedPlaintextBytes()).orElse(0L);
         return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
     }
 

@@ -1,10 +1,10 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.gui.widgets.*;
 import io.github.q7nm.spark.peer.DirectoryEntry;
-import io.github.q7nm.spark.messaging.model.ConversationState;
+import io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.util.concurrent.ExecutorService;
@@ -13,13 +13,13 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 final class ChatSettingsDialog {
     private record View(DirectoryEntry entry,boolean blocked,boolean muted,ConversationState state){}
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final String peer;
     private final Runnable changed;
     private RemoteProfileView remote;
 
-    ChatSettingsDialog(GtkPanels.Panel panel,NodeApi runtime,ExecutorService worker,String peer,Runnable changed){
+    ChatSettingsDialog(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,String peer,Runnable changed){
         this.panel=panel;this.runtime=runtime;this.worker=worker;this.peer=peer;this.changed=changed;
     }
 

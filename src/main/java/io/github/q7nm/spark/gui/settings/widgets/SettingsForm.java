@@ -1,12 +1,8 @@
 package io.github.q7nm.spark.gui.settings.widgets;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.FormFields;
-import io.github.q7nm.spark.gui.widgets.GtkWidgets;
-import io.github.q7nm.spark.gui.widgets.SparkIcons;
-
-import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -17,14 +13,14 @@ public final class SettingsForm {
     public static final long MIB=1024L*1024;
     public static final long DAY=86_400_000L;
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
     private final Runnable changed;
     private Box group;
-    public SettingsForm(GtkPanels.Panel panel,NodeApi runtime,Runnable changed) {
+    public SettingsForm(GtkPanels.Panel panel,NodeRuntime runtime,Runnable changed) {
         this.panel=panel;this.runtime=runtime;this.changed=changed;
     }
     public GtkPanels.Panel panel(){return panel;}
-    public NodeApi runtime(){return runtime;}
+    public NodeRuntime runtime(){return runtime;}
     public Runnable changed(){return changed;}
     public void page(String title) {
         panel.beginSettingsPage(title);
@@ -102,7 +98,7 @@ public final class SettingsForm {
     }
     public void confirm(String prompt,String accept,Runnable action) {
         if(panel.closed||panel.busy)return;
-        GtkWidgets.confirm(panel.window,prompt,accept,()->{
+        io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm(panel.window,prompt,accept,()->{
             if(!panel.closed&&!panel.busy)action.run();
         });
     }
@@ -142,7 +138,7 @@ public final class SettingsForm {
         // Render in bounded batches on the GTK main loop; the outer settings
         // scroller is the only scroll surface and all entries remain reachable.
         int[] index={0};
-        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+        org.gnome.glib.GLib.idleAdd(org.gnome.glib.GLib.PRIORITY_DEFAULT_IDLE,()->{
             if(panel.closed||!panel.currentPage(list))return false;
             int end=Math.min(ids.size(),index[0]+30);
             while(index[0]<end){
@@ -151,8 +147,8 @@ public final class SettingsForm {
                 Label node=copyableLabel(peer);node.addCssClass("monospace");node.setHexpand(true);
                 node.setValign(Align.CENTER);row.append(node);
                 Button removeButton=new Button();
-                removeButton.setChild(SparkIcons.create(
-                        SparkIcons.Kind.TRASH));
+                removeButton.setChild(io.github.q7nm.spark.gui.widgets.SparkIcons.create(
+                        io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.TRASH));
                 removeButton.setTooltipText(remove);
                 removeButton.addCssClass("flat");removeButton.addCssClass("destructive-action");
                 removeButton.setValign(Align.CENTER);

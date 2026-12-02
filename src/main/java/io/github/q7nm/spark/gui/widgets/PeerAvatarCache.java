@@ -1,8 +1,6 @@
 package io.github.q7nm.spark.gui.widgets;
 
-import io.github.q7nm.spark.app.NodeApi;
-import io.github.q7nm.spark.app.profile.ProfileObservation;
-
+import io.github.q7nm.spark.app.NodeRuntime;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -20,11 +18,11 @@ public final class PeerAvatarCache {
     private record Cached(String label,byte[] fingerprint,byte[] png) {}
     private final LinkedHashMap<String,Cached> cache=new LinkedHashMap<>(128,0.75f,true);
 
-    public byte[] peer(NodeApi runtime,String peer,String label) {
+    public byte[] peer(NodeRuntime runtime,String peer,String label) {
         return peer(peer,label,runtime.observePeerProfile(peer));
     }
 
-    public byte[] peer(String peer,String label,ProfileObservation observation) {
+    public byte[] peer(String peer,String label,io.github.q7nm.spark.app.profile.ProfileCache.Observation observation) {
         var profile=observation.details().orElse(null);
         Cached previous=cache.get(peer);
         if(profile==null&&!observation.avatarAbsent()&&previous!=null&&previous.fingerprint()!=null)return previous.png();
@@ -32,7 +30,7 @@ public final class PeerAvatarCache {
         return render(peer,label,profile==null?null:profile.avatar());
     }
 
-    public byte[] self(NodeApi runtime,String peer,String label) {
+    public byte[] self(NodeRuntime runtime,String peer,String label) {
         try {
             return render(peer,label,runtime.getProfileService().get().avatar());
         } catch(Exception error) {

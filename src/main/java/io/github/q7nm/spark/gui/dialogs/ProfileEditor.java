@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.profile.ProfileDetails;
 import io.github.q7nm.spark.gui.widgets.*;
 import org.gnome.gtk.*;
@@ -12,13 +12,13 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 final class ProfileEditor {
     private record Self(String name,ProfileDetails details,byte[] image){}
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
     private final Runnable changed;
     private final AvatarView avatar=new AvatarView(64);
     private final Button remove=Button.withLabel("Remove photo");
     private Self current;
 
-    ProfileEditor(GtkPanels.Panel panel,NodeApi runtime,Runnable changed){
+    ProfileEditor(GtkPanels.Panel panel,NodeRuntime runtime,Runnable changed){
         this.panel=panel;this.runtime=runtime;this.changed=changed;
     }
 

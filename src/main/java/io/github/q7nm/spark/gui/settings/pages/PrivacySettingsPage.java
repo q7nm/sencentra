@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.gui.settings.pages;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.privacy.PrivacyService;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 
@@ -11,7 +11,7 @@ import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 public final class PrivacySettingsPage {
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
 
     public PrivacySettingsPage(SettingsForm form) {
         this.form=form;this.panel=form.panel();this.runtime=form.runtime();

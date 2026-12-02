@@ -1,11 +1,10 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.FileApi;
+import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
-import java.util.Locale;
 import org.gnome.gdk.Texture;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
@@ -14,7 +13,7 @@ import java.util.Arrays;
 
 final class ImageViewer {
     private final GtkPanels.Panel panel;
-    private final FileApi files;
+    private final FileOperations files;
     private final ConversationMessage message;
     private final Runnable export;
     private final Box root=new Box(Orientation.VERTICAL,0);
@@ -27,7 +26,7 @@ final class ImageViewer {
     private Texture texture;
     private boolean originalSize;
 
-    ImageViewer(GtkPanels.Panel panel,FileApi files,ConversationMessage message,Runnable export){
+    ImageViewer(GtkPanels.Panel panel,FileOperations files,ConversationMessage message,Runnable export){
         this.panel=panel;this.files=files;this.message=message;this.export=export;
     }
 
@@ -149,7 +148,7 @@ final class ImageViewer {
 
     private static String size(long value){
         if(value<1024)return value+" B";
-        if(value<1024*1024)return String.format(Locale.ROOT,"%.1f KiB",value/1024.0);
-        return String.format(Locale.ROOT,"%.1f MiB",value/(1024.0*1024));
+        if(value<1024*1024)return String.format(java.util.Locale.ROOT,"%.1f KiB",value/1024.0);
+        return String.format(java.util.Locale.ROOT,"%.1f MiB",value/(1024.0*1024));
     }
 }

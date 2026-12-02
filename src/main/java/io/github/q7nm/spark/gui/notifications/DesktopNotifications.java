@@ -1,14 +1,11 @@
 package io.github.q7nm.spark.gui.notifications;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.notifications.NotificationNotice;
-
-import java.io.IOException;
 import java.util.Arrays;
 import io.github.q7nm.spark.gui.widgets.AvatarImages;
-import io.github.q7nm.spark.app.notifications.NotificationApi;
+import io.github.q7nm.spark.app.notifications.NotificationService;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -18,8 +15,8 @@ public final class DesktopNotifications implements AutoCloseable {
         default void close() {}
     }
 
-    private final NotificationApi policy;
-    private final NodeApi runtime;
+    private final NotificationService policy;
+    private final NodeRuntime runtime;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(16),task -> {
                 Thread thread=new Thread(task,"spark-desktop-notifications");
@@ -31,7 +28,7 @@ public final class DesktopNotifications implements AutoCloseable {
     private final NotificationSound sound = new NotificationSound();
     private boolean reported;
 
-    public DesktopNotifications(NodeApi runtime) { this.runtime=runtime; this.policy=runtime.getNotificationService(); }
+    public DesktopNotifications(NodeRuntime runtime) { this.runtime=runtime; this.policy=runtime.getNotificationService(); }
 
     public void offer(NotificationNotice notice) {
         if(closed.get())return;
@@ -55,9 +52,9 @@ public final class DesktopNotifications implements AutoCloseable {
                         catch(Exception ignored) {}
                         title=senderTitle(name,notice.peerId());
                         if("linux".equals(os)) {
-                            original=runtime.getCachedPeerProfile(notice.peerId()).map(profile -> Objects.requireNonNull(profile).avatar()).orElse(null);
+                            original=runtime.getCachedPeerProfile(notice.peerId()).map(profile -> java.util.Objects.requireNonNull(profile).avatar()).orElse(null);
                             try { avatar=AvatarImages.render(original,"Unknown sender".equals(title)?null:title,notice.peerId()); }
-                            catch(IOException|RuntimeException ignored) {}
+                            catch(java.io.IOException|RuntimeException ignored) {}
                         }
                     } else if(type.equals(body)) {
                         body="";

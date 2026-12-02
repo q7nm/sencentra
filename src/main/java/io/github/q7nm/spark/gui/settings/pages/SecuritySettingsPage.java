@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.gui.settings.pages;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import org.gnome.gtk.*;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
@@ -14,7 +14,7 @@ import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 public final class SecuritySettingsPage {
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
 
     public SecuritySettingsPage(SettingsForm form) {
         this.form=form;this.panel=form.panel();this.runtime=form.runtime();

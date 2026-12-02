@@ -59,7 +59,7 @@ public final class ProfileAccess implements AutoCloseable {
         return !exists();
     }
 
-    public synchronized NodeApi createRuntime(char[] password, char[] confirmation,
+    public synchronized NodeRuntime createRuntime(char[] password, char[] confirmation,
             boolean networkDefaults, Integer port, String bindHost, String advertisedHost) throws Exception {
         try {
             requireOpen();

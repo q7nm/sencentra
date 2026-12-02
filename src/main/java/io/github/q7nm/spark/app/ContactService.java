@@ -13,9 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
-public final class ContactService implements ContactApi {
-    private static final System.Logger LOG = System.getLogger(ContactService.class.getName());
-
+public final class ContactService {
     private final String localNodeId;
     private final ContactStorage contacts;
     private final PeerStorage peers;
@@ -32,12 +30,10 @@ public final class ContactService implements ContactApi {
         this.chat = chat;
     }
 
-    @Override
     public void addContact(String nodeId, String nickname) throws SQLException {
         addContact(nodeId,nickname,null,null);
     }
 
-    @Override
     public void addContact(String nodeId,String nickname,String host,Integer port) throws SQLException {
         validateId(nodeId);
         String address=validatedHost(host,port);
@@ -45,28 +41,24 @@ public final class ContactService implements ContactApi {
         notifyChanged();
     }
 
-    @Override
     public CompletableFuture<Void> addAndResolveContact(String nodeId, String nickname)
             throws SQLException {
         addContact(nodeId, nickname);
         return resolveContact(nodeId);
     }
 
-    @Override
     public void removeContact(String nodeId) throws SQLException {
         validateId(nodeId);
         contacts.remove(nodeId);
         notifyChanged();
     }
 
-    @Override
     public void renameContact(String nodeId, String nickname) throws SQLException {
         validateId(nodeId);
         contacts.rename(nodeId, normalizeName(nickname));
         notifyChanged();
     }
 
-    @Override
     public void setManualAddress(String nodeId, String host, Integer port) throws SQLException {
         validateId(nodeId);
         contacts.setAddress(nodeId,validatedHost(host,port),port);
@@ -88,23 +80,19 @@ public final class ContactService implements ContactApi {
         return host;
     }
 
-    @Override
     public CompletableFuture<Void> resolveContact(String nodeId) {
         validateId(nodeId);
         return chat.prepareConversation(nodeId);
     }
 
-    @Override
     public List<DirectoryEntry> getContacts(String query, int limit, int offset) throws SQLException {
         return directoryPage(true,query,limit,offset);
     }
 
-    @Override
     public List<DirectoryEntry> searchDiscovered(String query, int limit, int offset) throws SQLException {
         return directoryPage(false,query,limit,offset);
     }
 
-    @Override
     public List<DirectoryEntry> discoveredPrefix(String query,int limit) throws SQLException {
         return withConnectionState(peers.discoveredPrefix(localNodeId,query,limit));
     }
@@ -119,19 +107,16 @@ public final class ContactService implements ContactApi {
                         connected.test(e.nodeId()),e.manualHost(),e.manualPort())).toList();
     }
 
-    @Override
     public DirectoryEntry getEntry(String nodeId) throws SQLException {
         validateId(nodeId);
         return toEntry(nodeId, peers.findPeerById(nodeId).orElse(null), contacts.find(nodeId).orElse(null));
     }
 
-    @Override
     public String getLabel(String nodeId) throws SQLException {
         return toEntry(nodeId, peers.findPeerById(nodeId).orElse(null),
                 contacts.find(nodeId).orElse(null)).label();
     }
 
-    @Override
     public Runnable subscribe(Runnable listener) {
         Objects.requireNonNull(listener);
         listeners.add(listener);
@@ -143,7 +128,7 @@ public final class ContactService implements ContactApi {
             try {
                 listener.run();
             } catch (RuntimeException exception) {
-                LOG.log(System.Logger.Level.WARNING, "[spark] Contact listener failed: " + exception.getMessage());
+                System.err.println("[spark] Contact listener failed: " + exception.getMessage());
             }
         }
     }

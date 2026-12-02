@@ -4,16 +4,15 @@ import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.backup.BackupPolicy;
 import io.github.q7nm.spark.backup.BackupSelection;
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
-import io.github.q7nm.spark.backup.BackupApi;
+import io.github.q7nm.spark.backup.BackupService;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
@@ -26,11 +25,11 @@ public final class BackupSettingsPage {
     private final GtkPanels.Panel panel;
     private final SettingsForm form;
     private long pageGeneration;
-    private final BackupApi service;
+    private final BackupService service;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 
-    public BackupSettingsPage(GtkPanels.Panel panel, NodeApi runtime) {
+    public BackupSettingsPage(GtkPanels.Panel panel, NodeRuntime runtime) {
         this.panel = panel;
         form=new SettingsForm(panel,runtime,()->{});
         service = runtime.getBackupService();
@@ -152,7 +151,7 @@ public final class BackupSettingsPage {
             }
             BackupSelection flags=selection.value();
             Path keyPath=mode==2 ? key[0] : null;
-            choose("Save encrypted backup",GtkFileChoice.Mode.SAVE,"spark-"+LocalDate.now()+".sparkbackup",path ->
+            choose("Save encrypted backup",GtkFileChoice.Mode.SAVE,"spark-"+java.time.LocalDate.now()+".sparkbackup",path ->
                     panel.stage(() -> {
                         byte[] secret=null;
                         try {

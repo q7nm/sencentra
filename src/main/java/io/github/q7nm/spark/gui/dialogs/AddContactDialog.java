@@ -1,27 +1,24 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.peer.DirectoryEntry;
-
-import java.util.List;
 import org.gnome.gtk.*;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 final class AddContactDialog {
     private final GtkPanels.Panel panel;
-    private final NodeApi runtime;
+    private final NodeRuntime runtime;
     private final Consumer<DirectoryEntry> saved;
     private final ExecutorService worker;
 
-    AddContactDialog(GtkPanels.Panel panel,NodeApi runtime,ExecutorService worker,Consumer<DirectoryEntry> saved){
+    AddContactDialog(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Consumer<DirectoryEntry> saved){
         this.panel=panel;this.runtime=runtime;this.saved=saved;this.worker=worker;
     }
 
@@ -133,13 +130,13 @@ final class AddContactDialog {
             },entry->{
                 panel.onDismiss=()->{};
                 panel.close();
-                saved.accept(Objects.requireNonNull(entry));
+                saved.accept(java.util.Objects.requireNonNull(entry));
             });
             if(preview.isKnown(node))save.run();
             else confirm(panel.window,"This Node ID has not been discovered yet. It may be offline or incorrect. Add it anyway?","Add contact",save);
         };
         add.onClicked(submit::run);
-        for(Entry input:List.of(id,name,host,port)){
+        for(Entry input:java.util.List.of(id,name,host,port)){
             input.onActivate(submit::run);
             input.onChanged(()->error.setVisible(false));
         }

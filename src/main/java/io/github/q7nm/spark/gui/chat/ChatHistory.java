@@ -3,12 +3,9 @@ package io.github.q7nm.spark.gui.chat;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
-import io.github.q7nm.spark.app.FileApi;
+import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
-import java.util.stream.Collectors;
-import org.gnome.gdk.ModifierType;
 import org.gnome.glib.GLib;
-import org.gnome.graphene.Rect;
 import org.gnome.gtk.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -22,7 +19,7 @@ final class ChatHistory {
     }
     private final AtomicBoolean closed;
     private final Actions actions;
-    private final FileApi files;
+    private final FileOperations files;
     private final PhotoCache photos;
     private final Box messages = new Box(Orientation.VERTICAL, 4);
     private final Box content=new Box(Orientation.VERTICAL,8);
@@ -42,7 +39,7 @@ final class ChatHistory {
     private String lastPeer,unreadBoundary;
     private List<ConversationMessage> lastHistory=List.of();
 
-    ChatHistory(AtomicBoolean closed,Actions actions,FileApi files) {
+    ChatHistory(AtomicBoolean closed,Actions actions,FileOperations files) {
         this.closed=closed;this.actions=actions;this.files=files;
         photos=new PhotoCache(files,closed);
         historyScroll=new ScrolledWindow();
@@ -64,9 +61,9 @@ final class ChatHistory {
         arrows.setPropagationPhase(PropagationPhase.CAPTURE);
         arrows.onKeyPressed((key,code,modifiers)->{
             if(key!=0xff52&&key!=0xff54)return false;
-            if(modifiers.contains(ModifierType.SHIFT_MASK)||
-                    modifiers.contains(ModifierType.CONTROL_MASK)||
-                    modifiers.contains(ModifierType.ALT_MASK)||
+            if(modifiers.contains(org.gnome.gdk.ModifierType.SHIFT_MASK)||
+                    modifiers.contains(org.gnome.gdk.ModifierType.CONTROL_MASK)||
+                    modifiers.contains(org.gnome.gdk.ModifierType.ALT_MASK)||
                     bubbles.values().stream().anyMatch(item->item.menu.isOpen()))return false;
             var value=historyScroll.getVadjustment();
             double max=Math.max(value.getLower(),value.getUpper()-value.getPageSize());
@@ -108,7 +105,7 @@ final class ChatHistory {
     boolean scrollPending(){return pendingScroll!=null;}
     boolean ready(String peer){return initialized&&Objects.equals(lastPeer,peer);}
 
-    void renderOperations(String peer,List<ConversationMessage> history,List<FileApi.Snapshot> operations) {
+    void renderOperations(String peer,List<ConversationMessage> history,List<FileOperations.Snapshot> operations) {
         Set<String> transfers = new HashSet<>();
         for (var message : history) if (message.attachment()!=null)
             transfers.add(message.attachment().transferId());
@@ -169,7 +166,7 @@ final class ChatHistory {
         double top=adjustment.getValue()-adjustment.getLower(),height=adjustment.getPageSize();
         if(height<=0)return;
         try(var arena=java.lang.foreign.Arena.ofConfined()){
-            var bounds=new Rect(arena);
+            var bounds=new org.gnome.graphene.Rect(arena);
             for(var entry:attachmentWidgets.entrySet()){
                 AttachmentWidgets attachment=entry.getValue();
                 if(!attachment.photoEligible())continue;
@@ -222,7 +219,7 @@ final class ChatHistory {
             if(closed.get()||generation!=scrollGeneration)return false;
             var adjustment=historyScroll.getVadjustment();
             try(var arena=java.lang.foreign.Arena.ofConfined()){
-                var bounds=new Rect(arena);
+                var bounds=new org.gnome.graphene.Rect(arena);
                 if(widget.computeBounds(content,bounds)){
                     double target=bounds.getY()+(bounds.getHeight()-adjustment.getPageSize())/2;
                     double max=Math.max(adjustment.getLower(),adjustment.getUpper()-adjustment.getPageSize());
@@ -244,7 +241,7 @@ final class ChatHistory {
         double anchorDelta=0;
         if (samePage && !bottom) {
             try(var arena=java.lang.foreign.Arena.ofConfined()) {
-                var bounds=new Rect(arena);
+                var bounds=new org.gnome.graphene.Rect(arena);
                 for(var item:lastHistory) {
                     var existing=bubbles.get(item.messageId());
                     var widget=existing==null?null:existing.bubble;
@@ -268,9 +265,9 @@ final class ChatHistory {
             }
         }
         if (!history.isEmpty()) {
-            var old = new HashMap<String, ConversationMessage>();
+            var old = new java.util.HashMap<String, ConversationMessage>();
             if (samePage) for (var message : lastHistory) old.put(message.messageId(), message);
-            var ids = history.stream().map(message -> Objects.requireNonNull(message).messageId()).collect(Collectors.toSet());
+            var ids = history.stream().map(message -> java.util.Objects.requireNonNull(message).messageId()).collect(java.util.stream.Collectors.toSet());
             var iterator = messageWidgets.entrySet().iterator();
             while (iterator.hasNext()) {
                 var item = iterator.next();
@@ -315,7 +312,7 @@ final class ChatHistory {
             }
         }
         if(!samePage&&peer!=null&&!Objects.equals(lastPeer,peer))
-            GtkMotion.fadeIn(messages,GtkMotion.PAGE);
+            io.github.q7nm.spark.gui.widgets.GtkMotion.fadeIn(messages,io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
         pendingScroll = samePage ? position : 0.0;
         pendingBottom = bottom;
         long generation = ++scrollGeneration;
@@ -330,7 +327,7 @@ final class ChatHistory {
                 var existing=bubbles.get(anchor);
                 var widget=existing==null?null:existing.bubble;
                 if(widget!=null)try(var arena=java.lang.foreign.Arena.ofConfined()) {
-                    var bounds=new Rect(arena);
+                    var bounds=new org.gnome.graphene.Rect(arena);
                     if(widget.computeBounds(content,bounds))target=bounds.getY()+delta;
                 }
             }

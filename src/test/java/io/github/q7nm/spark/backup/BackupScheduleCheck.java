@@ -41,7 +41,7 @@ public final class BackupScheduleCheck {
                 } catch(IOException expected) {}
                 service.configure(new BackupPolicy(true,output,24,2,BackupSelection.defaults(),true),recovery);
                 service.runDue();
-                check(service.status().error()==BackupApi.Error.NONE && service.status().lastSuccessMillis()==now.get(),"First backup failed");
+                check(service.status().error()==BackupService.Error.NONE && service.status().lastSuccessMillis()==now.get(),"First backup failed");
                 first=archives(automatic).getFirst();
                 service.runDue();
                 check(archives(automatic).size()==1,"Repeated backup before due time");
@@ -67,7 +67,7 @@ public final class BackupScheduleCheck {
                 Files.writeString(output,"not a directory");
                 check(!service.usage().available(),"Detached backup directory reported available");
                 service.runDue();
-                check(service.status().error()==BackupApi.Error.COPY_FAILED,"Failure not reported");
+                check(service.status().error()==BackupService.Error.COPY_FAILED,"Failure not reported");
                 check(archives(moved.resolve(automatic.getFileName())).size()==2,"Failure deleted old copies");
                 Files.delete(output);
                 Files.move(moved,output);
@@ -75,7 +75,7 @@ public final class BackupScheduleCheck {
                 check(archives(automatic).size()==2 && Files.exists(first),"Retry ignored backoff");
                 now.addAndGet(TimeUnit.MINUTES.toMillis(5));
                 service.runDue();
-                check(service.status().error()==BackupApi.Error.NONE,"Retry failed");
+                check(service.status().error()==BackupService.Error.NONE,"Retry failed");
                 check(archives(automatic).size()==2 && !Files.exists(first),"Rotation failed");
                 check(Files.readString(manual).equals("manual") && Files.readString(fake).equals("foreign"),"Unowned file deleted");
                 Path latest=archives(automatic).getLast();

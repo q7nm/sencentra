@@ -22,7 +22,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class OfflineInboxService implements AutoCloseable {
-    private static final System.Logger LOG = System.getLogger(OfflineInboxService.class.getName());
 
     private static final int MAX_PEERS_PER_POLL = 2;
     private static final int MAX_OBJECTS_PER_PEER = 4;
@@ -89,21 +88,21 @@ public final class OfflineInboxService implements AutoCloseable {
                     } catch (InterruptedException exception) {
                         throw exception;
                     } catch (Exception exception) {
-                        LOG.log(System.Logger.Level.WARNING, "[spark] Offline receipt poll failed: "
+                        System.err.println("[spark] Offline receipt poll failed: "
                                 + exception.getClass().getSimpleName());
                     }
                     pollPeer(relayId);
                 } catch (InterruptedException exception) {
                     throw exception;
                 } catch (Exception exception) {
-                    LOG.log(System.Logger.Level.WARNING, "[spark] Offline inbox peer poll failed: "
+                    System.err.println("[spark] Offline inbox peer poll failed: "
                             + exception.getClass().getSimpleName());
                 }
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (Exception exception) {
-            LOG.log(System.Logger.Level.WARNING, "[spark] Offline inbox failed: " + exception.getClass().getSimpleName());
+            System.err.println("[spark] Offline inbox failed: " + exception.getClass().getSimpleName());
         }
     }
 
@@ -129,7 +128,7 @@ public final class OfflineInboxService implements AutoCloseable {
             } catch (InterruptedException exception) {
                 throw exception;
             } catch (Exception exception) {
-                LOG.log(System.Logger.Level.WARNING, "[spark] Offline object rejected or unavailable: "
+                System.err.println("[spark] Offline object rejected or unavailable: "
                         + exception.getClass().getSimpleName());
             }
         }
@@ -187,7 +186,7 @@ public final class OfflineInboxService implements AutoCloseable {
             try {
                 messaging.acceptOfflineReceipt(receipt, relayId);
             } catch (Exception exception) {
-                LOG.log(System.Logger.Level.WARNING, "[spark] Offline receipt rejected: " + exception.getClass().getSimpleName());
+                System.err.println("[spark] Offline receipt rejected: " + exception.getClass().getSimpleName());
             }
         }
         if (page.size() < RelayStorage.DOWNLOAD_PAGE_SIZE) receiptCursors.remove(relayId);
