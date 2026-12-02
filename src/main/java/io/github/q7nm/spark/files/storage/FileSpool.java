@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.files.storage;
 
+import io.github.q7nm.spark.files.model.FileStorageUsage;
+import io.github.q7nm.spark.files.model.FileStorageCleanup;
 import io.github.q7nm.spark.files.crypto.FileChunkCipher;
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.crypto.FileProof;
@@ -55,9 +57,6 @@ public final class FileSpool implements AutoCloseable {
             long reservedBytes, long storedBytes, int receivedChunks, long confirmedPlaintextBytes, long completedAt, long exportedAt) {
     }
 
-    public record Usage(long quotaBytes, long reservedBytes, long storedBytes, int transfers) {
-    }
-
     private record Row(String sourceId, String destinationId, Direction direction, State state,
             byte[] metadata, long reserved, long stored, long completedAt, long exportedAt) {
     }
@@ -96,7 +95,7 @@ public final class FileSpool implements AutoCloseable {
         Objects.requireNonNull(policy).save(settings);
     }
 
-    public synchronized Usage usage() throws SQLException {
+    public synchronized FileStorageUsage usage() throws SQLException {
         ensureOpen();
         long quota = policy().quotaBytes();
         try (var connection = database.getConnection()) {
@@ -104,14 +103,14 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    private Usage usage(Connection connection, long quota) throws SQLException {
+    private FileStorageUsage usage(Connection connection, long quota) throws SQLException {
         try (var query = connection.createStatement();
                 var result = query.executeQuery("""
                         SELECT COALESCE(SUM(reserved_bytes),0),COALESCE(SUM(stored_bytes),0),COUNT(*)
                         FROM file_spools
                         """)) {
             result.next();
-            return new Usage(quota, result.getLong(1), result.getLong(2), result.getInt(3));
+            return new FileStorageUsage(quota, result.getLong(1), result.getLong(2), result.getInt(3));
         }
     }
 
@@ -367,7 +366,7 @@ public final class FileSpool implements AutoCloseable {
                         }
                     }
                 }
-                Usage usage = usage(connection, quota);
+                FileStorageUsage usage = usage(connection, quota);
                 long outstanding = usage.reservedBytes() - usage.storedBytes();
                 try(var query=connection.createStatement();var row=query.executeQuery(
                         "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM relay_reservations")) {
@@ -899,9 +898,7 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public record Cleanup(long transfers,long releasedBytes) {}
-
-    public synchronized Cleanup cleanDelivered(long completedBefore,boolean includeUnexported,boolean confirmed) throws SQLException {
+    public synchronized FileStorageCleanup cleanDelivered(long completedBefore,boolean includeUnexported,boolean confirmed) throws SQLException {
         ensureOpen();
         if(!confirmed || completedBefore<0) throw new IllegalArgumentException("Invalid or unconfirmed storage cleanup");
         String filter="""
@@ -928,7 +925,7 @@ public final class FileSpool implements AutoCloseable {
                     if(q.executeUpdate()!=count) throw new SQLException("Storage cleanup changed concurrently");
                 }
                 transaction.execute("COMMIT");
-                return new Cleanup(count,bytes);
+                return new FileStorageCleanup(count,bytes);
             } catch(SQLException | RuntimeException e) {
                 try { transaction.execute("ROLLBACK"); }
                 catch(SQLException rollback) { e.addSuppressed(rollback); }

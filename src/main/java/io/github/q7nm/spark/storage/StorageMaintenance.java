@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.storage;
 
 import io.github.q7nm.spark.backup.BackupApi;
+import io.github.q7nm.spark.files.model.FileStorageCleanup;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 
@@ -10,12 +11,6 @@ import java.sql.*;
 import java.util.Objects;
 
 public final class StorageMaintenance {
-    public record Report(long databaseBytes,long sidecarBytes,long profileOtherBytes,long freeDiskBytes,
-            long reusableDatabaseBytes,long historyPayloadBytes,long localStoredBytes,long localReservedBytes,
-            long relayMessageBytes,long relayFileBytes,long relayReservedBytes,long localQuotaBytes,
-            long localTransfers,long relayReservations,BackupApi.Usage automaticBackups) {}
-    public record Optimization(long beforeBytes,long afterBytes) {}
-
     private final DatabaseManager database;
     private final FileSpool spool;
     private final BackupApi backups;
@@ -59,7 +54,7 @@ public final class StorageMaintenance {
         return bytes;
     }
 
-    public Report report() throws Exception {
+    public StorageReport report() throws Exception {
         long history,local,localReserved,relayText,relayFile,relayReserved,localCount,relayCount,freePages,quota;
         try(var c=database.getConnection()) {
             c.setAutoCommit(false);
@@ -77,18 +72,18 @@ public final class StorageMaintenance {
         }
         quota=spool.policy().quotaBytes();
         var backupUsage=backups.usage();
-        return new Report(size(path()),sidecars(),otherProfileBytes(),Files.getFileStore(path()).getUsableSpace(),
+        return new StorageReport(size(path()),sidecars(),otherProfileBytes(),Files.getFileStore(path()).getUsableSpace(),
                 freePages,history,local,localReserved,relayText,relayFile,relayReserved,quota,
                 localCount,relayCount,backupUsage);
     }
 
-    public FileSpool.Cleanup clean(long completedBefore,boolean includeUnexported,boolean confirmed) throws SQLException {
+    public FileStorageCleanup clean(long completedBefore,boolean includeUnexported,boolean confirmed) throws SQLException {
         var result=spool.cleanDelivered(completedBefore,includeUnexported,confirmed);
         if(result.transfers()>0) changed.run();
         return result;
     }
 
-    public Optimization optimize(boolean confirmed) throws Exception {
+    public StorageOptimization optimize(boolean confirmed) throws Exception {
         if(!confirmed) throw new IllegalArgumentException("Storage optimization requires confirmation");
         long before=size(path());
         synchronized(spool) {
@@ -108,6 +103,6 @@ public final class StorageMaintenance {
             }
         }
         changed.run();
-        return new Optimization(before,size(path()));
+        return new StorageOptimization(before,size(path()));
     }
 }

@@ -5,6 +5,7 @@ import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import io.github.q7nm.spark.files.model.FileOffer;
 import io.github.q7nm.spark.files.model.FileWorkProgress;
+import io.github.q7nm.spark.files.model.FileStorageUsage;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.messaging.MessagingService;
@@ -287,7 +288,7 @@ public final class FileTransferService implements AutoCloseable {
         return next;
     }
 
-    public synchronized FileSpool.Usage usage() throws SQLException {
+    public synchronized FileStorageUsage usage() throws SQLException {
         ensureOpen();
         return spool.usage();
     }

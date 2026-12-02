@@ -3,10 +3,12 @@ package io.github.q7nm.spark.app;
 import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.files.model.FileOffer;
 import io.github.q7nm.spark.files.model.FileWorkProgress;
-import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.model.FileStorageUsage;
+import io.github.q7nm.spark.files.model.FileStorageCleanup;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
-import io.github.q7nm.spark.storage.StorageMaintenance;
+import io.github.q7nm.spark.storage.StorageReport;
+import io.github.q7nm.spark.storage.StorageOptimization;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -46,7 +48,7 @@ public interface FileApi {
 
     CompletionStage<FileStoragePolicy> policyAsync();
 
-    CompletionStage<FileSpool.Usage> usageAsync();
+    CompletionStage<FileStorageUsage> usageAsync();
 
     Operation<String> offer(String peerId,Path source,String caption,String replyToMessageId);
 
@@ -70,11 +72,11 @@ public interface FileApi {
 
     Operation<Boolean> remove(String transferId);
 
-    CompletionStage<StorageMaintenance.Report> storageReport();
+    CompletionStage<StorageReport> storageReport();
 
-    Operation<FileSpool.Cleanup> cleanStorage(long completedBefore,boolean includeUnexported,boolean confirmed);
+    Operation<FileStorageCleanup> cleanStorage(long completedBefore,boolean includeUnexported,boolean confirmed);
 
-    Operation<StorageMaintenance.Optimization> optimizeStorage(boolean confirmed);
+    Operation<StorageOptimization> optimizeStorage(boolean confirmed);
 
     Operation<FileStoragePolicy> setLocalStorage(long quotaBytes,long retentionMillis);
 

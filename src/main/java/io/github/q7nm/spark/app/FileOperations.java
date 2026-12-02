@@ -1,12 +1,15 @@
 package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.files.image.ImageCompression;
-import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.model.FileStorageUsage;
+import io.github.q7nm.spark.files.model.FileStorageCleanup;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.files.transfer.FileTransferService;
 import io.github.q7nm.spark.files.transfer.LiveFileTransferService;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import io.github.q7nm.spark.protocol.payload.files.FileControl;
+import io.github.q7nm.spark.storage.StorageReport;
+import io.github.q7nm.spark.storage.StorageOptimization;
 import io.github.q7nm.spark.storage.StorageMaintenance;
 
 import java.nio.file.Path;
@@ -77,7 +80,7 @@ public final class FileOperations implements FileApi, AutoCloseable {
     }
 
     @Override
-    public CompletionStage<FileSpool.Usage> usageAsync() {
+    public CompletionStage<FileStorageUsage> usageAsync() {
         return reader.submit(Kind.QUERY,"local",work->transfers.usage()).completion();
     }
 
@@ -150,17 +153,17 @@ public final class FileOperations implements FileApi, AutoCloseable {
     }
 
     @Override
-    public CompletionStage<StorageMaintenance.Report> storageReport() {
+    public CompletionStage<StorageReport> storageReport() {
         return reader.submit(Kind.QUERY,"storage",work->maintenance.report()).completion();
     }
 
     @Override
-    public Operation<FileSpool.Cleanup> cleanStorage(long completedBefore,boolean includeUnexported,boolean confirmed) {
+    public Operation<FileStorageCleanup> cleanStorage(long completedBefore,boolean includeUnexported,boolean confirmed) {
         return queue.submit(Kind.CLEAN,"storage",work->maintenance.clean(completedBefore,includeUnexported,confirmed));
     }
 
     @Override
-    public Operation<StorageMaintenance.Optimization> optimizeStorage(boolean confirmed) {
+    public Operation<StorageOptimization> optimizeStorage(boolean confirmed) {
         return queue.submit(Kind.OPTIMIZE,"storage",work->maintenance.optimize(confirmed));
     }
 
