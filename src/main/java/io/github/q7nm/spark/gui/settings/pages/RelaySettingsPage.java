@@ -51,8 +51,8 @@ public final class RelaySettingsPage {
             var capacity = view.capacity();
             Box report=new Box(Orientation.VERTICAL,10);
             form.append(report);
-            Label freshness=new Label("");
-            freshness.setVisible(false);
+            Label freshness=new Label(" ");
+            freshness.addCssClass("dim-label");
             form.append(freshness);
             var totalUsage=new SettingsMetrics.Usage("Total relay quota",true);
             var fileUsage=new SettingsMetrics.Usage("File relay quota (included in total)",true);
@@ -70,11 +70,11 @@ public final class RelaySettingsPage {
                 availableFiles.set(size(value.fileAvailable()));
                 reservations.set(Integer.toString(value.reservations()));
                 slots.set(Integer.toString(value.availableSlots()));
-                freshness.setVisible(false);
+                if(!freshness.getText().isBlank())freshness.setText(" ");
             };
             render.accept(capacity);
             panel.watchValue(report,3000,runtime::getRelayStorageCapacity,render,
-                    ()->{freshness.setText("Relay statistics unavailable");freshness.setVisible(true);});
+                    ()->{if(!"Relay statistics unavailable".equals(freshness.getText()))freshness.setText("Relay statistics unavailable");});
             Entry total = form.entry("Total relay quota (MiB)",units(capacity.quota(),MIB),32);
             Entry files = form.entry("File relay quota (MiB; part of total)",units(capacity.fileQuota(),MIB),32);
             form.primary("Save relay storage limits",() -> {

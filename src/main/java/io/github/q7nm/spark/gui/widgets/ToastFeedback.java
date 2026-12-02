@@ -17,6 +17,10 @@ public final class ToastFeedback {
 
     public void show(String message) {
         if (message == null || message.isBlank()) return;
+        if(active!=null&&message.equals(active.getTitle())){
+            overlay.addToast(active);
+            return;
+        }
         dismiss();
         var toast = new Toast();
         toast.setUseMarkup(false);

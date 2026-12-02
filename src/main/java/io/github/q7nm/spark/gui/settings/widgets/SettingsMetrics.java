@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.settings.widgets;
 
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import org.gnome.gtk.*;
 import java.util.Locale;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
@@ -20,7 +21,7 @@ public final class SettingsMetrics {
             widget.append(caption);
         }
         public Box widget(){return widget;}
-        public void set(long value){count.setText(Long.toString(value));}
+        public void set(long value){UiUpdates.text(count,Long.toString(value));}
     }
 
     public static final class Detail {
@@ -35,7 +36,7 @@ public final class SettingsMetrics {
             widget.append(amount);
         }
         public Box widget(){return widget;}
-        public void set(String value){amount.setText(value);}
+        public void set(String value){UiUpdates.text(amount,value);}
     }
 
     public static final class Usage {
@@ -59,12 +60,10 @@ public final class SettingsMetrics {
         public void set(long used,long limit) {
             amount.set(SettingsForm.size(used)+" / "+SettingsForm.size(limit));
             double ratio=limit>0?Math.max(0,used/(double)limit):0;
-            bar.removeCssClass("error");
-            bar.removeCssClass("warning");
-            if(warnAtLimit&&ratio>=0.95)bar.addCssClass("error");
-            else if(warnAtLimit&&ratio>=0.8)bar.addCssClass("warning");
+            UiUpdates.css(bar,"error",warnAtLimit&&ratio>=0.95);
+            UiUpdates.css(bar,"warning",warnAtLimit&&ratio>=0.8&&ratio<0.95);
             motion.set(Math.min(1,ratio));
-            percent.setText(limit>0?String.format(Locale.ROOT,"%.1f%% used",ratio*100):
+            UiUpdates.text(percent,limit>0?String.format(Locale.ROOT,"%.1f%% used",ratio*100):
                     used>0?"No capacity; existing data remains":"No capacity");
         }
     }

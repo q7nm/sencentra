@@ -107,7 +107,7 @@ public final class SettingsForm {
         if(primary)button.addCssClass("suggested-action");
         button.setChild(label(title));
         button.setHalign(Align.START);
-        button.onClicked(action::run);
+        button.onClicked(()->{if(!panel.closed&&!panel.busy)action.run();});
         append(button);
         return button;
     }

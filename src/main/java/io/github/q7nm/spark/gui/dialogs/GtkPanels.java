@@ -68,6 +68,7 @@ public final class GtkPanels {
         public final Box navigation = new Box(Orientation.VERTICAL, 4);
         public boolean closed, busy, profilePending;
         private boolean backgroundPending;
+        private long operationGeneration;
         Runnable onDismiss=()->{};
         Panel(String title,boolean settings,boolean compact) {
             window=settings?new org.gnome.adw.Window():new Window();
@@ -88,8 +89,20 @@ public final class GtkPanels {
             status.setMarginEnd(14);
             status.setMarginBottom(10);
             status.addCssClass("dim-label");
-            status.setVisible(false);
-            status.onNotify("label",ignored->status.setVisible(!status.getText().isBlank()));
+            if(settings){
+                // Reserve a normal text line even when no persistent message is shown.
+                status.setText(" ");
+                status.onNotify("label",ignored->{
+                    if(status.getText().isEmpty())status.setText(" ");
+                });
+                var inputGuard=new EventControllerLegacy();
+                inputGuard.setPropagationPhase(PropagationPhase.CAPTURE);
+                inputGuard.onEvent(event->busy);
+                window.addController(inputGuard);
+            }else{
+                status.setVisible(false);
+                status.onNotify("label",ignored->status.setVisible(!status.getText().isBlank()));
+            }
             if(compact) {
                 body.setMarginTop(20);body.setMarginBottom(16);
                 body.setMarginStart(20);body.setMarginEnd(20);
@@ -212,10 +225,22 @@ public final class GtkPanels {
             if (busy || closed) { cleanup.run(); return; }
             Widget focus=settingsPages==null?null:window.getFocus();
             busy = true;
-            body.setSensitive(false);
-            navigation.setSensitive(false);
-            if(settingsPages==null)status.setText("Working…");
-            else status.setText("");
+            long generation=++operationGeneration;
+            if(settingsPages==null){
+                body.setSensitive(false);
+                navigation.setSensitive(false);
+                status.setText("Working…");
+            }else{
+                // Short operations must not flash the whole form disabled.
+                // Input is blocked immediately by the capture controller and busy guards.
+                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,180,()->{
+                    if(!closed&&busy&&generation==operationGeneration){
+                        body.setSensitive(false);
+                        navigation.setSensitive(false);
+                    }
+                    return false;
+                });
+            }
             try {
                 worker.execute(() -> {
                     try {
@@ -226,33 +251,35 @@ public final class GtkPanels {
             } catch (RuntimeException error) { cleanup.run(); finishError(focus); }
         }
         private void restoreSettingsFocus(Widget focus){
-            if(focus!=null&&!closed&&!busy&&focus.getMapped()&&currentPage(focus))
+            if(focus!=null&&!closed&&!busy&&focus.getMapped()&&currentPage(focus)&&!focus.hasFocus())
                 focus.grabFocus();
         }
         private void finishError(Widget focus) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                 if (closed) return false;
+                boolean wasLocked=!body.getSensitive();
                 busy = false;
-                body.setSensitive(true);
-                navigation.setSensitive(true);
+                if(wasLocked)body.setSensitive(true);
+                if(!navigation.getSensitive())navigation.setSensitive(true);
                 status.setText("Operation failed. Check input, availability and permissions.");
-                restoreSettingsFocus(focus);
+                if(wasLocked)restoreSettingsFocus(focus);
                 return false;
             });
         }
         private <T> void finish(T value, Throwable error, Consumer<T> done,Widget focus) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                 if (closed) return false;
+                boolean wasLocked=!body.getSensitive();
                 busy = false;
-                body.setSensitive(true);
-                navigation.setSensitive(true);
+                if(wasLocked)body.setSensitive(true);
+                if(!navigation.getSensitive())navigation.setSensitive(true);
                 if (error != null) status.setText("Operation failed. Check input, availability and permissions.");
                 else {
                     status.setText("");
                     try { done.accept(value); }
                     catch (RuntimeException e) { status.setText("Could not display result."); }
                 }
-                restoreSettingsFocus(focus);
+                if(wasLocked)restoreSettingsFocus(focus);
                 return false;
             });
         }

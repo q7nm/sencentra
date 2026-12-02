@@ -69,8 +69,7 @@ public final class NetworkSettingsPage {
             var lan = form.toggle("Discover nodes on the local network",view.lan());
             Label discovery=label(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
             form.append(discovery);
-            Label freshness=label("");
-            freshness.setVisible(false);
+            Label freshness=label(" ");
             freshness.addCssClass("dim-label");
             form.append(freshness);
             ConnectionView[] previous={new ConnectionView(view.bind(),view.port(),view.host(),view.connected(),view.known(),view.routes(),view.lanRunning())};
@@ -84,8 +83,8 @@ public final class NetworkSettingsPage {
                     routes.set(value.routes());
                     discovery.setText(value.lanRunning()?"LAN discovery running":"LAN discovery not running");
                 }
-                freshness.setVisible(false);
-            },()->{freshness.setText("Network statistics unavailable");freshness.setVisible(true);});
+                if(!freshness.getText().isBlank())freshness.setText(" ");
+            },()->{if(!"Network statistics unavailable".equals(freshness.getText()))freshness.setText("Network statistics unavailable");});
             form.primary("Apply LAN discovery",() -> {
                 boolean enabled = lan.getActive();
                 panel.run(() -> { runtime.setLanDiscoveryEnabled(enabled); return null; },
