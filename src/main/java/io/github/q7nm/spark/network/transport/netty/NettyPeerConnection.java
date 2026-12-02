@@ -146,7 +146,7 @@ public final class NettyPeerConnection implements PeerConnection {
             if (!admitFrame.test(length)) return 0;
             var boundary = channel.pipeline().context(WORKER_BOUNDARY);
             if (boundary == null || !isOpen()) throw new IOException("Connection is closed");
-            var write = boundary.writeAndFlush(Unpooled.wrappedBuffer(data));
+            var write = boundary.writeAndFlush(Unpooled.wrappedBuffer(data), channel.newPromise());
             try {
                 if (!write.await(NetworkLimits.WRITE_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
                     throw new SocketTimeoutException("Frame write deadline exceeded");

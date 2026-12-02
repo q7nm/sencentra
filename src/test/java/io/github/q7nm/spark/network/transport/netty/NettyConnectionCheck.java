@@ -21,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -71,12 +72,17 @@ public final class NettyConnectionCheck {
                     if (p.requestId().equals("first")) {
                         entered.countDown();
                         try {
-                            check(release.await(5, TimeUnit.SECONDS), "Test worker did not resume");
+                            check(release.await(20, TimeUnit.SECONDS), "Test worker did not resume");
                         } catch (InterruptedException failure) {
                             Thread.currentThread().interrupt();
                             throw new IllegalStateException(failure);
                         }
                         reference.get().markAuthenticated();
+                        try {
+                            reference.get().send(packet("worker-reply"));
+                        } catch (IOException failure) {
+                            throw new IllegalStateException("Send from packet handler failed", failure);
+                        }
                     }
                 });
                 connection.enableKeepAlive();
@@ -103,11 +109,20 @@ public final class NettyConnectionCheck {
                 check(channel.eventLoop().submit(() -> true).get(2, TimeUnit.SECONDS),
                         "I/O loop blocked by packet handler");
 
-                connection.send(packet("during-handler"));
-                check(rawCodec.read(remote.getInputStream()).requestId().equals("during-handler"),
-                        "Write blocked by inbound worker");
-                release.countDown();
-                check("second".equals(received.poll(5, TimeUnit.SECONDS)), "Second packet lost");
+                var independentWrite = new FutureTask<>(() -> connection.send(packet("during-handler")));
+                Thread.ofVirtual().start(independentWrite);
+                try {
+                    check(independentWrite.get(3, TimeUnit.SECONDS) > 0,
+                            "Independent write did not complete");
+                    check(rawCodec.read(remote.getInputStream()).requestId().equals("during-handler"),
+                            "Write blocked by inbound worker");
+                } finally {
+                    release.countDown();
+                }
+                check(rawCodec.read(remote.getInputStream()).requestId().equals("worker-reply"),
+                        "Send from packet handler did not complete");
+                check("second".equals(received.poll(5, TimeUnit.SECONDS)),
+                        "Second packet lost; error=" + errors.peek() + ", open=" + connection.isOpen());
                 var largePayload = new ObjectMapper().createObjectNode().put("data", "x".repeat(200_000));
                 var large = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
                         "large", 0, List.of(), 0, largePayload);
