@@ -7,7 +7,6 @@ import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
-import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.FixedRecvByteBufAllocator;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.socket.SocketChannel;
@@ -21,6 +20,8 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,7 +29,6 @@ import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
 public final class NettyPeerConnection implements PeerConnection {
-    private static final String WORKER_BOUNDARY = "sparkWorkerBoundary";
     private static final String READ_TIMEOUT = "sparkReadTimeout";
     private final SocketChannel channel;
     private final FrameCodec codec;
@@ -39,6 +39,7 @@ public final class NettyPeerConnection implements PeerConnection {
     private final AtomicBoolean started = new AtomicBoolean();
     private final AtomicBoolean closing = new AtomicBoolean();
     private final AtomicBoolean notified = new AtomicBoolean();
+    private boolean processing;
     private final TokenBucket inboundFrames = new TokenBucket(
             NetworkLimits.FRAME_BURST, NetworkLimits.FRAMES_PER_SECOND);
     private final TokenBucket inboundBytes = new TokenBucket(
@@ -60,34 +61,28 @@ public final class NettyPeerConnection implements PeerConnection {
             throw new IllegalArgumentException("Expected active channel with manual reads");
         worker = new DefaultEventExecutor(new DefaultThreadFactory("spark-netty-peer", true));
         try {
-            var allocator = new FixedRecvByteBufAllocator(64 * 1024);
-            allocator.maxMessagesPerRead(1);
-            channel.config().setRecvByteBufAllocator(allocator);
-            var pipeline = channel.pipeline();
-            pipeline.addLast("sparkWriteTimeout",
-                    new WriteTimeoutHandler(NetworkLimits.WRITE_DEADLINE_MILLIS, TimeUnit.MILLISECONDS));
-            pipeline.addLast("sparkLength", new LengthFieldPrepender(FrameCodec.HEADER_SIZE));
-            pipeline.addLast(worker, WORKER_BOUNDARY, new ChannelInboundHandlerAdapter() {
-                @Override
-                public void handlerRemoved(ChannelHandlerContext ctx) {
-                    try {
-                        notifyClosed();
-                    } finally {
-                        worker.shutdownGracefully(0, 5, TimeUnit.SECONDS);
-                    }
-                }
-            });
-            pipeline.addLast(worker, READ_TIMEOUT, new ReadTimeoutHandler(
-                    NetworkLimits.HANDSHAKE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
-            pipeline.addLast(worker, "sparkFrames",
-                    new NettyFrameDecoder(codec, this::admitInboundFrame, NetworkLimits.FRAME_DEADLINE_MILLIS));
-            pipeline.addLast(worker, "sparkPackets", new PacketHandler());
+            if (channel.eventLoop().inEventLoop()) configurePipeline();
+            else channel.eventLoop().submit(this::configurePipeline).syncUninterruptibly();
         } catch (RuntimeException failure) {
             channel.close();
-            if (channel.pipeline().context(WORKER_BOUNDARY) == null)
-                worker.shutdownGracefully(0, 5, TimeUnit.SECONDS);
+            worker.shutdownGracefully(0, 5, TimeUnit.SECONDS);
             throw failure;
         }
+    }
+
+    private void configurePipeline() {
+        if (!channel.isActive()) throw new IllegalStateException("Connection closed during setup");
+        var allocator = new FixedRecvByteBufAllocator(64 * 1024);
+        allocator.maxMessagesPerRead(1);
+        channel.config().setRecvByteBufAllocator(allocator);
+        channel.pipeline()
+                .addLast("sparkWriteTimeout",
+                        new WriteTimeoutHandler(NetworkLimits.WRITE_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
+                .addLast("sparkLength", new LengthFieldPrepender(FrameCodec.HEADER_SIZE))
+                .addLast(READ_TIMEOUT, new ApplicationReadTimeout(NetworkLimits.HANDSHAKE_TIMEOUT_MILLIS))
+                .addLast("sparkFrames", new NettyFrameDecoder(codec, this::admitInboundFrame,
+                        NetworkLimits.FRAME_DEADLINE_MILLIS))
+                .addLast("sparkPackets", new PacketHandler());
     }
 
     io.netty.util.concurrent.Future<?> terminationFuture() {
@@ -105,10 +100,10 @@ public final class NettyPeerConnection implements PeerConnection {
         Runnable update = () -> {
             if (isOpen() && channel.pipeline().context(READ_TIMEOUT) != null)
                 channel.pipeline().replace(READ_TIMEOUT, READ_TIMEOUT,
-                        new ReadTimeoutHandler(timeoutMillis, TimeUnit.MILLISECONDS));
+                        new ApplicationReadTimeout(timeoutMillis));
         };
-        if (worker.inEventLoop()) update.run();
-        else worker.execute(update);
+        if (channel.eventLoop().inEventLoop()) update.run();
+        else channel.eventLoop().execute(update);
     }
 
     @Override public void setPacketHandler(Consumer<Packet> handler) {
@@ -130,7 +125,7 @@ public final class NettyPeerConnection implements PeerConnection {
     public void start() {
         if (!isOpen()) throw new IllegalStateException("Connection is closed");
         if (!started.compareAndSet(false, true)) throw new IllegalStateException("Connection already started");
-        worker.execute(() -> {
+        channel.eventLoop().execute(() -> {
             if (isOpen()) channel.read();
         });
     }
@@ -148,9 +143,8 @@ public final class NettyPeerConnection implements PeerConnection {
             byte[] data = codec.encodePayload(packet);
             int length = data.length + FrameCodec.HEADER_SIZE;
             if (!admitFrame.test(length)) return 0;
-            var boundary = channel.pipeline().context(WORKER_BOUNDARY);
-            if (boundary == null || !isOpen()) throw new IOException("Connection is closed");
-            var write = boundary.writeAndFlush(Unpooled.wrappedBuffer(data), channel.newPromise());
+            if (!isOpen()) throw new IOException("Connection is closed");
+            var write = channel.writeAndFlush(Unpooled.wrappedBuffer(data), channel.newPromise());
             try {
                 if (!write.await(NetworkLimits.WRITE_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
                     throw new SocketTimeoutException("Frame write deadline exceeded");
@@ -173,52 +167,94 @@ public final class NettyPeerConnection implements PeerConnection {
 
     @Override
     public void close() {
-        if (closing.compareAndSet(false, true)) {
-            var boundary = channel.pipeline().context(WORKER_BOUNDARY);
-            if (boundary != null) boundary.close();
-            else channel.close();
-        }
+        if (closing.compareAndSet(false, true)) channel.close();
     }
 
     private void notifyClosed() {
-        closing.set(true);
-        if (notified.compareAndSet(false, true)) closeHandler.accept(this);
+        if (notified.compareAndSet(false, true)) {
+            worker.execute(() -> {
+                closing.set(true);
+                try {
+                    closeHandler.accept(this);
+                } finally {
+                    worker.shutdownGracefully(0, 5, TimeUnit.SECONDS);
+                }
+            });
+        }
+    }
+
+    private final class ApplicationReadTimeout extends ReadTimeoutHandler {
+        ApplicationReadTimeout(int timeoutMillis) {
+            super(timeoutMillis, TimeUnit.MILLISECONDS);
+        }
+
+        @Override
+        protected void readTimedOut(ChannelHandlerContext ctx) throws Exception {
+            if (processing) resetReadTimeout();
+            else super.readTimedOut(ctx);
+        }
     }
 
     private final class PacketHandler extends SimpleChannelInboundHandler<byte[]> {
-        private boolean delivered;
+        private List<byte[]> batch = new ArrayList<>();
 
         @Override
-        protected void channelRead0(ChannelHandlerContext ctx, byte[] payload) throws Exception {
-            delivered = true;
-            if (started.get() && !closing.get()) packetHandler.accept(codec.decodePayload(payload));
+        protected void channelRead0(ChannelHandlerContext ctx, byte[] payload) {
+            if (started.get() && !closing.get()) batch.add(payload);
         }
 
         @Override
         public void channelReadComplete(ChannelHandlerContext ctx) {
-            if (delivered) {
-                delivered = false;
-                if (started.get() && isOpen()) ctx.read();
+            if (!batch.isEmpty()) {
+                List<byte[]> received = batch;
+                batch = new ArrayList<>();
+                processing = true;
+                worker.execute(() -> process(received));
             }
             ctx.fireChannelReadComplete();
         }
 
-        @Override
-        public void exceptionCaught(ChannelHandlerContext ctx, Throwable failure) {
+        private void process(List<byte[]> received) {
             try {
-                if (!closing.get()) errorHandler.accept(failure);
+                for (byte[] payload : received) {
+                    if (closing.get()) break;
+                    packetHandler.accept(codec.decodePayload(payload));
+                }
+            } catch (Throwable failure) {
+                try {
+                    if (!closing.get()) errorHandler.accept(failure);
+                } finally {
+                    close();
+                }
             } finally {
-                close();
+                if (isOpen()) channel.eventLoop().execute(() -> {
+                    processing = false;
+                    if (isOpen()) {
+                        var timeout = (ReadTimeoutHandler) channel.pipeline().get(READ_TIMEOUT);
+                        if (timeout != null) timeout.resetReadTimeout();
+                        channel.read();
+                    }
+                });
             }
         }
 
         @Override
-        public void channelInactive(ChannelHandlerContext ctx) {
-            try {
-                notifyClosed();
-            } finally {
-                ctx.fireChannelInactive();
+        public void exceptionCaught(ChannelHandlerContext ctx, Throwable failure) {
+            if (!closing.get() && !notified.get()) {
+                worker.execute(() -> errorHandler.accept(failure));
             }
+            close();
+        }
+
+        @Override
+        public void channelInactive(ChannelHandlerContext ctx) {
+            notifyClosed();
+            ctx.fireChannelInactive();
+        }
+
+        @Override
+        public void handlerRemoved(ChannelHandlerContext ctx) {
+            notifyClosed();
         }
     }
 }

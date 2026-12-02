@@ -107,6 +107,10 @@ public final class NettyConnectionCheck {
                 check(entered.await(5, TimeUnit.SECONDS), "First packet not processed");
                 check("first".equals(received.poll(1, TimeUnit.SECONDS)), "First packet order");
                 check(received.isEmpty(), "Second packet bypassed first handler");
+                connection.setReadTimeoutMillis(200);
+                Thread.sleep(500);
+                check(connection.isOpen() && errors.isEmpty(), "Application work counted as read idle");
+                connection.setReadTimeoutMillis(5000);
                 check(channel.eventLoop().submit(() -> true).get(2, TimeUnit.SECONDS),
                         "I/O loop blocked by packet handler");
 
@@ -130,7 +134,15 @@ public final class NettyConnectionCheck {
                 rawCodec.write(remote.getOutputStream(), large);
                 check("large".equals(received.poll(5, TimeUnit.SECONDS)),
                         "Frame spanning multiple manual reads was lost");
-                check(statistics.snapshot().receivedFrames() == 3, "Read accounting");
+                var adjacent = new ByteArrayOutputStream();
+                for (int i = 0; i < 32; i++) rawCodec.write(adjacent, packet("batch-" + i));
+                rawCodec.write(adjacent, large);
+                remote.getOutputStream().write(adjacent.toByteArray());
+                remote.getOutputStream().flush();
+                for (int i = 0; i < 32; i++)
+                    check(("batch-" + i).equals(received.poll(5, TimeUnit.SECONDS)), "Batch packet order");
+                check("large".equals(received.poll(5, TimeUnit.SECONDS)), "Fragmented trailing frame lost");
+                check(statistics.snapshot().receivedFrames() == 36, "Read accounting");
                 check(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
                 check(channel.eventLoop().submit(() -> {
                     try {
