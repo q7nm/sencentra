@@ -82,7 +82,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-public final class NodeRuntime implements AutoCloseable {
+public final class NodeRuntime implements NodeApi, AutoCloseable {
     private static final System.Logger LOG = System.getLogger(NodeRuntime.class.getName());
 
     private final NodeIdentity identity;
@@ -473,6 +473,7 @@ public final class NodeRuntime implements AutoCloseable {
         packetDispatcher.flushPeerUpdates();
     }
 
+    @Override
     public void prioritizePeerProfiles(java.util.Collection<String> peers){
         if(!closed)profileRefresh.offer(peers);
     }
@@ -494,10 +495,12 @@ public final class NodeRuntime implements AutoCloseable {
         profileRefresh.tick(peer->!privacy.isBlocked(peer)&&!identity.nodeId().equals(peer),this::requestPeerProfile);
     }
 
+    @Override
     public io.github.q7nm.spark.backup.BackupService getBackupService() {
         return backupService;
     }
 
+    @Override
     public void connect(String host, int port) throws IOException {
         if (!tcpServer.isRunning()) {
             throw new IllegalStateException("Node is not running");
@@ -514,6 +517,7 @@ public final class NodeRuntime implements AutoCloseable {
                 }), 5000);
     }
 
+    @Override
     public void disconnect(String peerId) throws SQLException {
         if (peerId == null || !peerId.matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("Invalid node ID");
@@ -524,18 +528,22 @@ public final class NodeRuntime implements AutoCloseable {
         events.publish(new AppEvent.NetworkChanged());
     }
 
+    @Override
     public boolean isLanDiscoveryEnabled() {
         return lanEnabled;
     }
 
+    @Override
     public boolean isLanDiscoveryRunning() {
         return lanDiscovery.isRunning();
     }
 
+    @Override
     public List<LanPeer> getLanPeers() {
         return lanDiscovery.getPeers();
     }
 
+    @Override
     public synchronized void setLanDiscoveryEnabled(boolean enabled)
             throws IOException, SQLException {
         if (closed || !tcpServer.isRunning()) {
@@ -557,28 +565,34 @@ public final class NodeRuntime implements AutoCloseable {
         events.publish(new AppEvent.NetworkChanged());
     }
 
+    @Override
     public List<Neighbor> getNeighbors() {
         return reconnectService.getNeighbors();
     }
 
+    @Override
     public boolean isConnected(String peerId) {
         return peerManager.isConnected(peerId);
     }
 
+    @Override
     public List<String> getConnectedPeerIds() {
         return peerManager.getConnectedPeerIds().stream().sorted().toList();
     }
 
+    @Override
     public List<PeerInfo> getKnownPeers()
             throws SQLException {
         return peerStorage.findAllPeers();
     }
 
+    @Override
     public void renamePeer(String peerId, String nickname)
             throws SQLException {
         contactService.renameContact(peerId, nickname);
     }
 
+    @Override
     public void setProfileName(String profileName)
             throws Exception {
 
@@ -603,10 +617,12 @@ public final class NodeRuntime implements AutoCloseable {
         packetDispatcher.announceToPeers();
     }
 
+    @Override
     public RelayStorage.Capacity getRelayStorageCapacity() throws SQLException, IOException {
         return relayStorage.capacity();
     }
 
+    @Override
     public void setRelayStorageLimits(long totalBytes, long fileBytes) throws SQLException {
         relayStorage.setLimits(totalBytes, fileBytes);
         events.publish(new AppEvent.NetworkChanged());
@@ -633,13 +649,17 @@ public final class NodeRuntime implements AutoCloseable {
         return storageCapacity.downloads();
     }
 
+    @Override
     public CompletableFuture<StorageCapacityPayload> queryRelayStorage(String peerId) {
         return storageCapacity.query(peerId);
     }
 
+    @Override
     public RelayPolicy.TextPolicy getTextRelayPolicy() { return relayPolicy.textPolicy(); }
+    @Override
     public java.util.Set<String> getAvoidedRelays() { return relayPolicy.avoidedNodes(); }
 
+    @Override
     public synchronized void setTextRelayPolicy(RelayPolicy.TextPolicy next) throws SQLException {
         java.util.Objects.requireNonNull(next);
         settingsStorage.saveSetting("text_relay_policy","1:"+(next.enabled()?"1":"0")+":"+
@@ -648,6 +668,7 @@ public final class NodeRuntime implements AutoCloseable {
         routingTable.notifyQualityChanged();
     }
 
+    @Override
     public synchronized void setAvoidedRelay(String id,boolean avoided) throws SQLException {
         if(id==null || !id.matches("[0-9a-f]{64}") || identity.nodeId().equals(id))
             throw new IllegalArgumentException("Invalid relay ID");
@@ -660,10 +681,12 @@ public final class NodeRuntime implements AutoCloseable {
         routingTable.notifyQualityChanged();
     }
 
+    @Override
     public long getMaxRelayFileBytes() throws SQLException {
         return relayPolicy.getMaxFileBytes();
     }
 
+    @Override
     public synchronized void setMaxRelayFileBytes(long bytes) throws SQLException {
         if (bytes < 0 || bytes > 1024L * 1024 * 1024 * 1024) {
             throw new IllegalArgumentException("Invalid relay file limit");
@@ -673,56 +696,69 @@ public final class NodeRuntime implements AutoCloseable {
         routingTable.notifyQualityChanged();
     }
 
+    @Override
     public java.util.concurrent.CompletionStage<Optional<io.github.q7nm.spark.app.profile.ProfileDetails>> requestPeerProfile(String peerId) {
         return profileExchange.request(peerId,() -> chatService.prepareConversation(peerId));
     }
 
+    @Override
     public Optional<io.github.q7nm.spark.app.profile.ProfileDetails> getCachedPeerProfile(String peerId) {
         return profileExchange.cached(peerId);
     }
 
+    @Override
     public io.github.q7nm.spark.app.profile.ProfileCache.Observation observePeerProfile(String peerId) {
         return profileExchange.observe(peerId);
     }
 
+    @Override
     public io.github.q7nm.spark.app.profile.ProfileService getProfileService() {
         return profileService;
     }
 
+    @Override
     public String getProfileName()
             throws SQLException {
         return settingsStorage.findSetting("profile_name").orElse(null);
     }
 
 
+    @Override
     public String getPeerLabel(String peerId) throws SQLException {
         return contactService.getLabel(peerId);
     }
 
+    @Override
     public ContactService getContactService() {
         return contactService;
     }
 
+    @Override
     public NetworkStatistics.Snapshot getNetworkStatistics() {
         return statistics.snapshot();
     }
 
+    @Override
     public List<NetworkStatistics.RouteMetrics> getRouteMetrics() {
         return statistics.getRouteMetrics();
     }
 
+    @Override
     public Optional<NetworkStatistics.RouteMetrics> getRouteMetrics(List<String> path) {
         return statistics.findRouteMetrics(path);
     }
 
+    @Override
     public double getRouteScore(Route route) {
         return routingTable.score(route);
     }
 
+    @Override
     public List<Route> getRoutes() {
         return routingTable.getAllRoutes();
     }
 
+    @Override
     public CompletableFuture<List<Route>> findFileRoutes(String destinationId, long fileBytes,
             List<String> excludedNodes) {
         if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
@@ -741,15 +777,18 @@ public final class NodeRuntime implements AutoCloseable {
                 requirements.excludedNodes()));
     }
 
+    @Override
     public String discoverRoute(String destinationId) throws IOException {
         return routeDiscoveryService.discoverRoute(destinationId);
     }
 
+    @Override
     public CompletableFuture<Boolean> probeRoute(String destinationId)
             throws IOException {
         return probeRoute(destinationId, 1);
     }
 
+    @Override
     public CompletableFuture<Boolean> probeRoute(String destinationId, int rank)
             throws IOException {
         List<Route> candidates = routingTable.findRoutes(destinationId);
@@ -760,37 +799,45 @@ public final class NodeRuntime implements AutoCloseable {
         return routeProbeService.probeRoute(route);
     }
 
+    @Override
     public io.github.q7nm.spark.app.notifications.NotificationService getNotificationService() {
         return notifications;
     }
 
     public long droppedApplicationEvents() { return events.droppedDetails(); }
 
+    @Override
     public Runnable subscribe(Consumer<AppEvent> listener) {
         return events.subscribe(listener);
     }
 
+    @Override
     public FileOperations getFileOperations() { return fileOperations; }
 
     public LiveFileTransferService getLiveFiles() {
         return liveFiles;
     }
 
+    @Override
     public FileTransferService getFileTransfers() {
         return fileTransfers;
     }
 
+    @Override
     public io.github.q7nm.spark.app.privacy.PrivacyService.Preferences getPrivacyPreferences() {
         return privacy.preferences();
     }
 
+    @Override
     public java.util.Set<String> getBlockedPeers() { return privacy.blockedPeers(); }
 
+    @Override
     public void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception {
         chatService.configurePrivacy(next);
         events.publish(new AppEvent.TypingChanged());
     }
 
+    @Override
     public void setBlocked(String peer,boolean blocked) throws Exception {
         chatService.blockPeer(peer,blocked);
         if(blocked) profileExchange.forgetBlocked(peer);
@@ -798,10 +845,12 @@ public final class NodeRuntime implements AutoCloseable {
         events.publish(new AppEvent.ProfileChanged());
     }
 
+    @Override
     public ChatService getChatService() {
         return chatService;
     }
 
+    @Override
     public void changeMasterPassword(char[] currentPassword,char[] newPassword)
             throws IOException,java.security.GeneralSecurityException {
         synchronized(vaultManager) {
@@ -810,23 +859,28 @@ public final class NodeRuntime implements AutoCloseable {
         }
     }
 
+    @Override
     public String getNodeId() {
         return identity.nodeId();
     }
 
+    @Override
     public String getAdvertisedHost() {
         List<String> addresses = getAdvertisedAddresses();
         return addresses.isEmpty() ? "none" : String.join(", ", addresses);
     }
 
+    @Override
     public List<String> getAdvertisedAddresses() {
         return NetworkAddresses.advertised(bindAddress, advertisedHost);
     }
 
+    @Override
     public io.github.q7nm.spark.config.NetworkPreferences getNetworkPreferences() throws SQLException {
         return io.github.q7nm.spark.config.NetworkPreferences.load(settingsStorage);
     }
 
+    @Override
     public void setNetworkPreferences(io.github.q7nm.spark.config.NetworkPreferences next) throws Exception {
         java.util.Objects.requireNonNull(next);
         var bind = NetworkAddresses.resolveBind(next.bindHost());
@@ -835,26 +889,32 @@ public final class NodeRuntime implements AutoCloseable {
         next.save(settingsStorage);
     }
 
+    @Override
     public String getBindHost() {
         return bindAddress == null ? "all interfaces" : bindAddress.getHostAddress();
     }
 
+    @Override
     public int getPort() {
         return tcpServer.getPort();
     }
 
+    @Override
     public int getConnectedPeerCount() {
         return peerManager.getConnectedPeerCount();
     }
 
+    @Override
     public int getKnownPeerCount() throws SQLException {
         return peerStorage.findAllPeers().size();
     }
 
+    @Override
     public int getRouteCount() {
         return routingTable.getRouteCount();
     }
 
+    @Override
     public boolean isRunning() {
         return tcpServer.isRunning();
     }

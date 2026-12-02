@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.gui.widgets.*;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.peer.DirectoryEntry;
@@ -13,7 +13,7 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 final class ForwardDialog {
     private static final int BATCH=50;
     private final GtkPanels.Panel panel;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final ExecutorService worker;
     private final ConversationMessage message;
     private final Runnable changed;
@@ -28,7 +28,7 @@ final class ForwardDialog {
     private int offset;
     private boolean ready,more,loading,prefetch;
 
-    ForwardDialog(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,ConversationMessage message,Runnable changed){
+    ForwardDialog(GtkPanels.Panel panel,NodeApi runtime,ExecutorService worker,ConversationMessage message,Runnable changed){
         this.panel=panel;this.runtime=runtime;this.worker=worker;this.message=message;this.changed=changed;
     }
 

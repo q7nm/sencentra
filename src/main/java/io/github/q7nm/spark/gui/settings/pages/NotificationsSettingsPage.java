@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.settings.pages;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.app.notifications.NotificationPreferences;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
@@ -9,7 +9,7 @@ import org.gnome.gtk.Switch;
 public final class NotificationsSettingsPage {
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private boolean restoring;
 
     public NotificationsSettingsPage(SettingsForm form){

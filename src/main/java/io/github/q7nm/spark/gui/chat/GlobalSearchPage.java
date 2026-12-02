@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.chat;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.*;
 import io.github.q7nm.spark.messaging.model.HistorySearchPage;
@@ -25,7 +25,7 @@ final class GlobalSearchPage {
     private record Request(long generation,String query,Scope scope,HistorySearchPage.Cursor cursor,int offset,String peer){}
     private record Result(String peer,String label,String detail,String date,String messageId,byte[] avatar){}
     private record Batch(List<Result> results,HistorySearchPage.Cursor next,boolean more,int offset){}
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final ExecutorService worker;
     private final AtomicBoolean closed;
     private final Consumer<GtkPanels.Jump> jump;
@@ -51,12 +51,12 @@ final class GlobalSearchPage {
     private HistorySearchPage.Cursor cursor;
     private Scope scope=Scope.MESSAGES;
 
-    GlobalSearchPage(Window window,NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
+    GlobalSearchPage(Window window,NodeApi runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
                      Consumer<GtkPanels.Jump> jump,Consumer<ChatSidebar.Row> select,BooleanSupplier canSelect){
         this(window,runtime,worker,closed,back,jump,select,canSelect,false);
     }
 
-    GlobalSearchPage(Window window,NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
+    GlobalSearchPage(Window window,NodeApi runtime,ExecutorService worker,AtomicBoolean closed,Runnable back,
                      Consumer<GtkPanels.Jump> jump,Consumer<ChatSidebar.Row> select,BooleanSupplier canSelect,
                      boolean conversationOnly){
         this.conversationOnly=conversationOnly;

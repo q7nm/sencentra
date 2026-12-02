@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.app.ProfileAccess;
 import io.github.q7nm.spark.gui.startup.GtkRestoreWindow;
 import io.github.q7nm.spark.gui.chat.GtkMainWindow;
@@ -45,14 +45,14 @@ public final class GtkApplication {
                 java.nio.file.Path recovery, char[] newPassword, boolean replace) throws Exception;
     }
 
-    public record Session(NodeRuntime runtime, String nodeId, String profileName, int port) {
+    public record Session(NodeApi runtime, String nodeId, String profileName, int port) {
     }
 
     public static void run(ProfileAccess profile, boolean networkDefaults,
             Integer port, String bindHost, String advertisedHost) throws Exception {
         Startup startup = (password, confirmation) -> {
             try {
-                NodeRuntime runtime = profile.createRuntime(password, confirmation,
+                NodeApi runtime = profile.createRuntime(password, confirmation,
                         networkDefaults, port, bindHost, advertisedHost);
                 profile.startRuntime();
                 return new Session(runtime, runtime.getNodeId(), runtime.getProfileName(), runtime.getPort());

@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Box;
@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.*;
 import java.util.function.Supplier;
 
 final class ConversationActivity {
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final ExecutorService worker;
     private final AtomicBoolean closed;
     private final Supplier<String> selectedPeer;
@@ -35,7 +35,7 @@ final class ConversationActivity {
     private long preparationAt;
     private java.util.concurrent.CompletableFuture<Void> typingPreparation;
 
-    ConversationActivity(NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,
+    ConversationActivity(NodeApi runtime,ExecutorService worker,AtomicBoolean closed,
                          Supplier<String> selectedPeer,Label typing) {
         this.runtime=runtime;this.worker=worker;this.closed=closed;
         this.selectedPeer=selectedPeer;this.typing=typing;

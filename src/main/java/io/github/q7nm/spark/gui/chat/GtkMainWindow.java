@@ -12,7 +12,7 @@ import io.github.q7nm.spark.messaging.model.FileAttachment;
 import org.gnome.gtk.FileDialog;
 import java.nio.file.Path;
 import java.net.URI;
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.peer.DirectoryEntry;
@@ -52,7 +52,7 @@ public final class GtkMainWindow {
 
     private final ApplicationWindow window;
     private final GtkApplication.Session session;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final ExecutorService worker;
     private final GtkPanels panels;
     private final DesktopNotifications notifications;

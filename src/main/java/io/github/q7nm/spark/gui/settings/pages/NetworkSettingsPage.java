@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.gui.settings.pages;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.config.NetworkPreferences;
 import org.gnome.gtk.*;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
@@ -15,7 +15,7 @@ import static io.github.q7nm.spark.gui.settings.widgets.SettingsForm.*;
 public final class NetworkSettingsPage {
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final Runnable changed;
 
     public NetworkSettingsPage(SettingsForm form) {

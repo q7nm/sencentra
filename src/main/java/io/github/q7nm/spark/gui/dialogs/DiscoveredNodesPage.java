@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
@@ -25,7 +25,7 @@ final class DiscoveredNodesPage {
     private record NodeView(DirectoryEntry entry,byte[] avatar){}
     private final PeerAvatarCache avatars=new PeerAvatarCache(80,Integer.MAX_VALUE);
     private final GtkPanels.Panel panel;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final ExecutorService worker;
     private final Consumer<DirectoryEntry> selected;
     private final Box root=new Box(Orientation.VERTICAL,12);
@@ -41,7 +41,7 @@ final class DiscoveredNodesPage {
     private long generation;
     private boolean active,loading,more,failed,checkQueued,rendering;
 
-    DiscoveredNodesPage(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Runnable back,Consumer<DirectoryEntry> selected){
+    DiscoveredNodesPage(GtkPanels.Panel panel,NodeApi runtime,ExecutorService worker,Runnable back,Consumer<DirectoryEntry> selected){
         this.panel=panel;this.runtime=runtime;this.worker=worker;this.selected=selected;
         installStyle(panel.window);
         Box header=new Box(Orientation.HORIZONTAL,8);

@@ -1,7 +1,7 @@
 package io.github.q7nm.spark.gui.settings.pages;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.routing.RelayPolicy;
 import org.gnome.gtk.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
@@ -14,7 +14,7 @@ import static io.github.q7nm.spark.gui.settings.widgets.SettingsForm.*;
 public final class RelaySettingsPage {
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
 
     public RelaySettingsPage(SettingsForm form) {
         this.form=form;this.panel=form.panel();this.runtime=form.runtime();

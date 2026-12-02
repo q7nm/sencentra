@@ -3,7 +3,7 @@ import io.github.q7nm.spark.gui.settings.GtkSettings;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.app.notifications.NotificationPreferences;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.peer.DirectoryEntry;
@@ -20,7 +20,7 @@ import java.util.function.Supplier;
 public final class GtkPanels {
     public record Jump(String peer, String label, int offset, String messageId) {}
     private final ApplicationWindow parent;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final ExecutorService worker;
     private final Runnable changed;
     private Panel active;
@@ -29,7 +29,7 @@ public final class GtkPanels {
     private long notificationRevision;
     private Consumer<NotificationPreferences> notificationRollback=ignored->{};
 
-    public GtkPanels(ApplicationWindow parent, NodeRuntime runtime, ExecutorService worker, Runnable changed) {
+    public GtkPanels(ApplicationWindow parent, NodeApi runtime, ExecutorService worker, Runnable changed) {
         this.parent = parent;
         this.runtime = runtime;
         this.worker = worker;

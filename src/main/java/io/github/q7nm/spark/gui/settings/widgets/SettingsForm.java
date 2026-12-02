@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.settings.widgets;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import org.gnome.gtk.*;
@@ -13,14 +13,14 @@ public final class SettingsForm {
     public static final long MIB=1024L*1024;
     public static final long DAY=86_400_000L;
     private final GtkPanels.Panel panel;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final Runnable changed;
     private Box group;
-    public SettingsForm(GtkPanels.Panel panel,NodeRuntime runtime,Runnable changed) {
+    public SettingsForm(GtkPanels.Panel panel,NodeApi runtime,Runnable changed) {
         this.panel=panel;this.runtime=runtime;this.changed=changed;
     }
     public GtkPanels.Panel panel(){return panel;}
-    public NodeRuntime runtime(){return runtime;}
+    public NodeApi runtime(){return runtime;}
     public Runnable changed(){return changed;}
     public void page(String title) {
         panel.beginSettingsPage(title);

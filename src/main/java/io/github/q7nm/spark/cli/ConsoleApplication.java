@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.cli;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.app.AppEvent;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.network.discovery.NetworkAddresses;
@@ -24,14 +24,14 @@ import java.util.concurrent.TimeUnit;
 
 public final class ConsoleApplication implements AutoCloseable {
 
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final BufferedReader input;
     private final Runnable unsubscribe;
     private List<DirectoryEntry> lastDiscoveredPage=List.of();
     private String historySearchPeer, historySearchQuery;
     private io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor historySearchCursor;
 
-    public ConsoleApplication(NodeRuntime runtime, BufferedReader input) {
+    public ConsoleApplication(NodeApi runtime, BufferedReader input) {
         if (runtime == null || input == null) {
             throw new IllegalArgumentException("Arguments must not be null");
         }

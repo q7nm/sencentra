@@ -4,7 +4,7 @@ import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.backup.BackupPolicy;
 import io.github.q7nm.spark.backup.BackupSelection;
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
@@ -29,7 +29,7 @@ public final class BackupSettingsPage {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 
-    public BackupSettingsPage(GtkPanels.Panel panel, NodeRuntime runtime) {
+    public BackupSettingsPage(GtkPanels.Panel panel, NodeApi runtime) {
         this.panel = panel;
         form=new SettingsForm(panel,runtime,()->{});
         service = runtime.getBackupService();

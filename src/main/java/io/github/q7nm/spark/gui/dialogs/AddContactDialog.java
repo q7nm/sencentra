@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.gui.dialogs;
 
-import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.FormFields;
@@ -14,11 +14,11 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 final class AddContactDialog {
     private final GtkPanels.Panel panel;
-    private final NodeRuntime runtime;
+    private final NodeApi runtime;
     private final Consumer<DirectoryEntry> saved;
     private final ExecutorService worker;
 
-    AddContactDialog(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Consumer<DirectoryEntry> saved){
+    AddContactDialog(GtkPanels.Panel panel,NodeApi runtime,ExecutorService worker,Consumer<DirectoryEntry> saved){
         this.panel=panel;this.runtime=runtime;this.saved=saved;this.worker=worker;
     }
 
