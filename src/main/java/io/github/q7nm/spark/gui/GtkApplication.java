@@ -5,7 +5,6 @@ import io.github.q7nm.spark.app.ProfileAccess;
 import io.github.q7nm.spark.gui.startup.GtkRestoreWindow;
 import io.github.q7nm.spark.gui.chat.GtkMainWindow;
 import io.github.q7nm.spark.gui.widgets.FormFields;
-import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.startup.StartupStyle;
@@ -140,7 +139,7 @@ public final class GtkApplication {
         repeatRow.append(repeatLabel);repeatRow.append(confirmation);
         Revealer repeatReveal=new Revealer();
         repeatReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-        repeatReveal.setTransitionDuration(GtkMotion.SHORT);repeatReveal.setChild(repeatRow);
+        repeatReveal.setChild(repeatRow);
         FormFields.append(card,repeatReveal);
         content.append(card);
 

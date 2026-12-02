@@ -154,7 +154,6 @@ public final class GtkMainWindow {
         ChatStyle.install(window);
         Box chat = new Box(Orientation.VERTICAL, 6);
         chat.setHexpand(true);
-        chatHeaders.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
         chatHeaders.setTransitionType(org.gnome.gtk.StackTransitionType.CROSSFADE);
         chatHeaders.setVhomogeneous(false);
         chatHeaders.addNamed(chatHeader.widget(),"chat");
@@ -167,7 +166,6 @@ public final class GtkMainWindow {
         conversation.addCssClass("spark-chat-drop");
         installFileDrop(conversation);
         chatPages.setVexpand(true);chatPages.setHexpand(true);
-        chatPages.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
         chatPages.addNamed(conversation,"chat");
         chatPages.addNamed(localSearch.widget(),"search");
         chatPages.setVisibleChildName("chat");

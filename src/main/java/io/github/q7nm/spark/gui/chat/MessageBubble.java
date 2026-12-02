@@ -2,7 +2,6 @@ package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
-import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
 import org.gnome.graphene.Rect;
@@ -34,7 +33,6 @@ final class MessageBubble {
         unreadDivider.setHalign(Align.FILL);
         unreadReveal.setChild(unreadDivider);
         unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-        unreadReveal.setTransitionDuration(GtkMotion.SHORT);
         row.append(unreadReveal);
         bubble.addCssClass("spark-message");
         bubble.addCssClass(message.outgoing()?"spark-outgoing":"spark-incoming");

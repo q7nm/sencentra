@@ -61,7 +61,7 @@ final class ImageViewer {
         stage.addCssClass("spark-viewer-stage");
         stage.setMarginStart(12);stage.setMarginEnd(12);
         stage.setVexpand(true);stage.setHexpand(true);
-        stage.setTransitionType(StackTransitionType.CROSSFADE);stage.setTransitionDuration(GtkMotion.SHORT);
+        stage.setTransitionType(StackTransitionType.CROSSFADE);
         Box waiting=new Box(Orientation.VERTICAL,12);
         waiting.setValign(Align.CENTER);waiting.setHalign(Align.CENTER);
         var previewIcon=SparkIcons.create(SparkIcons.Kind.IMAGE,44);

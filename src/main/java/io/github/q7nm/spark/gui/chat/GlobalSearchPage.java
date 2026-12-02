@@ -79,7 +79,6 @@ final class GlobalSearchPage {
         if(!conversationOnly)root.append(tabs);
         root.setMarginStart(8);root.setMarginEnd(8);root.setMarginBottom(8);root.setVexpand(true);
         pages.setVexpand(true);pages.setHexpand(true);
-        pages.setTransitionDuration(GtkMotion.PAGE);
         for(Scope value:Scope.values()){
             if(conversationOnly&&value==Scope.CONTACTS)continue;
             ResultPane pane=new ResultPane();
@@ -125,7 +124,7 @@ final class GlobalSearchPage {
     void close(){
         if(!open)return;
         open=false;long expected=++generation;ready=false;more=false;jumping=false;
-        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,GtkMotion.PAGE+40,()->{
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,pages.getTransitionDuration()+40,()->{
             if(!open&&generation==expected){query.setText("");clearResults();for(ResultPane pane:panes.values())GtkWidgets.clear(pane.rows);}
             return false;
         });

@@ -1,6 +1,5 @@
 package io.github.q7nm.spark.gui.chat;
 
-import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import org.gnome.adw.AlertDialog;
 import org.gnome.adw.ResponseAppearance;
 import org.gnome.gtk.Box;
@@ -37,7 +36,6 @@ final class DeleteDialog {
             Revealer detail=new Revealer();
             detail.setChild(note);
             detail.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-            detail.setTransitionDuration(GtkMotion.SHORT);
             options.append(detail);
             everyone.onToggled(()->detail.setRevealChild(everyone.getActive()));
             dialog.setExtraChild(options);

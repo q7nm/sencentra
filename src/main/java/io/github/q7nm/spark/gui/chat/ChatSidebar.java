@@ -70,7 +70,6 @@ final class ChatSidebar {
         header.append(addContact);
         iconButton(history,SparkIcons.Kind.SEARCH,"Global search");
         history.onClicked(searchHistory::run);header.append(history);
-        headers.setTransitionDuration(GtkMotion.PAGE);
         headers.setHhomogeneous(true);
         headers.addNamed(header,"normal");
         headers.addNamed(global.header(),"search");
@@ -87,7 +86,6 @@ final class ChatSidebar {
         normal.append(top);
 
         pages.setVexpand(true);pages.setHexpand(true);
-        pages.setTransitionDuration(GtkMotion.PAGE);
         for(String mode:List.of("CHATS","ARCHIVE","CONTACTS")){
             SidebarList list=new SidebarList(mode);
             lists.put(mode,list);pages.addNamed(list.widget(),mode);
@@ -101,7 +99,6 @@ final class ChatSidebar {
         archiveUnread.addCssClass("spark-unread");
         archiveUnreadReveal.setChild(archiveUnread);
         archiveUnreadReveal.setTransitionType(RevealerTransitionType.SLIDE_LEFT);
-        archiveUnreadReveal.setTransitionDuration(GtkMotion.SHORT);
         archiveRow.append(archiveUnreadReveal);
         archive.setChild(archiveRow);archive.addCssClass("spark-sidebar-archive");
         UiUpdates.tooltip(archive,"Open archived chats");
@@ -141,7 +138,6 @@ final class ChatSidebar {
         quitButton.onClicked(quit::run);line.append(quitButton);
         footer.append(line);normal.append(footer);
         sections.setVexpand(true);sections.setHexpand(true);
-        sections.setTransitionDuration(GtkMotion.PAGE);
         sections.addNamed(normal,"normal");sections.addNamed(global.widget(),"search");
         sections.setVisibleChildName("normal");root.append(sections);
         profile(profile,null);
@@ -158,7 +154,6 @@ final class ChatSidebar {
     private static void reveal(Revealer revealer,Widget child){
         revealer.setChild(child);
         revealer.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-        revealer.setTransitionDuration(GtkMotion.PAGE);
     }
 
     private static void inset(Box box,int value){

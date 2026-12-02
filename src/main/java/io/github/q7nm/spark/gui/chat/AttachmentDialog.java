@@ -147,7 +147,6 @@ final class AttachmentDialog {
     private static Revealer modeReveal(){
         Revealer revealer=new Revealer();
         revealer.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-        revealer.setTransitionDuration(GtkMotion.SHORT);
         return revealer;
     }
 

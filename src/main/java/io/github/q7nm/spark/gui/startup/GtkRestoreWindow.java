@@ -82,7 +82,7 @@ public final class GtkRestoreWindow {
         passwordBox.append(password);
         Stack authenticationPages=new Stack();
         authenticationPages.setVhomogeneous(false);authenticationPages.setInterpolateSize(true);
-        authenticationPages.setTransitionType(StackTransitionType.CROSSFADE);authenticationPages.setTransitionDuration(GtkMotion.SHORT);
+        authenticationPages.setTransitionType(StackTransitionType.CROSSFADE);
         authenticationPages.addNamed(passwordBox,"password");
         Box recoveryBox=new Box(Orientation.VERTICAL,5);
         Label keyLabel=label("No recovery key selected");

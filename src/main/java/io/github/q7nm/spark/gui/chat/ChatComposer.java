@@ -1,6 +1,5 @@
 package io.github.q7nm.spark.gui.chat;
 
-import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import org.gnome.gtk.*;
@@ -27,7 +26,6 @@ final class ChatComposer {
         contextRow.append(cancel);
         contextReveal.setChild(contextRow);
         contextReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-        contextReveal.setTransitionDuration(GtkMotion.SHORT);
         root.append(contextReveal);
 
         Box row=new Box(Orientation.HORIZONTAL,6);
@@ -49,7 +47,6 @@ final class ChatComposer {
         row.append(overlay);
         sendIcons.addNamed(SparkIcons.create(SparkIcons.Kind.SEND,20),"send");
         sendIcons.addNamed(SparkIcons.create(SparkIcons.Kind.SAVE_EDIT,20),"edit");
-        sendIcons.setTransitionDuration(GtkMotion.SHORT);
         sendIcons.setTransitionType(StackTransitionType.CROSSFADE);
         sendIcons.setVisibleChildName("send");
         send.setChild(sendIcons);send.addCssClass("spark-composer-send");

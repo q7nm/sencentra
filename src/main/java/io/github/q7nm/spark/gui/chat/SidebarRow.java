@@ -3,7 +3,6 @@ package io.github.q7nm.spark.gui.chat;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
-import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
 import org.gnome.gtk.*;
@@ -37,7 +36,7 @@ final class SidebarRow {
         UiUpdates.visible(pin,false);lower.append(pin);
         unread.addCssClass("spark-unread");
         unreadReveal.setChild(unread);unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_LEFT);
-        unreadReveal.setTransitionDuration(GtkMotion.SHORT);lower.append(unreadReveal);
+        lower.append(unreadReveal);
         labels.append(lower);content.append(labels);button.setChild(content);
         button.onClicked(()->{if(row!=null&&action!=null)action.accept(row);});
     }

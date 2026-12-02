@@ -42,7 +42,6 @@ final class AttachmentWidgets {
                 Label loading=new Label("Loading photo…");
                 loading.addCssClass("dim-label");loading.setSizeRequest(244,244);
                 photoContent.setTransitionType(StackTransitionType.CROSSFADE);
-                photoContent.setTransitionDuration(GtkMotion.SHORT);
                 photoContent.addNamed(loading,"loading");photoContent.addNamed(picture,"image");
                 photoContent.setVisibleChildName("loading");
                 photo.setChild(photoContent);photo.setVisible(false);
@@ -56,7 +55,7 @@ final class AttachmentWidgets {
             symbol.addCssClass("spark-file-symbol");symbol.setSizeRequest(42,42);
             symbol.setHalign(Align.CENTER);symbol.setValign(Align.CENTER);
             symbols.setHalign(Align.CENTER);symbols.setValign(Align.CENTER);
-            symbols.setTransitionDuration(GtkMotion.SHORT);symbols.setTransitionType(StackTransitionType.CROSSFADE);
+            symbols.setTransitionType(StackTransitionType.CROSSFADE);
             for(SparkIcons.Kind kind:new SparkIcons.Kind[]{DOCUMENT,DOWNLOAD,PAUSE,PLAY,CLOCK,IMAGE,CLOSE,DELIVERY_ERROR}){
                 var icon=SparkIcons.create(kind,23);
                 icon.setHalign(Align.CENTER);icon.setValign(Align.CENTER);

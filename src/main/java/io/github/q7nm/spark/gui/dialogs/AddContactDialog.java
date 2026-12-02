@@ -32,7 +32,6 @@ final class AddContactDialog {
         panel.window.setDefaultSize(440,500);
         panel.body.setMarginTop(14);panel.body.setMarginBottom(12);
         panel.body.setMarginStart(16);panel.body.setMarginEnd(16);
-        pages.setTransitionDuration(GtkMotion.PAGE);
         Box body=new Box(Orientation.VERTICAL,8);
         body.setMarginEnd(8);
         body.setMarginBottom(4);
@@ -63,7 +62,6 @@ final class AddContactDialog {
         advanced.append(connection);
         Revealer reveal=new Revealer();
         reveal.setChild(advanced);reveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-        reveal.setTransitionDuration(GtkMotion.PAGE);
 
         Button options=new Button();options.addCssClass("flat");
         Box optionRow=new Box(Orientation.HORIZONTAL,8);

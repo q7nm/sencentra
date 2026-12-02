@@ -1,7 +1,6 @@
 package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.gui.settings.GtkSettings;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
-import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
@@ -100,7 +99,6 @@ public final class GtkPanels {
                     settingsPages=new Stack();
                     settingsPages.setVexpand(true);settingsPages.setHexpand(true);
                     settingsPages.setTransitionType(StackTransitionType.CROSSFADE);
-                    settingsPages.setTransitionDuration(GtkMotion.PAGE);
                     settingsScroll=contentScroll;
                     settingsPages.addNamed(contentScroll,"page0");
                     outer.append(settingsPages);outer.append(status);
@@ -141,7 +139,7 @@ public final class GtkPanels {
             String name="page"+(++settingsGeneration);
             settingsPages.addNamed(next,name);
             settingsPages.setVisibleChildName(name);
-            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,GtkMotion.PAGE+80,()->{
+            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,settingsPages.getTransitionDuration()+80,()->{
                 if(!closed&&previous.getParent()==settingsPages&&previous!=settingsScroll)
                     settingsPages.remove(previous);
                 return false;
