@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.files.offline;
 
 import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.storage.FileProgressStorage;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.relay.RelayUploadService;
@@ -72,10 +73,15 @@ public final class FileShardUploader {
         var selected = plan.get();
         if(!relayAllowed.test(selected.relayId())) return Outcome.DEFERRED;
         var digest = new FileShardHeader.Digest(selected.range());
-        for (int i = selected.range().firstChunk(); i < selected.range().endExclusive(); i++) {
+        for (int first = selected.range().firstChunk(); first < selected.range().endExclusive();) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
             if (!allowed.getAsBoolean()) return Outcome.DEFERRED;
-            digest.add(i, spool.readCiphertext(transferId, i));
+            int count = Math.min(FileProgressStorage.DIRECT_WINDOW, selected.range().endExclusive() - first);
+            for (byte[] ciphertext : spool.readCiphertextBatch(transferId, first, count)) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                if (!allowed.getAsBoolean()) return Outcome.DEFERRED;
+                digest.add(first++, ciphertext);
+            }
         }
         now = System.currentTimeMillis();
         long retention = selected.retentionMillis();
@@ -118,12 +124,15 @@ public final class FileShardUploader {
             if (!mayUpload(header, deadline, allowed)) return abandon(header);
             if (!await(uploads.append(relay, reservation, 0, header.encode())).accepted()) return abandon(header);
             var digest = new FileShardHeader.Digest(header.range());
-            for (int index = header.range().firstChunk(); index < header.range().endExclusive(); index++) {
+            for (int index = header.range().firstChunk(); index < header.range().endExclusive();) {
                 if (!mayUpload(header, deadline, allowed)) return abandon(header);
-                byte[] ciphertext = spool.readCiphertext(header.transferId(), index);
-                digest.add(index, ciphertext);
-                int storageIndex = index - header.range().firstChunk() + 1;
-                if (!await(uploads.append(relay, reservation, storageIndex, ciphertext)).accepted()) return abandon(header);
+                int count = Math.min(FileProgressStorage.DIRECT_WINDOW, header.range().endExclusive() - index);
+                for (byte[] ciphertext : spool.readCiphertextBatch(header.transferId(), index, count)) {
+                    if (!mayUpload(header, deadline, allowed)) return abandon(header);
+                    digest.add(index, ciphertext);
+                    int storageIndex = index++ - header.range().firstChunk() + 1;
+                    if (!await(uploads.append(relay, reservation, storageIndex, ciphertext)).accepted()) return abandon(header);
+                }
             }
             if (!digest.verifies(header)) return abandon(header);
             if (!mayUpload(header, deadline, allowed) || !placements.markCommitting(reservation, System.currentTimeMillis()))

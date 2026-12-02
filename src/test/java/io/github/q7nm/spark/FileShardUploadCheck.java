@@ -48,7 +48,7 @@ public final class FileShardUploadCheck {
             var messages = new MessageStorage(senderDb);
             var placements = new FileShardPlacementStorage(senderDb);
             var source = root.resolve("file.bin");
-            byte[] original = new byte[FileManifest.CHUNK_BYTES + 17];
+            byte[] original = new byte[4 * FileManifest.CHUNK_BYTES + 17];
             new SecureRandom().nextBytes(original);
             Files.write(source, original);
             try (var vault = new VaultManager(root.resolve("vault.bin"));
@@ -92,6 +92,7 @@ public final class FileShardUploadCheck {
                         var stored=placements.active(manifest.transferId(),System.currentTimeMillis());
                         require(stored.size()==1 && stored.getFirst().state()==FileShardPlacementStorage.State.STORED,"durable commit missing");
                         var h=stored.getFirst().header();
+                        require(h.range().firstChunk()==0 && h.range().chunkCount()==5,"multi-window shard geometry");
                         var list=relayStore.listForRecipient(recipient.nodeId(),null);
                         require(list.size()==1 && list.getFirst().kind()==RelayStorage.Kind.FILE,"file object unavailable");
                         require(h.matchesObject(list.getFirst().bytes(),list.getFirst().chunkCount()),"stored geometry");
