@@ -4,6 +4,7 @@ import io.github.q7nm.spark.network.transport.PeerConnection;
 import io.github.q7nm.spark.protocol.FrameCodec;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -16,7 +17,11 @@ public final class NettyTestLinks implements AutoCloseable {
     public NettyTestLinks(FrameCodec codec, Consumer<Throwable> errors) throws IOException {
         transport = new NettyTransport(0, InetAddress.getLoopbackAddress(), codec, p -> {},
                 errors, peer -> {
-                    peer.setReadTimeoutMillis(0);
+                    try {
+                        peer.setReadTimeoutMillis(0);
+                    } catch (IOException failure) {
+                        throw new UncheckedIOException(failure);
+                    }
                     if (!peer.isOutbound()) incoming.add(peer);
                 }, 2000, endpoint -> true);
         try {
