@@ -2,20 +2,14 @@ package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.ProfileAccess;
-import io.github.q7nm.spark.cli.ConsoleApplication;
+import io.github.q7nm.spark.cli.ConsoleLauncher;
 import io.github.q7nm.spark.gui.GtkApplication;
 import io.github.q7nm.spark.config.AppPaths;
 import io.github.q7nm.spark.config.ProfileLock;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.cli.ConsoleColors;
-import io.github.q7nm.spark.cli.PasswordInput;
 
-import io.github.q7nm.spark.backup.BackupRestore;
-import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
 import java.nio.file.Path;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.util.Arrays;
 
 public final class SparkApplication {
 
@@ -34,14 +28,12 @@ public final class SparkApplication {
             }
 
             if (options.restore() != null) {
-                restoreProfile(options);
+                ConsoleLauncher.restore(options.restore(), options.recoveryKey(), options.replace());
                 return;
             }
 
             try (var profileLock = ProfileLock.acquire(AppPaths.getDataDirectory())) {
                 profileLock.recoverInterruptedReplacement();
-                BufferedReader input = new BufferedReader(
-                        new InputStreamReader(System.in));
 
                 try (ProfileAccess profile = new ProfileAccess(profileLock)) {
                     if (options.gui()) {
@@ -66,28 +58,8 @@ public final class SparkApplication {
                         return;
                     }
 
-                    AppPaths.initialize();
-                    try (NodeRuntime runtime = openConsoleRuntime(profile, options, input)) {
-                        try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
-                            runtime.start();
-
-                            System.out.println();
-                            System.out.println(ConsoleColors.bold(ConsoleColors.cyan("SPARK P2P")));
-                            System.out.println(ConsoleColors.green("SPARK is running."));
-                            System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
-                            if (runtime.getProfileName() != null) {
-                                System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
-                            }
-                            System.out.println("Listening on port: "
-                                    + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
-                            System.out.println("Bind: " + runtime.getBindHost());
-                            System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
-                            System.out.println("Type " + ConsoleColors.yellow("help")
-                                    + " to see available commands.");
-
-                            console.run();
-                        }
-                    }
+                    ConsoleLauncher.run(profile, options.networkDefaults(),
+                            options.port(), options.bindHost(), options.advertisedHost());
                 }
             }
 
@@ -96,51 +68,6 @@ public final class SparkApplication {
                     "SPARK could not start: " + exception.getMessage()));
             exception.printStackTrace();
             System.exit(1);
-        }
-    }
-
-    private static void restoreProfile(Options options) throws Exception {
-        var input = new BufferedReader(new InputStreamReader(System.in));
-        char[] password = null, confirmation = null;
-        byte[] key = null;
-        try {
-            BackupRestore.Result result;
-            if (options.recoveryKey() == null) {
-                password = PasswordInput.read(input,"Backup master password: ");
-                result = BackupRestore.restore(options.restore(),AppPaths.getDataDirectory(),password,options.replace());
-            } else {
-                key = BackupRecoveryKeyFile.read(options.recoveryKey());
-                password = PasswordInput.read(input,"New master password: ");
-                confirmation = PasswordInput.read(input,"Repeat new master password: ");
-                if (!Arrays.equals(password,confirmation)) throw new IllegalArgumentException("Passwords do not match");
-                result = BackupRestore.restoreWithRecovery(options.restore(),AppPaths.getDataDirectory(),key,password,options.replace());
-            }
-            System.out.println("Profile restored. Node ID: " + result.nodeId());
-            if (result.previousProfile()!=null) System.out.println("Previous profile retained: " + result.previousProfile());
-            System.out.println("Start SPARK normally to use the restored profile.");
-        } finally {
-            if (password!=null) Arrays.fill(password,'\0');
-            if (confirmation!=null) Arrays.fill(confirmation,'\0');
-            if (key!=null) Arrays.fill(key,(byte)0);
-        }
-    }
-
-    private static NodeRuntime openConsoleRuntime(ProfileAccess profile, Options options,
-            BufferedReader input) throws Exception {
-        boolean create = profile.needsCreation();
-        if (create) {
-            System.out.println(ConsoleColors.yellow("No identity found. Creating a new SPARK vault."));
-        }
-        char[] password = null;
-        char[] confirmation = null;
-        try {
-            password = PasswordInput.read(input, create ? "Create master password: " : "Master password: ");
-            if (create) confirmation = PasswordInput.read(input, "Repeat master password: ");
-            return profile.createRuntime(password, confirmation, options.networkDefaults(),
-                    options.port(), options.bindHost(), options.advertisedHost());
-        } finally {
-            if (password != null) Arrays.fill(password, '\0');
-            if (confirmation != null) Arrays.fill(confirmation, '\0');
         }
     }
 
