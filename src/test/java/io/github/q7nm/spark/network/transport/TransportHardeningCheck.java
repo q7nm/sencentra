@@ -100,7 +100,7 @@ public final class TransportHardeningCheck {
             other.setSoTimeout(2000);
             try (var connected = tcp.connect("127.0.0.1",other.getLocalPort());
                     var accepted = other.accept()) {
-                check(connected.isOpen(),"Other profile connection was rejected");
+                check(connected.isOpen() && accepted.isConnected(),"Other profile connection was rejected");
             }
         }
         var settingsRoot = java.nio.file.Files.createTempDirectory("spark-network-settings-");

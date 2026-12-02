@@ -74,7 +74,8 @@ public final class NettyTransportCheck {
             }
             try (var outbound = client.connect(address.getHostAddress(), server.getPort())) {
                 var inbound = incoming.poll(5, TimeUnit.SECONDS);
-                check(inbound != null && !inbound.isOutbound() && outbound.isOutbound(), "Direction");
+                if (inbound == null) throw new AssertionError("Incoming connection not accepted");
+                check(!inbound.isOutbound() && outbound.isOutbound(), "Direction");
                 try (inbound) {
                     outbound.send(packet("client"));
                     check(packet("client").equals(atServer.poll(5, TimeUnit.SECONDS)), "Server receive");
@@ -84,7 +85,7 @@ public final class NettyTransportCheck {
             }
             try (var reconnected = client.connect(address.getHostAddress(), server.getPort())) {
                 var inbound = incoming.poll(5, TimeUnit.SECONDS);
-                check(inbound != null, "Reconnection not accepted");
+                if (inbound == null) throw new AssertionError("Reconnection not accepted");
                 try (inbound) {
                     reconnected.send(packet("reconnected"));
                     check(packet("reconnected").equals(atServer.poll(5, TimeUnit.SECONDS)),

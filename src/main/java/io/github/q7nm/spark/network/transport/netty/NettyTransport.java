@@ -239,7 +239,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
             closed = true;
         }
         preparation.shutdownNow();
-        peers.forEach(NettyPeerConnection::close);
+        for (var peer : peers) peer.close();
         var closing = channels.close();
         try {
             if (!preparation.awaitTermination(5, TimeUnit.SECONDS))
@@ -247,7 +247,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
-        peers.forEach(NettyPeerConnection::close);
+        for (var peer : peers) peer.close();
         if (!closing.awaitUninterruptibly(5000))
             errorHandler.accept(new IOException("Channel shutdown did not complete"));
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);

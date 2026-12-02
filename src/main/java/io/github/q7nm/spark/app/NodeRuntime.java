@@ -34,6 +34,7 @@ import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.peer.PeerAddress;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.protocol.PacketDispatcher;
+import io.github.q7nm.spark.protocol.payload.messaging.DataPayload;
 import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.FileRouteService;
@@ -271,7 +272,7 @@ public final class NodeRuntime implements AutoCloseable {
                 if(!java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(encoded))
                         .equals(packet.sourceId())) return false;
                 var key=java.security.KeyFactory.getInstance("Ed25519").generatePublic(new java.security.spec.X509EncodedKeySpec(encoded));
-                var payload=JsonDecoding.tree(objectMapper, packet.payload(),io.github.q7nm.spark.protocol.payload.messaging.DataPayload.class);
+                DataPayload payload = JsonDecoding.<DataPayload>tree(objectMapper, packet.payload(), DataPayload.class);
                 return packet.requestId().equals(payload.messageId())
                         && new MessageSignatureService().verify(key,payload.messageId(),packet.sourceId(),
                             packet.destinationId(),payload.encryptedPayload(),payload.signature());
@@ -907,7 +908,8 @@ public final class NodeRuntime implements AutoCloseable {
 
             List<PeerAddress> local = new ArrayList<>();
             for (LanPeer peer : lanDiscovery.getPeers().stream()
-                    .sorted(java.util.Comparator.comparingLong(LanPeer::seenAt).reversed()).toList()) {
+                    .sorted(java.util.Comparator.comparingLong((LanPeer peer) ->
+                            java.util.Objects.requireNonNull(peer).seenAt()).reversed()).toList()) {
                 if (peer.nodeId().equals(destinationId)) {
                     local.add(new PeerAddress(destinationId, peer.host(), peer.port(), null));
                 }
