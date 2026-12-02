@@ -206,7 +206,7 @@ public final class BackupSettingsPage {
             try {
                 next=new BackupPolicy(enabled.getActive(),directory[0],hours[FormFields.selectedChoice(interval)],
                         Integer.parseInt(retention.getText().strip()),selection.value(),recovery.getActive());
-                if (next.recoveryEnabled() && !old.recoveryEnabled() && keyPath==null)
+                if (next.recoveryEnabled() && !service.policy().recoveryEnabled() && keyPath==null)
                     throw new IllegalArgumentException("Recovery key required");
             } catch(RuntimeException error) {
                 panel.status.setText("Check directory, retention and recovery key.");return;
@@ -218,7 +218,18 @@ public final class BackupSettingsPage {
                     return service.configureAsync(next,secret);
                 } catch(Exception error) { return CompletableFuture.failedFuture(error); }
                 finally { if(secret!=null) Arrays.fill(secret,(byte)0); }
-            },ignored -> { show(); panel.toast("Automatic backup policy saved."); });
+            },ignored -> {
+                var saved=service.policy();
+                directory[0]=saved.directory();
+                directoryLabel.setText(pathText(directory[0]));
+                String count=Integer.toString(saved.retention());
+                if(!count.equals(retention.getText()))retention.setText(count);
+                key[0]=null;
+                keyLabel.setText(saved.recoveryEnabled()
+                        ?"Existing configured key retained unless replaced."
+                        :"No recovery key selected.");
+                panel.toast("Automatic backup policy saved.");
+            });
         });
         form.section("Usage");
         Label usage=label("Loading usage…");

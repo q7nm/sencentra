@@ -13,6 +13,7 @@ import org.gnome.gtk.CssProvider;
 import org.gnome.gtk.Gtk;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Spinner;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.scroll;
 
@@ -43,11 +44,18 @@ public final class SettingsLayout {
 
         configurePage(body,contentScroll);
         var contentToolbar=new ToolbarView();
-        contentToolbar.addTopBar(new HeaderBar());
+        var header=new HeaderBar();
+        var progress=new Spinner();
+        header.packStart(progress);
+        contentToolbar.addTopBar(header);
         contentToolbar.setContent(outer);
         var contentPage=new NavigationPage(contentToolbar,"Settings");
         split.setContent(contentPage);
-        navigation.onNotify("sensitive",ignored->contentPage.setCanPop(navigation.getSensitive()));
+        navigation.onNotify("sensitive",ignored->{
+            boolean ready=navigation.getSensitive();
+            contentPage.setCanPop(ready);
+            progress.setSpinning(!ready);
+        });
 
         var narrow=new Breakpoint(BreakpointCondition.parse("max-width: 760sp"));
         narrow.onApply(()->split.setCollapsed(true));

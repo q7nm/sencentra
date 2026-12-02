@@ -3,6 +3,8 @@ import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.config.NetworkPreferences;
+import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicReference;
 import org.gnome.gtk.*;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
@@ -16,10 +18,9 @@ public final class NetworkSettingsPage {
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
-    private final Runnable changed;
 
     public NetworkSettingsPage(SettingsForm form) {
-        this.form=form;this.panel=form.panel();this.runtime=form.runtime();this.changed=form.changed();
+        this.form=form;this.panel=form.panel();this.runtime=form.runtime();
     }
 
     private record ConnectionView(String bind,int port,String host,int connected,int known,int routes,boolean lanRunning) {}
@@ -35,10 +36,16 @@ public final class NetworkSettingsPage {
     public void show() {
         form.page("Network");
         form.section("Startup recovery");
+        // Even a corrupt saved preference must not hide the reset action.
+        Consumer<NetworkPreferences> resetFields=defaults -> show();
+        var reset=new AtomicReference<>(resetFields);
         form.button("Reset saved startup network settings",() ->
                 form.confirm("Reset saved startup network settings to defaults? Changes apply on restart.","Reset",()->
-                        panel.run(() -> { runtime.setNetworkPreferences(NetworkPreferences.defaults()); return null; },
-                                ignored -> { show(); panel.toast("Defaults saved for next start."); })));
+                        panel.run(() -> {
+                            var defaults=NetworkPreferences.defaults();
+                            runtime.setNetworkPreferences(defaults);
+                            return defaults;
+                        }, defaults -> { reset.get().accept(defaults); panel.toast("Defaults saved for next start."); })));
         panel.run(() -> new NetworkView(runtime.getNetworkPreferences(),runtime.isLanDiscoveryEnabled(),
                 runtime.isLanDiscoveryRunning(),runtime.getPort(),runtime.getBindHost(),runtime.getAdvertisedHost(),
                 runtime.getConnectedPeerCount(),runtime.getKnownPeerCount(),runtime.getRouteCount()), view -> {
@@ -82,7 +89,7 @@ public final class NetworkSettingsPage {
             form.primary("Apply LAN discovery",() -> {
                 boolean enabled = lan.getActive();
                 panel.run(() -> { runtime.setLanDiscoveryEnabled(enabled); return null; },
-                        ignored -> { show(); form.saved("LAN discovery settings saved."); });
+                        ignored -> form.saved("LAN discovery settings saved."));
             });
             form.section("Next startup");
             form.info("These settings take effect after restart. Explicit launch arguments override them.");
@@ -90,12 +97,21 @@ public final class NetworkSettingsPage {
             Entry port = form.entry("TCP port",Integer.toString(prefs.port()),5);
             Entry bind = form.entry("Listen on address (empty = all interfaces)",prefs.bindHost(),255);
             Entry host = form.entry("Advertised host (empty = automatic)",prefs.advertisedHost(),255);
+            Consumer<NetworkPreferences> renderFields=value->{
+                String portText=Integer.toString(value.port());
+                String bindText=value.bindHost()==null?"":value.bindHost();
+                String hostText=value.advertisedHost()==null?"":value.advertisedHost();
+                if(!portText.equals(port.getText()))port.setText(portText);
+                if(!bindText.equals(bind.getText()))bind.setText(bindText);
+                if(!hostText.equals(host.getText()))host.setText(hostText);
+            };
+            reset.set(renderFields);
             form.primary("Save startup settings",() -> {
                 NetworkPreferences next;
                 try { next = new NetworkPreferences((int)quantity(port,1,65535),bind.getText(),host.getText()); }
                 catch (RuntimeException e) { form.invalid(); return; }
                 panel.run(() -> { runtime.setNetworkPreferences(next); return null; },
-                        ignored -> { form.saved("Startup settings saved."); panel.status.setText("Restart SPARK to apply."); });
+                        ignored -> { renderFields.accept(next); form.saved("Startup settings saved."); panel.status.setText("Restart SPARK to apply."); });
             });
         });
     }

@@ -58,9 +58,7 @@ public final class StorageSettingsPage {
             report.append(transfers.widget());
             var reservations=new SettingsMetrics.Detail("Relay reservations");
             report.append(reservations.widget());
-            report.setVisible(false);
             panel.watch(report,5000,files::storageReport,value->{
-                report.setVisible(true);
                 allocated.set(value.localReservedBytes(),value.localQuotaBytes());
                 stored.set(value.localStoredBytes(),value.localQuotaBytes());
                 outstanding.set(Math.max(0,value.localReservedBytes()-value.localStoredBytes()),value.localQuotaBytes());
@@ -74,22 +72,26 @@ public final class StorageSettingsPage {
                 allocation.set(size(value.relayReservedBytes()));
                 transfers.set(Long.toString(value.localTransfers()));
                 reservations.set(Long.toString(value.relayReservations()));
-                freshness.setVisible(false);
-            },()->{freshness.setText("Storage statistics unavailable");freshness.setVisible(true);});
+                freshness.setText("Storage statistics up to date");
+            },()->freshness.setText("Storage statistics unavailable"));
             form.section("File retention and quotas");
             Entry accept = form.entry("Automatically accept files from contacts up to (MiB; 0 = off)",units(policy.autoAcceptBytes(),MIB),32);
             Entry quota = form.entry("Local encrypted file quota (MiB)",units(policy.quotaBytes(),MIB),32);
             Entry retention = form.entry("Keep completed files (days; 0 = indefinitely)",
                     policy.retentionMillis()%DAY==0 ? Long.toString(policy.retentionMillis()/DAY)
                             : "",8);
+            FileStoragePolicy[] saved={policy};
             form.primary("Save file storage policy",() -> {
                 FileStoragePolicy next;
                 try {
                     long duration = quantity(retention,DAY,365L*DAY);
                     next = new FileStoragePolicy(quantity(accept,MIB,1024*MIB),quantity(quota,MIB,FileStoragePolicy.MAX_QUOTA),duration);
                 } catch (RuntimeException e) { form.invalid(); return; }
-                Runnable save=()->panel.stage(() -> files.setPolicy(next).completion(),ignored -> { show(); form.saved("File storage policy saved."); });
-                if(next.retentionMillis()>0&&next.retentionMillis()!=policy.retentionMillis())
+                Runnable save=()->panel.stage(() -> files.setPolicy(next).completion(),ignored -> {
+                    saved[0]=next;
+                    form.saved("File storage policy saved.");
+                });
+                if(next.retentionMillis()>0&&next.retentionMillis()!=saved[0].retentionMillis())
                     form.confirm("Changing automatic retention can permanently remove old local file copies, including copies not exported elsewhere. Continue?","Save policy",save);
                 else save.run();
             });

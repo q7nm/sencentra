@@ -210,30 +210,37 @@ public final class GtkPanels {
         }
         public <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done, Runnable cleanup) {
             if (busy || closed) { cleanup.run(); return; }
+            Widget focus=settingsPages==null?null:window.getFocus();
             busy = true;
             body.setSensitive(false);
             navigation.setSensitive(false);
-            status.setText("Working…");
+            if(settingsPages==null)status.setText("Working…");
+            else status.setText("");
             try {
                 worker.execute(() -> {
                     try {
-                        Objects.requireNonNull(action.get()).whenComplete((value,error) -> finish(value,error,done));
-                    } catch (Exception error) { finishError(); }
+                        Objects.requireNonNull(action.get()).whenComplete((value,error) -> finish(value,error,done,focus));
+                    } catch (Exception error) { finishError(focus); }
                     finally { cleanup.run(); }
                 });
-            } catch (RuntimeException error) { cleanup.run(); finishError(); }
+            } catch (RuntimeException error) { cleanup.run(); finishError(focus); }
         }
-        private void finishError() {
+        private void restoreSettingsFocus(Widget focus){
+            if(focus!=null&&!closed&&!busy&&focus.getMapped()&&currentPage(focus))
+                focus.grabFocus();
+        }
+        private void finishError(Widget focus) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                 if (closed) return false;
                 busy = false;
                 body.setSensitive(true);
                 navigation.setSensitive(true);
                 status.setText("Operation failed. Check input, availability and permissions.");
+                restoreSettingsFocus(focus);
                 return false;
             });
         }
-        private <T> void finish(T value, Throwable error, Consumer<T> done) {
+        private <T> void finish(T value, Throwable error, Consumer<T> done,Widget focus) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                 if (closed) return false;
                 busy = false;
@@ -245,6 +252,7 @@ public final class GtkPanels {
                     try { done.accept(value); }
                     catch (RuntimeException e) { status.setText("Could not display result."); }
                 }
+                restoreSettingsFocus(focus);
                 return false;
             });
         }
