@@ -28,8 +28,7 @@ import java.util.function.Supplier;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.gnome.adw.ToolbarView;
-import org.gnome.adw.Toast;
-import org.gnome.adw.ToastOverlay;
+import io.github.q7nm.spark.gui.widgets.ToastFeedback;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -72,8 +71,7 @@ public final class GtkMainWindow {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean idleScheduled = new AtomicBoolean();
     private final ChatHistory historyView;
-    private final ToastOverlay toasts = new ToastOverlay();
-    private Toast activeToast;
+    private final ToastFeedback toasts = new ToastFeedback();
     private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
         public boolean available(ConversationMessage message) { return current(message) && !choosingFile && !confirmationOpen && !panels.isOpen() && !closed.get(); }
         public void reply(ConversationMessage message) { chooseReply(message); }
@@ -178,10 +176,7 @@ public final class GtkMainWindow {
                 !typing.getVisible()&&!peerProfileStatus.getText().isBlank()));
         peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
         searchChat.onClicked(this::openLocalSearch);
-        toasts.setVexpand(true);
-        toasts.setHexpand(true);
-        toasts.setChild(historyView.panel());
-        conversation.append(toasts);
+        conversation.append(toasts.wrap(historyView.panel()));
         historyView.latestAction(()->{
             if(selected==null||actionPending||choosingFile||confirmationOpen)return;
             highlightedMessage=null;
@@ -978,19 +973,6 @@ public final class GtkMainWindow {
         });
     }
 
-    private void showToast(String message) {
-        if (message == null || message.isBlank()) return;
-        if (activeToast != null) activeToast.dismiss();
-        var toast = new Toast();
-        toast.setUseMarkup(false);
-        toast.setTitle(message);
-        activeToast = toast;
-        toast.onDismissed(() -> {
-            if (activeToast == toast) activeToast = null;
-        });
-        toasts.addToast(toast);
-    }
-
     private void finishAction(boolean success, String message, Runnable after, boolean restoreFocus) {
         if (closed.get()) return;
         GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
@@ -998,7 +980,7 @@ public final class GtkMainWindow {
             actionPending = false;
             if (success) {
                 after.run();
-                showToast(message);
+                toasts.show(message);
             }
             showActionError(success ? "" : "Operation failed. Check message state and settings; retry if appropriate.");
             updateComposer();

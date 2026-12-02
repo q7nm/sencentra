@@ -120,7 +120,7 @@ public final class SettingsForm {
         });
     }
     public void invalid(){panel.status.setText("Invalid value. Check units and limits.");}
-    public void saved(String text){changed.run();panel.status.setText(text);}
+    public void saved(String text){changed.run();panel.toast(text);}
     public static long quantity(Entry input,long multiplier,long maximum) {
         String text=input.getText().strip();
         if(!text.matches("[0-9]{1,16}(\\.[0-9]{1,24})?"))throw new IllegalArgumentException("Invalid number");
@@ -142,7 +142,7 @@ public final class SettingsForm {
         primary(add,()->{
             String peer=id.getText().strip().toLowerCase(Locale.ROOT);
             if(!peer.matches("[0-9a-f]{64}")||peer.equals(runtime.getNodeId())){invalid();return;}
-            panel.run(()->{change.set(peer,true);return null;},ignored->{changed.run();manageIds(title,source,change,back,add,remove);});
+            panel.run(()->{change.set(peer,true);return null;},ignored->{changed.run();manageIds(title,source,change,back,add,remove);panel.toast("Node list updated.");});
         });
         var ids=source.get().stream().sorted().toList();
         section(ids.size()+" nodes");
@@ -171,7 +171,7 @@ public final class SettingsForm {
                 removeButton.onClicked(()->{
                     if(panel.closed||panel.busy)return;
                     panel.run(()->{change.set(peer,false);return null;},ignored->{
-                        changed.run();manageIds(title,source,change,back,add,remove);
+                        changed.run();manageIds(title,source,change,back,add,remove);panel.toast("Node list updated.");
                     });
                 });
                 row.append(removeButton);

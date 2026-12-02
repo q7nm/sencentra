@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.gui.settings.GtkSettings;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
+import io.github.q7nm.spark.gui.widgets.ToastFeedback;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
@@ -58,6 +59,7 @@ public final class GtkPanels {
         public final Window window;
         public Box body = new Box(Orientation.VERTICAL, 8);
         private NavigationSplitView settingsSplit;
+        private ToastFeedback settingsToasts;
         private Stack settingsPages;
         private ScrolledWindow settingsScroll;
         private long settingsGeneration;
@@ -101,7 +103,8 @@ public final class GtkPanels {
                     settingsPages.setTransitionType(StackTransitionType.CROSSFADE);
                     settingsScroll=contentScroll;
                     settingsPages.addNamed(contentScroll,"page0");
-                    outer.append(settingsPages);outer.append(status);
+                    settingsToasts=new ToastFeedback();
+                    outer.append(settingsToasts.wrap(settingsPages));outer.append(status);
                     var settingsWindow=(org.gnome.adw.Window)window;
                     settingsSplit=SettingsLayout.create(settingsWindow,navigation,body,outer,contentScroll);
                     settingsWindow.setContent(settingsSplit);
@@ -112,6 +115,7 @@ public final class GtkPanels {
             window.onCloseRequest(() -> {
                 if (busy) return true;
                 closed = true;
+                if(settingsToasts!=null)settingsToasts.dismiss();
                 if (active == this){
                     active = null;
                     notificationRollback=ignored->{};
@@ -121,8 +125,13 @@ public final class GtkPanels {
             });
             closeOnEscape(window);
         }
+        public void toast(String message){
+            if(!closed&&settingsToasts!=null)settingsToasts.show(message);
+        }
+
         public void beginSettingsPage(String title){
             if(settingsSplit!=null){
+                if(!Objects.equals(settingsTitle,title))settingsToasts.dismiss();
                 settingsSplit.getContent().setTitle(title);
                 settingsSplit.setShowContent(true);
             }
@@ -161,7 +170,7 @@ public final class GtkPanels {
             notificationRollback=Objects.requireNonNull(render);
         }
 
-        public void saveNotificationPreferences(NotificationPreferences next){
+        public void saveNotificationPreferences(NotificationPreferences next,Widget anchor){
             if(closed||next.equals(notificationPreferences()))return;
             notificationDraft=next;
             long revision=++notificationRevision;
@@ -174,16 +183,20 @@ public final class GtkPanels {
                     catch(Exception error){saved=false;}
                     boolean result=saved;
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                        finishNotificationSave(revision,result);return false;
+                        finishNotificationSave(revision,result,anchor);return false;
                     });
                 });
-            }catch(RuntimeException error){finishNotificationSave(revision,false);}
+            }catch(RuntimeException error){finishNotificationSave(revision,false,anchor);}
         }
 
-        private void finishNotificationSave(long revision,boolean saved){
+        private void finishNotificationSave(long revision,boolean saved,Widget anchor){
             if(revision!=notificationRevision)return;
             notificationDraft=null;
             if(!saved)notificationRollback.accept(runtime.getNotificationService().preferences());
+            else if(!closed&&!busy&&currentPage(anchor)){
+                if("Could not save notification preferences.".equals(status.getText()))status.setText("");
+                toast("Notification preferences saved.");
+            }
         }
 
         public <T> void run(Callable<T> action, Consumer<T> done) {

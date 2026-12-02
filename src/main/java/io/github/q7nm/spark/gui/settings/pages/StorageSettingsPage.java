@@ -88,7 +88,7 @@ public final class StorageSettingsPage {
                     long duration = quantity(retention,DAY,365L*DAY);
                     next = new FileStoragePolicy(quantity(accept,MIB,1024*MIB),quantity(quota,MIB,FileStoragePolicy.MAX_QUOTA),duration);
                 } catch (RuntimeException e) { form.invalid(); return; }
-                Runnable save=()->panel.stage(() -> files.setPolicy(next).completion(),ignored -> { show(); changed.run(); });
+                Runnable save=()->panel.stage(() -> files.setPolicy(next).completion(),ignored -> { show(); form.saved("File storage policy saved."); });
                 if(next.retentionMillis()>0&&next.retentionMillis()!=policy.retentionMillis())
                     form.confirm("Changing automatic retention can permanently remove old local file copies, including copies not exported elsewhere. Continue?","Save policy",save);
                 else save.run();
@@ -104,14 +104,14 @@ public final class StorageSettingsPage {
                 form.confirm(include?"Permanently remove matching completed local copies, including files not exported elsewhere?":"Permanently remove matching exported local copies?","Clean copies",()->
                         panel.stage(() -> files.cleanStorage(before,include,true).completion(),result -> {
                             changed.run();
-                            panel.status.setText("Removed "+result.transfers()+" copies.");
+                            panel.toast("Removed "+result.transfers()+" copies.");
                         }));
             });
             form.button("Optimize database",() -> {
                 form.confirm("Optimize the database? Requires free disk space and no active file transfers.","Optimize",()->
                         panel.stage(() -> files.optimizeStorage(true).completion(),result -> {
                             changed.run();
-                            panel.status.setText("Database: "+size(result.beforeBytes())+" → "+size(result.afterBytes()));
+                            panel.toast("Database: "+size(result.beforeBytes())+" → "+size(result.afterBytes()));
                         }));
             });
         });

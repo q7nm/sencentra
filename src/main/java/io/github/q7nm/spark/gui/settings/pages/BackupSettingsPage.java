@@ -54,7 +54,7 @@ public final class BackupSettingsPage {
                 "spark-recovery.key",path -> panel.run(() -> {
                     BackupRecoveryKeyFile.generate(path);
                     return path;
-                },saved -> panel.status.setText("Recovery key saved. Keep it separate from backups."))));
+                },saved -> { panel.toast("Recovery key saved."); panel.status.setText("Keep the recovery key separate from backups."); })));
         form.section("Restore");
         form.append(label("To restore a backup, close SPARK and reopen it. Choose Restore from backup on the unlock screen. The current profile is retained separately if replaced."));
         Label status = label("");
@@ -166,7 +166,7 @@ public final class BackupSettingsPage {
                             return service.createManual(path,flags,mode==1,secret);
                         } catch(Exception error) { return CompletableFuture.failedFuture(error); }
                         finally { if(secret!=null) Arrays.fill(secret,(byte)0); }
-                    },saved -> panel.status.setText("Backup saved: "+saved)));
+                    },saved -> { panel.toast("Backup saved."); panel.status.setText("Backup saved: "+saved); }));
         });
     }
 
@@ -218,7 +218,7 @@ public final class BackupSettingsPage {
                     return service.configureAsync(next,secret);
                 } catch(Exception error) { return CompletableFuture.failedFuture(error); }
                 finally { if(secret!=null) Arrays.fill(secret,(byte)0); }
-            },ignored -> { show(); panel.status.setText("Automatic backup policy saved."); });
+            },ignored -> { show(); panel.toast("Automatic backup policy saved."); });
         });
         form.section("Usage");
         Label usage=label("Loading usage…");

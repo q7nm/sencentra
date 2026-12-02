@@ -45,7 +45,7 @@ public final class NotificationsSettingsPage {
             control.onNotify("active",ignored->{
                 if(restoring||panel.closed||!panel.currentPage(previews))return;
                 panel.saveNotificationPreferences(new NotificationPreferences(enabled.getActive(),messages.getActive(),
-                        files.getActive(),previews.getActive(),sound.getActive(),sender.getActive()));
+                        files.getActive(),previews.getActive(),sound.getActive(),sender.getActive()),previews);
             });
         form.section("Conversations");
         form.button("Muted conversations…",()->form.manageIds("Muted conversations",service::mutedPeers,service::setMuted,
