@@ -1840,6 +1840,7 @@ def main():
 def run_suites(suites, classpath):
     if "core-hardening" in suites:
         for check in ("io.github.q7nm.spark.network.transport.TransportHardeningCheck",
+                      "io.github.q7nm.spark.network.transport.netty.NettyFrameCheck",
                       "io.github.q7nm.spark.app.CoreConcurrencyCheck",
                       "io.github.q7nm.spark.CryptoAdversarialCheck"):
             subprocess.run(["java","-cp",classpath,check],cwd=ROOT,check=True)

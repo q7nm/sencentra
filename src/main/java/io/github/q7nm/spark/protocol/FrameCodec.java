@@ -15,7 +15,7 @@ import java.nio.ByteBuffer;
 
 public class FrameCodec {
 
-    private static final int HEADER_SIZE = 4;
+    public static final int HEADER_SIZE = 4;
     private static final int MAX_FRAME_SIZE = NetworkLimits.MAX_FRAME_BYTES;
 
     private final ObjectMapper objectMapper;
@@ -44,15 +44,7 @@ public class FrameCodec {
     public int write(OutputStream output, Packet packet, java.util.function.IntPredicate admitFrame)
             throws IOException {
 
-        if (packet == null) {
-            throw new IllegalArgumentException("Packet must not be null");
-        }
-
-        byte[] data = objectMapper.writeValueAsBytes(packet);
-
-        if (data.length == 0 || data.length > MAX_FRAME_SIZE) {
-            throw new IOException("Invalid frame size");
-        }
+        byte[] data = encodePayload(packet);
 
         if (!admitFrame.test(data.length + HEADER_SIZE)) return 0;
 
@@ -65,6 +57,41 @@ public class FrameCodec {
             statistics.frameSent(data.length + HEADER_SIZE);
         }
         return data.length + HEADER_SIZE;
+    }
+
+    public byte[] encodePayload(Packet packet) throws IOException {
+        if (packet == null) {
+            throw new IllegalArgumentException("Packet must not be null");
+        }
+
+        byte[] data = objectMapper.writeValueAsBytes(packet);
+
+        if (data.length == 0 || data.length > MAX_FRAME_SIZE) {
+            throw new IOException("Invalid frame size");
+        }
+        return data;
+    }
+
+    public void admitInboundLength(int frameLength, java.util.function.IntPredicate admitFrame)
+            throws IOException {
+        if (frameLength <= 0 || frameLength > MAX_FRAME_SIZE) {
+            statistics.rejectFrame();
+            throw new IOException("Invalid frame size: " + frameLength);
+        }
+        if (!admitFrame.test(frameLength + HEADER_SIZE)) {
+            statistics.rejectFrame();
+            throw new IOException("Inbound frame rate limit exceeded");
+        }
+    }
+
+    public Packet decodePayload(byte[] data) throws IOException {
+        statistics.frameReceived(data.length + HEADER_SIZE);
+        try {
+            return JsonDecoding.read(objectMapper, data, Packet.class);
+        } catch (IOException | RuntimeException exception) {
+            statistics.invalidPacket();
+            throw exception;
+        }
     }
 
     public Packet read(InputStream input) throws IOException {
@@ -89,26 +116,11 @@ public class FrameCodec {
 
         int frameLength = ByteBuffer.wrap(header).getInt();
 
-        if (frameLength <= 0 || frameLength > MAX_FRAME_SIZE) {
-            statistics.rejectFrame();
-            throw new IOException("Invalid frame size: " + frameLength);
-        }
-
-        if (!admitFrame.test(frameLength + HEADER_SIZE)) {
-            statistics.rejectFrame();
-            throw new IOException("Inbound frame rate limit exceeded");
-        }
+        admitInboundLength(frameLength, admitFrame);
 
         byte[] data = new byte[frameLength];
 
         in.readFully(data);
-
-        statistics.frameReceived(frameLength + HEADER_SIZE);
-        try {
-            return JsonDecoding.read(objectMapper, data, Packet.class);
-        } catch (IOException | RuntimeException exception) {
-            statistics.invalidPacket();
-            throw exception;
-        }
+        return decodePayload(data);
     }
 }
