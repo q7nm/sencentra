@@ -3,9 +3,25 @@ package io.github.q7nm.spark.gui.settings.widgets;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.FormFields;
-import org.gnome.gtk.*;
+import io.github.q7nm.spark.gui.widgets.GtkWidgets;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
+import org.gnome.glib.GLib;
+import org.gnome.adw.ActionRow;
+import org.gnome.adw.PreferencesGroup;
+import org.gnome.adw.PreferencesRow;
+import org.gnome.adw.SwitchRow;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Separator;
+import org.gnome.gtk.Widget;
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Supplier;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
@@ -15,7 +31,7 @@ public final class SettingsForm {
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final Runnable changed;
-    private Box group;
+    private PreferencesGroup group;
     public SettingsForm(GtkPanels.Panel panel,NodeRuntime runtime,Runnable changed) {
         this.panel=panel;this.runtime=runtime;this.changed=changed;
     }
@@ -32,37 +48,32 @@ public final class SettingsForm {
         panel.body.append(header);
     }
     public void section(String title) {
-        Label heading=label(title);
-        heading.addCssClass("heading");
-        heading.setMarginTop(16);
-        panel.body.append(heading);
-        group=FormFields.card();
-        group.addCssClass("spark-settings-card");
+        group=new PreferencesGroup();
+        group.setTitle(title);
+        group.setMarginTop(16);
         panel.body.append(group);
     }
-    private Box group() {
+    private PreferencesGroup group() {
         if(group==null)section("General");
         return group;
     }
     public void append(Widget widget) {
-        FormFields.append(group(),widget);
+        var row=new PreferencesRow();
+        row.addCssClass("spark-settings-custom");
+        row.setActivatable(false);
+        row.setSelectable(false);
+        row.setChild(widget);
+        row.setVisible(widget.getVisible());
+        widget.onNotify("visible",ignored->row.setVisible(widget.getVisible()));
+        group().add(row);
     }
-    private void row(String title,Widget control) {
-        Box line=new Box(Orientation.HORIZONTAL,12);
-        Label text=label(title);
-        text.setHexpand(true);
-        text.setValign(Align.CENTER);
-        line.append(text);
-        control.setValign(Align.CENTER);
-        control.setHalign(Align.END);
-        line.append(control);
-        append(line);
-    }
-    public Switch toggle(String title,boolean active) {
-        Switch control=new Switch();
-        control.setActive(active);
-        row(title,control);
-        return control;
+    public SwitchRow toggle(String title,boolean active) {
+        var row=new SwitchRow();
+        row.setUseMarkup(false);
+        row.setTitle(title);
+        row.setActive(active);
+        group().add(row);
+        return row;
     }
     public CheckButton check(String title,boolean active) {
         CheckButton control=new CheckButton();
@@ -72,7 +83,17 @@ public final class SettingsForm {
         return control;
     }
     public Entry entry(String title,String value,int max) {
-        return FormFields.entry(group(),title,value,null,max);
+        var row=new ActionRow();
+        row.setUseMarkup(false);
+        row.setTitle(title);
+        row.setTitleLines(0);
+        Entry field=FormFields.input(value,null,max);
+        field.setHexpand(false);
+        field.setValign(Align.CENTER);
+        row.addSuffix(field);
+        row.setActivatableWidget(field);
+        group().add(row);
+        return field;
     }
     public Button button(String title,Runnable action){return actionButton(title,action,false);}
 
@@ -84,7 +105,7 @@ public final class SettingsForm {
 
     private Button actionButton(String title,Runnable action,boolean primary){
         Button button=new Button();
-        button.addCssClass(primary?"suggested-action":"spark-settings-secondary");
+        if(primary)button.addCssClass("suggested-action");
         button.setChild(label(title));
         button.setHalign(Align.START);
         button.onClicked(action::run);
@@ -98,7 +119,7 @@ public final class SettingsForm {
     }
     public void confirm(String prompt,String accept,Runnable action) {
         if(panel.closed||panel.busy)return;
-        io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm(panel.window,prompt,accept,()->{
+        GtkWidgets.confirm(panel.window,prompt,accept,()->{
             if(!panel.closed&&!panel.busy)action.run();
         });
     }
@@ -138,7 +159,7 @@ public final class SettingsForm {
         // Render in bounded batches on the GTK main loop; the outer settings
         // scroller is the only scroll surface and all entries remain reachable.
         int[] index={0};
-        org.gnome.glib.GLib.idleAdd(org.gnome.glib.GLib.PRIORITY_DEFAULT_IDLE,()->{
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
             if(panel.closed||!panel.currentPage(list))return false;
             int end=Math.min(ids.size(),index[0]+30);
             while(index[0]<end){
@@ -147,8 +168,7 @@ public final class SettingsForm {
                 Label node=copyableLabel(peer);node.addCssClass("monospace");node.setHexpand(true);
                 node.setValign(Align.CENTER);row.append(node);
                 Button removeButton=new Button();
-                removeButton.setChild(io.github.q7nm.spark.gui.widgets.SparkIcons.create(
-                        io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.TRASH));
+                removeButton.setChild(SparkIcons.create(SparkIcons.Kind.TRASH));
                 removeButton.setTooltipText(remove);
                 removeButton.addCssClass("flat");removeButton.addCssClass("destructive-action");
                 removeButton.setValign(Align.CENTER);

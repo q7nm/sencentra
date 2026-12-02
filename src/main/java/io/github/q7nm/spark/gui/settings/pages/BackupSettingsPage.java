@@ -10,9 +10,16 @@ import io.github.q7nm.spark.backup.BackupSelection;
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
 import io.github.q7nm.spark.backup.BackupService;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
+import org.gnome.adw.SwitchRow;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
@@ -151,7 +158,7 @@ public final class BackupSettingsPage {
             }
             BackupSelection flags=selection.value();
             Path keyPath=mode==2 ? key[0] : null;
-            choose("Save encrypted backup",GtkFileChoice.Mode.SAVE,"spark-"+java.time.LocalDate.now()+".sparkbackup",path ->
+            choose("Save encrypted backup",GtkFileChoice.Mode.SAVE,"spark-"+LocalDate.now()+".sparkbackup",path ->
                     panel.stage(() -> {
                         byte[] secret=null;
                         try {
@@ -167,7 +174,7 @@ public final class BackupSettingsPage {
         section("Automatic backups");
         BackupPolicy old=service.policy();
         form.section("Schedule");
-        Switch enabled=form.toggle("Enable scheduled backups",old.enabled());
+        SwitchRow enabled=form.toggle("Enable scheduled backups",old.enabled());
         form.append(label("Archives are created while SPARK is running. Only its own older automatic backups are rotated."));
         Path[] directory={old.directory()}, key={null};
         Label directoryLabel=label(pathText(directory[0]));
@@ -187,7 +194,7 @@ public final class BackupSettingsPage {
         form.section("Include in archive");
         Selection selection=new Selection(form,old.selection());
         form.section("Recovery");
-        Switch recovery=form.toggle("Enable recovery key for new backups",old.recoveryEnabled());
+        SwitchRow recovery=form.toggle("Enable recovery key for new backups",old.recoveryEnabled());
         Label keyLabel=label(old.recoveryEnabled() ? "Existing configured key retained unless replaced." : "No recovery key selected.");
         form.append(keyLabel);
         form.button("Choose / replace recovery key…",() -> choose("Choose private recovery key",GtkFileChoice.Mode.OPEN,null,path -> {

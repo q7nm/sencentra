@@ -4,7 +4,7 @@ import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.notifications.NotificationPreferences;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
-import org.gnome.gtk.Switch;
+import org.gnome.adw.SwitchRow;
 
 public final class NotificationsSettingsPage {
     private final SettingsForm form;
@@ -41,7 +41,7 @@ public final class NotificationsSettingsPage {
             panel.status.setText("Could not save notification preferences.");
         });
         form.info("Changes are saved automatically. Desktop notifications use your operating system. Sound and visibility also depend on system notification permissions and settings.");
-        for(var control:new Switch[]{enabled,messages,files,sender,previews,sound})
+        for(var control:new SwitchRow[]{enabled,messages,files,sender,previews,sound})
             control.onNotify("active",ignored->{
                 if(restoring||panel.closed||!panel.currentPage(previews))return;
                 panel.saveNotificationPreferences(new NotificationPreferences(enabled.getActive(),messages.getActive(),

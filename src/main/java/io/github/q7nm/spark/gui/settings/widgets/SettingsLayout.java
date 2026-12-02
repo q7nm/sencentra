@@ -70,16 +70,8 @@ public final class SettingsLayout {
                 .spark-settings .spark-settings-nav.spark-selected {
                     background-color: alpha(currentColor, 0.13);
                 }
-                .spark-settings .spark-settings-card button {
-                    transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
-                }
-                .spark-settings .spark-settings-card button.spark-settings-secondary {
-                    background-image: none; background-color: alpha(currentColor,0.07);
-                    border: 1px solid alpha(currentColor,0.12); border-radius: 9px;
-                    box-shadow: none; padding: 7px 10px;
-                }
-                .spark-settings .spark-settings-card button.spark-settings-secondary:hover {
-                    background-color: alpha(currentColor,0.13);
+                .spark-settings .spark-settings-custom {
+                    padding: 12px 16px;
                 }
                 .spark-settings .spark-metric {
                     padding: 4px 8px;
