@@ -1,6 +1,18 @@
 package io.github.q7nm.spark.gui.settings.widgets;
 
-import org.gnome.gtk.*;
+import org.gnome.adw.Breakpoint;
+import org.gnome.adw.BreakpointCondition;
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.NavigationPage;
+import org.gnome.adw.NavigationSplitView;
+import org.gnome.adw.ToolbarView;
+import org.gnome.adw.Window;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.CssProvider;
+import org.gnome.gtk.Gtk;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.ScrolledWindow;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.scroll;
 
@@ -8,11 +20,14 @@ public final class SettingsLayout {
     private static CssProvider styles;
     private SettingsLayout() {}
 
-    public static Box create(Window window,Box navigation,Box body,Box outer,ScrolledWindow contentScroll) {
+    public static NavigationSplitView create(Window window,Box navigation,Box body,Box outer,ScrolledWindow contentScroll) {
         FormFields.install(window);
         installStyle(window);
-        Box shell=new Box(Orientation.HORIZONTAL,0);
-        shell.addCssClass("spark-settings");
+        var split=new NavigationSplitView();
+        split.addCssClass("spark-settings");
+        split.setMinSidebarWidth(228);
+        split.setMaxSidebarWidth(300);
+        split.setSidebarWidthFraction(0.25);
         navigation.setMarginTop(12);
         navigation.setMarginBottom(12);
         navigation.setMarginStart(10);
@@ -20,17 +35,26 @@ public final class SettingsLayout {
         var navScroll=scroll(navigation);
         navScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         navScroll.setMinContentWidth(228);
-        navScroll.setSizeRequest(228,-1);
-        navScroll.setHexpand(false);
-        navScroll.addCssClass("spark-settings-sidebar");
-        shell.append(navScroll);
-        shell.append(new Separator(Orientation.VERTICAL));
+
+        var sidebarToolbar=new ToolbarView();
+        sidebarToolbar.addTopBar(new HeaderBar());
+        sidebarToolbar.setContent(navScroll);
+        split.setSidebar(new NavigationPage(sidebarToolbar,"Settings"));
 
         configurePage(body,contentScroll);
-        outer.setHexpand(true);
-        shell.append(outer);
-        window.setSizeRequest(760,440);
-        return shell;
+        var contentToolbar=new ToolbarView();
+        contentToolbar.addTopBar(new HeaderBar());
+        contentToolbar.setContent(outer);
+        var contentPage=new NavigationPage(contentToolbar,"Settings");
+        split.setContent(contentPage);
+        navigation.onNotify("sensitive",ignored->contentPage.setCanPop(navigation.getSensitive()));
+
+        var narrow=new Breakpoint(BreakpointCondition.parse("max-width: 760sp"));
+        narrow.onApply(()->split.setCollapsed(true));
+        narrow.onUnapply(()->split.setCollapsed(false));
+        window.addBreakpoint(narrow);
+        window.setSizeRequest(480,440);
+        return split;
     }
 
     public static void configurePage(Box body,ScrolledWindow contentScroll){
@@ -52,9 +76,6 @@ public final class SettingsLayout {
         if(styles!=null)return;
         styles=new CssProvider();
         styles.loadFromString("""
-                .spark-settings-sidebar {
-                    background-color: alpha(currentColor, 0.045);
-                }
                 .spark-settings .spark-settings-nav {
                     border: none;
                     border-radius: 8px;

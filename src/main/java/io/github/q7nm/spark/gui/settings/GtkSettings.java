@@ -24,10 +24,6 @@ public final class GtkSettings {
     public void show() {
         clear(panel.navigation);
         sections.clear();
-        Label title=label("Settings");
-        title.addCssClass("title-2");
-        title.setMarginBottom(16);
-        panel.navigation.append(title);
         add("Network",SparkIcons.Kind.NETWORK,new NetworkSettingsPage(form)::show);
         add("Privacy",SparkIcons.Kind.PRIVACY,new PrivacySettingsPage(form)::show);
         add("Notifications",SparkIcons.Kind.BELL,new NotificationsSettingsPage(form)::show);

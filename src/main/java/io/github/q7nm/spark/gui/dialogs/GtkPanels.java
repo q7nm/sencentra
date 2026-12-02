@@ -8,6 +8,7 @@ import io.github.q7nm.spark.app.notifications.NotificationPreferences;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
+import org.gnome.adw.NavigationSplitView;
 import org.gnome.gtk.*;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -54,8 +55,9 @@ public final class GtkPanels {
     }
 
     public final class Panel {
-        public final Window window = new Window();
+        public final Window window;
         public Box body = new Box(Orientation.VERTICAL, 8);
+        private NavigationSplitView settingsSplit;
         private Stack settingsPages;
         private ScrolledWindow settingsScroll;
         private long settingsGeneration;
@@ -67,6 +69,7 @@ public final class GtkPanels {
         private boolean backgroundPending;
         Runnable onDismiss=()->{};
         Panel(String title,boolean settings,boolean compact) {
+            window=settings?new org.gnome.adw.Window():new Window();
             io.github.q7nm.spark.gui.widgets.FormFields.install(window);
             body.addCssClass("spark-dialog");
             window.setTitle(title);
@@ -100,7 +103,9 @@ public final class GtkPanels {
                     settingsScroll=contentScroll;
                     settingsPages.addNamed(contentScroll,"page0");
                     outer.append(settingsPages);outer.append(status);
-                    window.setChild(SettingsLayout.create(window,navigation,body,outer,contentScroll));
+                    var settingsWindow=(org.gnome.adw.Window)window;
+                    settingsSplit=SettingsLayout.create(settingsWindow,navigation,body,outer,contentScroll);
+                    settingsWindow.setContent(settingsSplit);
                 }else{
                     outer.append(contentScroll);outer.append(status);window.setChild(outer);
                 }
@@ -120,6 +125,10 @@ public final class GtkPanels {
         public void settingsDirection(boolean forward){settingsForward=forward;}
 
         public void beginSettingsPage(String title){
+            if(settingsSplit!=null){
+                settingsSplit.getContent().setTitle(title);
+                settingsSplit.setShowContent(true);
+            }
             if(settingsPages==null||settingsTitle==null||Objects.equals(settingsTitle,title)){
                 clear(body);settingsTitle=title;settingsForward=true;return;
             }

@@ -42,10 +42,6 @@ public final class SettingsForm {
         panel.beginSettingsPage(title);
         group=null;
         panel.status.setText("");
-        Label header=label(title);
-        header.addCssClass("title-1");
-        header.setMarginBottom(12);
-        panel.body.append(header);
     }
     public void section(String title) {
         group=new PreferencesGroup();

@@ -67,6 +67,8 @@ public final class GtkWidgets {
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
         keys.onKeyPressed((key,code,modifiers)->{
             if(key!=0xff1b)return false;
+            if(window instanceof org.gnome.adw.Window adw && adw.getVisibleDialog()!=null)return false;
+            if(window instanceof org.gnome.adw.ApplicationWindow adw && adw.getVisibleDialog()!=null)return false;
             window.close();
             return true;
         });
