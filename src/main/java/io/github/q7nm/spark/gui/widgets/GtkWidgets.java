@@ -1,5 +1,21 @@
 package io.github.q7nm.spark.gui.widgets;
-import org.gnome.gtk.*;
+import org.gnome.gtk.AlertDialog;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.DropDown;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Picture;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.StringList;
+import org.gnome.gtk.TextIter;
+import org.gnome.gtk.TextView;
+import org.gnome.gtk.Window;
 import org.gnome.pango.WrapMode;
 import java.util.Objects;
 import org.gnome.gdk.Texture;
@@ -61,48 +77,24 @@ public final class GtkWidgets {
     }
 
     public static void confirm(Window parent,String prompt,String accept,Runnable action,Runnable cancelled) {
-        Window dialog=new Window();
-        dialog.setTitle("Confirm action");
-        dialog.setTransientFor(parent);
+        var dialog = new AlertDialog();
+        dialog.setMessage("Confirm action");
+        dialog.setDetail(prompt);
         dialog.setModal(true);
-        dialog.setDestroyWithParent(true);
-        dialog.setResizable(false);
-        dialog.setDefaultSize(420,-1);
-        FormFields.install(dialog);
-        Box content=new Box(Orientation.VERTICAL,16);
-        content.addCssClass("spark-dialog");
-        content.setMarginTop(20);content.setMarginBottom(20);
-        content.setMarginStart(20);content.setMarginEnd(20);
-        Label heading=label("Confirm action");
-        heading.addCssClass("title-2");
-        content.append(heading);
-        content.append(label(prompt));
-        Box actions=new Box(Orientation.HORIZONTAL,8);
-        actions.setHalign(Align.END);
-        boolean[] accepted={false},finished={false};
-        Button cancel=button(actions,"Cancel",dialog::close);
-        cancel.addCssClass("flat");
-        Button agree=button(actions,accept,()->{
-            if(finished[0])return;
-            accepted[0]=true;
-            dialog.close();
-            action.run();
-        });
-        agree.addCssClass("suggested-action");
-        content.append(actions);
-        dialog.setChild(content);
-        dialog.setDefaultWidget(cancel);
-        closeOnEscape(dialog);
-        dialog.onCloseRequest(()->{
-            if(!finished[0]) {
-                finished[0]=true;
-                if(!accepted[0]) cancelled.run();
+        dialog.setButtons(new String[]{"Cancel", accept});
+        dialog.setCancelButton(0);
+        dialog.setDefaultButton(0);
+        dialog.choose(parent, null, result -> {
+            int response;
+            try {
+                response = dialog.chooseFinish(result);
+            } catch (Exception error) {
+                cancelled.run();
+                return;
             }
-            return false;
+            if (response == 1) action.run();
+            else cancelled.run();
         });
-        dialog.present();
-        GtkMotion.fadeIn(content,160);
-        cancel.grabFocus();
     }
 
     public static DropDown choices(String... options) {
