@@ -91,6 +91,16 @@ public final class FileSpoolCheck {
                             && batchSnapshot.confirmedPlaintextBytes() == large.length, "multi-batch preparation");
                     check(sender.outgoingManifest(batched.transferId()).orElseThrow().equals(batched), "fast outgoing manifest");
                     check(sender.incomingManifest(batched.transferId()).isEmpty(), "outgoing exposed as incoming");
+                    var window = sender.readCiphertextBatch(batched.transferId(), 4, 4);
+                    check(window.size() == 4, "bounded read window size");
+                    for (int i = 0; i < window.size(); i++)
+                        check(Arrays.equals(window.get(i), sender.readCiphertext(batched.transferId(), 4 + i)),
+                                "read window order and ciphertext");
+                    var last = sender.readCiphertextBatch(batched.transferId(), 16, 2);
+                    check(last.getLast().length == batched.ciphertextBytes(17), "read window partial final chunk");
+                    reject(IllegalArgumentException.class, () -> sender.readCiphertextBatch(batched.transferId(), 0, 5));
+                    reject(IllegalArgumentException.class, () -> sender.readCiphertextBatch(batched.transferId(), 17, 2));
+                    reject(IllegalArgumentException.class, () -> sender.readCiphertextBatch(batched.transferId(), -1, 1));
                     var copied = sender.copyOutgoing(batched.transferId(), b, FileWorkProgress.NONE);
                     check(copied.sha256().equals(batched.sha256()) && copied.size() == large.length, "multi-batch copy");
                     sender.verifyComplete(copied.transferId());
@@ -149,6 +159,7 @@ public final class FileSpoolCheck {
                     reject(GeneralSecurityException.class, () -> receiver.acceptIncoming(manifest, wrong));
                     Arrays.fill(wrong, (byte) 0);
                     reject(IOException.class, () -> receiver.complete(manifest.transferId()));
+                    reject(IOException.class, () -> receiver.readCiphertextBatch(manifest.transferId(), 0, 2));
                     byte[] tail = sender.readCiphertext(manifest.transferId(), 1);
                     var messages = new MessageStorage(receiverDb);
                     long now = System.currentTimeMillis();

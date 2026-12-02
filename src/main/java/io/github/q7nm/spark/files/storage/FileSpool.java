@@ -642,15 +642,40 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized byte[] readCiphertext(String transferId, int index)
             throws SQLException, IOException, GeneralSecurityException {
+        return readCiphertextBatch(transferId, index, 1).getFirst();
+    }
+
+    public synchronized List<byte[]> readCiphertextBatch(String transferId, int first, int count)
+            throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
-        Row row = requireRow(transferId);
-        try (var secret = openSecret(transferId, row)) {
-            secret.manifest().plaintextBytes(index);
-        }
+        if (first < 0 || count < 1 || count > FileProgressStorage.DIRECT_WINDOW)
+            throw new IllegalArgumentException("Invalid file chunk batch");
         try (var connection = database.getConnection()) {
-            byte[] chunk = readChunk(connection, transferId, index);
-            if (chunk == null) throw new EOFException("Missing file chunk");
-            return chunk;
+            Row row = findRow(connection, transferId);
+            if (row == null) throw new IllegalArgumentException("Unknown file transfer");
+            try (var secret = openSecret(transferId, row)) {
+                if (first > secret.manifest().chunkCount() - count)
+                    throw new IllegalArgumentException("Invalid file chunk index");
+            }
+            var chunks = new ArrayList<byte[]>(count);
+            try (var query = connection.prepareStatement("""
+                    SELECT chunk_index,ciphertext FROM file_spool_chunks
+                    WHERE transfer_id=? AND chunk_index>=? AND chunk_index<?
+                    ORDER BY chunk_index
+                    """)) {
+                query.setString(1, transferId);
+                query.setInt(2, first);
+                query.setInt(3, first + count);
+                try (var result = query.executeQuery()) {
+                    while (result.next()) {
+                        if (result.getInt(1) != first + chunks.size())
+                            throw new EOFException("Missing file chunk");
+                        chunks.add(result.getBytes(2));
+                    }
+                }
+            }
+            if (chunks.size() != count) throw new EOFException("Missing file chunk");
+            return List.copyOf(chunks);
         }
     }
 

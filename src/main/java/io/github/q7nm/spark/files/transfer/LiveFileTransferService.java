@@ -197,12 +197,13 @@ public final class LiveFileTransferService implements AutoCloseable {
                 int end = route.path().size() == 2
                         ? FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount())
                         : row.nextChunk() + 1;
+                var chunks = spool.readCiphertextBatch(row.transferId(), row.nextChunk(), end - row.nextChunk());
                 for (int index = row.nextChunk(); index < end; index++) {
                     var current = progress.find(row.transferId()).orElse(null);
                     if (closed || current == null || current.delivered() || current.paused()) break;
                     if (index < current.nextChunk()) continue;
                     var chunk = new FileChunkPayload(row.transferId(), manifest.size(), index,
-                            spool.readCiphertext(row.transferId(), index));
+                            chunks.get(index - row.nextChunk()));
                     Packet packet = packet(PacketType.FILE_CHUNK, row.destinationId(), chunk);
                     if (index == row.nextChunk()) sendAttempt(packet, route, row, retryAt);
                     else routing.sendAlongPath(packet, route.path());
