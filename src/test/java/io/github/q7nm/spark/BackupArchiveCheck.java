@@ -2,6 +2,8 @@ package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.backup.BackupArchive;
 import io.github.q7nm.spark.security.vault.VaultManager;
+
+import java.io.IOException;
 import java.nio.file.*;
 import java.security.GeneralSecurityException;
 import java.util.*;
@@ -17,7 +19,7 @@ public final class BackupArchiveCheck {
         try {
             action.run();
             throw new AssertionError("Invalid archive or operation accepted");
-        } catch (java.io.IOException | GeneralSecurityException expected) {}
+        } catch (IOException | GeneralSecurityException expected) {}
     }
 
     public static void main(String[] args) throws Exception {

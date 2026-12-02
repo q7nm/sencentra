@@ -15,6 +15,7 @@ import io.github.q7nm.spark.protocol.payload.routing.ProbeAckPayload;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -58,8 +59,8 @@ public class RouteProbeService {
         this.peerManager = peerManager;
         this.routingTable = routingTable;
         this.objectMapper = objectMapper;
-        this.statistics = java.util.Objects.requireNonNull(statistics);
-        this.relayPolicy = java.util.Objects.requireNonNull(relayPolicy);
+        this.statistics = Objects.requireNonNull(statistics);
+        this.relayPolicy = Objects.requireNonNull(relayPolicy);
     }
 
     public CompletableFuture<Boolean> probeRoute(String destinationId)
@@ -81,8 +82,8 @@ public class RouteProbeService {
 
     public CompletableFuture<Boolean> probeRoute(Route route, RouteRequirements requirements)
             throws IOException {
-        java.util.Objects.requireNonNull(route);
-        java.util.Objects.requireNonNull(requirements);
+        Objects.requireNonNull(route);
+        Objects.requireNonNull(requirements);
         if (!requirements.permitsPath(route.path()) || !relayPolicy.permitsPath(route.path())) {
             return CompletableFuture.completedFuture(false);
         }

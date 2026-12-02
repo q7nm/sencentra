@@ -1,5 +1,6 @@
 package io.github.q7nm.spark.files.transit;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.q7nm.spark.files.crypto.FileManifest;
@@ -94,7 +95,7 @@ public final class FileTransitCheck {
         return packet(original.type(), ((ObjectNode) original.payload()).deepCopy().put(field, value));
     }
 
-    private static Packet packet(PacketType type, com.fasterxml.jackson.databind.JsonNode payload) {
+    private static Packet packet(PacketType type, JsonNode payload) {
         return new Packet(type, A, B, UUID.randomUUID().toString(), 2, List.of(A, R, B), 1, payload);
     }
 

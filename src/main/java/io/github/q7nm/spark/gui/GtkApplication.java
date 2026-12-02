@@ -2,6 +2,7 @@ package io.github.q7nm.spark.gui;
 
 import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.app.ProfileAccess;
+import io.github.q7nm.spark.backup.BackupRestore;
 import io.github.q7nm.spark.gui.startup.GtkRestoreWindow;
 import io.github.q7nm.spark.gui.chat.GtkMainWindow;
 import io.github.q7nm.spark.gui.widgets.FormFields;
@@ -9,6 +10,8 @@ import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.startup.StartupStyle;
+
+import java.nio.file.Path;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
@@ -18,12 +21,14 @@ import org.gnome.gtk.Application;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
+import org.gnome.gtk.Justification;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.PasswordEntry;
 
 import java.util.Arrays;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import java.util.concurrent.ExecutorService;
 import java.util.function.BooleanSupplier;
 
@@ -41,8 +46,8 @@ public final class GtkApplication {
 
     @FunctionalInterface
     public interface Restore {
-        io.github.q7nm.spark.backup.BackupRestore.Result restore(java.nio.file.Path archive, char[] password,
-                java.nio.file.Path recovery, char[] newPassword, boolean replace) throws Exception;
+        BackupRestore.Result restore(Path archive, char[] password,
+                Path recovery, char[] newPassword, boolean replace) throws Exception;
     }
 
     public record Session(NodeApi runtime, String nodeId, String profileName, int port) {
@@ -108,7 +113,7 @@ public final class GtkApplication {
         Label prompt=new Label("");
         prompt.setWrap(true);prompt.addCssClass("heading");heading.append(prompt);
         Label detail=new Label("");
-        detail.setWrap(true);detail.setJustify(org.gnome.gtk.Justification.CENTER);
+        detail.setWrap(true);detail.setJustify(Justification.CENTER);
         detail.addCssClass("dim-label");heading.append(detail);
         content.append(heading);
 
@@ -147,7 +152,7 @@ public final class GtkApplication {
         quit.addCssClass("spark-startup-secondary");quit.addCssClass("flat");
         actions.append(restoreButton);actions.append(quit);content.append(actions);
 
-        java.util.function.BiConsumer<String,Boolean> feedback=(message,error)->{
+        BiConsumer<String,Boolean> feedback=(message,error)->{
             UiUpdates.text(status,message);
             UiUpdates.css(status,"error",error);
             UiUpdates.css(status,"dim-label",!error);

@@ -6,11 +6,7 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
-import java.util.Arrays;
-import java.util.Base64;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.function.Predicate;
 
 public final class ProfileCacheStorage {
@@ -29,7 +25,7 @@ public final class ProfileCacheStorage {
 
     public Map<String,ProfileDetails> load(Predicate<String> blocked) throws SQLException {
         var entries=new LinkedHashMap<String,ProfileDetails>();
-        var invalid=new java.util.ArrayList<String>();
+        var invalid=new ArrayList<String>();
         try(var connection=database.getConnection();
             var query=connection.prepareStatement("""
                 SELECT setting_key,setting_value FROM (

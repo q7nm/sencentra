@@ -1,13 +1,21 @@
 package io.github.q7nm.spark.network.transport;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.q7nm.spark.config.NetworkPreferences;
 import io.github.q7nm.spark.network.discovery.NetworkAddresses;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.protocol.*;
+import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.SettingsStorage;
 import io.github.q7nm.spark.network.transport.netty.NettyTransport;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 public final class TransportHardeningCheck {
@@ -39,9 +47,9 @@ public final class TransportHardeningCheck {
         byte[] expectedFrame=frame(valid);
         var encoded=new ByteArrayOutputStream();
         check(codec.write(encoded,packet)==expectedFrame.length,"Wire byte count changed");
-        check(java.util.Arrays.equals(encoded.toByteArray(),expectedFrame),"Wire bytes changed");
+        check(Arrays.equals(encoded.toByteArray(),expectedFrame),"Wire bytes changed");
         check(codec.write(encoded,packet,size->false)==0,"Denied write returned bytes");
-        check(java.util.Arrays.equals(encoded.toByteArray(),expectedFrame),"Denied write emitted bytes");
+        check(Arrays.equals(encoded.toByteArray(),expectedFrame),"Denied write emitted bytes");
         check(statistics.snapshot().sentFrames()==1 && statistics.snapshot().sentBytes()==expectedFrame.length,
                 "Sent frame accounting changed");
         var concatenated=new ByteArrayOutputStream();
@@ -103,40 +111,40 @@ public final class TransportHardeningCheck {
                 check(connected.isOpen() && accepted.isConnected(),"Other profile connection was rejected");
             }
         }
-        var settingsRoot = java.nio.file.Files.createTempDirectory("spark-network-settings-");
+        var settingsRoot = Files.createTempDirectory("spark-network-settings-");
         try {
-            var database = new io.github.q7nm.spark.storage.DatabaseManager(settingsRoot.resolve("spark.db"));
+            var database = new DatabaseManager(settingsRoot.resolve("spark.db"));
             database.initialize();
-            var settings = new io.github.q7nm.spark.storage.SettingsStorage(database);
-            var defaults = io.github.q7nm.spark.config.NetworkPreferences.defaults();
-            check(io.github.q7nm.spark.config.NetworkPreferences.load(settings).equals(defaults),"network defaults");
-            var saved = new io.github.q7nm.spark.config.NetworkPreferences(57726,"::1","localhost");
+            var settings = new SettingsStorage(database);
+            var defaults = NetworkPreferences.defaults();
+            check(NetworkPreferences.load(settings).equals(defaults),"network defaults");
+            var saved = new NetworkPreferences(57726,"::1","localhost");
             saved.save(settings);
-            var loaded = io.github.q7nm.spark.config.NetworkPreferences.load(
-                    new io.github.q7nm.spark.storage.SettingsStorage(database));
+            var loaded = NetworkPreferences.load(
+                    new SettingsStorage(database));
             check(loaded.equals(saved),"network settings persisted");
             check(loaded.override(57727,null,null).port()==57727
                     && loaded.override(57727,null,null).bindHost().equals("::1"),"explicit port override");
             check(defaults.override(57728,"127.0.0.1",null).advertisedHost()==null,"default recovery override");
             try {
-                new io.github.q7nm.spark.config.NetworkPreferences(0,null,null);
+                new NetworkPreferences(0,null,null);
                 throw new AssertionError("Invalid port accepted");
             } catch (IllegalArgumentException expected) {}
             try {
-                new io.github.q7nm.spark.config.NetworkPreferences(57725,"bad host",null);
+                new NetworkPreferences(57725,"bad host",null);
                 throw new AssertionError("Invalid address accepted");
             } catch (IllegalArgumentException expected) {}
             settings.saveSetting("network_startup_v1","broken");
             try {
-                io.github.q7nm.spark.config.NetworkPreferences.load(settings);
+                NetworkPreferences.load(settings);
                 throw new AssertionError("Malformed preferences accepted");
-            } catch (java.sql.SQLException expected) {}
+            } catch (SQLException expected) {}
             defaults.save(settings);
-            check(io.github.q7nm.spark.config.NetworkPreferences.load(settings).equals(defaults),"network defaults restored");
+            check(NetworkPreferences.load(settings).equals(defaults),"network defaults restored");
         } finally {
-            try (var files = java.nio.file.Files.walk(settingsRoot)) {
-                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList())
-                    java.nio.file.Files.deleteIfExists(file);
+            try (var files = Files.walk(settingsRoot)) {
+                for (var file : files.sorted(Comparator.reverseOrder()).toList())
+                    Files.deleteIfExists(file);
             }
         }
         System.out.println("SPARK adversarial frame parsing, endpoint filtering and network settings checks passed");

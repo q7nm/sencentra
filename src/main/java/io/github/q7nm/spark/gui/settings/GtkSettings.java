@@ -5,6 +5,8 @@ import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.settings.pages.*;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
+
+import java.util.ArrayList;
 import org.gnome.gtk.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -56,7 +58,7 @@ public final class GtkSettings {
     }
     private void select(Button button) {
         if(panel.busy||panel.closed)return;
-        var order=new java.util.ArrayList<>(sections.keySet());
+        var order=new ArrayList<>(sections.keySet());
         panel.settingsDirection(selected==null||order.indexOf(button)>=order.indexOf(selected));
         selected=button;
         sections.keySet().forEach(item->{

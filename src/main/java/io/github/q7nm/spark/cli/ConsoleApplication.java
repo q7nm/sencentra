@@ -1,24 +1,32 @@
 package io.github.q7nm.spark.cli;
 
 import io.github.q7nm.spark.app.NodeApi;
+import io.github.q7nm.spark.app.notifications.NotificationPreferences;
+import io.github.q7nm.spark.app.privacy.PrivacyService;
+import io.github.q7nm.spark.app.profile.ProfileDetails;
 import io.github.q7nm.spark.app.AppEvent;
 import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.files.image.ImageCompression;
+import io.github.q7nm.spark.messaging.HistoryExport;
 import io.github.q7nm.spark.network.discovery.NetworkAddresses;
 import io.github.q7nm.spark.peer.PeerInfo;
+import io.github.q7nm.spark.protocol.payload.files.FileControl;
+import io.github.q7nm.spark.routing.RelayPolicy;
 import io.github.q7nm.spark.peer.DirectoryEntry;
+import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.messaging.model.ReceivedMessage;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.routing.Route;
-
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import io.github.q7nm.spark.backup.BackupPolicy;
 import io.github.q7nm.spark.backup.BackupSelection;
 import io.github.q7nm.spark.backup.BackupRecoveryKeyFile;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.io.BufferedReader;
+import java.io.Console;
 import java.io.IOException;
-import java.util.List;
-import java.util.Arrays;
-import java.util.Locale;
+import java.util.*;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
@@ -29,7 +37,7 @@ public final class ConsoleApplication implements AutoCloseable {
     private final Runnable unsubscribe;
     private List<DirectoryEntry> lastDiscoveredPage=List.of();
     private String historySearchPeer, historySearchQuery;
-    private io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor historySearchCursor;
+    private HistorySearchPage.Cursor historySearchCursor;
 
     public ConsoleApplication(NodeApi runtime, BufferedReader input) {
         if (runtime == null || input == null) {
@@ -58,7 +66,7 @@ public final class ConsoleApplication implements AutoCloseable {
         while (true) {
             printPrompt();
 
-            java.io.Console console=PasswordInput.terminal();
+            Console console=PasswordInput.terminal();
             String line = console==null ? input.readLine() : console.readLine();
 
             if (line == null || !execute(line)) {
@@ -135,9 +143,9 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "file-offers" -> listFileOffers(parts);
                 case "file-accept" -> decideFile(parts, true);
                 case "file-reject" -> decideFile(parts, false);
-                case "file-pause" -> fileLifecycle(parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type.PAUSE);
-                case "file-resume" -> fileLifecycle(parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type.RESUME);
-                case "file-cancel" -> fileLifecycle(parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL);
+                case "file-pause" -> fileLifecycle(parts, FileControl.Type.PAUSE);
+                case "file-resume" -> fileLifecycle(parts, FileControl.Type.RESUME);
+                case "file-cancel" -> fileLifecycle(parts, FileControl.Type.CANCEL);
                 case "file-progress" -> fileProgress(parts);
                 case "file-save" -> saveFile(parts);
                 case "file-remove" -> removeFile(parts);
@@ -188,7 +196,7 @@ public final class ConsoleApplication implements AutoCloseable {
             if(!Arrays.equals(next,confirmation)) throw new IllegalArgumentException("Passwords do not match");
             try {
                 runtime.changeMasterPassword(current,next);
-            } catch(java.security.GeneralSecurityException exception) {
+            } catch(GeneralSecurityException exception) {
                 System.out.println(ConsoleColors.red("Master password change refused: incorrect current password or damaged vault."));
                 return;
             }
@@ -258,8 +266,8 @@ public final class ConsoleApplication implements AutoCloseable {
         if ("default".equals(parts[1])) selected = BackupSelection.defaults();
         else if ("none".equals(parts[1])) selected = new BackupSelection(false,false,false,false,false,false);
         else {
-            var allowed = java.util.Set.of("contacts","settings","profile","directory","history","attachments");
-            var chosen = new java.util.HashSet<>(Arrays.asList(parts[1].split(",",-1)));
+            var allowed = Set.of("contacts","settings","profile","directory","history","attachments");
+            var chosen = new HashSet<>(Arrays.asList(parts[1].split(",",-1)));
             if (!allowed.containsAll(chosen)) throw new IllegalArgumentException("Unknown backup category");
             selected = new BackupSelection(chosen.contains("contacts"),chosen.contains("settings"),
                     chosen.contains("profile"),chosen.contains("directory"),chosen.contains("history"),
@@ -408,13 +416,13 @@ public final class ConsoleApplication implements AutoCloseable {
             var next=switch(parts[0]) {
                 case "text-relay" -> {
                     if(!parts[1].equals("on") && !parts[1].equals("off")) throw new IllegalArgumentException("Expected on or off");
-                    yield new io.github.q7nm.spark.routing.RelayPolicy.TextPolicy(parts[1].equals("on"),old.contactsOnly(),old.bytesPerSecond());
+                    yield new RelayPolicy.TextPolicy(parts[1].equals("on"),old.contactsOnly(),old.bytesPerSecond());
                 }
                 case "relay-scope" -> {
                     if(!parts[1].equals("all") && !parts[1].equals("contacts")) throw new IllegalArgumentException("Expected all or contacts");
-                    yield new io.github.q7nm.spark.routing.RelayPolicy.TextPolicy(old.enabled(),parts[1].equals("contacts"),old.bytesPerSecond());
+                    yield new RelayPolicy.TextPolicy(old.enabled(),parts[1].equals("contacts"),old.bytesPerSecond());
                 }
-                case "traffic-limit" -> new io.github.q7nm.spark.routing.RelayPolicy.TextPolicy(old.enabled(),old.contactsOnly(),
+                case "traffic-limit" -> new RelayPolicy.TextPolicy(old.enabled(),old.contactsOnly(),
                         Math.multiplyExact(Long.parseLong(parts[1]),1024L));
                 default -> throw new IllegalArgumentException("Unknown relay setting");
             };
@@ -500,7 +508,7 @@ public final class ConsoleApplication implements AutoCloseable {
         if (mib < 1 || mib > 1_048_576) {
             throw new IllegalArgumentException("Invalid file size in MiB");
         }
-        var excluded = java.util.Arrays.asList(options).subList(1, options.length);
+        var excluded = Arrays.asList(options).subList(1, options.length);
         var routes = runtime.findFileRoutes(parts[1], mib * 1024 * 1024, excluded)
                 .get(35, TimeUnit.SECONDS);
 
@@ -631,7 +639,7 @@ public final class ConsoleApplication implements AutoCloseable {
 
     private void saveFile(String[] parts) throws Exception {
         if (parts.length != 3) throw new IllegalArgumentException("Usage: file-save <transferId> <path>");
-        runtime.getFileOperations().export(parts[1],java.nio.file.Path.of(parts[2])).completion().toCompletableFuture().get();
+        runtime.getFileOperations().export(parts[1],Path.of(parts[2])).completion().toCompletableFuture().get();
         System.out.println("File saved.");
     }
 
@@ -643,7 +651,7 @@ public final class ConsoleApplication implements AutoCloseable {
 
     private void offerFile(String[] parts) throws Exception {
         if (parts.length != 3) throw new IllegalArgumentException("Usage: file-offer <nodeId> <path>");
-        var id=runtime.getFileOperations().offer(parts[1],java.nio.file.Path.of(parts[2]),"",null)
+        var id=runtime.getFileOperations().offer(parts[1],Path.of(parts[2]),"",null)
                 .completion().toCompletableFuture().get();
         System.out.println("File offer queued: "+id);
     }
@@ -653,11 +661,11 @@ public final class ConsoleApplication implements AutoCloseable {
         String[] target=parts[2].split("\\s+",2);
         if(target.length!=2) throw new IllegalArgumentException("Usage: image-offer <nodeId> <original|compressed> <path>");
         var mode=switch(target[0]) {
-            case "original" -> io.github.q7nm.spark.files.image.ImageCompression.Mode.ORIGINAL;
-            case "compressed" -> io.github.q7nm.spark.files.image.ImageCompression.Mode.COMPRESSED;
+            case "original" -> ImageCompression.Mode.ORIGINAL;
+            case "compressed" -> ImageCompression.Mode.COMPRESSED;
             default -> throw new IllegalArgumentException("Unknown image mode");
         };
-        var id=runtime.getFileOperations().offerImage(parts[1],java.nio.file.Path.of(target[1]),mode,"",null)
+        var id=runtime.getFileOperations().offerImage(parts[1],Path.of(target[1]),mode,"",null)
                 .completion().toCompletableFuture().get();
         System.out.println("File offer queued: "+id);
     }
@@ -666,7 +674,7 @@ public final class ConsoleApplication implements AutoCloseable {
         if (parts.length != 3) throw new IllegalArgumentException("Usage: file-reply <nodeId> <messageId> <path>");
         String[] target = parts[2].split("\\s+", 2);
         if (target.length != 2) throw new IllegalArgumentException("Usage: file-reply <nodeId> <messageId> <path>");
-        var id=runtime.getFileOperations().offer(parts[1],java.nio.file.Path.of(target[1]),"",target[0])
+        var id=runtime.getFileOperations().offer(parts[1],Path.of(target[1]),"",target[0])
                 .completion().toCompletableFuture().get();
         System.out.println("File offer queued: "+id);
     }
@@ -686,7 +694,7 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println(changed ? "File decision queued." : "File offer already decided.");
     }
 
-    private void fileLifecycle(String[] parts, io.github.q7nm.spark.protocol.payload.files.FileControl.Type type) throws Exception {
+    private void fileLifecycle(String[] parts, FileControl.Type type) throws Exception {
         if (parts.length != 2) throw new IllegalArgumentException("Usage: file-pause|file-resume|file-cancel <transferId>");
         var operation=switch(type) {
             case PAUSE -> runtime.getFileOperations().pause(parts[1]);
@@ -765,7 +773,7 @@ public final class ConsoleApplication implements AutoCloseable {
         if(parts.length!=2) throw new IllegalArgumentException("Usage: profile-visibility <local|contacts|public>");
         var service=runtime.getProfileService();
         var old=service.get();
-        var visibility=io.github.q7nm.spark.app.profile.ProfileDetails.Visibility.valueOf(parts[1].toUpperCase(Locale.ROOT));
+        var visibility=ProfileDetails.Visibility.valueOf(parts[1].toUpperCase(Locale.ROOT));
         service.updateText(old.description(),old.status(),visibility);
         System.out.println("Profile visibility: "+visibility);
     }
@@ -792,12 +800,12 @@ public final class ConsoleApplication implements AutoCloseable {
             var next=switch(parts[1]) {
                 case "incoming" -> {
                     if(!"all".equals(parts[2]) && !"contacts".equals(parts[2])) throw new IllegalArgumentException("Invalid incoming policy");
-                    yield new io.github.q7nm.spark.app.privacy.PrivacyService.Preferences("contacts".equals(parts[2]),p.readReceipts(),p.typing());
+                    yield new PrivacyService.Preferences("contacts".equals(parts[2]),p.readReceipts(),p.typing());
                 }
                 case "read","typing" -> {
                     if(!"on".equals(parts[2]) && !"off".equals(parts[2])) throw new IllegalArgumentException("Expected on or off");
                     boolean enabled="on".equals(parts[2]);
-                    yield new io.github.q7nm.spark.app.privacy.PrivacyService.Preferences(p.contactsOnly(),
+                    yield new PrivacyService.Preferences(p.contactsOnly(),
                             "read".equals(parts[1])?enabled:p.readReceipts(),"typing".equals(parts[1])?enabled:p.typing());
                 }
                 default -> throw new IllegalArgumentException("Unknown privacy setting");
@@ -829,12 +837,12 @@ public final class ConsoleApplication implements AutoCloseable {
                 throw new IllegalArgumentException("Usage: notifications [all|messages|files|previews|sound|sender on|off]");
             boolean v="on".equals(parts[2]);
             var next=switch(parts[1]) {
-                case "all" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(v,p.messageAlerts(),p.fileAlerts(),p.previews(),p.sound(),p.sender());
-                case "messages" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),v,p.fileAlerts(),p.previews(),p.sound(),p.sender());
-                case "files" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),v,p.previews(),p.sound(),p.sender());
-                case "previews" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),v,p.sound(),p.sender());
-                case "sound" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),p.previews(),v,p.sender());
-                case "sender" -> new io.github.q7nm.spark.app.notifications.NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),p.previews(),p.sound(),v);
+                case "all" -> new NotificationPreferences(v,p.messageAlerts(),p.fileAlerts(),p.previews(),p.sound(),p.sender());
+                case "messages" -> new NotificationPreferences(p.enabled(),v,p.fileAlerts(),p.previews(),p.sound(),p.sender());
+                case "files" -> new NotificationPreferences(p.enabled(),p.messageAlerts(),v,p.previews(),p.sound(),p.sender());
+                case "previews" -> new NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),v,p.sound(),p.sender());
+                case "sound" -> new NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),p.previews(),v,p.sender());
+                case "sender" -> new NotificationPreferences(p.enabled(),p.messageAlerts(),p.fileAlerts(),p.previews(),p.sound(),v);
                 default -> throw new IllegalArgumentException("Unknown notification preference");
             };
             service.configure(next);
@@ -853,7 +861,7 @@ public final class ConsoleApplication implements AutoCloseable {
     private void exportHistory(String line) throws Exception {
         String[] parts=line.trim().split("\\s+",4);
         if (parts.length!=4) throw new IllegalArgumentException("Usage: history-export <nodeId> <txt|json> <path>");
-        var format=io.github.q7nm.spark.messaging.HistoryExport.Format.valueOf(parts[2].toUpperCase(Locale.ROOT));
+        var format=HistoryExport.Format.valueOf(parts[2].toUpperCase(Locale.ROOT));
         System.out.println("Warning: exported history will NOT be encrypted. Anyone with access to the file can read it.");
         System.out.print("Type EXPORT to confirm: ");
         System.out.flush();
@@ -886,7 +894,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printSearchPage(historySearchCursor);
     }
 
-    private void printSearchPage(io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before)
+    private void printSearchPage(HistorySearchPage.Cursor before)
             throws Exception {
         var page=runtime.getChatService().searchHistory(historySearchPeer,historySearchQuery,20,before)
                 .toCompletableFuture().get();
@@ -942,8 +950,8 @@ public final class ConsoleApplication implements AutoCloseable {
         }
 
         runtime.getChatService().markRead(parts[1], messages.stream()
-                .filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).unread())
-                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).messageId()).toList());
+                .filter(nonnullValue -> Objects.requireNonNull(nonnullValue).unread())
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).messageId()).toList());
     }
 
     private String historyText(ConversationMessage message) {
@@ -961,12 +969,12 @@ public final class ConsoleApplication implements AutoCloseable {
         var service=runtime.getChatService();
         var current=service.conversationState(parts[1]);
         var next=switch(parts[0]) {
-            case "pin" -> io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.PINNED;
-            case "archive" -> io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.ARCHIVED;
-            case "unpin" -> current==io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.PINNED
-                    ?io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.NORMAL:current;
-            case "unarchive" -> current==io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.ARCHIVED
-                    ?io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState.NORMAL:current;
+            case "pin" -> MessageStorage.ConversationState.PINNED;
+            case "archive" -> MessageStorage.ConversationState.ARCHIVED;
+            case "unpin" -> current==MessageStorage.ConversationState.PINNED
+                    ?MessageStorage.ConversationState.NORMAL:current;
+            case "unarchive" -> current==MessageStorage.ConversationState.ARCHIVED
+                    ?MessageStorage.ConversationState.NORMAL:current;
             default -> throw new IllegalArgumentException("Invalid conversation action");
         };
         if(current!=next) service.setConversationState(parts[1],next).toCompletableFuture().get();

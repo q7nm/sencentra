@@ -1,5 +1,8 @@
 package io.github.q7nm.spark.packaging;
 
+import io.github.q7nm.spark.config.AppPaths;
+
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -90,13 +93,13 @@ public final class DistributionLauncher {
                 // CI tests must use the installed bundle rather than Homebrew/MSYS paths.
                 env.remove("GI_TYPELIB_PATH");
             }
-            command.add("-cp");command.add(String.join(java.io.File.pathSeparator,classpath));
+            command.add("-cp");command.add(String.join(File.pathSeparator,classpath));
             command.add(check||guiCheck?"io.github.q7nm.spark.packaging.PackageCheck":"io.github.q7nm.spark.SparkApplication");
             if(guiCheck)command.add("--gui");
             if(!check&&!guiCheck)command.addAll(options);
             process.command(command);
             if(windows&&desktop&&bundle!=null){
-                Path logDirectory=io.github.q7nm.spark.config.AppPaths.getConfigDirectory().resolve("logs");
+                Path logDirectory=AppPaths.getConfigDirectory().resolve("logs");
                 Files.createDirectories(logDirectory);
                 process.redirectErrorStream(true);
                 process.redirectOutput(logDirectory.resolve("desktop.log").toFile());
@@ -122,6 +125,6 @@ public final class DistributionLauncher {
 
     private static void prepend(Map<String,String> env,String key,Path directory){
         String previous=env.get(key);
-        env.put(key,directory+(previous==null||previous.isBlank()?"":java.io.File.pathSeparator+previous));
+        env.put(key,directory+(previous==null||previous.isBlank()?"":File.pathSeparator+previous));
     }
 }

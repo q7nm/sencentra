@@ -13,11 +13,7 @@ import io.github.q7nm.spark.protocol.payload.routing.RouteReplyPayload;
 import io.github.q7nm.spark.protocol.RouteRequirements;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
@@ -72,19 +68,19 @@ public class RouteDiscoveryService {
         this.peerManager = peerManager;
         this.routingTable = routingTable;
         this.objectMapper = objectMapper;
-        this.relayPolicy = java.util.Objects.requireNonNull(relayPolicy);
+        this.relayPolicy = Objects.requireNonNull(relayPolicy);
     }
 
     public String discoverRoute(String destinationId) throws IOException {
         return startDiscovery(destinationId, RouteRequirements.TEXT).requestId();
     }
 
-    public java.util.Optional<Route> findDirectRoute(String destinationId) {
+    public Optional<Route> findDirectRoute(String destinationId) {
         if (destinationId == null
                 || !NODE_ID_PATTERN.matcher(destinationId).matches()
                 || destinationId.equals(localNodeId)
                 || !peerManager.isConnected(destinationId)) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
 
         long now = System.currentTimeMillis();
@@ -118,7 +114,7 @@ public class RouteDiscoveryService {
 
     private DiscoveryAttempt startDiscovery(String destinationId, RouteRequirements requirements)
             throws IOException {
-        java.util.Objects.requireNonNull(requirements);
+        Objects.requireNonNull(requirements);
         requirements=relayPolicy.withAvoided(requirements,localNodeId,destinationId);
         if (requirements.excludedNodes().contains(localNodeId)
                 || requirements.excludedNodes().contains(destinationId)) {
@@ -506,7 +502,7 @@ public class RouteDiscoveryService {
         private final CompletableFuture<List<Route>> future;
         private final long startedAt = System.currentTimeMillis();
 
-        private final java.util.Map<List<String>, Route> paths = new java.util.HashMap<>();
+        private final Map<List<String>, Route> paths = new HashMap<>();
         private ScheduledFuture<?> completionTask;
 
         private PendingRequest(

@@ -5,8 +5,19 @@ import io.github.q7nm.spark.files.crypto.FileChunkCipher;
 import io.github.q7nm.spark.files.crypto.FileProof;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
+
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
+
 import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
@@ -14,9 +25,12 @@ import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Comparator;
 
@@ -33,7 +47,7 @@ public final class FileSpoolCheck {
             receiverDb.initialize();
             Path source = directory.resolve("example.bin");
             byte[] original = new byte[FileManifest.CHUNK_BYTES + 31];
-            new java.security.SecureRandom().nextBytes(original);
+            new SecureRandom().nextBytes(original);
             Files.write(source, original);
             char[] password = "test-spool-password".toCharArray();
             try (var senderVault = new VaultManager(directory.resolve("sender.vault"));
@@ -48,18 +62,18 @@ public final class FileSpoolCheck {
                     check(defaults.autoAcceptBytes() == 25 * FileStoragePolicy.MIB, "auto acceptance threshold");
                     check(defaults.quotaBytes() == 2048 * FileStoragePolicy.MIB && defaults.retentionMillis() == 0,
                             "default quota/retention");
-                    var phases=new java.util.LinkedHashMap<FileWorkProgress.Phase,Long>();
+                    var phases=new LinkedHashMap<FileWorkProgress.Phase,Long>();
                     manifest = sender.prepareOutgoing(source,b,"application/octet-stream",(phase,done,total)->{
                         check(total==original.length && done>=0 && done<=total,"invalid preparation progress");
                         Long previous=phases.put(phase,done);
                         check(previous==null || done>=previous,"preparation progress regressed");
                     });
-                    check(phases.keySet().stream().toList().equals(java.util.List.of(FileWorkProgress.Phase.HASHING,
+                    check(phases.keySet().stream().toList().equals(List.of(FileWorkProgress.Phase.HASHING,
                             FileWorkProgress.Phase.ENCRYPTING,FileWorkProgress.Phase.VERIFYING)),"preparation phases");
                     check(phases.values().stream().allMatch(done->done==original.length),"preparation byte counts");
                     long before=sender.usage().reservedBytes();
                     try {
-                        reject(java.io.InterruptedIOException.class,()->sender.prepareOutgoing(source,b,
+                        reject(InterruptedIOException.class,()->sender.prepareOutgoing(source,b,
                                 "application/octet-stream",(phase,done,total)->{
                                     if(phase==FileWorkProgress.Phase.ENCRYPTING && done>0)
                                         Thread.currentThread().interrupt();
@@ -68,7 +82,7 @@ public final class FileSpoolCheck {
                     check(sender.usage().reservedBytes()==before && sender.usage().transfers()==1,
                             "interrupted preparation leaked reservation");
                     byte[] large = new byte[FileManifest.CHUNK_BYTES * 17 + 13];
-                    new java.security.SecureRandom().nextBytes(large);
+                    new SecureRandom().nextBytes(large);
                     long started = System.nanoTime();
                     var batched = sender.prepareOutgoing(large, "batch.bin", b, "application/octet-stream");
                     long elapsed = System.nanoTime() - started;
@@ -83,7 +97,7 @@ public final class FileSpoolCheck {
                     check(sender.discard(copied.transferId()) && sender.discard(batched.transferId()), "batch cleanup");
                     check(sender.usage().reservedBytes() == before, "batch reservation accounting");
                     try {
-                        reject(java.io.InterruptedIOException.class, () -> sender.prepareOutgoing(large, "interrupted.bin",
+                        reject(InterruptedIOException.class, () -> sender.prepareOutgoing(large, "interrupted.bin",
                                 b, "application/octet-stream", (phase,done,total) -> {
                                     if (phase == FileWorkProgress.Phase.ENCRYPTING && done >= 16L * FileManifest.CHUNK_BYTES)
                                         Thread.currentThread().interrupt();
@@ -91,18 +105,18 @@ public final class FileSpoolCheck {
                     } finally { Thread.interrupted(); }
                     check(sender.usage().reservedBytes() == before && sender.usage().transfers() == 1,
                             "committed batch cleanup after interruption");
-                    System.out.printf(java.util.Locale.ROOT, "SPARK file preparation sample: %.2f MiB/s (%d bytes)%n",
+                    System.out.printf(Locale.ROOT, "SPARK file preparation sample: %.2f MiB/s (%d bytes)%n",
                             large.length / 1048576.0 / Math.max(0.000001, elapsed / 1e9), large.length);
                     Arrays.fill(large, (byte) 0);
-                    var picture = new java.awt.image.BufferedImage(1000, 100, java.awt.image.BufferedImage.TYPE_INT_RGB);
-                    var imageBytes = new java.io.ByteArrayOutputStream();
-                    try (var stream = new javax.imageio.stream.MemoryCacheImageOutputStream(imageBytes)) {
-                        check(javax.imageio.ImageIO.write(picture, "png", stream), "PNG encoder");
+                    var picture = new BufferedImage(1000, 100, BufferedImage.TYPE_INT_RGB);
+                    var imageBytes = new ByteArrayOutputStream();
+                    try (var stream = new MemoryCacheImageOutputStream(imageBytes)) {
+                        check(ImageIO.write(picture, "png", stream), "PNG encoder");
                     } finally { picture.flush(); }
                     var photo = sender.prepareOutgoing(imageBytes.toByteArray(), "preview.png", b, "image/png");
                     byte[] preview = sender.previewImage(photo.transferId());
-                    try (var stream = new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(preview))) {
-                        var readers = javax.imageio.ImageIO.getImageReaders(stream);
+                    try (var stream = new MemoryCacheImageInputStream(new ByteArrayInputStream(preview))) {
+                        var readers = ImageIO.getImageReaders(stream);
                         check(readers.hasNext(), "preview decoder available");
                         var reader = readers.next();
                         try {
@@ -180,14 +194,14 @@ public final class FileSpoolCheck {
                     Path export = directory.resolve("export.bin");
                     Path interruptedExport=directory.resolve("interrupted.bin");
                     try {
-                        reject(java.io.InterruptedIOException.class,()->receiver.export(manifest.transferId(),interruptedExport,
+                        reject(InterruptedIOException.class,()->receiver.export(manifest.transferId(),interruptedExport,
                                 (phase,done,total)->{
                                     if(done>0) Thread.currentThread().interrupt();
                                 }));
                     } finally { Thread.interrupted(); }
                     check(!Files.exists(interruptedExport),"interrupted export left partial output");
                     check(receiver.snapshot(manifest.transferId()).orElseThrow().exportedAt()==0,"interrupted export marked saved");
-                    var exportedBytes=new java.util.concurrent.atomic.AtomicLong();
+                    var exportedBytes=new AtomicLong();
                     receiver.export(manifest.transferId(),export,(phase,done,total)->{
                         check(phase==FileWorkProgress.Phase.EXPORTING && total==original.length,"export progress phase");
                         check(done>=exportedBytes.get() && done<=total,"export progress regressed");
@@ -195,7 +209,7 @@ public final class FileSpoolCheck {
                     });
                     check(exportedBytes.get()==original.length,"export final byte count");
                     check(Arrays.equals(Files.readAllBytes(export), original), "export mismatch");
-                    reject(java.nio.file.FileAlreadyExistsException.class,
+                    reject(FileAlreadyExistsException.class,
                             () -> receiver.export(manifest.transferId(), export));
                     check(receiver.snapshot(manifest.transferId()).isPresent(), "export removed temporary file");
                     check(receiver.cleanupExpired(Long.MAX_VALUE) == 0, "default retention deleted file");
@@ -203,7 +217,7 @@ public final class FileSpoolCheck {
                             "export marker missing");
                     receiver.setPolicy(new FileStoragePolicy(25 * FileStoragePolicy.MIB,
                             FileStoragePolicy.DEFAULT_QUOTA, 1000));
-                    var empty = new FileManifest(java.util.UUID.randomUUID().toString(), a, b,
+                    var empty = new FileManifest(UUID.randomUUID().toString(), a, b,
                             System.currentTimeMillis(), "empty.txt", "text/plain", 0,
                             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
                     byte[] emptyKey = FileChunkCipher.generateKey();

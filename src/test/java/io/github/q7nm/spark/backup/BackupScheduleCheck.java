@@ -3,6 +3,8 @@ package io.github.q7nm.spark.backup;
 import io.github.q7nm.spark.identity.*;
 import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.*;
+
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -36,7 +38,7 @@ public final class BackupScheduleCheck {
                 try {
                     service.configure(new BackupPolicy(true,profile,24,2,BackupSelection.defaults(),false),null);
                     throw new AssertionError("Profile backup destination accepted");
-                } catch(java.io.IOException expected) {}
+                } catch(IOException expected) {}
                 service.configure(new BackupPolicy(true,output,24,2,BackupSelection.defaults(),true),recovery);
                 service.runDue();
                 check(service.status().error()==BackupService.Error.NONE && service.status().lastSuccessMillis()==now.get(),"First backup failed");

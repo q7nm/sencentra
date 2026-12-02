@@ -10,6 +10,7 @@ import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import io.github.q7nm.spark.security.vault.VaultManager;
 import java.nio.file.*;
 import java.util.*;
+import java.util.stream.Collectors;
 
 public final class HistorySearchCheck {
     private static final String LOCAL="a".repeat(64), PEER="b".repeat(64), OTHER="c".repeat(64);
@@ -56,8 +57,8 @@ public final class HistorySearchCheck {
                 check(storage.historyOffset(LOCAL,PEER,other).isEmpty(),"foreign conversation history offset");
                 var search=new HistorySearch(LOCAL,storage,crypto);
                 var page=search.search(null,"привет",10,null);
-                check(page.hits().size()==3 && page.hits().stream().map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).messageId())
-                        .collect(java.util.stream.Collectors.toSet()).equals(Set.of(original,incoming,other)),"Global case-insensitive search");
+                check(page.hits().size()==3 && page.hits().stream().map(nonnullValue -> Objects.requireNonNull(nonnullValue).messageId())
+                        .collect(Collectors.toSet()).equals(Set.of(original,incoming,other)),"Global case-insensitive search");
                 check(search.search(PEER,"привет",10,null).hits().size()==2,"Peer filter");
                 check(search.search(null,"old hidden",10,null).hits().isEmpty(),"Old revision exposed");
                 check(search.search(null,"old caption",10,null).hits().isEmpty(),"Old caption exposed");
@@ -81,10 +82,10 @@ public final class HistorySearchCheck {
                 var prefix=storage.findMessagesWithPeerPrefix(LOCAL,PEER,501);
                 var expanded=storage.findMessagesWithPeerPrefix(LOCAL,PEER,601);
                 check(prefix.size()==501&&expanded.size()==553,"Prefix crosses former 500 row cap");
-                check(prefix.stream().map(item->java.util.Objects.requireNonNull(item).messageId()).toList().equals(
-                        expanded.subList(0,501).stream().map(item->java.util.Objects.requireNonNull(item).messageId()).toList()),"Prefix stable newest ordering");
+                check(prefix.stream().map(item->Objects.requireNonNull(item).messageId()).toList().equals(
+                        expanded.subList(0,501).stream().map(item->Objects.requireNonNull(item).messageId()).toList()),"Prefix stable newest ordering");
                 check(expanded.getLast().messageId().equals(original),"Oldest message preserved");
-                check(expanded.stream().map(item->java.util.Objects.requireNonNull(item).messageId()).distinct().count()==553,"Duplicate prefix messages");
+                check(expanded.stream().map(item->Objects.requireNonNull(item).messageId()).distinct().count()==553,"Duplicate prefix messages");
                 String newest=insert(storage,crypto,PEER,LOCAL,"new arrival",2000,"RECEIVED",true,false);
                 var refreshed=storage.findMessagesWithPeerPrefix(LOCAL,PEER,554);
                 check(refreshed.getFirst().messageId().equals(newest)&&refreshed.getLast().messageId().equals(original),

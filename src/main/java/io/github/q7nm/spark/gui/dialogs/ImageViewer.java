@@ -5,6 +5,7 @@ import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import java.util.Locale;
 import org.gnome.gdk.Texture;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
@@ -148,7 +149,7 @@ final class ImageViewer {
 
     private static String size(long value){
         if(value<1024)return value+" B";
-        if(value<1024*1024)return String.format(java.util.Locale.ROOT,"%.1f KiB",value/1024.0);
-        return String.format(java.util.Locale.ROOT,"%.1f MiB",value/(1024.0*1024));
+        if(value<1024*1024)return String.format(Locale.ROOT,"%.1f KiB",value/1024.0);
+        return String.format(Locale.ROOT,"%.1f MiB",value/(1024.0*1024));
     }
 }

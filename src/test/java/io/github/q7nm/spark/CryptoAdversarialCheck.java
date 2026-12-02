@@ -7,6 +7,8 @@ import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.security.session.*;
 import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
 import io.github.q7nm.spark.security.vault.*;
+
+import java.nio.charset.CharacterCodingException;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
@@ -21,7 +23,7 @@ public final class CryptoAdversarialCheck {
         try {
             action.run();
             throw new AssertionError("Invalid input accepted");
-        } catch(GeneralSecurityException | IllegalArgumentException | java.nio.charset.CharacterCodingException expected) {}
+        } catch(GeneralSecurityException | IllegalArgumentException | CharacterCodingException expected) {}
     }
 
     private static NodeIdentity identity() throws Exception {

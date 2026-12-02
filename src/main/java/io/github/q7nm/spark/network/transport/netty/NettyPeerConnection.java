@@ -15,7 +15,7 @@ import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
 import io.netty.util.concurrent.DefaultEventExecutor;
 import io.netty.util.concurrent.DefaultThreadFactory;
-
+import io.netty.util.concurrent.Future;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -85,7 +85,7 @@ public final class NettyPeerConnection implements PeerConnection {
                 .addLast("sparkPackets", new PacketHandler());
     }
 
-    io.netty.util.concurrent.Future<?> terminationFuture() {
+    Future<?> terminationFuture() {
         return worker.terminationFuture();
     }
 

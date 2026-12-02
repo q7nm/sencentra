@@ -1,11 +1,16 @@
 package io.github.q7nm.spark.gui.dialogs;
+import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.gui.settings.GtkSettings;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
+import io.github.q7nm.spark.gui.widgets.FormFields;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.app.notifications.NotificationPreferences;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import io.github.q7nm.spark.messaging.model.FileAttachment;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
@@ -67,7 +72,7 @@ public final class GtkPanels {
         private boolean backgroundPending;
         Runnable onDismiss=()->{};
         Panel(String title,boolean settings,boolean compact) {
-            io.github.q7nm.spark.gui.widgets.FormFields.install(window);
+            FormFields.install(window);
             body.addCssClass("spark-dialog");
             window.setTitle(title);
             window.setTransientFor(parent);
@@ -96,7 +101,7 @@ public final class GtkPanels {
                 if(settings){
                     settingsPages=new Stack();
                     settingsPages.setVexpand(true);settingsPages.setHexpand(true);
-                    settingsPages.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
+                    settingsPages.setTransitionDuration(GtkMotion.PAGE);
                     settingsScroll=contentScroll;
                     settingsPages.addNamed(contentScroll,"page0");
                     outer.append(settingsPages);outer.append(status);
@@ -132,9 +137,9 @@ public final class GtkPanels {
             body=nextBody;settingsScroll=next;settingsTitle=title;
             String name="page"+(++settingsGeneration);
             settingsPages.addNamed(next,name);
-            io.github.q7nm.spark.gui.widgets.GtkMotion.slide(settingsPages,name,settingsForward);
+            GtkMotion.slide(settingsPages,name,settingsForward);
             settingsForward=true;
-            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE+80,()->{
+            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,GtkMotion.PAGE+80,()->{
                 if(!closed&&previous.getParent()==settingsPages&&previous!=settingsScroll)
                     settingsPages.remove(previous);
                 return false;
@@ -311,9 +316,9 @@ public final class GtkPanels {
         }
     }
 
-    public static boolean previewable(io.github.q7nm.spark.messaging.model.FileAttachment file) {
+    public static boolean previewable(FileAttachment file) {
         return file != null && file.localCopyAvailable() && (file.outgoing() || file.delivered())
-                && file.size()>0 && file.size()<=io.github.q7nm.spark.files.image.ImageCompression.MAX_INPUT_BYTES
+                && file.size()>0 && file.size()<=ImageCompression.MAX_INPUT_BYTES
                 && ("image/png".equals(file.mediaType()) || "image/jpeg".equals(file.mediaType()));
     }
 

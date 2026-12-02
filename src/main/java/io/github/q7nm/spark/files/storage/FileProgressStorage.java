@@ -1,6 +1,8 @@
 package io.github.q7nm.spark.files.storage;
 
+import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.storage.DatabaseManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Connection;
 import java.util.Objects;
@@ -232,7 +234,7 @@ public final class FileProgressStorage {
         }
     }
 
-    public long confirmedBytes(io.github.q7nm.spark.files.crypto.FileManifest manifest) throws SQLException {
+    public long confirmedBytes(FileManifest manifest) throws SQLException {
         try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                 SELECT f.next_chunk,c.chunk_index FROM file_offers f
                 LEFT JOIN file_chunk_confirmations c ON c.transfer_id=f.transfer_id AND c.chunk_index>=f.next_chunk
@@ -246,7 +248,7 @@ public final class FileProgressStorage {
                 int prefix = rows.getInt(1);
                 if (prefix > manifest.chunkCount()) throw new SQLException("Invalid file progress");
                 long bytes = Math.min(manifest.size(), (long) prefix
-                        * io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_BYTES);
+                        * FileManifest.CHUNK_BYTES);
                 do {
                     int index = rows.getInt(2);
                     if (!rows.wasNull()) bytes += manifest.plaintextBytes(index);
@@ -272,7 +274,7 @@ public final class FileProgressStorage {
         }
     }
 
-    private Progress map(java.sql.ResultSet result) throws SQLException {
+    private Progress map(ResultSet result) throws SQLException {
         return new Progress(result.getString(1), result.getString(2), result.getString(3),
                 result.getInt(4), result.getInt(5) != 0, result.getInt(6) != 0);
     }

@@ -6,6 +6,7 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.IIOImage;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
+import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -289,7 +290,7 @@ public final class ImageCompression {
         Graphics2D graphics=target.createGraphics();
         try {
             graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            graphics.setComposite(java.awt.AlphaComposite.Src);
+            graphics.setComposite(AlphaComposite.Src);
             graphics.drawImage(source,0,0,w,h,null);
         } finally { graphics.dispose(); }
         return target;

@@ -20,6 +20,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public class PeerAnnouncementService {
 
@@ -30,14 +31,14 @@ public class PeerAnnouncementService {
 
     private final NodeIdentity localIdentity;
     private final PeerStorage peerStorage;
-    private final java.util.function.Supplier<List<String>> localHosts;
+    private final Supplier<List<String>> localHosts;
     private final int localPort;
     private volatile String displayName;
 
     public PeerAnnouncementService(
             NodeIdentity localIdentity,
             PeerStorage peerStorage,
-            java.util.function.Supplier<List<String>> localHosts,
+            Supplier<List<String>> localHosts,
             int localPort,
             String displayName) {
         if (localIdentity == null || peerStorage == null) {
@@ -186,7 +187,7 @@ public class PeerAnnouncementService {
         List<PeerAddress> existingAddresses = peerStorage.findAddresses(payload.nodeId());
 
         long latestAnnouncement = existingAddresses.stream()
-                .mapToLong(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).announcedAt())
+                .mapToLong(nonnullValue -> Objects.requireNonNull(nonnullValue).announcedAt())
                 .max()
                 .orElse(0);
 

@@ -3,6 +3,7 @@ package io.github.q7nm.spark.protocol.payload.routing;
 import io.github.q7nm.spark.protocol.RouteRequirements;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 public record RouteReplyPayload(
@@ -17,7 +18,7 @@ public record RouteReplyPayload(
     private static final int MAX_TTL = 32;
 
     public RouteReplyPayload {
-        java.util.Objects.requireNonNull(requirements, "Missing route requirements");
+        Objects.requireNonNull(requirements, "Missing route requirements");
         if (requestId == null || requestId.isBlank()) {
             throw new IllegalArgumentException("Request ID must not be empty");
         }

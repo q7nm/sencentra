@@ -8,6 +8,7 @@ import io.github.q7nm.spark.files.offline.FileShardReceipt;
 import io.github.q7nm.spark.identity.NodeIdentity;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
@@ -66,7 +67,7 @@ public final class FileShardCheck {
         require(Arrays.equals(encoded, decoded.encode()), "canonical header");
         require(decoded.matchesObject(range.objectBytes(), 3), "reservation geometry");
         require(!decoded.matchesObject(range.objectBytes() + 1, 3) && !decoded.matchesObject(range.objectBytes(), 2), "reservation mismatch");
-        require(!new String(encoded, java.nio.charset.StandardCharsets.ISO_8859_1).contains("private.txt"), "filename exposed");
+        require(!new String(encoded, StandardCharsets.ISO_8859_1).contains("private.txt"), "filename exposed");
         hash[0] ^= 1;
         decoded.ciphertextHash()[0] ^= 1;
         decoded.signature()[0] ^= 1;

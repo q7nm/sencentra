@@ -8,11 +8,7 @@ import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
 
 import java.io.IOException;
-import java.util.Base64;
-import java.util.BitSet;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
@@ -65,7 +61,7 @@ public final class FileTransitGuard {
     }
 
     FileTransitGuard(LongSupplier clock) {
-        this.clock = java.util.Objects.requireNonNull(clock);
+        this.clock = Objects.requireNonNull(clock);
         lastSweep = clock.getAsLong();
     }
 

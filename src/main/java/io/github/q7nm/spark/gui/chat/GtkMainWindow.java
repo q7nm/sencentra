@@ -1,5 +1,6 @@
 package io.github.q7nm.spark.gui.chat;
-
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.GtkWidgets;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.GtkApplication;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
@@ -11,25 +12,36 @@ import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import org.gnome.gtk.FileDialog;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.net.URI;
 import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.peer.DirectoryEntry;
+import org.gnome.gdk.Texture;
+import org.gnome.gio.File;
 import org.gnome.glib.GLib;
+import org.gnome.gdk.DragAction;
+import org.gnome.gdk.FileList;
 import org.gnome.gdk.ModifierType;
 import org.gnome.gtk.EventControllerKey;
 import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.TextView;
+import org.javagi.base.GErrorException;
 import org.gnome.gtk.TextIter;
 import java.lang.foreign.Arena;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
+import org.gnome.gtk.DropTarget;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
@@ -60,7 +72,7 @@ public final class GtkMainWindow {
     private final ChatSidebar sidebar = new ChatSidebar();
     private final SidebarAvatars avatars = new SidebarAvatars();
     private final GlobalSearchPage globalSearch,localSearch;
-    private final org.gnome.gtk.Stack chatHeaders=new org.gnome.gtk.Stack(),chatPages=new org.gnome.gtk.Stack();
+    private final Stack chatHeaders=new Stack(),chatPages=new Stack();
     private final ChatHeader chatHeader=new ChatHeader();
     private final Button peerDetails=chatHeader.profile;
     private final Button searchChat=chatHeader.search;
@@ -151,8 +163,8 @@ public final class GtkMainWindow {
         ChatStyle.install(window);
         Box chat = new Box(Orientation.VERTICAL, 6);
         chat.setHexpand(true);
-        chatHeaders.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
-        chatHeaders.setTransitionType(org.gnome.gtk.StackTransitionType.CROSSFADE);
+        chatHeaders.setTransitionDuration(GtkMotion.PAGE);
+        chatHeaders.setTransitionType(StackTransitionType.CROSSFADE);
         chatHeaders.setVhomogeneous(false);
         chatHeaders.addNamed(chatHeader.widget(),"chat");
         chatHeaders.addNamed(localSearch.header(),"search");
@@ -164,7 +176,7 @@ public final class GtkMainWindow {
         conversation.addCssClass("spark-chat-drop");
         installFileDrop(conversation);
         chatPages.setVexpand(true);chatPages.setHexpand(true);
-        chatPages.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
+        chatPages.setTransitionDuration(GtkMotion.PAGE);
         chatPages.addNamed(conversation,"chat");
         chatPages.addNamed(localSearch.widget(),"search");
         chatPages.setVisibleChildName("chat");
@@ -343,7 +355,7 @@ public final class GtkMainWindow {
         boolean searching=selected!=null&&localSearch.isOpen();
         String page=searching?"search":"chat";
         if(!page.equals(chatHeaders.getVisibleChildName()))chatHeaders.setVisibleChildName(page);
-        io.github.q7nm.spark.gui.widgets.GtkMotion.slide(chatPages,page,searching);
+        GtkMotion.slide(chatPages,page,searching);
         UiUpdates.visible(chatHeaders,selected!=null);
     }
 
@@ -558,7 +570,7 @@ public final class GtkMainWindow {
     }
 
     private void prioritizeProfiles(Snapshot snapshot){
-        var peers=new java.util.ArrayList<String>();
+        var peers=new ArrayList<String>();
         if(selected!=null)peers.add(selected);
         for(Row row:snapshot.rows())peers.add(row.peerId());
         runtime.prioritizePeerProfiles(peers);
@@ -578,7 +590,7 @@ public final class GtkMainWindow {
         confirmationOpen=true;
         updateComposer();
         try {
-            io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm(window,prompt,accept,()->{
+            GtkWidgets.confirm(window,prompt,accept,()->{
                 confirmationOpen=false;
                 updateComposer();
                 if(!closed.get()&&Objects.equals(selected,peer)&&!actionPending) {
@@ -597,7 +609,7 @@ public final class GtkMainWindow {
         }
     }
 
-    private static Path localPath(org.gnome.gio.File file) {
+    private static Path localPath(File file) {
         if (file == null) throw new IllegalArgumentException("No file selected");
         URI uri = URI.create(file.getUri());
         if (!"file".equalsIgnoreCase(uri.getScheme())) throw new IllegalArgumentException("Choose a local file");
@@ -610,9 +622,9 @@ public final class GtkMainWindow {
     }
 
     private void installFileDrop(Box conversation){
-        var type=org.gnome.gdk.FileList.getType();
+        var type=FileList.getType();
         if(type==null)return;
-        var target=new org.gnome.gtk.DropTarget(type,org.gnome.gdk.DragAction.COPY);
+        var target=new DropTarget(type,DragAction.COPY);
         target.setPropagationPhase(PropagationPhase.CAPTURE);
         target.onAccept(drop->drop!=null&&canAttach()&&drop.getFormats().containGtype(type));
         target.onDrop((value,x,y)->{
@@ -620,7 +632,7 @@ public final class GtkMainWindow {
             try{
                 var boxed=value.getBoxed();
                 if(boxed==null||boxed.equals(java.lang.foreign.MemorySegment.NULL))return false;
-                var list=new org.gnome.gdk.FileList(boxed).getFiles();
+                var list=new FileList(boxed).getFiles();
                 var iterator=list.iterator();
                 if(!iterator.hasNext())return false;
                 Path source=localPath(iterator.next());
@@ -649,7 +661,7 @@ public final class GtkMainWindow {
             dialog.open(window,null,result->{
                 Path chosen;
                 try{chosen=localPath(dialog.openFinish(result));}
-                catch(org.javagi.base.GErrorException dismissed){finishFileChoice("");return;}
+                catch(GErrorException dismissed){finishFileChoice("");return;}
                 catch(IllegalArgumentException invalid){finishFileChoice("Choose a local file.");return;}
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                     prepareAttachment(chosen,peer,reply,caption);
@@ -697,7 +709,7 @@ public final class GtkMainWindow {
         if(!canAttach())return false;
         var clipboard=composer.getClipboard();
         var formats=clipboard.getFormats();
-        var type=org.gnome.gdk.Texture.getType();
+        var type=Texture.getType();
         if(type==null||formats==null||!formats.containGtype(type))return false;
         String peer=selected,reply=replyId,caption=composeText();
         choosingFile=true;updateComposer();
@@ -718,7 +730,7 @@ public final class GtkMainWindow {
         return true;
     }
 
-    private void prepareClipboard(org.gnome.gdk.Texture texture,String peer,String reply,String caption){
+    private void prepareClipboard(Texture texture,String peer,String reply,String caption){
         byte[] bytes=null,thumbnail=null;
         try{
             bytes=texture.saveToPngBytes();
@@ -744,7 +756,7 @@ public final class GtkMainWindow {
     }
 
     private void showAttachment(String peer,String caption,AttachmentDialog.Preview preview,
-            java.util.function.Function<AttachmentDialog.Selection,CompletionStage<?>> enqueue,Runnable cleanup){
+            Function<AttachmentDialog.Selection,CompletionStage<?>> enqueue,Runnable cleanup){
         try{
             AttachmentDialog.show(window,preview,caption,selection->{
                 choosingFile=false;
@@ -765,7 +777,7 @@ public final class GtkMainWindow {
         }
     }
 
-    private static void wipe(byte[] bytes){if(bytes!=null)java.util.Arrays.fill(bytes,(byte)0);}
+    private static void wipe(byte[] bytes){if(bytes!=null)Arrays.fill(bytes,(byte)0);}
 
     private void finishFileChoice(String error){
         attachmentPreparation++;
@@ -793,7 +805,7 @@ public final class GtkMainWindow {
             Path destination = null;
             try {
                 destination = localPath(dialog.saveFinish(result));
-            } catch (org.javagi.base.GErrorException dismissed) {
+            } catch (GErrorException dismissed) {
             } catch (IllegalArgumentException invalid) {
                 if (!closed.get()) showActionError("Choose a local destination.");
             } finally {

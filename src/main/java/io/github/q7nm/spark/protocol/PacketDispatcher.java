@@ -11,6 +11,8 @@ import io.github.q7nm.spark.network.metrics.TokenBucket;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.config.NetworkLimits;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import io.github.q7nm.spark.peer.PeerExchangeService;
 import io.github.q7nm.spark.peer.PeerManager;
@@ -85,8 +87,8 @@ public class PacketDispatcher {
         this.routeDiscoveryService = routeDiscoveryService;
         this.routeProbeService = routeProbeService;
         this.objectMapper = objectMapper;
-        this.statistics = java.util.Objects.requireNonNull(statistics);
-        this.storageCapacity = java.util.Objects.requireNonNull(storageCapacity);
+        this.statistics = Objects.requireNonNull(statistics);
+        this.storageCapacity = Objects.requireNonNull(storageCapacity);
 
         this.dataRoutingService = new DataRoutingService(
                 identity.nodeId(),
@@ -109,10 +111,10 @@ public class PacketDispatcher {
     }
 
     private volatile Runnable peerChangeHandler = () -> {};
-    private volatile java.util.function.Consumer<String> peerDisconnectedHandler = peerId -> {};
+    private volatile Consumer<String> peerDisconnectedHandler = peerId -> {};
 
     public void setPeerChangeHandler(Runnable handler) {
-        this.peerChangeHandler = java.util.Objects.requireNonNull(handler);
+        this.peerChangeHandler = Objects.requireNonNull(handler);
     }
 
     public void attach(PeerConnection connection) {
@@ -195,7 +197,7 @@ public class PacketDispatcher {
         if (!local.tryConsume(1)) {
             statistics.rejectControlPacket();
             long now = System.nanoTime();
-            if (now - session.violationWindow >= java.util.concurrent.TimeUnit.SECONDS.toNanos(10)) {
+            if (now - session.violationWindow >= TimeUnit.SECONDS.toNanos(10)) {
                 session.violationWindow = now;
                 session.violations = 0;
             }
@@ -321,8 +323,8 @@ public class PacketDispatcher {
         gossipDirty.set(true);
     }
 
-    public void setPeerDisconnectedHandler(java.util.function.Consumer<String> handler) {
-        this.peerDisconnectedHandler = java.util.Objects.requireNonNull(handler);
+    public void setPeerDisconnectedHandler(Consumer<String> handler) {
+        this.peerDisconnectedHandler = Objects.requireNonNull(handler);
     }
 
     private void handleAuthenticated(Session session, Packet packet)
@@ -389,7 +391,7 @@ public class PacketDispatcher {
     public void flushPeerUpdates() {
         long now = System.nanoTime();
         if (!gossipDirty.getAndSet(false)
-                && now - lastGossip < java.util.concurrent.TimeUnit.MINUTES.toNanos(5)) return;
+                && now - lastGossip < TimeUnit.MINUTES.toNanos(5)) return;
 
         try {
             broadcastPeerList(null);

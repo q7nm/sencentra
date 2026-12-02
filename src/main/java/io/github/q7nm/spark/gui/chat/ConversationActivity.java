@@ -4,6 +4,7 @@ import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.app.NodeApi;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import org.gnome.glib.GLib;
+import org.gnome.graphene.Rect;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.ScrolledWindow;
@@ -33,7 +34,7 @@ final class ConversationActivity {
     private String typingPeer;
     private String preparationPeer;
     private long preparationAt;
-    private java.util.concurrent.CompletableFuture<Void> typingPreparation;
+    private CompletableFuture<Void> typingPreparation;
 
     ConversationActivity(NodeApi runtime,ExecutorService worker,AtomicBoolean closed,
                          Supplier<String> selectedPeer,Label typing) {
@@ -73,9 +74,9 @@ final class ConversationActivity {
             previouslyVisibleUnread=Set.of();
             return;
         }
-        var visible=new java.util.HashSet<String>();
+        var visible=new HashSet<String>();
         try(Arena arena=Arena.ofConfined()) {
-            var bounds=new org.gnome.graphene.Rect(arena);
+            var bounds=new Rect(arena);
             double height=adjustment.getPageSize(),top=adjustment.getValue()-adjustment.getLower();
             var horizontalAdjustment=historyScroll.getHadjustment();
             double width=horizontalAdjustment.getPageSize(),left=horizontalAdjustment.getValue()-horizontalAdjustment.getLower();
@@ -108,7 +109,7 @@ final class ConversationActivity {
                     return false;
                 });
             });
-        } catch (java.util.concurrent.RejectedExecutionException exception) { readPending = false; }
+        } catch (RejectedExecutionException exception) { readPending = false; }
     }
 
     private void requestConversationWork() {
@@ -129,7 +130,7 @@ final class ConversationActivity {
                 } catch (RuntimeException ignored) {
                 } finally { conversationWork.set(false); }
             });
-        } catch (java.util.concurrent.RejectedExecutionException exception) { conversationWork.set(false); }
+        } catch (RejectedExecutionException exception) { conversationWork.set(false); }
     }
 
     void updateTyping(String peer) {
@@ -147,7 +148,7 @@ final class ConversationActivity {
                     typingWork.set(false);
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException exception) {
+        } catch (RejectedExecutionException exception) {
             typingWork.set(false);
         }
     }

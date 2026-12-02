@@ -2,6 +2,7 @@ package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.files.model.FileWorkProgress;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -42,9 +43,9 @@ public final class FileOperationQueueCheck {
             require(queue.snapshots().isEmpty(),"completed snapshots retained");
             require(notifications.get()>0,"refresh notifications missing");
             var failure=queue.submit(FileOperations.Kind.EXPORT,"file",progress->{
-                throw new java.io.IOException("expected");
+                throw new IOException("expected");
             });
-            reject(failure,java.io.IOException.class);
+            reject(failure,IOException.class);
             require(queue.snapshots().isEmpty(),"failed snapshot retained");
         } finally {
             release.countDown();

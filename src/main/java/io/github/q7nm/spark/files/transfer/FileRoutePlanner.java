@@ -3,10 +3,7 @@ package io.github.q7nm.spark.files.transfer;
 import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.files.transit.FileRouteRefusal;
 
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
@@ -92,7 +89,7 @@ final class FileRoutePlanner {
             var earliest = map.entrySet().stream().min(Map.Entry.comparingByValue()).orElseThrow();
             map.remove(earliest.getKey());
         }
-        map.merge(key, until, (left, right) -> Math.max(java.util.Objects.requireNonNull(left), java.util.Objects.requireNonNull(right)));
+        map.merge(key, until, (left, right) -> Math.max(Objects.requireNonNull(left), Objects.requireNonNull(right)));
     }
 
     synchronized void complete(String id) { states.remove(id); }

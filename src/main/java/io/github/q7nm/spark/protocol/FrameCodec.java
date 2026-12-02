@@ -1,11 +1,15 @@
 package io.github.q7nm.spark.protocol;
-
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 
 import java.io.IOException;
+import java.util.Objects;
+import java.util.function.IntPredicate;
 
 public class FrameCodec {
 
@@ -17,10 +21,10 @@ public class FrameCodec {
     private final NetworkStatistics statistics;
 
     public FrameCodec(NetworkStatistics statistics) {
-        this.statistics = java.util.Objects.requireNonNull(statistics);
+        this.statistics = Objects.requireNonNull(statistics);
         this.objectMapper = new ObjectMapper();
-        objectMapper.enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-        objectMapper.enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+        objectMapper.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+        objectMapper.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
         this.objectMapper.getFactory().setStreamReadConstraints(
                 StreamReadConstraints.builder()
                         .maxNestingDepth(32)
@@ -46,7 +50,7 @@ public class FrameCodec {
         return data;
     }
 
-    public void admitInboundLength(int frameLength, java.util.function.IntPredicate admitFrame)
+    public void admitInboundLength(int frameLength, IntPredicate admitFrame)
             throws IOException {
         if (frameLength <= 0 || frameLength > MAX_FRAME_SIZE) {
             statistics.rejectFrame();

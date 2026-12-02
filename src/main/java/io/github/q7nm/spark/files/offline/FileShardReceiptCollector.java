@@ -4,6 +4,8 @@ import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.network.relay.RelayReceiptService;
 import io.github.q7nm.spark.storage.relay.RelayStorage;
 
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -34,7 +36,7 @@ public final class FileShardReceiptCollector {
                         || snapshot.get().state()!=FileSpool.State.COMPLETE) continue;
                 if (placements.acceptReceipt(localId, relayId, snapshot.get().manifest(), receipt,
                         System.currentTimeMillis())) changed++;
-            } catch (java.security.GeneralSecurityException | java.io.IOException | IllegalArgumentException exception) {
+            } catch (GeneralSecurityException | IOException | IllegalArgumentException exception) {
                 System.err.println("[spark] File receipt rejected: " + exception.getClass().getSimpleName());
             }
         }

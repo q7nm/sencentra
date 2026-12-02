@@ -5,10 +5,13 @@ import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
+
+import java.util.Arrays;
 import org.gnome.gtk.*;
 import org.gnome.pango.EllipsizeMode;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -21,19 +24,19 @@ final class ChatSidebar {
             return other instanceof Row value&&Objects.equals(peerId,value.peerId)
                     &&Objects.equals(label,value.label)&&Objects.equals(detail,value.detail)
                     &&unread==value.unread&&pinned==value.pinned&&timestamp==value.timestamp
-                    &&connected==value.connected&&java.util.Arrays.equals(avatar,value.avatar);
+                    &&connected==value.connected&&Arrays.equals(avatar,value.avatar);
         }
 
         @Override public int hashCode(){
             return 31*Objects.hash(peerId,label,detail,unread,pinned,timestamp,connected)
-                    +java.util.Arrays.hashCode(avatar);
+                    +Arrays.hashCode(avatar);
         }
     }
     private static CssProvider styles;
     private final Box root=new Box(Orientation.VERTICAL,0);
     private final Stack pages=new Stack(),headers=new Stack(),sections=new Stack();
     private final Button history=new Button();
-    private final java.util.Map<String,SidebarList> lists=new LinkedHashMap<>();
+    private final Map<String,SidebarList> lists=new LinkedHashMap<>();
     private final Label archiveUnread=new Label("");
     private final Revealer archiveUnreadReveal=new Revealer();
     private final Button back=new Button();

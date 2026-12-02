@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 public final class HandshakeTranscript {
 
@@ -29,7 +30,7 @@ public final class HandshakeTranscript {
         }
 
         List<HelloPayload> payloads = List.of(first, second).stream()
-                .sorted(Comparator.comparing((HelloPayload nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).nodeId()))
+                .sorted(Comparator.comparing((HelloPayload nonnullValue) -> Objects.requireNonNull(nonnullValue).nodeId()))
                 .toList();
 
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();

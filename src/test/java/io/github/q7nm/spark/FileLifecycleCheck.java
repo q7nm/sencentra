@@ -10,6 +10,7 @@ import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -25,7 +26,7 @@ public final class FileLifecycleCheck {
             try (var control = FileControl.lifecycle(type, id, 42);
                     var decoded = FileControl.decode(control.encode())) {
                 require(decoded.type() == type && decoded.revision() == 42 && id.equals(decoded.transferId()), "control round trip");
-                reject(java.io.IOException.class, () -> FileControl.decode(Arrays.copyOf(control.encode(), 27)));
+                reject(IOException.class, () -> FileControl.decode(Arrays.copyOf(control.encode(), 27)));
                 reject(IllegalArgumentException.class, () -> FileControl.lifecycle(type, id, 0));
             }
         }

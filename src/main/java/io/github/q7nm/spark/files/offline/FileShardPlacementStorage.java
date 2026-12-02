@@ -6,7 +6,9 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -271,7 +273,7 @@ public final class FileShardPlacementStorage {
                             transaction.execute("COMMIT");
                             return false;
                         }
-                        if (!java.security.MessageDigest.isEqual(row.getBytes(1),header.encode()))
+                        if (!MessageDigest.isEqual(row.getBytes(1),header.encode()))
                             throw new GeneralSecurityException("Receipt does not match placement");
                     }
                 }
@@ -340,7 +342,7 @@ public final class FileShardPlacementStorage {
         }
     }
 
-    private Placement map(java.sql.ResultSet result) throws SQLException, IOException {
+    private Placement map(ResultSet result) throws SQLException, IOException {
         return new Placement(FileShardHeader.decode(result.getBytes(1)), State.valueOf(result.getString(2)),
                 result.getLong(3));
     }

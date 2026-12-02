@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 
 public final class FileOfferCheck {
@@ -82,7 +83,7 @@ public final class FileOfferCheck {
             var visible=messages.findMessageById(id).orElseThrow();
             check(visible.control() && visible.fileOffer() && visible.visible() && visible.unread(),"attachment visibility");
             check(messages.findConversations(b,50,0).getFirst().unreadCount()==1,"attachment unread summary");
-            check(messages.markRead(b,a,java.util.List.of(id))==1,"attachment mark read");
+            check(messages.markRead(b,a,List.of(id))==1,"attachment mark read");
             check(messages.findPendingRead(b).orElseThrow().messageId().equals(id),"attachment read receipt pending");
             check(messages.queueReadReceipt(id,control(UUID.randomUUID().toString(),b,a,now,true)),"attachment read receipt queue");
             check(messages.findFileOffer(id).orElseThrow().state() == FileOffer.State.PENDING, "offer not pending");

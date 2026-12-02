@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.notifications;
 
 import javax.sound.sampled.*;
+import java.awt.Toolkit;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
@@ -23,7 +24,7 @@ final class NotificationSound {
         if(!played && "mac".equals(platform))
             played=command(null,"/usr/bin/afplay","/System/Library/Sounds/Glass.aiff");
         if(!played && "windows".equals(platform)) {
-            try { java.awt.Toolkit.getDefaultToolkit().beep();played=true; }
+            try { Toolkit.getDefaultToolkit().beep();played=true; }
             catch(RuntimeException|LinkageError ignored) {}
         }
         if(!played&&!reported){reported=true;System.err.println("[spark] Notification sound unavailable");}

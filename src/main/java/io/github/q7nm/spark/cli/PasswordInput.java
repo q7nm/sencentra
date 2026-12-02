@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.cli;
 
 import java.io.BufferedReader;
+import java.io.Console;
 import java.io.IOException;
 
 public final class PasswordInput {
@@ -8,13 +9,13 @@ public final class PasswordInput {
 
     private PasswordInput() {}
 
-    static java.io.Console terminal() {
+    static Console terminal() {
         var console=System.console();
         return console!=null && console.isTerminal() ? console : null;
     }
 
     public static char[] read(BufferedReader input,String prompt) throws IOException {
-        java.io.Console console=terminal();
+        Console console=terminal();
         if(console!=null) {
             char[] password=console.readPassword("%s",prompt);
             if(password==null) throw new IOException("Input was closed");

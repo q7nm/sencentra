@@ -7,6 +7,8 @@ import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.PeerAvatarCache;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
 import io.github.q7nm.spark.peer.DirectoryEntry;
+
+import java.util.ArrayList;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import org.gnome.pango.EllipsizeMode;
@@ -130,7 +132,7 @@ final class DiscoveredNodesPage {
         double rowHeight=Math.max(40,adjustment.getUpper()/renderedEntries.size());
         int first=Math.max(0,Math.min(renderedEntries.size()-1,(int)(adjustment.getValue()/rowHeight)));
         int end=Math.min(renderedEntries.size(),first+Math.min(16,Math.max(4,(int)Math.ceil(adjustment.getPageSize()/rowHeight)+3)));
-        var peers=new java.util.ArrayList<String>();
+        var peers=new ArrayList<String>();
         for(int i=first;i<end;i++)peers.add(renderedEntries.get(i).entry().nodeId());
         runtime.prioritizePeerProfiles(peers);
     }

@@ -3,18 +3,12 @@ package io.github.q7nm.spark.routing;
 import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
+import java.util.function.Predicate;
 
 public class RoutingTable {
 
-    private static final Comparator<Route> TIE_BREAKER = Comparator.comparingInt((Route nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).hopCount())
+    private static final Comparator<Route> TIE_BREAKER = Comparator.comparingInt((Route nonnullValue) -> Objects.requireNonNull(nonnullValue).hopCount())
             .thenComparing(route -> String.join(":", route.path()));
 
     private final NetworkStatistics statistics;
@@ -23,10 +17,10 @@ public class RoutingTable {
     private final Map<String, List<Route>> routes = new HashMap<>();
     private int routeCount;
     private volatile Runnable changeHandler = () -> {};
-    private volatile java.util.function.Predicate<List<String>> pathAllowed=path->true;
+    private volatile Predicate<List<String>> pathAllowed=path->true;
 
-    public synchronized void setPathPolicy(java.util.function.Predicate<List<String>> policy) {
-        pathAllowed=java.util.Objects.requireNonNull(policy);
+    public synchronized void setPathPolicy(Predicate<List<String>> policy) {
+        pathAllowed=Objects.requireNonNull(policy);
         removeExpiredRoutes();
     }
 
@@ -35,15 +29,15 @@ public class RoutingTable {
             throw new IllegalArgumentException("Local node ID must not be empty");
         }
         this.localNodeId = localNodeId;
-        this.statistics = java.util.Objects.requireNonNull(statistics);
+        this.statistics = Objects.requireNonNull(statistics);
     }
 
     public void setChangeHandler(Runnable handler) {
-        this.changeHandler = java.util.Objects.requireNonNull(handler);
+        this.changeHandler = Objects.requireNonNull(handler);
     }
 
     public synchronized boolean addRoute(Route route) {
-        java.util.Objects.requireNonNull(route);
+        Objects.requireNonNull(route);
         if (!localNodeId.equals(route.path().getFirst())) {
             throw new IllegalArgumentException("Route does not start with local node");
         }
@@ -91,7 +85,7 @@ public class RoutingTable {
     }
 
     public synchronized boolean removeRoute(Route route) {
-        java.util.Objects.requireNonNull(route);
+        Objects.requireNonNull(route);
         List<Route> old = routes.get(route.destinationId());
         if (old == null || !old.contains(route)) return false;
         replace(route.destinationId(), old.stream().filter(r -> !r.equals(route)).toList());
@@ -168,9 +162,9 @@ public class RoutingTable {
         return candidates.stream()
                 .map(route -> new RankedRoute(route, RouteQuality.score(route,
                         statistics.findRouteMetrics(route.path()).orElse(null), now)))
-                .sorted(Comparator.comparingDouble((RankedRoute nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).score())
-                        .thenComparing(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).route(), TIE_BREAKER))
-                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).route()).toList();
+                .sorted(Comparator.comparingDouble((RankedRoute nonnullValue) -> Objects.requireNonNull(nonnullValue).score())
+                        .thenComparing(nonnullValue -> Objects.requireNonNull(nonnullValue).route(), TIE_BREAKER))
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).route()).toList();
     }
 
     public void notifyQualityChanged() {

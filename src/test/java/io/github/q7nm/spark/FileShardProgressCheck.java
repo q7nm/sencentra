@@ -6,15 +6,19 @@ import io.github.q7nm.spark.files.offline.FileShardHeader;
 import io.github.q7nm.spark.files.offline.FileShardReceipt;
 import io.github.q7nm.spark.files.offline.FileShardPlacementStorage;
 import io.github.q7nm.spark.files.storage.FileProgressStorage;
+import io.github.q7nm.spark.messaging.model.FileAttachment;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.protocol.payload.files.FileControl;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 
+import java.io.IOException;
 import java.nio.file.Files;
+import java.security.GeneralSecurityException;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -29,7 +33,7 @@ public final class FileShardProgressCheck {
         var manifest = new FileManifest(id(),sender.nodeId(),recipient.nodeId(),now,
                 "sample.bin","application/octet-stream",3L*FileManifest.CHUNK_BYTES+1,"a".repeat(64));
         byte[] key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         byte[] proof = FileProof.create(manifest,key,true,-1);
         try(var control=FileControl.completion(manifest.transferId(),proof);
                 var decoded=FileControl.decode(control.encode())){
@@ -38,8 +42,8 @@ public final class FileShardProgressCheck {
             require(!FileProof.verify(manifest,key,true,-1,FileProof.create(manifest,key,false,-1)),"reflected finish proof");
             byte[] forged=decoded.copyProof();forged[0]^=1;
             require(!FileProof.verify(manifest,key,true,-1,forged),"forged completion");
-            reject(java.io.IOException.class,()->FileControl.decode(Arrays.copyOf(control.encode(),51)));
-            reject(java.io.IOException.class,()->FileControl.decode(Arrays.copyOf(control.encode(),53)));
+            reject(IOException.class,()->FileControl.decode(Arrays.copyOf(control.encode(),51)));
+            reject(IOException.class,()->FileControl.decode(Arrays.copyOf(control.encode(),53)));
             reject(IllegalStateException.class,decoded::copyKey);
         } finally {Arrays.fill(key,(byte)0);Arrays.fill(proof,(byte)0);}
         var root=Files.createTempDirectory("spark-shard-progress-");
@@ -60,10 +64,10 @@ public final class FileShardProgressCheck {
             var receipt=FileShardReceipt.create(recipient,h);
             require(!store.acceptReceipt(a,relay.nodeId(),manifest,receipt,now),"uncommitted receipt");
             require(store.markCommitting(h.reservationId(),now),"commit intent");
-            reject(java.security.GeneralSecurityException.class,()->store.acceptReceipt(a,b,manifest,receipt,now));
+            reject(GeneralSecurityException.class,()->store.acceptReceipt(a,b,manifest,receipt,now));
             var changedHash=new byte[32];changedHash[0]=1;
             var wrong=FileShardHeader.create(sender,manifest,h.reservationId(),relay.nodeId(),h.range(),h.createdAt(),h.expiresAt(),changedHash);
-            reject(java.security.GeneralSecurityException.class,()->store.acceptReceipt(a,relay.nodeId(),manifest,FileShardReceipt.create(recipient,wrong),now));
+            reject(GeneralSecurityException.class,()->store.acceptReceipt(a,relay.nodeId(),manifest,FileShardReceipt.create(recipient,wrong),now));
             require(store.acceptReceipt(a,relay.nodeId(),manifest,receipt,now),"receipt for ambiguous commit");
             require(!store.acceptReceipt(a,relay.nodeId(),manifest,receipt,now+1),"duplicate progress");
             require(progress.find(transfer).orElseThrow().nextChunk()==0,"gap skipped");
@@ -96,17 +100,17 @@ public final class FileShardProgressCheck {
             require(progress.acknowledge(tailId,a,b,0,tailManifest.chunkCount()),"tail prefix");
             require(messages.findAttachment(tailId).orElseThrow().confirmedBytes(tailManifest,true)==FileManifest.CHUNK_BYTES+1,
                     "prefix plus short tail progress");
-            var view=new io.github.q7nm.spark.messaging.model.FileAttachment(tailId,"tail.bin","application/octet-stream",
+            var view=new FileAttachment(tailId,"tail.bin","application/octet-stream",
                     tailManifest.size(),"ACCEPTED",false,true,false,true,"COMPLETE",1,false);
-            require(view.phase()==io.github.q7nm.spark.messaging.model.FileAttachment.Phase.PAUSED
+            require(view.phase()==FileAttachment.Phase.PAUSED
                     && view.canPause() && !view.canResume() && !view.canExport() && view.canCancel(),"remote pause capabilities");
-            var zero=new io.github.q7nm.spark.messaging.model.FileAttachment(id(),"empty.bin","application/octet-stream",0,
+            var zero=new FileAttachment(id(),"empty.bin","application/octet-stream",0,
                     "ACCEPTED",false,false,false,false,"COMPLETE",0,false);
-            require(zero.phase()==io.github.q7nm.spark.messaging.model.FileAttachment.Phase.VERIFYING
+            require(zero.phase()==FileAttachment.Phase.VERIFYING
                     && !zero.canExport(),"zero-byte file not yet delivered");
-            var removed=new io.github.q7nm.spark.messaging.model.FileAttachment(id(),"removed.bin","application/octet-stream",1,
+            var removed=new FileAttachment(id(),"removed.bin","application/octet-stream",1,
                     "ACCEPTED",true,false,false,false,null,1,false);
-            require(removed.phase()==io.github.q7nm.spark.messaging.model.FileAttachment.Phase.DELIVERED
+            require(removed.phase()==FileAttachment.Phase.DELIVERED
                     && !removed.canRemove() && !removed.canExport(),"retired file capabilities");
             String cancelled=id();
             messages.recordFileOffer(message(cancelled,a,b,now,true),now);

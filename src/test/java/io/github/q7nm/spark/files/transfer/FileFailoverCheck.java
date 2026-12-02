@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.files.transfer;
 
 import io.github.q7nm.spark.files.transit.FileRouteRefusal;
+import io.github.q7nm.spark.protocol.PacketType;
 import io.github.q7nm.spark.routing.Route;
 
 import java.util.List;
@@ -46,7 +47,7 @@ public final class FileFailoverCheck {
 
         var tracker = new FileAttemptTracker(clock::get);
         var attempt = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(),
-                io.github.q7nm.spark.protocol.PacketType.FILE_CHUNK, id, 1, 0, first.path());
+                PacketType.FILE_CHUNK, id, 1, 0, first.path());
         var pending = tracker.register(attempt, 0, 1000);
         require(tracker.takeDue(id, 0, 999) == null, "not yet timed out");
         require(tracker.takeDue(id, 1, 1000) == null, "wrong progress cannot take attempt");

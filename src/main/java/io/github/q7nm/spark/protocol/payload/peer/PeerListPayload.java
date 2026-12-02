@@ -3,6 +3,7 @@ package io.github.q7nm.spark.protocol.payload.peer;
 import io.github.q7nm.spark.security.offline.OfflineEncryptionService.PublicBundle;
 
 import java.util.List;
+import java.util.Objects;
 
 public record PeerListPayload(List<PeerAnnouncePayload> peers, List<PublicBundle> offlineKeys) {
 
@@ -27,7 +28,7 @@ public record PeerListPayload(List<PeerAnnouncePayload> peers, List<PublicBundle
                 != peers.size()) {
             throw new IllegalArgumentException("Peer list contains duplicates");
         }
-        if (offlineKeys.stream().map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).nodeId()).distinct().count() != offlineKeys.size()) {
+        if (offlineKeys.stream().map(nonnullValue -> Objects.requireNonNull(nonnullValue).nodeId()).distinct().count() != offlineKeys.size()) {
             throw new IllegalArgumentException("Offline key list contains duplicates");
         }
     }

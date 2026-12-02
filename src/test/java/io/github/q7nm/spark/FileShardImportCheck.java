@@ -6,6 +6,7 @@ import io.github.q7nm.spark.files.offline.FileShardHeader;
 import io.github.q7nm.spark.files.offline.FileShardImporter;
 import io.github.q7nm.spark.files.offline.FileShardImportStorage;
 import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
@@ -24,10 +25,12 @@ import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class FileShardImportCheck {
@@ -45,7 +48,7 @@ public final class FileShardImportCheck {
             var messages=new MessageStorage(bDb);
             var source=root.resolve("original.bin");
             byte[] original=new byte[2*FileManifest.CHUNK_BYTES+19];
-            new java.security.SecureRandom().nextBytes(original);
+            new SecureRandom().nextBytes(original);
             Files.write(source,original);
             try(var aVault=new VaultManager(root.resolve("a.vault"));var bVault=new VaultManager(root.resolve("b.vault"));
                     var bConnections=new ConnectionManager();var rConnections=new ConnectionManager()){
@@ -77,7 +80,7 @@ public final class FileShardImportCheck {
                         var headObject=object(relayStore,recipient,head);
                         var badObject=object(relayStore,recipient,bad);
                         var partialBadObject=object(relayStore,recipient,partialBad);
-                        var changes=new java.util.concurrent.atomic.AtomicInteger();
+                        var changes=new AtomicInteger();
                         long allocated=relayStore.capacity().allocated();
                         require(importer.importObject(relay.nodeId(),tailObject)==FileShardImporter.Outcome.DEFERRED,"unknown offer imported");
                         require(relayStore.capacity().allocated()==allocated,"unknown offer released data");
@@ -131,7 +134,7 @@ public final class FileShardImportCheck {
                         require(bSpool.snapshot(manifest.transferId()).orElseThrow().state()==FileSpool.State.COMPLETE,"whole file not verified");
                         require(!messages.findFileOffer(manifest.transferId()).orElseThrow().delivered(),"shard receipt marked final delivery");
                         var policy=bSpool.policy();
-                        bSpool.setPolicy(new io.github.q7nm.spark.files.storage.FileStoragePolicy(
+                        bSpool.setPolicy(new FileStoragePolicy(
                                 policy.autoAcceptBytes(),policy.quotaBytes(),1));
                         require(bSpool.cleanupExpired(System.currentTimeMillis()+1000)==0,"retention removed unconfirmed complete file");
                         var output=root.resolve("received.bin");

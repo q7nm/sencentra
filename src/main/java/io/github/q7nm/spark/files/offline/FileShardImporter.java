@@ -1,5 +1,6 @@
 package io.github.q7nm.spark.files.offline;
 
+import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.relay.RelayDownloadService;
@@ -10,12 +11,14 @@ import io.github.q7nm.spark.storage.relay.RelayStorage;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class FileShardImporter {
     private static final long MAX_OBJECT_BYTES = FileShardHeader.ENCODED_BYTES
-            + (long) FileShardHeader.MAX_CHUNKS * (io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_BYTES
-            + io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_OVERHEAD);
+            + (long) FileShardHeader.MAX_CHUNKS * (FileManifest.CHUNK_BYTES
+            + FileManifest.CHUNK_OVERHEAD);
     private static final long LEASE_MARGIN = 45_000;
 
     public enum Outcome { IMPORTED, DEFERRED, RECEIPT_PENDING }
@@ -108,7 +111,7 @@ public final class FileShardImporter {
         try {
             return receipts.submitFile(receipt.header().relayId(), receipt).get(12, TimeUnit.SECONDS)
                     ? Outcome.IMPORTED : Outcome.RECEIPT_PENDING;
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException exception) {
+        } catch (ExecutionException | TimeoutException exception) {
             return Outcome.RECEIPT_PENDING;
         }
     }

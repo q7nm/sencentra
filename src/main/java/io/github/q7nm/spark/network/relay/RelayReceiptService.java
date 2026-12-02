@@ -18,10 +18,12 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.security.PublicKey;
 import java.security.Signature;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
@@ -62,7 +64,7 @@ public final class RelayReceiptService {
             String messageId, String senderId) {
         try {
             var receipt = OfflineReceipt.create(identity, relayId, reservationId, messageId, senderId);
-            return request(relayId, Operation.SUBMIT, null, receipt, null).thenApply(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).accepted());
+            return request(relayId, Operation.SUBMIT, null, receipt, null).thenApply(nonnullValue -> Objects.requireNonNull(nonnullValue).accepted());
         } catch (Exception exception) {
             return CompletableFuture.failedFuture(exception);
         }
@@ -77,7 +79,7 @@ public final class RelayReceiptService {
             receipt.verify();
             if (!relayId.equals(receipt.header().relayId()) || !identity.nodeId().equals(receipt.header().destinationId()))
                 throw new SecurityException("File receipt context mismatch");
-            return request(relayId, Operation.FILE_SUBMIT, null, null, receipt.encode()).thenApply(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).accepted());
+            return request(relayId, Operation.FILE_SUBMIT, null, null, receipt.encode()).thenApply(nonnullValue -> Objects.requireNonNull(nonnullValue).accepted());
         } catch (Exception exception) {
             return CompletableFuture.failedFuture(exception);
         }
@@ -86,11 +88,11 @@ public final class RelayReceiptService {
     public CompletableFuture<List<FileShardReceipt>> listFiles(String relayId, String cursor) {
         return request(relayId, Operation.FILE_LIST, cursor, null, null).thenApply(reply -> {
             try {
-                var result = new java.util.ArrayList<FileShardReceipt>();
+                var result = new ArrayList<FileShardReceipt>();
                 for (var bytes : reply.fileReceipts()) result.add(FileShardReceipt.decode(bytes));
                 return List.copyOf(result);
             } catch (IOException exception) {
-                throw new java.util.concurrent.CompletionException(exception);
+                throw new CompletionException(exception);
             }
         });
     }
@@ -162,7 +164,7 @@ public final class RelayReceiptService {
         List<OfflineReceipt> receipts = request.operation() == Operation.LIST
                 ? storage.listReceipts(peerId, request.cursor()) : List.of();
         List<byte[]> fileReceipts = request.operation() == Operation.FILE_LIST
-                ? storage.listFileReceipts(peerId, request.cursor()).stream().map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).encode()).toList()
+                ? storage.listFileReceipts(peerId, request.cursor()).stream().map(nonnullValue -> Objects.requireNonNull(nonnullValue).encode()).toList()
                 : List.of();
         var unsigned = new Reply(request.operation(), accepted, receipts, fileReceipts, null);
         var reply = new Reply(unsigned.operation(), accepted, receipts, fileReceipts,

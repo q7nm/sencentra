@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.util.function.IntPredicate;
 
 public final class StreamFrameCodec extends FrameCodec {
     public StreamFrameCodec(NetworkStatistics statistics) {
@@ -22,7 +23,7 @@ public final class StreamFrameCodec extends FrameCodec {
         return write(output, packet, length -> true);
     }
 
-    public int write(OutputStream output, Packet packet, java.util.function.IntPredicate admitFrame)
+    public int write(OutputStream output, Packet packet, IntPredicate admitFrame)
             throws IOException {
 
         byte[] data = encodePayload(packet);
@@ -44,7 +45,7 @@ public final class StreamFrameCodec extends FrameCodec {
         return read(input, length -> true);
     }
 
-    public Packet read(InputStream input, java.util.function.IntPredicate admitFrame)
+    public Packet read(InputStream input, IntPredicate admitFrame)
             throws IOException {
 
         DataInputStream in = new DataInputStream(input);

@@ -4,9 +4,12 @@ import io.github.q7nm.spark.network.transport.ConnectionManager;
 import io.github.q7nm.spark.network.transport.PeerConnection;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 public class PeerManager {
 
@@ -21,7 +24,7 @@ public class PeerManager {
         }
 
         this.connectionManager = connectionManager;
-        this.localNodeId = java.util.Objects.requireNonNull(localNodeId);
+        this.localNodeId = Objects.requireNonNull(localNodeId);
     }
 
     public void registerAuthenticatedPeer(
@@ -36,7 +39,7 @@ public class PeerManager {
         }
 
         boolean preferOutbound = localNodeId.compareTo(peerId) < 0;
-        var displaced = new java.util.concurrent.atomic.AtomicReference<PeerConnection>();
+        var displaced = new AtomicReference<PeerConnection>();
 
         PeerConnection selected = connections.compute(peerId, (id, existing) -> {
             if (connection.isClosed()) {
@@ -86,7 +89,7 @@ public class PeerManager {
 
         return connections.entrySet().stream()
                 .filter(entry -> entry.getValue() == connection)
-                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getKey())
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey())
                 .findFirst();
     }
 
@@ -110,8 +113,8 @@ public class PeerManager {
     public Set<String> getConnectedPeerIds() {
         return connections.entrySet().stream()
                 .filter(entry -> !entry.getValue().isClosed())
-                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getKey())
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public int getConnectedPeerCount() {

@@ -2,6 +2,8 @@ package io.github.q7nm.spark.files.transfer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.security.GeneralSecurityException;
+
 import io.github.q7nm.spark.files.transit.FileRouteRefusal;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
@@ -20,6 +22,7 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -76,9 +79,9 @@ public final class FileRefusalCheck {
     private static void checkRelay(NodeIdentity relay) throws Exception {
         var statistics = new NetworkStatistics();
         var codec = new FrameCodec(statistics);
-        var errors = new java.util.concurrent.LinkedBlockingQueue<Throwable>();
-        var atA = new java.util.concurrent.LinkedBlockingQueue<Packet>();
-        var atB = new java.util.concurrent.LinkedBlockingQueue<Packet>();
+        var errors = new LinkedBlockingQueue<Throwable>();
+        var atA = new LinkedBlockingQueue<Packet>();
+        var atB = new LinkedBlockingQueue<Packet>();
         try (var links = new NettyTestLinks(codec, errors::add);
                 var manager = new ConnectionManager()) {
             var a = links.connect();
@@ -129,7 +132,7 @@ public final class FileRefusalCheck {
     private static boolean rejected(FileAttemptTracker tracker, Packet packet) throws Exception {
         try {
             return tracker.accept(packet, MAPPER) == null;
-        } catch (IllegalArgumentException | SecurityException | java.security.GeneralSecurityException expected) {
+        } catch (IllegalArgumentException | SecurityException | GeneralSecurityException expected) {
             return true;
         }
     }

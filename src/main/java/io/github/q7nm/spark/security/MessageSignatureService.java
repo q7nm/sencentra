@@ -104,7 +104,7 @@ public class MessageSignatureService {
             String destinationId) throws Exception {
 
         byte[] ackData = ("DELIVERY_ACK:" + messageId)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                .getBytes(StandardCharsets.UTF_8);
 
         return sign(
                 privateKey,
@@ -122,7 +122,7 @@ public class MessageSignatureService {
             byte[] signatureBytes) throws Exception {
 
         byte[] ackData = ("DELIVERY_ACK:" + messageId)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                .getBytes(StandardCharsets.UTF_8);
 
         return verify(
                 publicKey,

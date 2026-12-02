@@ -1,7 +1,18 @@
 package io.github.q7nm.spark.app;
 
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.peer.PeerAddress;
+import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+
+import java.nio.file.Files;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CoreConcurrencyCheck {
@@ -10,34 +21,34 @@ public final class CoreConcurrencyCheck {
     }
 
     private static void checkRecipientIsolation() throws Exception {
-        var root=java.nio.file.Files.createTempDirectory("spark-recipient-outbox-");
+        var root=Files.createTempDirectory("spark-recipient-outbox-");
         try {
-            var database=new io.github.q7nm.spark.storage.DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("spark.db"));
             database.initialize();
-            var storage=new io.github.q7nm.spark.storage.messaging.MessageStorage(database);
+            var storage=new MessageStorage(database);
             String source="a".repeat(64), slow="b".repeat(64), fast="c".repeat(64);
             long now=System.currentTimeMillis();
-            for (var message : java.util.List.of(
-                    new io.github.q7nm.spark.messaging.model.Message("slow-1",source,slow,new byte[0],new byte[]{1},now-4,"QUEUED",false,true),
-                    new io.github.q7nm.spark.messaging.model.Message("slow-2",source,slow,new byte[0],new byte[]{1},now-3,"QUEUED",false),
-                    new io.github.q7nm.spark.messaging.model.Message("fast-1",source,fast,new byte[0],new byte[]{1},now-2,"QUEUED",false),
-                    new io.github.q7nm.spark.messaging.model.Message("fast-2",source,fast,new byte[0],new byte[]{1},now-1,"QUEUED",false))) {
+            for (var message : List.of(
+                    new Message("slow-1",source,slow,new byte[0],new byte[]{1},now-4,"QUEUED",false,true),
+                    new Message("slow-2",source,slow,new byte[0],new byte[]{1},now-3,"QUEUED",false),
+                    new Message("fast-1",source,fast,new byte[0],new byte[]{1},now-2,"QUEUED",false),
+                    new Message("fast-2",source,fast,new byte[0],new byte[]{1},now-1,"QUEUED",false))) {
                 storage.saveMessage(message);
             }
             check(storage.findNextPending(source,now).orElseThrow().messageId().equals("slow-1"),"Pending order");
-            check(storage.findNextPending(source,now,java.util.Set.of(slow)).orElseThrow().messageId().equals("fast-1"),"Recipient exclusion");
-            check(storage.findNextPending(source,now,java.util.Set.of(slow,fast)).isEmpty(),"Excluded recipient selected");
+            check(storage.findNextPending(source,now,Set.of(slow)).orElseThrow().messageId().equals("fast-1"),"Recipient exclusion");
+            check(storage.findNextPending(source,now,Set.of(slow,fast)).isEmpty(),"Excluded recipient selected");
             var slowStarted=new CountDownLatch(1);
             var releaseSlow=new CountDownLatch(1);
             var fastStarted=new CountDownLatch(1);
             var releaseFast=new CountDownLatch(1);
             var fastSecond=new CountDownLatch(1);
             var slowSecond=new CountDownLatch(1);
-            var failure=new java.util.concurrent.atomic.AtomicReference<Throwable>();
-            var seen=new java.util.concurrent.ConcurrentLinkedQueue<String>();
+            var failure=new AtomicReference<Throwable>();
+            var seen=new ConcurrentLinkedQueue<String>();
             try (var queue=new RecipientOutbox(2)) {
                 RecipientOutbox.Pending pending=excluded->storage.findNextPending(source,System.currentTimeMillis(),excluded);
-                java.util.function.Consumer<io.github.q7nm.spark.messaging.model.Message> deliver=message->{
+                Consumer<Message> deliver=message->{
                     try {
                         long tick=System.currentTimeMillis();
                         check(storage.reserveAttempt(message.messageId(),tick,tick+60000),"Duplicate reservation");
@@ -81,9 +92,9 @@ public final class CoreConcurrencyCheck {
                 check(queue.awaitTermination(5000),"Outbox workers did not terminate");
             }
         } finally {
-            try(var files=java.nio.file.Files.walk(root)) {
-                for(var file:files.sorted(java.util.Comparator.reverseOrder()).toList())
-                    java.nio.file.Files.deleteIfExists(file);
+            try(var files=Files.walk(root)) {
+                for(var file:files.sorted(Comparator.reverseOrder()).toList())
+                    Files.deleteIfExists(file);
             }
         }
         System.out.println("SPARK independent recipient outbox checks passed");
@@ -91,9 +102,9 @@ public final class CoreConcurrencyCheck {
 
     private static void checkEndpointRetries() {
         var retries = new EndpointRetryCache();
-        var old = new io.github.q7nm.spark.peer.PeerAddress("old", "192.168.1.135", 57726, null);
-        var moved = new io.github.q7nm.spark.peer.PeerAddress("old", "192.168.1.135", 57727, null);
-        var replacement = new io.github.q7nm.spark.peer.PeerAddress("new", "192.168.1.135", 57726, null);
+        var old = new PeerAddress("old", "192.168.1.135", 57726, null);
+        var moved = new PeerAddress("old", "192.168.1.135", 57727, null);
+        var replacement = new PeerAddress("new", "192.168.1.135", 57726, null);
         long now = 1000;
         check(retries.ready(old,now),"First endpoint attempt denied");
         retries.failed(old,now);
@@ -106,12 +117,12 @@ public final class CoreConcurrencyCheck {
         check(!retries.ready(old,now+EndpointRetryCache.FIRST_DELAY),"Repeated failures did not back off");
         retries.succeeded(old);
         check(retries.ready(old,now),"Successful connection did not reset backoff");
-        var v6 = new io.github.q7nm.spark.peer.PeerAddress("old","[FD05::1]",57726,null);
-        var same = new io.github.q7nm.spark.peer.PeerAddress("old","fd05::1",57726,null);
+        var v6 = new PeerAddress("old","[FD05::1]",57726,null);
+        var same = new PeerAddress("old","fd05::1",57726,null);
         retries.failed(v6,now);
         check(!retries.ready(same,now),"Equivalent host spelling bypassed backoff");
         for (int i=0;i<EndpointRetryCache.CAPACITY;i++) {
-            retries.failed(new io.github.q7nm.spark.peer.PeerAddress("peer-"+i,"localhost",57725,null),now);
+            retries.failed(new PeerAddress("peer-"+i,"localhost",57725,null),now);
         }
         check(retries.ready(v6,now),"Failure cache did not evict old entries");
         System.out.println("SPARK dynamic endpoint retry isolation checks passed");

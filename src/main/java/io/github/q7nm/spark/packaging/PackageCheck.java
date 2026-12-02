@@ -1,17 +1,29 @@
 package io.github.q7nm.spark.packaging;
 
+import io.github.q7nm.spark.gui.GtkApplication;
+import io.github.q7nm.spark.gui.MacWindowActivation;
+
 import io.netty.bootstrap.ServerBootstrap;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
+import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
+import java.awt.GraphicsEnvironment;
+import java.awt.image.BufferedImage;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.DriverManager;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Arrays;
 import org.gnome.gtk.*;
 import org.gnome.gio.ApplicationFlags;
@@ -34,11 +46,11 @@ public final class PackageCheck {
                 var codec = new LengthFieldBasedFrameDecoder(1024, 0, 4, 0, 4);
                 var reader = new ReadTimeoutHandler(1);
                 var writer = new WriteTimeoutHandler(1);
-                var channel = new io.netty.channel.embedded.EmbeddedChannel(codec, reader, writer);
+                var channel = new EmbeddedChannel(codec, reader, writer);
                 try {
-                    var input = io.netty.buffer.Unpooled.buffer(8).writeInt(4).writeInt(42);
+                    var input = Unpooled.buffer(8).writeInt(4).writeInt(42);
                     if (!channel.writeInbound(input)) throw new IllegalStateException("Netty codec smoke check");
-                    io.netty.buffer.ByteBuf decoded = channel.readInbound();
+                    ByteBuf decoded = channel.readInbound();
                     try {
                         if (decoded.readableBytes() != 4 || decoded.readInt() != 42)
                             throw new IllegalStateException("Netty codec payload mismatch");
@@ -74,16 +86,16 @@ public final class PackageCheck {
         if(Gtk.getMajorVersion()!=4||Gtk.getMinorVersion()<10)
             throw new IllegalStateException("GTK 4.10 or later is required");
         FileDialog.getType();
-        if(System.getProperty("os.name","").toLowerCase(java.util.Locale.ROOT).contains("mac")
+        if(System.getProperty("os.name","").toLowerCase(Locale.ROOT).contains("mac")
                 && !Arrays.asList(args).contains("--gui")){
-            if(!java.awt.GraphicsEnvironment.isHeadless())throw new IllegalStateException("macOS AWT must be headless");
-            var image=new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            if(!GraphicsEnvironment.isHeadless())throw new IllegalStateException("macOS AWT must be headless");
+            var image=new BufferedImage(2,2,BufferedImage.TYPE_INT_ARGB);
             var graphics=image.createGraphics();
             try{graphics.fillRect(0,0,2,2);}finally{graphics.dispose();image.flush();}
         }
         if(Arrays.asList(args).contains("--gui")){
-            var clicked=new java.util.concurrent.atomic.AtomicBoolean();
-            Application application=new Application(io.github.q7nm.spark.gui.GtkApplication.APPLICATION_ID,ApplicationFlags.NON_UNIQUE);
+            var clicked=new AtomicBoolean();
+            Application application=new Application(GtkApplication.APPLICATION_ID,ApplicationFlags.NON_UNIQUE);
             application.onActivate(()->{
                 ApplicationWindow window=new ApplicationWindow(application);
                 window.setTitle("SPARK package check");
@@ -91,7 +103,7 @@ public final class PackageCheck {
                 window.setChild(button);
                 button.onClicked(()->{clicked.set(true);window.close();});
                 window.present();
-                io.github.q7nm.spark.gui.MacWindowActivation.activateAfterPresent();
+                MacWindowActivation.activateAfterPresent();
                 GLib.timeoutAdd(GLib.PRIORITY_DEFAULT,400,()->{
                     if(!button.getMapped())return true;
                     button.emitClicked();
@@ -107,6 +119,6 @@ public final class PackageCheck {
         }
         System.out.println("SPARK package check passed; GTK "+Gtk.getMajorVersion()+"."+Gtk.getMinorVersion());
         String marker=System.getenv("SPARK_PACKAGE_CHECK_MARKER");
-        if(marker!=null)java.nio.file.Files.writeString(java.nio.file.Path.of(marker),"OK");
+        if(marker!=null)Files.writeString(Path.of(marker),"OK");
     }
 }

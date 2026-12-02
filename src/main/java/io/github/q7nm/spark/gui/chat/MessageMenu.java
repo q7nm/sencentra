@@ -1,6 +1,9 @@
 package io.github.q7nm.spark.gui.chat;
 
 import org.gnome.gdk.ModifierType;
+import org.gnome.gdk.Rectangle;
+import org.gnome.graphene.Rect;
+
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import org.gnome.gtk.*;
 import java.util.function.BooleanSupplier;
@@ -41,7 +44,7 @@ final class MessageMenu {
 
     void open(){
         try(var arena=java.lang.foreign.Arena.ofConfined()){
-            var bounds=new org.gnome.graphene.Rect(arena);
+            var bounds=new Rect(arena);
             if(popupAnchor.computeBounds(anchor,bounds)){
                 openAt((int)(bounds.getX()+bounds.getWidth()/2),(int)(bounds.getY()+bounds.getHeight()));
                 return;
@@ -93,11 +96,11 @@ final class MessageMenu {
 
     private void pointAt(Popover popup,int x,int y){
         try(var arena=java.lang.foreign.Arena.ofConfined()){
-            var bounds=new org.gnome.graphene.Rect(arena);
+            var bounds=new Rect(arena);
             if(!popupAnchor.computeBounds(anchor,bounds))return;
             int localX=(int)Math.floor(x-bounds.getX());
             int localY=(int)Math.floor(y-bounds.getY());
-            var point=new org.gnome.gdk.Rectangle(localX,localY,1,1,arena);
+            var point=new Rectangle(localX,localY,1,1,arena);
             popup.setPointingTo(point);
         }catch(RuntimeException failure){
             System.err.println("[spark] Message menu positioning failed: "+failure.getMessage());

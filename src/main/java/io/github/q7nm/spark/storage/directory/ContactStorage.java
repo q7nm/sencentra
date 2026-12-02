@@ -6,6 +6,7 @@ import io.github.q7nm.spark.peer.Contact;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -31,7 +32,7 @@ public final class ContactStorage {
             statement.setString(2, nickname);
             statement.setLong(3, System.currentTimeMillis());
             statement.setString(4,host);
-            if(port==null)statement.setNull(5,java.sql.Types.INTEGER);
+            if(port==null)statement.setNull(5,Types.INTEGER);
             else statement.setInt(5,port);
             statement.executeUpdate();
         }
@@ -74,7 +75,7 @@ public final class ContactStorage {
                 var statement = connection.prepareStatement(
                         "UPDATE contacts SET manual_host = ?, manual_port = ? WHERE node_id = ?")) {
             statement.setString(1, host);
-            if (port == null) statement.setNull(2, java.sql.Types.INTEGER);
+            if (port == null) statement.setNull(2, Types.INTEGER);
             else statement.setInt(2, port);
             statement.setString(3, nodeId);
             requireUpdated(statement.executeUpdate());

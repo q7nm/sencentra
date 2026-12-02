@@ -1,9 +1,11 @@
 package io.github.q7nm.spark.protocol.payload.messaging;
 
+import java.util.UUID;
+
 public record DataPayload(String messageId, byte[] encryptedPayload, byte[] signature) {
 
     public DataPayload {
-        if (messageId == null || !java.util.UUID.fromString(messageId).toString().equals(messageId)) {
+        if (messageId == null || !UUID.fromString(messageId).toString().equals(messageId)) {
             throw new IllegalArgumentException("Invalid message UUID");
         }
 

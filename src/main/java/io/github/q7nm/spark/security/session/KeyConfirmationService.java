@@ -1,5 +1,5 @@
 package io.github.q7nm.spark.security.session;
-
+import java.util.Arrays;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.ByteBuffer;
@@ -36,7 +36,7 @@ public class KeyConfirmationService {
                     responderId,
                     phase);
         } finally {
-            java.util.Arrays.fill(key, (byte) 0);
+            Arrays.fill(key, (byte) 0);
         }
     }
 
@@ -67,10 +67,10 @@ public class KeyConfirmationService {
             try {
                 return MessageDigest.isEqual(expected, confirmation);
             } finally {
-                java.util.Arrays.fill(expected, (byte) 0);
+                Arrays.fill(expected, (byte) 0);
             }
         } finally {
-            java.util.Arrays.fill(key, (byte) 0);
+            Arrays.fill(key, (byte) 0);
         }
     }
 

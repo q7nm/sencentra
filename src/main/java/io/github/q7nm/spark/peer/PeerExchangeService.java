@@ -3,6 +3,8 @@ package io.github.q7nm.spark.peer;
 import io.github.q7nm.spark.protocol.JsonDecoding;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
@@ -14,6 +16,7 @@ import io.github.q7nm.spark.storage.offline.OfflineKeyStorage;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class PeerExchangeService {
 
@@ -38,8 +41,8 @@ public class PeerExchangeService {
         this.localIdentity = localIdentity;
         this.announcementService = announcementService;
         this.objectMapper = objectMapper;
-        this.offlineKeys = java.util.Objects.requireNonNull(offlineKeys);
-        this.localOfflineKey = java.util.Objects.requireNonNull(localOfflineKey);
+        this.offlineKeys = Objects.requireNonNull(offlineKeys);
+        this.localOfflineKey = Objects.requireNonNull(localOfflineKey);
     }
 
     public Packet createAnnouncementPacket(String destinationId)
@@ -144,7 +147,7 @@ public class PeerExchangeService {
                 if (offlineKeys.remember(bundle) && !newlyKnownPeers.contains(bundle.nodeId())) {
                     newlyKnownPeers.add(bundle.nodeId());
                 }
-            } catch (GeneralSecurityException | java.io.IOException | IllegalArgumentException ignored) {
+            } catch (GeneralSecurityException | IOException | IllegalArgumentException ignored) {
             }
         }
 

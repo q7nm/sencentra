@@ -12,6 +12,8 @@ import io.github.q7nm.spark.security.vault.*;
 import io.github.q7nm.spark.storage.*;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import io.github.q7nm.spark.storage.relay.RelayStorage;
+
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -89,7 +91,7 @@ public final class StorageMaintenanceCheck {
                 try {
                     spool.prepareOutgoing(data,"forbidden.bin",peer,"application/octet-stream");
                     throw new AssertionError("Quota ignored");
-                } catch(java.io.IOException expected) {}
+                } catch(IOException expected) {}
                 spool.setPolicy(FileStoragePolicy.defaults());
                 var cleaned=storage.clean(Long.MAX_VALUE,false,true);
                 check(cleaned.transfers()==1 && cleaned.releasedBytes()>data.length
@@ -116,7 +118,7 @@ public final class StorageMaintenanceCheck {
                 try {
                     spool.prepareOutgoing(data,"disk-reserve.bin",peer,"application/octet-stream");
                     throw new AssertionError("Local reservation ignored relay outstanding");
-                } catch(java.io.IOException expected) {}
+                } catch(IOException expected) {}
                 sql(db,"DELETE FROM relay_reservations WHERE reservation_id='"+id+"'");
                 sql(db,"INSERT INTO file_spools(transfer_id,source_id,destination_id,direction,state,sealed_metadata,reserved_bytes,stored_bytes) VALUES('"
                         +id+"','"+local+"','"+peer+"','OUT','PREPARING',X'01',"+huge+",1)");

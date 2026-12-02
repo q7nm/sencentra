@@ -3,6 +3,8 @@ package io.github.q7nm.spark.app.profile;
 import io.github.q7nm.spark.protocol.JsonDecoding;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.q7nm.spark.app.privacy.PrivacyService;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService.E2ESessionAccess;
 import io.github.q7nm.spark.protocol.Packet;
@@ -57,9 +59,9 @@ public final class ProfileExchange implements AutoCloseable {
                 return thread;
             });
     private volatile boolean closed;
-    private volatile io.github.q7nm.spark.app.privacy.PrivacyService privacy;
+    private volatile PrivacyService privacy;
 
-    public void setPrivacy(io.github.q7nm.spark.app.privacy.PrivacyService value) {
+    public void setPrivacy(PrivacyService value) {
         privacy=Objects.requireNonNull(value);
         try{
             var saved=storage.load(value::isBlocked);

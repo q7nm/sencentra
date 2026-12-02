@@ -4,11 +4,16 @@ import io.github.q7nm.spark.app.profile.*;
 import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.*;
+import java.util.function.Function;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.file.*;
+import java.security.GeneralSecurityException;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class ProfileCheck {
@@ -56,7 +61,7 @@ public final class ProfileCheck {
             try {
                 service.importAvatar(invalid);
                 throw new AssertionError("Invalid image accepted");
-            } catch(java.io.IOException expected) {}
+            } catch(IOException expected) {}
             check(changes.get()==2,"Invalid avatar emitted event");
             String sealed=settings.findSetting(ProfileService.SETTING).orElseThrow();
             check(!sealed.contains("Available") && !sealed.contains("Описание"),"Plain profile persisted");
@@ -68,7 +73,7 @@ public final class ProfileCheck {
             try {
                 new ProfileService("b".repeat(64),settings,vault,()->{});
                 throw new AssertionError("Foreign profile context accepted");
-            } catch(java.security.GeneralSecurityException expected) {}
+            } catch(GeneralSecurityException expected) {}
             restored.clearAvatar();
             check(restored.get().avatar()==null && restored.get().revision()>imported.revision(),"Avatar removal");
             check(settings.findSetting("profile_name").orElseThrow().equals("Existing name"),"Existing name changed");
@@ -76,7 +81,7 @@ public final class ProfileCheck {
             try {
                 new ProfileService(id,settings,vault,()->{});
                 throw new AssertionError("Damaged profile accepted");
-            } catch(java.io.IOException | java.security.GeneralSecurityException expected) {}
+            } catch(IOException | GeneralSecurityException expected) {}
             String peer="b".repeat(64);
             var cacheStorage=new ProfileCacheStorage(database,vault,id);
             cacheStorage.save(peer,imported);
@@ -102,10 +107,10 @@ public final class ProfileCheck {
             var queue=new ProfileRefreshQueue();
             String first="1".repeat(64),second="2".repeat(64),third="3".repeat(64),denied="4".repeat(64);
             var requested=new ArrayList<String>();
-            var futures=new HashMap<String,java.util.concurrent.CompletableFuture<Void>>();
-            java.util.function.Function<String,java.util.concurrent.CompletionStage<Void>> request=p->{
+            var futures=new HashMap<String,CompletableFuture<Void>>();
+            Function<String,CompletionStage<Void>> request=p->{
                 requested.add(p);
-                var future=new java.util.concurrent.CompletableFuture<Void>();
+                var future=new CompletableFuture<Void>();
                 futures.put(p,future);
                 return future;
             };
@@ -126,7 +131,7 @@ public final class ProfileCheck {
             failedQueue.offer(List.of(first,second,third,denied));
             failedQueue.tick(p->true,p->null);
             failedQueue.tick(p->true,p->{throw new IllegalStateException("Request failed");});
-            var pending=new java.util.concurrent.CompletableFuture<Void>();
+            var pending=new CompletableFuture<Void>();
             failedQueue.tick(p->true,p->{recovered.add(p);return pending;});
             failedQueue.tick(p->true,p->{recovered.add(p);return pending;});
             check(recovered.equals(List.of(third,denied)),"Failed profile requests leaked pending slots");

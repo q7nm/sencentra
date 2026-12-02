@@ -10,6 +10,7 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 
 import java.nio.file.Files;
+import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.UUID;
 
@@ -48,7 +49,7 @@ public final class FileExpiryCheck {
             try {
                 messages.recordFileLifecycle(pause, early, Type.PAUSE, 1);
                 throw new AssertionError("early pause accepted without offer");
-            } catch (java.sql.SQLException expected) {}
+            } catch (SQLException expected) {}
             require(messages.findMessageById(pause.messageId()).isEmpty(), "early pause retained");
             Message cancel = message(id(), B, A, NOW, false);
             require(messages.recordFileLifecycle(cancel, early, Type.CANCEL, 1), "early cancellation not recorded");

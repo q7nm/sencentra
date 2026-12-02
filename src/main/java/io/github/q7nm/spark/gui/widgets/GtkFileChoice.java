@@ -1,6 +1,5 @@
 package io.github.q7nm.spark.gui.widgets;
-
-
+import org.gnome.gio.File;
 import org.gnome.gtk.FileDialog;
 import org.gnome.gtk.Window;
 import java.net.URI;
@@ -33,7 +32,7 @@ public final class GtkFileChoice {
         });
     }
 
-    private static Path local(org.gnome.gio.File file) {
+    private static Path local(File file) {
         if (file == null) return null;
         URI uri = URI.create(file.getUri());
         return "file".equalsIgnoreCase(uri.getScheme()) ? Path.of(uri) : null;

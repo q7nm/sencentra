@@ -1,8 +1,12 @@
 package io.github.q7nm.spark;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.awt.image.BufferedImage;
+
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.transfer.FileTransferService;
+import io.github.q7nm.spark.files.image.ImageCompression;
+import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.identity.*;
 import io.github.q7nm.spark.messaging.MessagingService;
@@ -11,6 +15,7 @@ import io.github.q7nm.spark.messaging.model.MessageContent;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
 import io.github.q7nm.spark.peer.PeerManager;
+import io.github.q7nm.spark.protocol.payload.files.FileControl;
 import io.github.q7nm.spark.routing.*;
 import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
@@ -21,6 +26,7 @@ import io.github.q7nm.spark.storage.directory.*;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import java.nio.file.*;
 import java.util.*;
+import javax.imageio.ImageIO;
 
 public final class MessageCopyCheck {
     private static void check(boolean value,String message) {
@@ -75,7 +81,7 @@ public final class MessageCopyCheck {
                         && copy.sourceId().equals(local) && !forwarded.equals(edited),"Forward semantics");
                 byte[] plain=history.decrypt(storage.findMessageById(forwarded).orElseThrow().localPayload(),forwarded,local,other);
                 check(MessageContent.decode(plain).forwarded(),"Forward wire flag");
-                check(!io.github.q7nm.spark.protocol.payload.files.FileControl.matches(plain),"Forward collides with file control");
+                check(!FileControl.matches(plain),"Forward collides with file control");
                 byte[] legacy=plain.clone();
                 legacy[3]=5;
                 check(MessageContent.decode(legacy).forwarded(),"Legacy local forwarded history");
@@ -111,25 +117,25 @@ public final class MessageCopyCheck {
                     check(copied.forwarded() && copied.text().equals("caption") && copied.attachment().fileName().equals("image.png")
                             && !copied.attachment().photo(),"Forwarded attachment metadata");
                     var png=root.resolve("valid.png");
-                    var raster=new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB);
-                    javax.imageio.ImageIO.write(raster,"png",png.toFile());raster.flush();
-                    var photo=transfers.offerImage(peer,png,io.github.q7nm.spark.files.image.ImageCompression.Mode.COMPRESSED,"photo caption",null);
-                    var document=transfers.offerImage(peer,png,io.github.q7nm.spark.files.image.ImageCompression.Mode.ORIGINAL,"document caption",null);
+                    var raster=new BufferedImage(16,16,BufferedImage.TYPE_INT_RGB);
+                    ImageIO.write(raster,"png",png.toFile());raster.flush();
+                    var photo=transfers.offerImage(peer,png,ImageCompression.Mode.COMPRESSED,"photo caption",null);
+                    var document=transfers.offerImage(peer,png,ImageCompression.Mode.ORIGINAL,"document caption",null);
                     check(messaging.messageForCopy(peer,photo.transferId()).attachment().photo(),"Photo presentation lost in history");
                     check(!messaging.messageForCopy(peer,document.transferId()).attachment().photo(),"Original image is not document");
                     try(var offer=messaging.readFileOffer(photo.transferId())){
-                        check(offer.attachment().presentation()==io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation.PHOTO,"Photo wire metadata");
+                        check(offer.attachment().presentation()==FileAttachmentMetadata.Presentation.PHOTO,"Photo wire metadata");
                         byte[] encoded=offer.encode();
-                        try(var decoded=io.github.q7nm.spark.protocol.payload.files.FileControl.decode(encoded)){
+                        try(var decoded=FileControl.decode(encoded)){
                             check(decoded.attachment().equals(offer.attachment()),"Photo offer round trip");
                         }finally{Arrays.fill(encoded,(byte)0);}
                     }
                     byte[] clipboard=Files.readAllBytes(png);
                     try {
                         var clipPhoto=transfers.offerClipboardImage(peer,clipboard,
-                                io.github.q7nm.spark.files.image.ImageCompression.Mode.COMPRESSED,"clipboard photo",null,FileWorkProgress.NONE);
+                                ImageCompression.Mode.COMPRESSED,"clipboard photo",null,FileWorkProgress.NONE);
                         var clipFile=transfers.offerClipboardImage(peer,clipboard,
-                                io.github.q7nm.spark.files.image.ImageCompression.Mode.ORIGINAL,"clipboard document",null,FileWorkProgress.NONE);
+                                ImageCompression.Mode.ORIGINAL,"clipboard document",null,FileWorkProgress.NONE);
                         check(messaging.messageForCopy(peer,clipPhoto.transferId()).attachment().photo(),"Clipboard photo mode");
                         check(!messaging.messageForCopy(peer,clipFile.transferId()).attachment().photo(),"Clipboard document mode");
                         Path exportedClipboard=root.resolve("clipboard-export.png");
@@ -138,7 +144,7 @@ public final class MessageCopyCheck {
                         check(Arrays.equals(clipboard,Files.readAllBytes(png)),"Clipboard input mutated");
                         try {
                             transfers.offerClipboardImage(peer,new byte[]{1,2,3},
-                                    io.github.q7nm.spark.files.image.ImageCompression.Mode.ORIGINAL,"",null,FileWorkProgress.NONE);
+                                    ImageCompression.Mode.ORIGINAL,"",null,FileWorkProgress.NONE);
                             throw new AssertionError("Invalid clipboard image accepted");
                         }catch(IllegalArgumentException expected){}
                     }finally{Arrays.fill(clipboard,(byte)0);}

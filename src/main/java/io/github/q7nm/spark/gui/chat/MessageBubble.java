@@ -2,9 +2,12 @@ package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
+import org.gnome.graphene.Rect;
 import org.gnome.gtk.*;
+import org.gnome.pango.EllipsizeMode;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
@@ -31,7 +34,7 @@ final class MessageBubble {
         unreadDivider.setHalign(Align.FILL);
         unreadReveal.setChild(unreadDivider);
         unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-        unreadReveal.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.SHORT);
+        unreadReveal.setTransitionDuration(GtkMotion.SHORT);
         row.append(unreadReveal);
         bubble.addCssClass("spark-message");
         bubble.addCssClass(message.outgoing()?"spark-outgoing":"spark-incoming");
@@ -45,7 +48,7 @@ final class MessageBubble {
         if(message.replyToMessageId()!=null){
             quote.addCssClass("spark-message-quote");
             quote.setHalign(Align.FILL);quote.setXalign(0);
-            quote.setEllipsize(org.gnome.pango.EllipsizeMode.END);
+            quote.setEllipsize(EllipsizeMode.END);
             quote.setMaxWidthChars(45);
             Button reference=new Button();
             reference.setChild(quote);reference.addCssClass("spark-chat-action");
@@ -119,7 +122,7 @@ final class MessageBubble {
         if(!node.getVisible()||!node.getMapped())return false;
         if(node instanceof Button){
             try(var arena=java.lang.foreign.Arena.ofConfined()){
-                var bounds=new org.gnome.graphene.Rect(arena);
+                var bounds=new Rect(arena);
                 return node.computeBounds(line,bounds)
                         &&x>=bounds.getX()&&y>=bounds.getY()
                         &&x<bounds.getX()+bounds.getWidth()&&y<bounds.getY()+bounds.getHeight();

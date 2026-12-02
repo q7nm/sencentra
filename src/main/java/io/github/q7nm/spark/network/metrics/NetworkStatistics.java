@@ -1,9 +1,6 @@
 package io.github.q7nm.spark.network.metrics;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -93,8 +90,8 @@ public final class NetworkStatistics {
         return List.copyOf(new ArrayList<>(metrics.values()));
     }
 
-    public synchronized java.util.Optional<RouteMetrics> findRouteMetrics(List<String> path) {
-        return java.util.Optional.ofNullable(metrics.get(path));
+    public synchronized Optional<RouteMetrics> findRouteMetrics(List<String> path) {
+        return Optional.ofNullable(metrics.get(path));
     }
 
     public Snapshot snapshot() {

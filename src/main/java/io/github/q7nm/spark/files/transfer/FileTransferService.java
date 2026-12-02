@@ -2,11 +2,13 @@ package io.github.q7nm.spark.files.transfer;
 
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.image.ImageCompression;
+import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import io.github.q7nm.spark.files.model.FileOffer;
 import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.messaging.MessagingService;
+import io.github.q7nm.spark.messaging.model.FileAttachment;
 import io.github.q7nm.spark.protocol.payload.files.FileControl;
 import io.github.q7nm.spark.storage.directory.ContactStorage;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
@@ -15,10 +17,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -110,7 +109,7 @@ public final class FileTransferService implements AutoCloseable {
         try(var image=ImageCompression.compress(source)) {
             return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType(),progress),
                     caption,replyToMessageId,progress,false,
-                    io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation.PHOTO);
+                    FileAttachmentMetadata.Presentation.PHOTO);
         }
     }
 
@@ -127,7 +126,7 @@ public final class FileTransferService implements AutoCloseable {
                 return publish(spool.prepareOutgoing(png,"clipboard.png",peerId,"image/png",progress),caption,replyToMessageId,progress);
             return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType(),progress),
                     caption,replyToMessageId,progress,false,
-                    io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation.PHOTO);
+                    FileAttachmentMetadata.Presentation.PHOTO);
         }
     }
 
@@ -157,11 +156,11 @@ public final class FileTransferService implements AutoCloseable {
 
     private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress) throws Exception {
         return publish(manifest,caption,replyToMessageId,progress,false,
-                io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation.DOCUMENT);
+                FileAttachmentMetadata.Presentation.DOCUMENT);
     }
 
     private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress,
-            boolean forwarded,io.github.q7nm.spark.files.model.FileAttachmentMetadata.Presentation presentation) throws Exception {
+            boolean forwarded,FileAttachmentMetadata.Presentation presentation) throws Exception {
         byte[] key = null;
         try {
             FileWorkProgress.report(progress,FileWorkProgress.Phase.PUBLISHING,0,-1);
@@ -191,9 +190,9 @@ public final class FileTransferService implements AutoCloseable {
         return spool.previewImage(transferId,maxEdge);
     }
 
-    public java.util.Optional<io.github.q7nm.spark.messaging.model.FileAttachment> attachment(String transferId) throws Exception {
+    public Optional<FileAttachment> attachment(String transferId) throws Exception {
         ensureOpen();
-        if(transferId==null || !java.util.UUID.fromString(transferId).toString().equals(transferId))
+        if(transferId==null || !UUID.fromString(transferId).toString().equals(transferId))
             throw new IllegalArgumentException("Invalid file transfer ID");
         return messaging.findFileAttachment(transferId);
     }

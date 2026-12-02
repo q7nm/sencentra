@@ -1,10 +1,12 @@
 package io.github.q7nm.spark.gui.chat;
 
-import io.github.q7nm.spark.gui.widgets.GtkMotion;
-import io.github.q7nm.spark.gui.widgets.FormFields;
-import io.github.q7nm.spark.gui.widgets.GtkWidgets;
-import io.github.q7nm.spark.gui.widgets.SparkIcons;
+import io.github.q7nm.spark.gui.widgets.*;
+
+import java.io.IOException;
+import org.gnome.gdk.ModifierType;
+import org.gnome.gdk.Texture;
 import org.gnome.gtk.*;
+import org.javagi.base.GErrorException;
 import java.nio.file.Path;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -19,9 +21,9 @@ final class AttachmentDialog {
 
     private AttachmentDialog(){}
 
-    static Preview prepare(Path path)throws java.io.IOException{
+    static Preview prepare(Path path)throws IOException{
         if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))
-            throw new java.io.IOException("Choose a regular file");
+            throw new IOException("Choose a regular file");
         long size=Files.size(path);
         byte[] image=null;
         if(size>0&&size<=ImageCompression.MAX_INPUT_BYTES){
@@ -36,7 +38,7 @@ final class AttachmentDialog {
                         System.arraycopy(header,0,input,0,header.length);
                         System.arraycopy(rest,0,input,header.length,rest.length);
                         if(input.length<=ImageCompression.MAX_INPUT_BYTES)image=ImageCompression.preview(input,340);
-                    }catch(java.io.IOException unsupported){
+                    }catch(IOException unsupported){
                         image=null;
                     }finally{Arrays.fill(input,(byte)0);Arrays.fill(rest,(byte)0);}
                 }
@@ -79,12 +81,12 @@ final class AttachmentDialog {
         if(photo){
             Picture picture=new Picture();picture.setCanShrink(true);
             try{
-                var texture=org.gnome.gdk.Texture.fromBytes(preview.image());
+                var texture=Texture.fromBytes(preview.image());
                 double scale=Math.min(340.0/texture.getWidth(),300.0/texture.getHeight());
                 picture.setSizeRequest(Math.max(1,(int)Math.round(texture.getWidth()*scale)),
                         Math.max(1,(int)Math.round(texture.getHeight()*scale)));
                 picture.setPaintable(texture);
-            }catch(org.javagi.base.GErrorException invalid){
+            }catch(GErrorException invalid){
                 throw new IllegalStateException("Could not decode attachment preview",invalid);
             }finally{Arrays.fill(preview.image(),(byte)0);}
             picture.setHalign(Align.CENTER);picture.setValign(Align.CENTER);
@@ -123,9 +125,9 @@ final class AttachmentDialog {
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
         keys.onKeyPressed((key,code,modifiers)->{
             if((key!=0xff0d&&key!=0xff8d)
-                    ||modifiers.contains(org.gnome.gdk.ModifierType.SHIFT_MASK)
-                    ||modifiers.contains(org.gnome.gdk.ModifierType.CONTROL_MASK)
-                    ||modifiers.contains(org.gnome.gdk.ModifierType.ALT_MASK))return false;
+                    ||modifiers.contains(ModifierType.SHIFT_MASK)
+                    ||modifiers.contains(ModifierType.CONTROL_MASK)
+                    ||modifiers.contains(ModifierType.ALT_MASK))return false;
             submit.run();return true;
         });
         caption.addController(keys);
@@ -150,6 +152,6 @@ final class AttachmentDialog {
     }
 
     private static void UiUpdatesTitle(Label label,String value){
-        io.github.q7nm.spark.gui.widgets.UiUpdates.text(label,value);
+        UiUpdates.text(label,value);
     }
 }

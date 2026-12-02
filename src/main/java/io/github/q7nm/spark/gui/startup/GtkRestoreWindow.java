@@ -1,10 +1,11 @@
 package io.github.q7nm.spark.gui.startup;
+import io.github.q7nm.spark.backup.BackupRestore;
 import io.github.q7nm.spark.gui.GtkApplication;
 import io.github.q7nm.spark.gui.widgets.GtkFileChoice;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
-
+import java.util.function.Consumer;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.nio.file.Path;
@@ -126,7 +127,7 @@ public final class GtkRestoreWindow {
                 busy=true;body.setSensitive(false);status.setText("Verifying and restoring backup…");
                 try {
                     worker.execute(() -> {
-                        io.github.q7nm.spark.backup.BackupRestore.Result result=null;
+                        BackupRestore.Result result=null;
                         try { result=restore.restore(file,secret,key,next,replaceExisting); }
                         catch(Exception ignored) {}
                         finally { wipe(secret);wipe(next); }
@@ -157,7 +158,7 @@ public final class GtkRestoreWindow {
         window.present();GtkMotion.fadeIn(body,GtkMotion.SHORT);
     }
 
-    private void choose(String title,java.util.function.Consumer<Path> done){
+    private void choose(String title,Consumer<Path> done){
         if(busy)return;
         busy=true;body.setSensitive(false);
         try{

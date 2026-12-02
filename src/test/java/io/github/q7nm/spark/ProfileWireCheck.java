@@ -4,7 +4,10 @@ import io.github.q7nm.spark.app.profile.*;
 import io.github.q7nm.spark.protocol.payload.ProfilePayload;
 import io.github.q7nm.spark.security.MessageSignatureService;
 import io.github.q7nm.spark.security.session.*;
+
+import java.io.IOException;
 import java.security.KeyPairGenerator;
+import java.security.SecureRandom;
 import java.util.*;
 
 public final class ProfileWireCheck {
@@ -35,10 +38,10 @@ public final class ProfileWireCheck {
         try {
             ProfileWire.decode(Arrays.copyOf(response,response.length+1));
             throw new AssertionError("Trailing bytes accepted");
-        } catch(java.io.IOException expected) {}
+        } catch(IOException expected) {}
         byte[] a=new byte[32],b=new byte[32];
-        new java.security.SecureRandom().nextBytes(a);
-        new java.security.SecureRandom().nextBytes(b);
+        new SecureRandom().nextBytes(a);
+        new SecureRandom().nextBytes(b);
         var sender=new SessionKeys(a,b);
         var receiver=new SessionKeys(b,a);
         var owner=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();

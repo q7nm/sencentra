@@ -6,6 +6,7 @@ import io.github.q7nm.spark.storage.directory.NeighborStorage;
 import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -73,7 +74,7 @@ public final class ReconnectService implements AutoCloseable {
 
     public List<Neighbor> getNeighbors() {
         return neighbors.values().stream()
-                .sorted(Comparator.comparing((Neighbor nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).nodeId())).toList();
+                .sorted(Comparator.comparing((Neighbor nonnullValue) -> Objects.requireNonNull(nonnullValue).nodeId())).toList();
     }
 
     private void tick() {

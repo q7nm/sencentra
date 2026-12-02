@@ -13,6 +13,7 @@ import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
@@ -151,7 +152,7 @@ public final class BackupSettingsPage {
             }
             BackupSelection flags=selection.value();
             Path keyPath=mode==2 ? key[0] : null;
-            choose("Save encrypted backup",GtkFileChoice.Mode.SAVE,"spark-"+java.time.LocalDate.now()+".sparkbackup",path ->
+            choose("Save encrypted backup",GtkFileChoice.Mode.SAVE,"spark-"+LocalDate.now()+".sparkbackup",path ->
                     panel.stage(() -> {
                         byte[] secret=null;
                         try {

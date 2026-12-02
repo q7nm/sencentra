@@ -1,13 +1,16 @@
 package io.github.q7nm.spark.backup;
 
+import io.github.q7nm.spark.app.profile.ProfileService;
 import io.github.q7nm.spark.config.ProfileLock;
 import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.identity.IdentityStorage;
+import io.github.q7nm.spark.messaging.model.MessageContent;
 import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
 import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
 import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.SettingsStorage;
 
 import java.io.*;
 import java.nio.channels.FileChannel;
@@ -15,10 +18,7 @@ import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.sql.*;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.*;
 
 public final class BackupRestore {
     private BackupRestore() {}
@@ -48,7 +48,7 @@ public final class BackupRestore {
     public static Result restoreLocked(Path archive, ProfileLock lock, char[] password,
                                        byte[] recoveryKey, char[] newPassword, boolean replaceExisting)
             throws IOException, SQLException, GeneralSecurityException {
-        java.util.Objects.requireNonNull(lock);
+        Objects.requireNonNull(lock);
         lock.recoverInterruptedReplacement();
             Path profile = lock.profile(), previous = lock.previousProfile();
             boolean exists = Files.exists(profile, LinkOption.NOFOLLOW_LINKS);
@@ -79,8 +79,8 @@ public final class BackupRestore {
                     OfflineEncryptionService.verifyBundle(
                             new OfflineEncryptionService(identity, vault).publicBundle(), nodeId);
                     validateDatabase(database, work.resolve("expected.db"), nodeId, vault);
-                    new io.github.q7nm.spark.app.profile.ProfileService(nodeId,
-                            new io.github.q7nm.spark.storage.SettingsStorage(new DatabaseManager(database)),vault,()->{});
+                    new ProfileService(nodeId,
+                            new SettingsStorage(new DatabaseManager(database)),vault,()->{});
                 }
                 for (Path path : new Path[]{keys.resolve("vault.bin"), keys.resolve("identity.bin"), database}) {
                     try (var channel = FileChannel.open(path, StandardOpenOption.WRITE)) {
@@ -298,7 +298,7 @@ public final class BackupRestore {
                                 || !to.equals(manifest.destinationId()))
                             throw new GeneralSecurityException("Backup attachment context mismatch");
                     } else {
-                        var content=io.github.q7nm.spark.messaging.model.MessageContent.decode(plain);
+                        var content=MessageContent.decode(plain);
                         if(rows.getInt(5)==2) {
                             if(!content.isEdit() || !id.equals(content.editMessageId())
                                     || rows.getLong(6)!=content.revision())

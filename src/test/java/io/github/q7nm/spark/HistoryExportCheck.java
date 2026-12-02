@@ -1,6 +1,8 @@
 package io.github.q7nm.spark;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+
 import io.github.q7nm.spark.messaging.HistoryExport;
 import io.github.q7nm.spark.messaging.model.*;
 import io.github.q7nm.spark.security.vault.*;
@@ -9,6 +11,8 @@ import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import java.nio.file.*;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.GeneralSecurityException;
 import java.util.*;
 
 public final class HistoryExportCheck {
@@ -21,7 +25,7 @@ public final class HistoryExportCheck {
         try {
             action.run();
             throw new AssertionError("Invalid export accepted");
-        } catch(java.io.IOException | java.security.GeneralSecurityException | IllegalArgumentException expected) {}
+        } catch(IOException | GeneralSecurityException | IllegalArgumentException expected) {}
     }
 
     public static void main(String[] args) throws Exception {
@@ -77,7 +81,7 @@ public final class HistoryExportCheck {
                 rejected(()->export.export(PEER,json,HistoryExport.Format.JSON,true));
                 check(Files.readString(json).equals(raw),"Export overwritten");
                 if(Files.getFileStore(root).supportsFileAttributeView("posix"))
-                    check(Files.getPosixFilePermissions(json).equals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")),"Insecure file mode");
+                    check(Files.getPosixFilePermissions(json).equals(PosixFilePermissions.fromString("rw-------")),"Insecure file mode");
                 try(var c=database.getConnection();var p=c.prepareStatement("UPDATE message_edits SET local_payload=X'01' WHERE message_id=?")) {
                     p.setString(1,reply);p.executeUpdate();
                 }

@@ -10,6 +10,7 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -48,7 +49,7 @@ public final class VaultPasswordCheck {
 
                 Path foreignPath=root.resolve("foreign.bin");
                 try(var foreign=new VaultManager(foreignPath)) { foreign.create(oldPassword); }
-                Files.copy(foreignPath,file,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(foreignPath,file,StandardCopyOption.REPLACE_EXISTING);
                 byte[] foreignBytes=Files.readAllBytes(file);
                 reject(GeneralSecurityException.class,()->vault.changePassword(oldPassword,newPassword));
                 require(vault.isUnlocked() && Arrays.equals(foreignBytes,Files.readAllBytes(file)),

@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -155,7 +156,7 @@ public final class RelayDownloadService {
 
     private static void validateReply(Request request, Reply reply) {
         if (reply == null || reply.operation() != request.operation()
-                || !java.util.Objects.equals(reply.objectId(), request.objectId())
+                || !Objects.equals(reply.objectId(), request.objectId())
                 || reply.index() != request.index() || reply.objects() == null
                 || reply.objects().size() > RelayStorage.DOWNLOAD_PAGE_SIZE) {
             throw new SecurityException("Unexpected download response");

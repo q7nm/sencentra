@@ -1,19 +1,17 @@
 package io.github.q7nm.spark.storage.directory;
 
 import io.github.q7nm.spark.storage.DatabaseManager;
-
+import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.peer.PeerAddress;
 import io.github.q7nm.spark.peer.PeerInfo;
 import io.github.q7nm.spark.config.NetworkLimits;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import org.sqlite.Function;
 
 public class PeerStorage {
 
@@ -96,22 +94,22 @@ public class PeerStorage {
         }
     }
 
-    public List<io.github.q7nm.spark.peer.DirectoryEntry> directoryPage(String localId, boolean saved,
+    public List<DirectoryEntry> directoryPage(String localId, boolean saved,
             String query, int limit, int offset) throws SQLException {
         if (limit<1 || limit>500 || offset<0)
             throw new IllegalArgumentException("Invalid directory page");
         return readDirectory(localId,saved,query,limit,offset);
     }
 
-    public List<io.github.q7nm.spark.peer.DirectoryEntry> discoveredPrefix(String localId,String query,int limit) throws SQLException {
+    public List<DirectoryEntry> discoveredPrefix(String localId,String query,int limit) throws SQLException {
         if(limit<1)throw new IllegalArgumentException("Invalid directory limit");
         return readDirectory(localId,false,query,limit,0);
     }
 
-    private List<io.github.q7nm.spark.peer.DirectoryEntry> readDirectory(String localId,boolean saved,
+    private List<DirectoryEntry> readDirectory(String localId,boolean saved,
             String query,int limit,int offset) throws SQLException {
         if(query!=null&&query.length()>256)throw new IllegalArgumentException("Invalid directory query");
-        String term=query==null?"":query.strip().toLowerCase(java.util.Locale.ROOT);
+        String term=query==null?"":query.strip().toLowerCase(Locale.ROOT);
         String source=saved
                 ? "contacts c LEFT JOIN peers p ON p.node_id=c.node_id"
                 : "peers p LEFT JOIN contacts c ON c.node_id=p.node_id";
@@ -123,12 +121,12 @@ public class PeerStorage {
                 +" OR instr(spark_fold(c.nickname),?)>0)"
                 +" ORDER BY spark_fold(COALESCE(NULLIF(trim(c.nickname),''),NULLIF(trim(p.display_name),''),"+id+")),"
                 +id+" LIMIT ? OFFSET ?";
-        var entries=new ArrayList<io.github.q7nm.spark.peer.DirectoryEntry>();
+        var entries=new ArrayList<DirectoryEntry>();
         try(var connection=databaseManager.getConnection()) {
-            org.sqlite.Function.create(connection,"spark_fold",new org.sqlite.Function() {
+            Function.create(connection,"spark_fold",new Function() {
                 @Override protected void xFunc() throws SQLException {
                     String value=value_text(0);
-                    result(value==null?"":value.toLowerCase(java.util.Locale.ROOT));
+                    result(value==null?"":value.toLowerCase(Locale.ROOT));
                 }
             });
             try(var statement=connection.prepareStatement(sql)) {
@@ -140,7 +138,7 @@ public class PeerStorage {
                     while(rows.next()) {
                         int port=rows.getInt(7);
                         Integer manualPort=rows.wasNull()?null:port;
-                        entries.add(new io.github.q7nm.spark.peer.DirectoryEntry(rows.getString(1),rows.getString(2),
+                        entries.add(new DirectoryEntry(rows.getString(1),rows.getString(2),
                                 rows.getString(3),rows.getBoolean(4),rows.getBoolean(5),false,
                                 rows.getString(6),manualPort));
                     }
@@ -251,7 +249,7 @@ public class PeerStorage {
             statement.setInt(3, address.port());
 
             if (address.lastSuccessful() == null) {
-                statement.setNull(4, java.sql.Types.BIGINT);
+                statement.setNull(4, Types.BIGINT);
             } else {
                 statement.setLong(4, address.lastSuccessful());
             }

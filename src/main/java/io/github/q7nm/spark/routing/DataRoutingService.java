@@ -7,6 +7,8 @@ import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.metrics.TokenBucket;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.function.IntPredicate;
+import java.util.function.Predicate;
+
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.Packet;
@@ -14,7 +16,9 @@ import io.github.q7nm.spark.protocol.PacketType;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 public class DataRoutingService {
@@ -28,10 +32,10 @@ public class DataRoutingService {
     private final TokenBucket refusalBudget = new TokenBucket(32, 8);
     private final ObjectMapper refusalMapper = new ObjectMapper();
     private volatile NodeIdentity refusalIdentity;
-    private volatile java.util.function.Predicate<Packet> textSourceVerifier=packet->false;
+    private volatile Predicate<Packet> textSourceVerifier=packet->false;
 
-    public void setTextSourceVerifier(java.util.function.Predicate<Packet> verifier) {
-        textSourceVerifier=java.util.Objects.requireNonNull(verifier);
+    public void setTextSourceVerifier(Predicate<Packet> verifier) {
+        textSourceVerifier=Objects.requireNonNull(verifier);
     }
 
     public void setFileRefusalIdentity(NodeIdentity identity) {
@@ -41,7 +45,7 @@ public class DataRoutingService {
     private volatile RelayPolicy fileRelayPolicy = new RelayPolicy(0);
 
     public void setFileRelayPolicy(RelayPolicy policy) {
-        fileRelayPolicy = java.util.Objects.requireNonNull(policy);
+        fileRelayPolicy = Objects.requireNonNull(policy);
     }
 
     public DataRoutingService(
@@ -70,7 +74,7 @@ public class DataRoutingService {
         this.peerManager = peerManager;
         this.routingTable = routingTable;
         this.deliveryHandler = deliveryHandler;
-        this.statistics = java.util.Objects.requireNonNull(statistics);
+        this.statistics = Objects.requireNonNull(statistics);
     }
 
     public void sendData(Packet packet) throws IOException {
@@ -214,7 +218,7 @@ public class DataRoutingService {
                 packet.payload());
 
         try {
-            var decision = new java.util.concurrent.atomic.AtomicReference<>(FileTransitGuard.Decision.INVALID);
+            var decision = new AtomicReference<>(FileTransitGuard.Decision.INVALID);
             int bytes = FileTransitGuard.handles(packet.type())
                     ? sendToPeer(nextHopId, forwardedPacket, size -> {
                         var result = fileTransit.decide(packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(), size);

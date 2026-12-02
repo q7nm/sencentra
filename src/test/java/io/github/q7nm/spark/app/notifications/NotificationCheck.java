@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.app.notifications;
 
 import io.github.q7nm.spark.messaging.model.ReceivedMessage;
+import io.github.q7nm.spark.gui.notifications.DesktopNotificationCheck;
 import io.github.q7nm.spark.messaging.model.ReceivedFileOffer;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.SettingsStorage;
@@ -78,7 +79,7 @@ public final class NotificationCheck {
             settings.saveSetting("notification_preferences","invalid");
             check(!new NotificationService(settings,clock::get).preferences().enabled(),"Invalid settings failed open");
             check(!settings.findAllSettings().values().contains("private message"),"Preview persisted");
-            io.github.q7nm.spark.gui.notifications.DesktopNotificationCheck.run();
+            DesktopNotificationCheck.run();
             System.out.println("SPARK portable notification policy, privacy and persistence checks passed");
         } finally {
             try(var paths=Files.walk(root)) {

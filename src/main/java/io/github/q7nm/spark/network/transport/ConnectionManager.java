@@ -4,9 +4,13 @@ import io.github.q7nm.spark.network.metrics.TokenBucket;
 
 import io.github.q7nm.spark.config.NetworkLimits;
 
+import java.net.InetAddress;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 public class ConnectionManager implements AutoCloseable {
 
@@ -14,7 +18,7 @@ public class ConnectionManager implements AutoCloseable {
 
     private final TokenBucket globalAttempts = new TokenBucket(
             NetworkLimits.GLOBAL_CONNECT_BURST, NetworkLimits.GLOBAL_CONNECTS_PER_SECOND);
-    private final java.util.Map<java.net.InetAddress, Admission> admissions = new java.util.HashMap<>();
+    private final Map<InetAddress, Admission> admissions = new HashMap<>();
     private boolean closed;
 
     public synchronized void addConnection(PeerConnection connection) {
@@ -53,9 +57,9 @@ public class ConnectionManager implements AutoCloseable {
         connections.add(connection);
     }
 
-    private boolean admitIncoming(java.net.InetAddress address) {
+    private boolean admitIncoming(InetAddress address) {
         long now = System.nanoTime();
-        long idle = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(
+        long idle = TimeUnit.MILLISECONDS.toNanos(
                 NetworkLimits.RATE_LIMIT_IDLE_MILLIS);
         Admission admission = admissions.get(address);
         if (admission == null) {
@@ -79,7 +83,7 @@ public class ConnectionManager implements AutoCloseable {
 
     public synchronized void removeExpiredAdmissions() {
         long now = System.nanoTime();
-        long idle = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(
+        long idle = TimeUnit.MILLISECONDS.toNanos(
                 NetworkLimits.RATE_LIMIT_IDLE_MILLIS);
         admissions.entrySet().removeIf(entry -> now - entry.getValue().lastSeen >= idle);
     }

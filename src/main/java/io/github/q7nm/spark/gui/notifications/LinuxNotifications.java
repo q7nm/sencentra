@@ -2,7 +2,10 @@ package io.github.q7nm.spark.gui.notifications;
 
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
+
 import java.io.IOException;
+
+import io.github.q7nm.spark.files.image.ImageCompression;
 import static java.lang.foreign.ValueLayout.*;
 
 final class LinuxNotifications implements DesktopNotifications.Backend {
@@ -51,7 +54,7 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
             try {
                 if(avatar!=null && avatar.length>0 && avatar.length<=128*1024) {
                     try {
-                        io.github.q7nm.spark.files.image.ImageCompression.validateProfileAvatar(avatar);
+                        ImageCompression.validateProfileAvatar(avatar);
                         loader=(MemorySegment)loaderNew.invokeExact();
                         if(!loader.equals(MemorySegment.NULL)) {
                             var data=call.allocate(avatar.length);

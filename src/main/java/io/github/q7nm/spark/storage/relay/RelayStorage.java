@@ -4,6 +4,7 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.SettingsStorage;
 
 import io.github.q7nm.spark.security.offline.OfflineReceipt;
+import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.offline.FileShardHeader;
 import io.github.q7nm.spark.files.offline.FileShardReceipt;
 
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 public final class RelayStorage {
 
@@ -64,9 +66,9 @@ public final class RelayStorage {
 
     private final DatabaseManager database;
     private final SettingsStorage settings;
-    private volatile java.util.function.Predicate<String> messageAdmission=id->true;
+    private volatile Predicate<String> messageAdmission=id->true;
 
-    public void setMessageAdmission(java.util.function.Predicate<String> policy) { messageAdmission=Objects.requireNonNull(policy); }
+    public void setMessageAdmission(Predicate<String> policy) { messageAdmission=Objects.requireNonNull(policy); }
 
     public RelayStorage(DatabaseManager database, SettingsStorage settings) {
         this.database = Objects.requireNonNull(database);
@@ -337,8 +339,8 @@ public final class RelayStorage {
             }
         }
         if (relayId == null || bytes > FileShardHeader.ENCODED_BYTES
-                + (long) FileShardHeader.MAX_CHUNKS * (io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_BYTES
-                + io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_OVERHEAD)) return false;
+                + (long) FileShardHeader.MAX_CHUNKS * (FileManifest.CHUNK_BYTES
+                + FileManifest.CHUNK_OVERHEAD)) return false;
         try (var query = connection.prepareStatement("""
                 SELECT chunk_index,ciphertext FROM relay_chunks WHERE reservation_id=? ORDER BY chunk_index
                 """)) {

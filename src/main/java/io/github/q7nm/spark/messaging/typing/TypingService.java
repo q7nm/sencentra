@@ -3,6 +3,8 @@ package io.github.q7nm.spark.messaging.typing;
 import io.github.q7nm.spark.protocol.JsonDecoding;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.q7nm.spark.app.privacy.PrivacyService;
 import io.github.q7nm.spark.messaging.MessagingService.E2ESessionAccess;
 import io.github.q7nm.spark.protocol.Packet;
 import io.github.q7nm.spark.protocol.PacketType;
@@ -22,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 public final class TypingService implements AutoCloseable {
 
@@ -47,9 +50,9 @@ public final class TypingService implements AutoCloseable {
                 return thread;
             });
     private volatile boolean closed;
-    private volatile io.github.q7nm.spark.app.privacy.PrivacyService privacy;
+    private volatile PrivacyService privacy;
 
-    public void setPrivacy(io.github.q7nm.spark.app.privacy.PrivacyService value) {
+    public void setPrivacy(PrivacyService value) {
         privacy=Objects.requireNonNull(value);
     }
 
@@ -146,7 +149,7 @@ public final class TypingService implements AutoCloseable {
     }
 
     public Set<String> activePeers() {
-        return state.activePeers(System.currentTimeMillis()).stream().filter(this::mayReceive).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return state.activePeers(System.currentTimeMillis()).stream().filter(this::mayReceive).collect(Collectors.toUnmodifiableSet());
     }
 
     public void expire() {

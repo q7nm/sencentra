@@ -2,6 +2,7 @@ package io.github.q7nm.spark.messaging.typing;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -49,7 +50,7 @@ public final class TypingState {
 
     public synchronized Set<String> activePeers(long now) {
         return entries.entrySet().stream().filter(entry -> entry.getValue().activeUntil() > now)
-                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getKey()).collect(Collectors.toUnmodifiableSet());
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).collect(Collectors.toUnmodifiableSet());
     }
 
     public synchronized boolean clearPeer(String peerId) {

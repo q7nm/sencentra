@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.files.model;
 
 import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.image.ImageCompression;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -28,7 +29,7 @@ public record FileAttachmentMetadata(FileManifest manifest, String caption, Stri
         Objects.requireNonNull(presentation);
         if(presentation==Presentation.PHOTO&&(
                 !("image/png".equals(manifest.mediaType())||"image/jpeg".equals(manifest.mediaType()))
-                ||manifest.size()<=0||manifest.size()>io.github.q7nm.spark.files.image.ImageCompression.MAX_INPUT_BYTES))
+                ||manifest.size()<=0||manifest.size()>ImageCompression.MAX_INPUT_BYTES))
             throw new IllegalArgumentException("Invalid photo attachment");
         caption = caption == null ? "" : caption;
         validateCaption(caption);

@@ -18,6 +18,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 public final class FileShardUploader {
     private static final long REQUEST_MARGIN = 35_000;
@@ -31,9 +33,9 @@ public final class FileShardUploader {
     private final RelayUploadService uploads;
     private final FileSpool spool;
     private final FileShardPlacementStorage placements;
-    private volatile java.util.function.Predicate<String> relayAllowed=id->true;
+    private volatile Predicate<String> relayAllowed=id->true;
 
-    public void setRelayAllowed(java.util.function.Predicate<String> policy) { relayAllowed=Objects.requireNonNull(policy); }
+    public void setRelayAllowed(Predicate<String> policy) { relayAllowed=Objects.requireNonNull(policy); }
 
     public FileShardUploader(NodeIdentity identity, PeerManager peers, StorageCapacityService capacity,
             FileSpool spool, FileShardPlacementStorage placements) {
@@ -172,10 +174,10 @@ public final class FileShardUploader {
         try {
             CompletableFuture.allOf(queries.toArray(CompletableFuture[]::new)).get(6, TimeUnit.SECONDS);
         } catch (ExecutionException | TimeoutException ignored) {}
-        return queries.stream().filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).isDone())
+        return queries.stream().filter(nonnullValue -> Objects.requireNonNull(nonnullValue).isDone())
                 .filter(future -> !future.isCompletedExceptionally() && !future.isCancelled())
                 .<FileShardPlanner.Candidate>map(future -> future.getNow(null)).filter(Objects::nonNull)
-                .collect(java.util.stream.Collectors.<FileShardPlanner.Candidate>toUnmodifiableList());
+                .collect(Collectors.<FileShardPlanner.Candidate>toUnmodifiableList());
     }
 
     private static RelayUploadService.Result await(CompletableFuture<RelayUploadService.Result> future)

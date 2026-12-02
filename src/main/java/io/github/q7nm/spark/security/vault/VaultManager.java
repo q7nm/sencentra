@@ -18,6 +18,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
@@ -294,9 +295,9 @@ public final class VaultManager implements AutoCloseable {
 
     public synchronized byte[] snapshotForBackup() throws IOException {
         if (masterKey == null) throw new IllegalStateException("Vault is locked");
-        if (!Files.isRegularFile(vaultFile, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        if (!Files.isRegularFile(vaultFile, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Missing backup vault");
-        try (var input = Files.newInputStream(vaultFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        try (var input = Files.newInputStream(vaultFile, LinkOption.NOFOLLOW_LINKS)) {
             byte[] data = input.readNBytes(513);
             if (data.length != 108) throw new IOException("Invalid vault snapshot size");
             return data;
@@ -320,7 +321,7 @@ public final class VaultManager implements AutoCloseable {
             throws IOException, GeneralSecurityException {
         validateRecoveryInputs(recoveryKey, archiveId);
         validatePassword(newPassword);
-        if (masterKey != null || Files.exists(vaultFile, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        if (masterKey != null || Files.exists(vaultFile, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Recovery requires a new vault");
         if (sealed == null || sealed.length != NONCE_SIZE + KEY_SIZE + TAG_SIZE_BITS / 8)
             throw new GeneralSecurityException("Invalid recovery envelope");

@@ -6,6 +6,7 @@ import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.directory.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class DirectoryCheck {
     private static String id(int n) { return String.format(Locale.ROOT,"%064x",n); }
@@ -26,7 +27,7 @@ public final class DirectoryCheck {
             contacts.add(id(2),"Alias");
             contacts.add(id(500),"Offline");
             contacts.setAddress(id(500),"::1",5000);
-            var directlyConnected=new java.util.concurrent.atomic.AtomicBoolean(true);
+            var directlyConnected=new AtomicBoolean(true);
             var service=new ContactService(id(1),contacts,peers,p->p.equals(id(3))&&directlyConnected.get(),null);
             var found=service.searchDiscovered("УЧАСТНИК",100,0);
             check(found.size()==100 && found.getFirst().nodeId().equals(id(3)) && found.getFirst().directlyConnected(),"Page and Unicode search");

@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 public final class OfflineFileService implements AutoCloseable {
     private final String localId;
@@ -62,7 +63,7 @@ public final class OfflineFileService implements AutoCloseable {
         collector = new FileShardReceiptCollector(localId, spool, placements, capacity.receipts());
     }
 
-    public void setRelayAllowed(java.util.function.Predicate<String> policy) { uploader.setRelayAllowed(policy); }
+    public void setRelayAllowed(Predicate<String> policy) { uploader.setRelayAllowed(policy); }
 
     public void start() {
         if (closed) throw new IllegalStateException("Offline file service closed");

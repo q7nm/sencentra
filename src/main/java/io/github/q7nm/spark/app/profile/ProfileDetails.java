@@ -1,5 +1,8 @@
 package io.github.q7nm.spark.app.profile;
 
+import java.util.Arrays;
+import java.util.Objects;
+
 public record ProfileDetails(String description, String status, byte[] avatar,
                              Visibility visibility, long revision) {
     public enum Visibility { LOCAL, CONTACTS, PUBLIC }
@@ -21,14 +24,14 @@ public record ProfileDetails(String description, String status, byte[] avatar,
 
     @Override public boolean equals(Object other){
         return other instanceof ProfileDetails value
-                && java.util.Objects.equals(description,value.description)
-                && java.util.Objects.equals(status,value.status)
-                && java.util.Arrays.equals(avatar,value.avatar)
+                && Objects.equals(description,value.description)
+                && Objects.equals(status,value.status)
+                && Arrays.equals(avatar,value.avatar)
                 && visibility==value.visibility&&revision==value.revision;
     }
 
     @Override public int hashCode(){
-        return 31*java.util.Objects.hash(description,status,visibility,revision)+java.util.Arrays.hashCode(avatar);
+        return 31*Objects.hash(description,status,visibility,revision)+Arrays.hashCode(avatar);
     }
 
     public static ProfileDetails defaults() {

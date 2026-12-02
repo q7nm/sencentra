@@ -12,7 +12,10 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
@@ -36,7 +39,7 @@ final class GlobalSearchPage {
     private final PeerAvatarCache avatars=new PeerAvatarCache(80);
     private final Box header=new Box(Orientation.HORIZONTAL,6),root=new Box(Orientation.VERTICAL,8);
     private final Stack pages=new Stack();
-    private final java.util.Map<Scope,ResultPane> panes=new java.util.LinkedHashMap<>();
+    private final Map<Scope,ResultPane> panes=new LinkedHashMap<>();
     private static final class ResultPane {
         final Box root=new Box(Orientation.VERTICAL,8),rows=new Box(Orientation.VERTICAL,4);
         final Label status=new Label("Search messages or contacts");
@@ -115,7 +118,7 @@ final class GlobalSearchPage {
 
     void open(String targetPeer){
         if(conversationOnly&&targetPeer==null)return;
-        if(!open||!java.util.Objects.equals(peer,targetPeer)){
+        if(!open||!Objects.equals(peer,targetPeer)){
             open=false;peer=targetPeer;query.setText("");open=true;
             scope=Scope.MESSAGES;pages.setVisibleChildName(scope.name());updateTabs();restart();
         }
@@ -142,7 +145,7 @@ final class GlobalSearchPage {
         UiUpdates.css(contacts,"spark-selected",scope==Scope.CONTACTS);
     }
 
-    private ResultPane pane(){return java.util.Objects.requireNonNull(panes.get(scope));}
+    private ResultPane pane(){return Objects.requireNonNull(panes.get(scope));}
 
     private void clearResults(){
         ResultPane pane=pane();

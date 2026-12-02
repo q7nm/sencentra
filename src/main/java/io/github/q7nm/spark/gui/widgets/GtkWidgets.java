@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.gui.widgets;
 import org.gnome.gtk.*;
+import org.gnome.pango.WrapMode;
+import java.util.Objects;
 import org.gnome.gdk.Texture;
 import java.lang.foreign.Arena;
 import java.util.Arrays;
@@ -10,7 +12,7 @@ public final class GtkWidgets {
         Label label = new Label(text == null ? "" : text);
         label.setHalign(Align.START);
         label.setWrap(true);
-        label.setWrapMode(org.gnome.pango.WrapMode.WORD_CHAR);
+        label.setWrapMode(WrapMode.WORD_CHAR);
         label.setMaxWidthChars(58);
         return label;
     }
@@ -105,7 +107,7 @@ public final class GtkWidgets {
 
     public static DropDown choices(String... options) {
         StringList model=new StringList();
-        for(String option:options) model.append(java.util.Objects.requireNonNull(option));
+        for(String option:options) model.append(Objects.requireNonNull(option));
         return new DropDown(model,null);
     }
 

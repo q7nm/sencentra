@@ -10,8 +10,10 @@ import io.github.q7nm.spark.protocol.payload.handshake.HelloPayload;
 
 import io.github.q7nm.spark.storage.directory.PeerStorage;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.LinkedHashMap;
@@ -32,7 +34,7 @@ public class EndToEndHandshakeService {
     private final ConcurrentHashMap<String, E2EHandshakeState> handshakes;
     private final ConcurrentHashMap<String, PendingSession> pendingSessions;
     private final Map<String, SessionKeys> sessions;
-    private final Map<String, Long> handshakeDeadlines = new java.util.HashMap<>();
+    private final Map<String, Long> handshakeDeadlines = new HashMap<>();
 
     public EndToEndHandshakeService(
             NodeIdentity localIdentity,
@@ -56,7 +58,7 @@ public class EndToEndHandshakeService {
         this.authService = authService;
         this.keyAgreementService = keyAgreementService;
         this.keyConfirmationService = keyConfirmationService;
-        this.peerStorage = java.util.Objects.requireNonNull(peerStorage);
+        this.peerStorage = Objects.requireNonNull(peerStorage);
 
         this.handshakes = new ConcurrentHashMap<>();
         this.pendingSessions = new ConcurrentHashMap<>();
@@ -64,7 +66,7 @@ public class EndToEndHandshakeService {
     }
 
     public void setPeerChangeHandler(Runnable handler) {
-        this.peerChangeHandler = java.util.Objects.requireNonNull(handler);
+        this.peerChangeHandler = Objects.requireNonNull(handler);
     }
 
     private void rememberPeer(E2EHandshakeState state) throws SQLException {
@@ -324,7 +326,7 @@ public class EndToEndHandshakeService {
         long now = System.nanoTime();
         var expired = handshakeDeadlines.entrySet().stream()
                 .filter(entry -> now - entry.getValue() >= 0)
-                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getKey()).toList();
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).toList();
         expired.forEach(this::abortHandshake);
     }
 

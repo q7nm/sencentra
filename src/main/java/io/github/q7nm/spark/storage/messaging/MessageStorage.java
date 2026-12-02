@@ -1,18 +1,20 @@
 package io.github.q7nm.spark.storage.messaging;
-
+import io.github.q7nm.spark.protocol.payload.files.FileControl;
 import io.github.q7nm.spark.storage.DatabaseManager;
-
+import io.github.q7nm.spark.files.crypto.FileManifest;
+import io.github.q7nm.spark.files.model.FileOffer;
+import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.config.NetworkLimits;
 
+import java.io.InterruptedIOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 public class MessageStorage {
 
@@ -120,14 +122,14 @@ public class MessageStorage {
     }
 
     public record FileOfferRow(String transferId, String sourceId, String destinationId,
-            io.github.q7nm.spark.files.model.FileOffer.State state, long sourceRevision, long destinationRevision,
+            FileOffer.State state, long sourceRevision, long destinationRevision,
             boolean sourcePaused, boolean destinationPaused, boolean delivered) {
         public boolean paused() { return sourcePaused || destinationPaused; }
     }
 
-    public static final long FILE_OFFER_TTL = java.util.concurrent.TimeUnit.DAYS.toMillis(7);
-    public static final long FILE_IDLE_TTL = java.util.concurrent.TimeUnit.DAYS.toMillis(30);
-    public static final long FILE_TERMINAL_TTL = java.util.concurrent.TimeUnit.DAYS.toMillis(30);
+    public static final long FILE_OFFER_TTL = TimeUnit.DAYS.toMillis(7);
+    public static final long FILE_IDLE_TTL = TimeUnit.DAYS.toMillis(30);
+    public static final long FILE_TERMINAL_TTL = TimeUnit.DAYS.toMillis(30);
 
     public boolean recordFileOffer(Message message) throws SQLException {
         return recordFileOffer(message, message.createdAt());
@@ -172,7 +174,7 @@ public class MessageStorage {
             insert.setString(1,id);
             insert.setString(2,message.sourceId());
             insert.setString(3,message.destinationId());
-            insert.setLong(4,now+FILE_OFFER_TTL+java.util.concurrent.TimeUnit.DAYS.toMillis(1));
+            insert.setLong(4,now+FILE_OFFER_TTL+TimeUnit.DAYS.toMillis(1));
             insert.setInt(5,MAX_PENDING_DELETIONS);
             insert.setString(6,message.sourceId());
             insert.setInt(7,MAX_PENDING_DELETIONS_PER_PEER);
@@ -185,7 +187,7 @@ public class MessageStorage {
             throw new IllegalArgumentException("Invalid encrypted attachment metadata");
         long now = message.createdAt();
         boolean expired = manifestCreatedAt <= now - FILE_OFFER_TTL;
-        if (manifestCreatedAt <= 0 || manifestCreatedAt > now + java.util.concurrent.TimeUnit.MINUTES.toMillis(5)
+        if (manifestCreatedAt <= 0 || manifestCreatedAt > now + TimeUnit.MINUTES.toMillis(5)
                 || (expired && "QUEUED".equals(message.status()))) {
             throw new IllegalArgumentException("Invalid file offer lifetime");
         }
@@ -346,17 +348,17 @@ public class MessageStorage {
     }
 
     public boolean recordFileLifecycle(Message message, String id,
-            io.github.q7nm.spark.protocol.payload.files.FileControl.Type type, long revision) throws SQLException {
+            FileControl.Type type, long revision) throws SQLException {
         return recordFileLifecycle(message,id,type,revision,false);
     }
 
     public boolean recordFileLifecycle(Message message, String id,
-            io.github.q7nm.spark.protocol.payload.files.FileControl.Type type, long revision,
+            FileControl.Type type, long revision,
             boolean eraseLocalMessage) throws SQLException {
         if (eraseLocalMessage && (!"QUEUED".equals(message.status())
-                || type!=io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL))
+                || type!=FileControl.Type.CANCEL))
             throw new IllegalArgumentException("Invalid local cancellation");
-        if (!message.control() || !io.github.q7nm.spark.protocol.payload.files.FileControl.isLifecycle(type)
+        if (!message.control() || !FileControl.isLifecycle(type)
                 || revision <= 0 || !("QUEUED".equals(message.status()) || "RECEIVED".equals(message.status()))) {
             throw new IllegalArgumentException("Invalid file lifecycle message");
         }
@@ -384,7 +386,7 @@ public class MessageStorage {
                         connection.commit();
                         return true;
                     }
-                    if (!outgoing && type==io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL) {
+                    if (!outgoing && type==FileControl.Type.CANCEL) {
                         try (var query=connection.prepareStatement("SELECT 1 FROM messages WHERE message_id=?")) {
                             query.setString(1,id);
                             try (var known=query.executeQuery()) {
@@ -401,13 +403,13 @@ public class MessageStorage {
                 boolean destination = row.destinationId().equals(message.sourceId()) && row.sourceId().equals(message.destinationId());
                 if (!source && !destination) throw new SecurityException("Foreign file lifecycle");
                 long previous = source ? row.sourceRevision() : row.destinationRevision();
-                boolean cancel = type == io.github.q7nm.spark.protocol.payload.files.FileControl.Type.CANCEL;
-                boolean pause = type == io.github.q7nm.spark.protocol.payload.files.FileControl.Type.PAUSE;
-                boolean terminal = row.delivered() || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.CANCELLED
-                        || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.REJECTED
-                        || row.state() == io.github.q7nm.spark.files.model.FileOffer.State.EXPIRED;
+                boolean cancel = type == FileControl.Type.CANCEL;
+                boolean pause = type == FileControl.Type.PAUSE;
+                boolean terminal = row.delivered() || row.state() == FileOffer.State.CANCELLED
+                        || row.state() == FileOffer.State.REJECTED
+                        || row.state() == FileOffer.State.EXPIRED;
                 if (outgoing && (terminal || revision != previous + 1
-                        || (!cancel && row.state() != io.github.q7nm.spark.files.model.FileOffer.State.ACCEPTED))) {
+                        || (!cancel && row.state() != FileOffer.State.ACCEPTED))) {
                     throw new IllegalStateException("File lifecycle no longer applicable");
                 }
                 if (!terminal && (cancel || revision > previous)) {
@@ -656,7 +658,7 @@ public class MessageStorage {
 
     private FileOfferRow mapFileOffer(ResultSet result) throws SQLException {
         return new FileOfferRow(result.getString(1), result.getString(2), result.getString(3),
-                io.github.q7nm.spark.files.model.FileOffer.State.valueOf(result.getString(4)),
+                FileOffer.State.valueOf(result.getString(4)),
                 result.getLong(5), result.getLong(6), result.getInt(7)!=0, result.getInt(8)!=0, result.getInt(9)!=0);
     }
 
@@ -668,7 +670,7 @@ public class MessageStorage {
         @Override public byte[] metadata() { return metadata.clone(); }
         public boolean paused() { return sourcePaused || destinationPaused; }
 
-        public long confirmedBytes(io.github.q7nm.spark.files.crypto.FileManifest manifest, boolean outgoing) {
+        public long confirmedBytes(FileManifest manifest, boolean outgoing) {
             if (!manifest.sourceId().equals(sourceId) || !manifest.destinationId().equals(destinationId))
                 throw new IllegalArgumentException("Invalid attachment participants");
             if (delivered) return manifest.size();
@@ -679,7 +681,7 @@ public class MessageStorage {
                 return receivedBytes;
             }
             int chunks=manifest.chunkCount();
-            int chunkBytes=io.github.q7nm.spark.files.crypto.FileManifest.CHUNK_BYTES;
+            int chunkBytes=FileManifest.CHUNK_BYTES;
             if(prefix<0 || prefix>chunks || selectiveCount<0 || selectiveCount>chunks-prefix
                     || (selectiveCount==0 && selectiveLast!=-1)
                     || (selectiveCount>0 && (selectiveLast<prefix || selectiveLast>=chunks)))
@@ -807,7 +809,7 @@ public class MessageStorage {
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     if (Thread.currentThread().isInterrupted())
-                        throw new java.io.InterruptedIOException("History export interrupted");
+                        throw new InterruptedIOException("History export interrupted");
                     visitor.accept(new SearchRow(rows.getString(1),rows.getString(2),rows.getString(3),
                             rows.getLong(4),rows.getString(5),rows.getBytes(6),rows.getBytes(7),
                             rows.getLong(8),rows.getBytes(9)));
@@ -817,7 +819,7 @@ public class MessageStorage {
     }
 
     public List<SearchRow> findSearchRows(String localId, String peerId,
-            io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before, int limit)
+            HistorySearchPage.Cursor before, int limit)
             throws SQLException {
         if (limit < 1 || limit > 32) throw new IllegalArgumentException("Invalid search batch");
         String sql = """
@@ -894,7 +896,7 @@ public class MessageStorage {
         return messages;
     }
 
-    public java.util.OptionalInt historyOffset(String localId, String peerId, String messageId) throws SQLException {
+    public OptionalInt historyOffset(String localId, String peerId, String messageId) throws SQLException {
         try (var connection = databaseManager.getConnection();
                 var query = connection.prepareStatement("""
                         SELECT COUNT(*) FROM messages newer
@@ -922,8 +924,8 @@ public class MessageStorage {
             try (var result = query.executeQuery()) {
                 result.next();
                 long count = result.getLong(1);
-                return count == 0 ? java.util.OptionalInt.empty()
-                        : java.util.OptionalInt.of(Math.toIntExact(count - 1));
+                return count == 0 ? OptionalInt.empty()
+                        : OptionalInt.of(Math.toIntExact(count - 1));
             }
         }
     }
@@ -955,7 +957,7 @@ public class MessageStorage {
     }
 
     public void setConversationState(String localId,String peer,ConversationState state) throws SQLException {
-        java.util.Objects.requireNonNull(state);
+        Objects.requireNonNull(state);
         try(var connection=databaseManager.getConnection()) {
             if(state==ConversationState.NORMAL) {
                 try(var q=connection.prepareStatement("DELETE FROM settings WHERE setting_key=?")) {
@@ -1404,14 +1406,14 @@ public class MessageStorage {
 
     public Optional<Message> findNextPending(String sourceId, long now)
             throws SQLException {
-        return findNextPending(sourceId, now, java.util.Set.of());
+        return findNextPending(sourceId, now, Set.of());
     }
 
     public Optional<Message> findNextPending(String sourceId, long now,
-            java.util.Set<String> excludedRecipients) throws SQLException {
+            Set<String> excludedRecipients) throws SQLException {
         var excluded = List.copyOf(excludedRecipients);
         String exclusion = excluded.isEmpty() ? "" : " AND destination_id NOT IN ("
-                + String.join(",", java.util.Collections.nCopies(excluded.size(), "?")) + ")\n";
+                + String.join(",", Collections.nCopies(excluded.size(), "?")) + ")\n";
         String sql = """
                 SELECT message_id, source_id, destination_id,
                        encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible

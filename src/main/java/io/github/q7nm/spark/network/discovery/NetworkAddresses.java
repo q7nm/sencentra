@@ -5,9 +5,7 @@ import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.net.UnknownHostException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
+import java.util.*;
 
 public final class NetworkAddresses {
 
@@ -29,7 +27,7 @@ public final class NetworkAddresses {
     }
 
     public static List<InetAddress> resolve(String host) throws UnknownHostException {
-        return java.util.Arrays.stream(InetAddress.getAllByName(normalizeHost(host)))
+        return Arrays.stream(InetAddress.getAllByName(normalizeHost(host)))
                 .sorted(Comparator.comparingInt(address -> address instanceof Inet6Address ? 0 : 1))
                 .toList();
     }
@@ -67,7 +65,7 @@ public final class NetworkAddresses {
         List<String> ipv6 = addresses.stream().filter(Inet6Address.class::isInstance)
                 .map(NetworkAddresses::unscoped).distinct().sorted().toList();
         List<String> ipv4 = addresses.stream().filter(address -> !(address instanceof Inet6Address))
-                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).getHostAddress()).distinct().sorted().toList();
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getHostAddress()).distinct().sorted().toList();
         List<String> selected = new ArrayList<>();
         for (int i = 0; i < Math.max(ipv6.size(), ipv4.size()) && selected.size() < 8; i++) {
             if (i < ipv6.size()) selected.add(ipv6.get(i));

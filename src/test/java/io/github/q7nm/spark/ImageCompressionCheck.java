@@ -10,8 +10,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.zip.CRC32;
@@ -96,8 +98,8 @@ public final class ImageCompressionCheck {
             Files.write(oversized,invalid);
             reject(oversized);
             Path huge=dir.resolve("too-big.jpg");
-            try(var channel=java.nio.channels.FileChannel.open(huge,java.nio.file.StandardOpenOption.CREATE_NEW,
-                    java.nio.file.StandardOpenOption.WRITE)) {
+            try(var channel=FileChannel.open(huge,StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE)) {
                 channel.position(ImageCompression.MAX_INPUT_BYTES);
                 channel.write(ByteBuffer.wrap(new byte[]{1}));
             }

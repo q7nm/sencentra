@@ -1,5 +1,14 @@
 package io.github.q7nm.spark.gui.notifications;
 
+import io.github.q7nm.spark.app.notifications.NotificationNotice;
+import io.github.q7nm.spark.files.image.ImageCompression;
+import io.github.q7nm.spark.gui.widgets.AvatarImages;
+
+import java.io.ByteArrayInputStream;
+import java.util.Arrays;
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+
 public final class DesktopNotificationCheck {
     private static void check(boolean value,String message) {
         if(!value)throw new AssertionError(message);
@@ -8,26 +17,26 @@ public final class DesktopNotificationCheck {
         check(DesktopNotifications.senderTitle("Alice","a".repeat(64)).equals("Alice"),"Sender title");
         check(DesktopNotifications.senderTitle("a".repeat(64),"a".repeat(64)).equals("Unknown sender"),"Raw ID leaked");
         check(DesktopNotifications.senderTitle(null,"a".repeat(64)).equals("Unknown sender"),"Unknown sender");
-        check(io.github.q7nm.spark.gui.widgets.AvatarImages.initial("алексей").equals("А"),"Cyrillic initial");
-        check(io.github.q7nm.spark.gui.widgets.AvatarImages.initial(null).equals("?"),"Missing initial");
-        byte[] fallback=io.github.q7nm.spark.gui.widgets.AvatarImages.render(null,"Alice","peer-a");
-        byte[] repeated=io.github.q7nm.spark.gui.widgets.AvatarImages.render(null,"Alice","peer-a");
-        check(java.util.Arrays.equals(fallback,repeated),"Stable generated avatar");
-        io.github.q7nm.spark.files.image.ImageCompression.validateProfileAvatar(fallback);
+        check(AvatarImages.initial("алексей").equals("А"),"Cyrillic initial");
+        check(AvatarImages.initial(null).equals("?"),"Missing initial");
+        byte[] fallback=AvatarImages.render(null,"Alice","peer-a");
+        byte[] repeated=AvatarImages.render(null,"Alice","peer-a");
+        check(Arrays.equals(fallback,repeated),"Stable generated avatar");
+        ImageCompression.validateProfileAvatar(fallback);
         checkRound(fallback);
-        byte[] photo=io.github.q7nm.spark.gui.widgets.AvatarImages.render(fallback,"Bob","peer-b");
+        byte[] photo=AvatarImages.render(fallback,"Bob","peer-b");
         checkRound(photo);
-        byte[] malformed=io.github.q7nm.spark.gui.widgets.AvatarImages.render(new byte[]{1,2,3},"Alice","peer-a");
-        check(java.util.Arrays.equals(fallback,malformed),"Invalid photo fallback");
+        byte[] malformed=AvatarImages.render(new byte[]{1,2,3},"Alice","peer-a");
+        check(Arrays.equals(fallback,malformed),"Invalid photo fallback");
         byte[] pcm=NotificationSound.chime();
         check(pcm.length==5760,"Bounded sound length");
-        check(pcm[0]==0 && pcm[1]==0 && !java.util.Arrays.equals(pcm,new byte[pcm.length]),"Sound contains signal");
+        check(pcm[0]==0 && pcm[1]==0 && !Arrays.equals(pcm,new byte[pcm.length]),"Sound contains signal");
         check(DesktopNotifications.platform("Windows 11").equals("windows"),"Windows backend");
         check(DesktopNotifications.platform("Mac OS X").equals("mac"),"macOS backend");
         check(DesktopNotifications.platform("Darwin").equals("mac"),"Darwin not Windows");
         check(DesktopNotifications.platform("Linux").equals("linux"),"Linux backend");
-        var notice=new io.github.q7nm.spark.app.notifications.NotificationNotice("a".repeat(64),"photo",
-                io.github.q7nm.spark.app.notifications.NotificationNotice.Kind.FILE_OFFER,"Photo · Vacation",false);
+        var notice=new NotificationNotice("a".repeat(64),"photo",
+                NotificationNotice.Kind.FILE_OFFER,"Photo · Vacation",false);
         check(DesktopNotifications.notificationBody(notice,true,"New attachment").equals("Photo · Vacation"),"Photo body duplicated type");
         check(DesktopNotifications.notificationBody(notice,false,"New attachment").equals("New attachment"),"Disabled preview exposed text");
         check(DesktopNotifications.clean("x\n\u001by").equals("x  y"),"control stripping");
@@ -37,8 +46,8 @@ public final class DesktopNotificationCheck {
     }
 
     private static void checkRound(byte[] png) throws Exception {
-        try(var stream=new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(png))) {
-            var reader=javax.imageio.ImageIO.getImageReaders(stream).next();
+        try(var stream=new MemoryCacheImageInputStream(new ByteArrayInputStream(png))) {
+            var reader=ImageIO.getImageReaders(stream).next();
             try {
                 reader.setInput(stream,true,true);
                 var image=reader.read(0);

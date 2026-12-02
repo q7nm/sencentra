@@ -6,21 +6,8 @@ import io.github.q7nm.spark.config.NetworkLimits;
 import io.github.q7nm.spark.identity.NodeIdentity;
 
 import java.io.IOException;
-import java.net.DatagramPacket;
-import java.net.Inet4Address;
-import java.net.Inet6Address;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.InterfaceAddress;
-import java.net.MulticastSocket;
-import java.net.NetworkInterface;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.net.*;
+import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -116,7 +103,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             long now = System.currentTimeMillis();
             return run.peers.values().stream()
                     .filter(peer -> now - peer.seenAt() <= LanBeacon.MAX_AGE_MILLIS)
-                    .sorted(Comparator.comparing((LanPeer nonnullValue) -> java.util.Objects.requireNonNull(nonnullValue).nodeId())
+                    .sorted(Comparator.comparing((LanPeer nonnullValue) -> Objects.requireNonNull(nonnullValue).nodeId())
                             .thenComparingInt(peer -> NetworkAddresses.familyPriority(peer.host())))
                     .toList();
         }
@@ -293,7 +280,7 @@ public final class LanDiscoveryService implements AutoCloseable {
     }
 
     private static InetAddress onLinkSource(InetAddress source, List<Membership> memberships)
-            throws java.net.UnknownHostException {
+            throws UnknownHostException {
         if (source.isAnyLocalAddress() || source.isMulticastAddress() || source.isLoopbackAddress()) {
             return null;
         }

@@ -1,5 +1,6 @@
 package io.github.q7nm.spark.gui.chat;
 
+import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.GtkWidgets;
 import org.gnome.gtk.*;
@@ -15,7 +16,7 @@ final class DeleteDialog {
         dialog.setTransientFor(parent);dialog.setModal(true);
         dialog.setDestroyWithParent(true);dialog.setResizable(false);
         dialog.setDefaultSize(400,-1);
-        io.github.q7nm.spark.gui.widgets.FormFields.install(dialog);
+        FormFields.install(dialog);
         Box body=new Box(Orientation.VERTICAL,14);
         body.addCssClass("spark-dialog");
         body.setMarginStart(20);body.setMarginEnd(20);body.setMarginTop(20);body.setMarginBottom(20);

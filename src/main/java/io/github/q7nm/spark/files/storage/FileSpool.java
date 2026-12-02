@@ -3,6 +3,8 @@ package io.github.q7nm.spark.files.storage;
 import io.github.q7nm.spark.files.crypto.FileChunkCipher;
 import io.github.q7nm.spark.files.crypto.FileManifest;
 import io.github.q7nm.spark.files.crypto.FileProof;
+import io.github.q7nm.spark.files.image.ImageCompression;
+
 import java.util.List;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -702,7 +704,7 @@ public final class FileSpool implements AutoCloseable {
             var manifest = secret.manifest();
             if (!("image/png".equals(manifest.mediaType()) || "image/jpeg".equals(manifest.mediaType()))
                     || manifest.size() <= 0
-                    || manifest.size() > io.github.q7nm.spark.files.image.ImageCompression.MAX_INPUT_BYTES)
+                    || manifest.size() > ImageCompression.MAX_INPUT_BYTES)
                 throw new IOException("Unsupported preview");
             byte[] plain = new byte[(int) manifest.size()];
             try {
@@ -719,7 +721,7 @@ public final class FileSpool implements AutoCloseable {
                     }
                 };
                 streamVerified(transferId, secret, output, FileWorkProgress.NONE, Phase.VERIFYING);
-                return io.github.q7nm.spark.files.image.ImageCompression.preview(plain,maxEdge);
+                return ImageCompression.preview(plain,maxEdge);
             } finally { Arrays.fill(plain, (byte) 0); }
         }
     }

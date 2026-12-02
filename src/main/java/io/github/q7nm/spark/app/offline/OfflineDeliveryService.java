@@ -2,6 +2,7 @@ package io.github.q7nm.spark.app.offline;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.messaging.model.MessageContent;
 import io.github.q7nm.spark.network.relay.RelayUploadService;
 import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.peer.PeerManager;
@@ -15,6 +16,7 @@ import io.github.q7nm.spark.storage.offline.OfflinePlacementStorage.State;
 import io.github.q7nm.spark.storage.relay.RelayStorage;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +29,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 public final class OfflineDeliveryService {
 
@@ -47,9 +51,9 @@ public final class OfflineDeliveryService {
     private final HistoryEncryptionService history;
     private final OfflinePlacementStorage placements;
     private final ObjectMapper mapper;
-    private volatile java.util.function.Predicate<String> relayAllowed=id->true;
+    private volatile Predicate<String> relayAllowed=id->true;
 
-    public void setRelayAllowed(java.util.function.Predicate<String> policy) { relayAllowed=Objects.requireNonNull(policy); }
+    public void setRelayAllowed(Predicate<String> policy) { relayAllowed=Objects.requireNonNull(policy); }
 
     public OfflineDeliveryService(String localId, PeerManager peers, StorageCapacityService capacity,
             OfflineEncryptionService encryption, OfflineKeyStorage keys,
@@ -92,7 +96,7 @@ public final class OfflineDeliveryService {
         byte[] serialized;
         try {
             plaintext = history.decrypt(localPayload, message.messageId(), localId, message.destinationId());
-            if(!message.control())io.github.q7nm.spark.messaging.model.MessageContent.normalizeStoredForward(plaintext);
+            if(!message.control())MessageContent.normalizeStoredForward(plaintext);
             var envelope = encryption.encrypt(message.messageId(), message.destinationId(),
                     message.createdAt(), plaintext, recipient.get());
             serialized = mapper.writeValueAsBytes(envelope);
@@ -167,7 +171,7 @@ public final class OfflineDeliveryService {
         return Optional.empty();
     }
 
-    public Optional<Placement> findActivePlacement(String messageId) throws java.sql.SQLException {
+    public Optional<Placement> findActivePlacement(String messageId) throws SQLException {
         return placements.findActive(messageId, System.currentTimeMillis());
     }
 
@@ -187,11 +191,11 @@ public final class OfflineDeliveryService {
         } catch (ExecutionException | TimeoutException ignored) {
         }
 
-        return queries.stream().filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).isDone())
+        return queries.stream().filter(nonnullValue -> Objects.requireNonNull(nonnullValue).isDone())
                 .filter(future -> !future.isCompletedExceptionally() && !future.isCancelled())
                 .<Candidate>map(future -> future.getNow(null)).filter(Objects::nonNull)
                 .sorted(Comparator.comparingLong((Candidate c) -> c.capacity().availableBytes()).reversed())
-                .collect(java.util.stream.Collectors.<Candidate>toUnmodifiableList());
+                .collect(Collectors.<Candidate>toUnmodifiableList());
     }
 
     private boolean cancel(String messageId, String relayId, String reservationId) throws Exception {

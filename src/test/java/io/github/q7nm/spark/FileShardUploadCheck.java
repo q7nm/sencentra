@@ -23,6 +23,7 @@ import io.github.q7nm.spark.storage.relay.RelayStorage;
 import java.nio.file.Files;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -48,7 +49,7 @@ public final class FileShardUploadCheck {
             var placements = new FileShardPlacementStorage(senderDb);
             var source = root.resolve("file.bin");
             byte[] original = new byte[FileManifest.CHUNK_BYTES + 17];
-            new java.security.SecureRandom().nextBytes(original);
+            new SecureRandom().nextBytes(original);
             Files.write(source, original);
             try (var vault = new VaultManager(root.resolve("vault.bin"));
                     var senderConnections = new ConnectionManager();

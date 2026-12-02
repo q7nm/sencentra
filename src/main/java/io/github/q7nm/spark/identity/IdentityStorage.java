@@ -19,7 +19,10 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
+import java.security.KeyPair;
 import java.security.MessageDigest;
+import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
@@ -191,7 +194,7 @@ public final class IdentityStorage {
 
             return new NodeIdentity(
                     calculateNodeId(publicKeyBytes),
-                    new java.security.KeyPair(publicKey, privateKey));
+                    new KeyPair(publicKey, privateKey));
 
         } finally {
             Arrays.fill(encryptedPrivateKey, (byte) 0);
@@ -223,8 +226,8 @@ public final class IdentityStorage {
     }
 
     private void verifyKeyPair(
-            java.security.PublicKey publicKey,
-            java.security.PrivateKey privateKey) throws GeneralSecurityException {
+            PublicKey publicKey,
+            PrivateKey privateKey) throws GeneralSecurityException {
 
         byte[] challenge = new byte[32];
         byte[] signatureBytes = null;
