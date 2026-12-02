@@ -285,6 +285,7 @@ final class ChatSidebar {
                     border: 2px solid @window_bg_color;
                     border-radius: 999px;
                     min-width: 9px; min-height: 9px;
+                    padding: 0; margin: 0;
                 }
                 .spark-chat-sidebar entry { border-radius: 8px; padding: 5px 8px; }
                 """);

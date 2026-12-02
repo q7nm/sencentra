@@ -25,7 +25,7 @@ import java.util.function.Consumer;
 final class SidebarRow {
     final Button button=new Button();
     private final AvatarView avatar=new AvatarView(44);
-    private final Label connectionDot=new Label("");
+    private final Box connectionDot=new Box(Orientation.HORIZONTAL,0);
     private final boolean contact;
     final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
     final Image pin=SparkIcons.create(SparkIcons.Kind.PIN,14);

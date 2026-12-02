@@ -2,13 +2,31 @@ package io.github.q7nm.spark.gui.dialogs;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.profile.ProfileDetails;
-import io.github.q7nm.spark.gui.widgets.*;
-import org.gnome.gtk.*;
+import io.github.q7nm.spark.gui.widgets.AvatarImages;
+import io.github.q7nm.spark.gui.widgets.AvatarView;
+import io.github.q7nm.spark.gui.widgets.FormFields;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.FileDialog;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.TextView;
 import java.net.URI;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
-import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.copyableLabel;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.scroll;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.text;
 
 final class ProfileEditor {
     private record Self(String name,ProfileDetails details,byte[] image){}
@@ -26,7 +44,6 @@ final class ProfileEditor {
     void show(){
         FormFields.install(panel.window);
         panel.window.setDefaultSize(460,620);
-        // The viewport reaches the window edge. Only its content is inset.
         panel.body.setMarginStart(0);panel.body.setMarginEnd(0);
         panel.body.setMarginTop(0);panel.body.setMarginBottom(0);
         panel.body.setVexpand(true);
@@ -145,8 +162,11 @@ final class ProfileEditor {
                         ||previous.visibility()!=desired.visibility())
                     runtime.getProfileService().updateText(desired.description(),desired.status(),desired.visibility());
                 if(!Objects.equals(before.name(),newName.isEmpty()?null:newName))runtime.setProfileName(newName);
-                return read();
-            },saved->accept(saved,"Profile saved."));
+                return null;
+            },saved->{
+                changed.run();
+                panel.close();
+            });
         };
         save.onClicked(submit::run);name.onActivate(submit::run);status.onActivate(submit::run);
         panel.window.setDefaultWidget(save);
