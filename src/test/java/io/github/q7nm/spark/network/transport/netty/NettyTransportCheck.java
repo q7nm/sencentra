@@ -9,6 +9,8 @@ import io.github.q7nm.spark.protocol.PacketType;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -24,7 +26,27 @@ public final class NettyTransportCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        var address = InetAddress.getLoopbackAddress();
+        checkExchange(InetAddress.getByName("127.0.0.1"));
+        var ipv6 = InetAddress.getByName("::1");
+        if (supportsBind(ipv6)) {
+            checkExchange(ipv6);
+            System.out.println("SPARK Netty IPv6 listener and dialer checks passed");
+        } else {
+            System.out.println("SPARK Netty IPv6 check skipped: IPv6 loopback unavailable");
+        }
+        System.out.println("SPARK Netty listener, dialer, endpoint filtering and shutdown checks passed");
+    }
+
+    private static boolean supportsBind(InetAddress address) {
+        try (var socket = new ServerSocket()) {
+            socket.bind(new InetSocketAddress(address, 0));
+            return true;
+        } catch (IOException unavailable) {
+            return false;
+        }
+    }
+
+    private static void checkExchange(InetAddress address) throws Exception {
         var codec = new FrameCodec(new NetworkStatistics());
         var errors = new LinkedBlockingQueue<Throwable>();
         var incoming = new LinkedBlockingQueue<PeerConnection>();
@@ -58,8 +80,17 @@ public final class NettyTransportCheck {
                     check(packet("client").equals(atServer.poll(5, TimeUnit.SECONDS)), "Server receive");
                     inbound.send(packet("server"));
                     check(packet("server").equals(atClient.poll(5, TimeUnit.SECONDS)), "Client receive");
+                }
+            }
+            try (var reconnected = client.connect(address.getHostAddress(), server.getPort())) {
+                var inbound = incoming.poll(5, TimeUnit.SECONDS);
+                check(inbound != null, "Reconnection not accepted");
+                try (inbound) {
+                    reconnected.send(packet("reconnected"));
+                    check(packet("reconnected").equals(atServer.poll(5, TimeUnit.SECONDS)),
+                            "Reconnection did not transfer data");
                     client.close();
-                    check(outbound.isClosed() && !client.isRunning(), "Client transport did not close");
+                    check(reconnected.isClosed() && !client.isRunning(), "Client transport did not close");
                 }
             }
             try {
@@ -70,6 +101,5 @@ public final class NettyTransportCheck {
             check(!server.isRunning(), "Server transport did not close");
         }
         check(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
-        System.out.println("SPARK Netty listener, dialer, endpoint filtering and shutdown checks passed");
     }
 }
