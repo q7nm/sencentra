@@ -90,6 +90,10 @@ public final class NettyPeerConnection implements PeerConnection {
         }
     }
 
+    io.netty.util.concurrent.Future<?> terminationFuture() {
+        return worker.terminationFuture();
+    }
+
     @Override public boolean isOutbound() { return outbound; }
     @Override public InetAddress remoteIpAddress() { return remoteAddress().getAddress(); }
     @Override public InetSocketAddress remoteAddress() { return channel.remoteAddress(); }
