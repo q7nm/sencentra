@@ -133,10 +133,6 @@ public final class NettyTransport implements TransportListener, TransportDialer 
             connection = new NettyPeerConnection(channel, codec, packetHandler, errorHandler, outbound);
             NettyPeerConnection tracked = connection;
             peers.add(tracked);
-            tracked.terminationFuture().addListener(done -> {
-                peers.remove(tracked);
-                slots.release();
-            });
             if (closed || !tracked.isOpen()) throw new IOException("Transport or connection closed");
             handler.accept(tracked);
             tracked.start();
@@ -149,6 +145,14 @@ public final class NettyTransport implements TransportListener, TransportDialer 
                 slots.release();
             }
             throw failure;
+        } finally {
+            if (connection != null) {
+                NettyPeerConnection tracked = connection;
+                tracked.terminationFuture().addListener(done -> {
+                    peers.remove(tracked);
+                    slots.release();
+                });
+            }
         }
     }
 
