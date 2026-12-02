@@ -311,8 +311,6 @@ final class ChatHistory {
                 preceding=message;
             }
         }
-        if(!samePage&&peer!=null&&!Objects.equals(lastPeer,peer))
-            io.github.q7nm.spark.gui.widgets.GtkMotion.fadeIn(messages,io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
         pendingScroll = samePage ? position : 0.0;
         pendingBottom = bottom;
         long generation = ++scrollGeneration;

@@ -4,10 +4,30 @@ import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
+import org.gnome.adw.Dialog;
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.ToolbarView;
 import org.gnome.graphene.Rect;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.EventSequenceState;
+import org.gnome.gtk.GestureClick;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.TextView;
+import org.gnome.gtk.Widget;
+import org.gnome.gtk.WrapMode;
 import org.gnome.pango.EllipsizeMode;
-import java.time.*;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.lang.foreign.Arena;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
@@ -56,11 +76,21 @@ final class MessageBubble {
         }
         if(attachment!=null)bubble.append(attachment.info);
         if(message.text()!=null&&!message.text().isEmpty()){
-            Label text=label(message.text());
+            String full=message.text();
+            int end=MessageText.previewEnd(full);
+            Label text=label(end==full.length()?full:full.substring(0,end)+"…");
             text.setMaxWidthChars(52);text.setSelectable(true);text.setXalign(0);
             text.addCssClass("spark-message-text");
             selectableText=text;
             bubble.append(text);
+            if(end<full.length()){
+                var more=Button.withLabel("Read more");
+                more.addCssClass("flat");
+                more.addCssClass("accent");
+                more.setHalign(Align.START);
+                more.onClicked(()->{if(actions.available(message))showFullText(bubble,full);});
+                bubble.append(more);
+            }
         }
         Box meta=new Box(Orientation.HORIZONTAL,5);meta.setHalign(Align.END);
         Label time=new Label((message.edited()?"edited · ":"")+TIME.format(at(message)));
@@ -115,11 +145,35 @@ final class MessageBubble {
         if(attachment!=null)attachment.onMenu(menu::open);
     }
 
+    private static void showFullText(Widget parent,String text){
+        var dialog=new Dialog();
+        dialog.setTitle("Message");
+        dialog.setContentWidth(640);
+        dialog.setContentHeight(480);
+        var toolbar=new ToolbarView();
+        toolbar.addTopBar(new HeaderBar());
+        var reader=new TextView();
+        reader.setEditable(false);
+        reader.setWrapMode(WrapMode.WORD_CHAR);
+        reader.setLeftMargin(16);
+        reader.setRightMargin(16);
+        reader.setTopMargin(12);
+        reader.setBottomMargin(12);
+        reader.getBuffer().setText(text,-1);
+        var scroll=new ScrolledWindow();
+        scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        scroll.setVexpand(true);
+        scroll.setChild(reader);
+        toolbar.setContent(scroll);
+        dialog.setChild(toolbar);
+        dialog.present(parent);
+    }
+
     // File cards and quote links retain their normal single-click actions.
     private static boolean overButton(Widget node,Box line,double x,double y){
         if(!node.getVisible()||!node.getMapped())return false;
         if(node instanceof Button){
-            try(var arena=java.lang.foreign.Arena.ofConfined()){
+            try(var arena=Arena.ofConfined()){
                 var bounds=new Rect(arena);
                 return node.computeBounds(line,bounds)
                         &&x>=bounds.getX()&&y>=bounds.getY()
@@ -149,9 +203,7 @@ final class MessageBubble {
         if(message.replyToMessageId()!=null){
             String preview=original==null?"Original message not loaded":
                     original.attachment()!=null?original.attachment().fileName():Objects.toString(original.text(),"");
-            preview=preview.replace('\n',' ').replace('\r',' ');
-            if(preview.codePointCount(0,preview.length())>100)
-                preview=preview.substring(0,preview.offsetByCodePoints(0,100))+"…";
+            preview=MessageText.singleLine(preview,100);
             UiUpdates.text(quote,original==null?preview:(original.outgoing()?"You: ":"Reply: ")+preview);
         }
     }

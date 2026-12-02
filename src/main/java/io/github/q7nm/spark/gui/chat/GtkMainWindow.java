@@ -38,6 +38,10 @@ import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Paned;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Spinner;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 
 import java.util.List;
@@ -66,7 +70,9 @@ public final class GtkMainWindow {
     private final ChatSidebar sidebar = new ChatSidebar();
     private final SidebarAvatars avatars = new SidebarAvatars();
     private final GlobalSearchPage globalSearch,localSearch;
-    private final org.gnome.gtk.Stack chatHeaders=new org.gnome.gtk.Stack(),chatPages=new org.gnome.gtk.Stack();
+    private final Stack chatHeaders=new Stack(),chatPages=new Stack();
+    private final Stack chatSurface=new Stack();
+    private final Spinner chatLoading=new Spinner();
     private final ChatHeader chatHeader=new ChatHeader();
     private final Button peerDetails=chatHeader.profile;
     private final Button searchChat=chatHeader.search;
@@ -161,7 +167,7 @@ public final class GtkMainWindow {
         ChatStyle.install(window);
         Box chat = new Box(Orientation.VERTICAL, 6);
         chat.setHexpand(true);
-        chatHeaders.setTransitionType(org.gnome.gtk.StackTransitionType.CROSSFADE);
+        chatHeaders.setTransitionType(StackTransitionType.CROSSFADE);
         chatHeaders.setVhomogeneous(false);
         chatHeaders.addNamed(chatHeader.widget(),"chat");
         chatHeaders.addNamed(localSearch.header(),"search");
@@ -249,7 +255,17 @@ public final class GtkMainWindow {
             return true;
         });
         updateComposer();
-        root.setEndChild(chat);
+        chatSurface.setVexpand(true);
+        chatSurface.setHexpand(true);
+        chatSurface.setHhomogeneous(false);
+        chatSurface.setVhomogeneous(false);
+        chatSurface.setTransitionType(StackTransitionType.CROSSFADE);
+        chatSurface.addNamed(chat,"chat");
+        chatLoading.setHalign(Align.CENTER);
+        chatLoading.setValign(Align.CENTER);
+        chatSurface.addNamed(chatLoading,"loading");
+        chatSurface.setVisibleChildName("chat");
+        root.setEndChild(chatSurface);
         root.setResizeStartChild(false);
         root.setResizeEndChild(true);
         root.setShrinkStartChild(false);
@@ -385,6 +401,9 @@ public final class GtkMainWindow {
         if (!Objects.equals(selected, row.peerId())) {
             if (!saveDraft()) return;
             stopTyping();
+            chatSurface.setVisibleChildFull("loading",StackTransitionType.NONE);
+            chatLoading.setSpinning(true);
+            toasts.dismiss();
             Draft draft = drafts.remove(row.peerId());
             replyId = draft == null ? null : draft.reply();
             editId = draft == null ? null : draft.edit();
@@ -410,7 +429,13 @@ public final class GtkMainWindow {
         historyView.reset();
         historyView.renderOperations(selected,List.of(),List.of());
         refresh();
-        focusComposer();
+    }
+
+    private void showLoadedChat(){
+        if(!"loading".equals(chatSurface.getVisibleChildName()))return;
+        chatSurface.setVisibleChildFull("chat",StackTransitionType.CROSSFADE);
+        chatLoading.setSpinning(false);
+        if(!globalSearch.isOpen())restoreComposerFocus();
     }
 
     private void jumpTo(GtkPanels.Jump target) {
@@ -471,6 +496,7 @@ public final class GtkMainWindow {
                         UiUpdates.visible(status,true);
                         UiUpdates.sensitive(previous,offset > 0);
                         historyPrefetchFailed=true;
+                        showLoadedChat();
                         if(lastRequest!=null&&Objects.equals(lastRequest.peerId(),selected)){
                             historyLimit=lastRequest.historyLimit();
                         }
@@ -564,6 +590,7 @@ public final class GtkMainWindow {
         lastRequest = request();
         prioritizeProfiles(snapshot);
         updateComposer();
+        showLoadedChat();
     }
 
     private void prioritizeProfiles(Snapshot snapshot){
@@ -866,7 +893,8 @@ public final class GtkMainWindow {
 
     private void focusComposer() {
         if (!closed.get() && selected != null && !actionPending && !choosingFile && !confirmationOpen && !panels.isOpen()
-                && !localSearch.isOpen()) {
+                && !localSearch.isOpen() && window.getVisibleDialog()==null
+                && "chat".equals(chatSurface.getVisibleChildName())) {
             composer.grabFocus();
         }
     }
@@ -998,7 +1026,8 @@ public final class GtkMainWindow {
 
     private void updateConversationActivity() {
         boolean active = !closed.get() && window.isActive() && !panels.isOpen()
-                && !choosingFile && !confirmationOpen && selected != null && !localSearch.isOpen();
+                && !choosingFile && !confirmationOpen && selected != null && !localSearch.isOpen()
+                && window.getVisibleDialog()==null && "chat".equals(chatSurface.getVisibleChildName());
         boolean currentHistory = active && last != null && lastRequest != null
                 && Objects.equals(lastRequest.peerId(), selected)
                 && historyView.ready(selected)&&!historyView.scrollPending();
@@ -1017,7 +1046,8 @@ public final class GtkMainWindow {
     private void updateTyping() {
         String peer = selected;
         boolean active = peer != null && window.isActive() && !actionPending
-                && !choosingFile && !confirmationOpen && !panels.isOpen() && !localSearch.isOpen() && editId == null && lastInput != 0
+                && !choosingFile && !confirmationOpen && !panels.isOpen() && !localSearch.isOpen()
+                && window.getVisibleDialog()==null && editId == null && lastInput != 0
                 && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
         activity.updateTyping(active ? peer : null);
     }
@@ -1030,14 +1060,7 @@ public final class GtkMainWindow {
     private static String preview(ConversationMessage message) {
         if (message == null) return "";
         String text = message.attachment() != null ? "File: " + message.attachment().fileName() : message.text();
-        return shortText(text, 40);
-    }
-
-    private static String shortText(String value, int max) {
-        if (value == null) return "";
-        String clean = value.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]", " ");
-        int length = clean.codePointCount(0, clean.length());
-        return length <= max ? clean : clean.substring(0, clean.offsetByCodePoints(0, max)) + "…";
+        return MessageText.singleLine(text, 40);
     }
 
 }

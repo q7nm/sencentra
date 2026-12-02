@@ -1857,6 +1857,7 @@ def run_suites(suites, classpath):
         run_text_relay(classpath)
     if "message-copy" in suites:
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.MessageCopyCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.gui.chat.MessageTextCheck"],cwd=ROOT,check=True)
     if "conversations" in suites:
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.ConversationManagementCheck"],cwd=ROOT,check=True)
     if "privacy" in suites:
