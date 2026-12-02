@@ -54,9 +54,13 @@ public class FrameCodec {
             out.writeInt(data.length);
             out.write(data);
             out.flush();
-            statistics.frameSent(data.length + HEADER_SIZE);
+            recordSent(data.length);
         }
         return data.length + HEADER_SIZE;
+    }
+
+    public void recordSent(int payloadLength) {
+        statistics.frameSent(payloadLength + HEADER_SIZE);
     }
 
     public byte[] encodePayload(Packet packet) throws IOException {

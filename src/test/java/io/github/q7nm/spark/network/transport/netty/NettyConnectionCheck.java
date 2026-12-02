@@ -1,0 +1,129 @@
+package io.github.q7nm.spark.network.transport.netty;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
+import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.protocol.Packet;
+import io.github.q7nm.spark.protocol.PacketType;
+import io.netty.bootstrap.Bootstrap;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.ChannelOption;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
+import io.netty.channel.socket.SocketChannel;
+import io.netty.channel.socket.nio.NioSocketChannel;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+public final class NettyConnectionCheck {
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static Packet packet(String request) {
+        return new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
+                request, 0, List.of(), 0, new ObjectMapper().createObjectNode());
+    }
+
+    public static void main(String[] args) throws Exception {
+        var group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
+        var statistics = new NetworkStatistics();
+        var codec = new FrameCodec(statistics);
+        var rawCodec = new FrameCodec(new NetworkStatistics());
+        var errors = new LinkedBlockingQueue<Throwable>();
+        var received = new LinkedBlockingQueue<String>();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var closed = new CountDownLatch(1);
+        var closeCount = new AtomicInteger();
+        var reference = new AtomicReference<NettyPeerConnection>();
+
+        try (var listener = new ServerSocket(0, 8, InetAddress.getLoopbackAddress())) {
+            listener.setSoTimeout(5000);
+            var channel = (SocketChannel) new Bootstrap().group(group)
+                    .channel(NioSocketChannel.class).option(ChannelOption.AUTO_READ, false)
+                    .handler(new ChannelInboundHandlerAdapter())
+                    .connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), listener.getLocalPort()))
+                    .sync().channel();
+            try (var remote = listener.accept();
+                 var connection = new NettyPeerConnection(channel, codec, p -> {}, errors::add, true)) {
+                reference.set(connection);
+                remote.setSoTimeout(5000);
+                connection.setCloseHandler(peer -> {
+                    check(!channel.eventLoop().inEventLoop(), "Close callback on I/O loop");
+                    closeCount.incrementAndGet();
+                    closed.countDown();
+                });
+                connection.setPacketHandler(p -> {
+                    check(!channel.eventLoop().inEventLoop(), "Packet handler on I/O loop");
+                    received.add(p.requestId());
+                    if (p.requestId().equals("first")) {
+                        entered.countDown();
+                        try {
+                            check(release.await(5, TimeUnit.SECONDS), "Test worker did not resume");
+                        } catch (InterruptedException failure) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException(failure);
+                        }
+                        reference.get().markAuthenticated();
+                    }
+                });
+                connection.enableKeepAlive();
+                connection.setReadTimeoutMillis(5000);
+                check(connection.isOutbound() && connection.isOpen(), "Open connection state");
+                check(connection.remoteIpAddress().isLoopbackAddress(), "Remote address");
+                check(connection.send(packet("denied"), n -> false) == 0, "Denied send");
+                int bytes = connection.send(packet("before-start"));
+                check(rawCodec.read(remote.getInputStream()).requestId().equals("before-start"),
+                        "Send before start failed");
+                check(statistics.snapshot().sentFrames() == 1
+                        && statistics.snapshot().sentBytes() == bytes, "Write accounting");
+
+                var wire = new ByteArrayOutputStream();
+                rawCodec.write(wire, packet("first"));
+                rawCodec.write(wire, packet("second"));
+                remote.getOutputStream().write(wire.toByteArray());
+                remote.getOutputStream().flush();
+                check(!entered.await(150, TimeUnit.MILLISECONDS), "Read before start");
+                connection.start();
+                check(entered.await(5, TimeUnit.SECONDS), "First packet not processed");
+                check("first".equals(received.poll(1, TimeUnit.SECONDS)), "First packet order");
+                check(received.isEmpty(), "Second packet bypassed first handler");
+                check(channel.eventLoop().submit(() -> true).get(2, TimeUnit.SECONDS),
+                        "I/O loop blocked by packet handler");
+
+                connection.send(packet("during-handler"));
+                check(rawCodec.read(remote.getInputStream()).requestId().equals("during-handler"),
+                        "Write blocked by inbound worker");
+                release.countDown();
+                check("second".equals(received.poll(5, TimeUnit.SECONDS)), "Second packet lost");
+                check(statistics.snapshot().receivedFrames() == 2, "Read accounting");
+                check(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
+                connection.close();
+                connection.close();
+                check(closed.await(5, TimeUnit.SECONDS), "Close callback missing");
+                check(closeCount.get() == 1 && connection.isClosed(), "Close not idempotent");
+                try {
+                    connection.send(packet("closed"));
+                    throw new AssertionError("Closed connection accepted write");
+                } catch (IOException expected) {}
+            } finally {
+                release.countDown();
+                channel.close().awaitUninterruptibly(5000);
+            }
+        } finally {
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).sync();
+        }
+        System.out.println("SPARK Netty connection ordered dispatch, independent writes and close checks passed");
+    }
+}
