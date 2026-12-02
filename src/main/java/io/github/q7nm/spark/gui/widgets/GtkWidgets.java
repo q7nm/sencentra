@@ -19,6 +19,7 @@ import org.gnome.gtk.TextView;
 import org.gnome.gtk.Window;
 import org.gnome.pango.WrapMode;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import org.gnome.gdk.Texture;
 import java.lang.foreign.Arena;
 import java.util.Arrays;
@@ -63,13 +64,17 @@ public final class GtkWidgets {
     }
 
     public static void closeOnEscape(Window window) {
+        closeOnEscape(window,()->false);
+    }
+
+    public static void closeOnEscape(Window window, BooleanSupplier back) {
         EventControllerKey keys=new EventControllerKey();
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
         keys.onKeyPressed((key,code,modifiers)->{
             if(key!=0xff1b)return false;
             if(window instanceof org.gnome.adw.Window adw && adw.getVisibleDialog()!=null)return false;
             if(window instanceof org.gnome.adw.ApplicationWindow adw && adw.getVisibleDialog()!=null)return false;
-            window.close();
+            if(!back.getAsBoolean())window.close();
             return true;
         });
         window.addController(keys);

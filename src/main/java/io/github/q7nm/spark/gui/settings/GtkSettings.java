@@ -30,20 +30,18 @@ public final class GtkSettings {
         this.panel=panel;this.runtime=runtime;
         this.form=new SettingsForm(panel,runtime,changed);
     }
-    public void show() { show(false); }
-
-    public void show(boolean network) {
+    public void show() {
         clear(panel.navigation);
         sections.clear();
         Button appearance=add("Appearance",SparkIcons.Kind.APPEARANCE,new AppearanceSettingsPage(form)::show);
-        Button networkButton=add("Network",SparkIcons.Kind.NETWORK,new NetworkSettingsPage(form)::show);
+        add("Network",SparkIcons.Kind.NETWORK,new NetworkSettingsPage(form)::show);
         add("Privacy",SparkIcons.Kind.PRIVACY,new PrivacySettingsPage(form)::show);
         add("Notifications",SparkIcons.Kind.BELL,new NotificationsSettingsPage(form)::show);
         add("Relay",SparkIcons.Kind.RELAY,new RelaySettingsPage(form)::show);
         add("Files and storage",SparkIcons.Kind.STORAGE,new StorageSettingsPage(form)::show);
         add("Backups",SparkIcons.Kind.BACKUP,()->new BackupSettingsPage(panel,runtime).show());
         add("Security",SparkIcons.Kind.SECURITY,new SecuritySettingsPage(form)::show);
-        select(network?networkButton:appearance);
+        select(appearance);
     }
     private Button add(String title,SparkIcons.Kind kind,Runnable page) {
 

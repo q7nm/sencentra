@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 public final class GtkPanels {
@@ -49,8 +50,12 @@ public final class GtkPanels {
     }
 
     private Panel open(String title,boolean settings,boolean compact) {
+        return open(title,settings,compact,false);
+    }
+
+    private Panel open(String title,boolean settings,boolean compact,boolean chatNavigation) {
         if (active != null) { active.window.present(); return null; }
-        active = new Panel(title,settings,compact);
+        active = new Panel(title,settings,compact,chatNavigation);
         if(!compact)active.window.present();
         return active;
     }
@@ -61,6 +66,7 @@ public final class GtkPanels {
         private NavigationSplitView settingsSplit;
         private ToastFeedback settingsToasts;
         private Stack settingsPages;
+        final Stack chatPages;
         private ScrolledWindow settingsScroll;
         private long settingsGeneration;
         private String settingsTitle;
@@ -70,7 +76,13 @@ public final class GtkPanels {
         private boolean backgroundPending;
         private long operationGeneration;
         Runnable onDismiss=()->{};
+        BooleanSupplier navigateBack=()->false;
         Panel(String title,boolean settings,boolean compact) {
+            this(title,settings,compact,false);
+        }
+
+        Panel(String title,boolean settings,boolean compact,boolean chatNavigation) {
+            chatPages=chatNavigation?new Stack():null;
             window=settings?new org.gnome.adw.Window():new Window();
             io.github.q7nm.spark.gui.widgets.FormFields.install(window);
             body.addCssClass("spark-dialog");
@@ -122,7 +134,14 @@ public final class GtkPanels {
                     settingsSplit=SettingsLayout.create(settingsWindow,navigation,body,outer,contentScroll);
                     settingsWindow.setContent(settingsSplit);
                 }else{
-                    outer.append(contentScroll);outer.append(status);window.setChild(outer);
+                    outer.append(contentScroll);outer.append(status);
+                    if(chatPages!=null){
+                        chatPages.setHexpand(true);chatPages.setVexpand(true);
+                        chatPages.setHhomogeneous(false);chatPages.setVhomogeneous(false);
+                        chatPages.addNamed(outer,"settings");
+                        chatPages.setVisibleChildName("settings");
+                        window.setChild(chatPages);
+                    }else window.setChild(outer);
                 }
             }
             window.onCloseRequest(() -> {
@@ -136,7 +155,7 @@ public final class GtkPanels {
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{onDismiss.run();return false;});
                 return false;
             });
-            closeOnEscape(window);
+            closeOnEscape(window,()->navigateBack.getAsBoolean());
         }
         public void toast(String message){
             if(!closed&&settingsToasts!=null)settingsToasts.show(message);
@@ -340,13 +359,9 @@ public final class GtkPanels {
         new AddContactDialog(panel,runtime,worker,saved).show();
     }
 
-    public void settings() { settings(false); }
-
-    public void networkSettings() { settings(true); }
-
-    private void settings(boolean network) {
+    public void settings() {
         Panel panel = open("Settings",true);
-        if (panel != null) new GtkSettings(panel,runtime,changed).show(network);
+        if (panel != null) new GtkSettings(panel,runtime,changed).show();
     }
 
     public void profile() {
@@ -355,7 +370,7 @@ public final class GtkPanels {
     }
 
     public void contact(String peer) {
-        Panel panel=open("Chat settings");
+        Panel panel=open("Chat settings",false,false,true);
         if(panel!=null)new ChatSettingsDialog(panel,runtime,worker,peer,changed).show();
     }
 

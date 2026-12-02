@@ -54,12 +54,13 @@ final class ChatSettingsDialog {
         copy.onClicked(()->copy.getClipboard().setText(peer));
         idLine.append(id);idLine.append(copy);idRow.append(heading);idRow.append(idLine);
         FormFields.append(identity,idRow);
-        Box routeCard=section("Connection route");
-        new ConnectionRouteSection(panel,runtime,worker,peer,routeCard).start();
+        ChatSettingsNavigation navigation=new ChatSettingsNavigation(panel,runtime,worker,peer);
+        Box routeCard=section("Connection");
+        action(routeCard,SparkIcons.Kind.RELAY,"Connection route",false,navigation::openRoute);
 
         Box contact=section("Contact");
         Entry nickname=FormFields.entry(contact,"Local nickname",entry.nickname(),"Optional nickname",64);
-        Box network=section("Connection");
+        Box network=section("Manual connection");
         Entry host=FormFields.entry(network,"Manual address",entry.manualHost(),"Automatic if empty",255);
         Entry port=FormFields.entry(network,"TCP port",entry.manualPort()==null?"":entry.manualPort().toString(),
                 Integer.toString(NetworkLimits.DEFAULT_PORT),5);
