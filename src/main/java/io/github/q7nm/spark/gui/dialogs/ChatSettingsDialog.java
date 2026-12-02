@@ -15,7 +15,8 @@ import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import java.util.concurrent.ExecutorService;
-import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 
 final class ChatSettingsDialog {
     private record View(DirectoryEntry entry,boolean blocked,boolean muted,ConversationState state){}
@@ -45,15 +46,7 @@ final class ChatSettingsDialog {
         remote=new RemoteProfileView(peer,entry.label());
         panel.body.append(remote.widget());remote.update(runtime.observePeerProfile(peer));
         Box identity=section("Identity");
-        Box idRow=new Box(Orientation.VERTICAL,5);
-        Label heading=label("Node ID");heading.addCssClass("dim-label");
-        Box idLine=new Box(Orientation.HORIZONTAL,8);
-        Label id=copyableLabel(peer);id.addCssClass("monospace");id.setHexpand(true);
-        Button copy=new Button();copy.setChild(SparkIcons.create(SparkIcons.Kind.COPY));
-        copy.addCssClass("spark-chat-action");copy.setTooltipText("Copy Node ID");
-        copy.onClicked(()->copy.getClipboard().setText(peer));
-        idLine.append(id);idLine.append(copy);idRow.append(heading);idRow.append(idLine);
-        FormFields.append(identity,idRow);
+        FormFields.append(identity,ProfileIdentityView.nodeIdRow(peer));
         ChatSettingsNavigation navigation=new ChatSettingsNavigation(panel,runtime,worker,peer);
         Box routeCard=section("Connection");
         action(routeCard,SparkIcons.Kind.RELAY,"Connection route",false,navigation::openRoute);
