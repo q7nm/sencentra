@@ -1,56 +1,58 @@
 package io.github.q7nm.spark.gui.chat;
 
-import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
-import io.github.q7nm.spark.gui.widgets.GtkWidgets;
-import org.gnome.gtk.*;
+import org.gnome.adw.AlertDialog;
+import org.gnome.adw.ResponseAppearance;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.Window;
+
 import java.util.function.Consumer;
-import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
+
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.check;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 
 final class DeleteDialog {
     private DeleteDialog(){}
 
     static void show(Window parent,boolean outgoing,boolean activeTransfer,Consumer<Boolean> accepted,Runnable cancelled){
-        Window dialog=new Window();
-        dialog.setTitle("Delete message");
-        dialog.setTransientFor(parent);dialog.setModal(true);
-        dialog.setDestroyWithParent(true);dialog.setResizable(false);
-        dialog.setDefaultSize(400,-1);
-        FormFields.install(dialog);
-        Box body=new Box(Orientation.VERTICAL,14);
-        body.addCssClass("spark-dialog");
-        body.setMarginStart(20);body.setMarginEnd(20);body.setMarginTop(20);body.setMarginBottom(20);
-        Label heading=label("Delete message?");heading.addCssClass("title-2");
-        body.append(heading);
-        body.append(label(activeTransfer?"Deleting an active attachment also cancels its transfer.":"This message will be removed from your device."));
-        CheckButton everyone=check(body,"Delete for everyone",false);
-        everyone.setVisible(outgoing);
-        Label note=label("The other device will remove the message when it receives the deletion request.");
-        note.addCssClass("dim-label");note.addCssClass("caption");
-        Revealer detail=new Revealer();
-        detail.setChild(note);detail.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-        detail.setTransitionDuration(GtkMotion.SHORT);body.append(detail);
-        everyone.onToggled(()->detail.setRevealChild(outgoing&&everyone.getActive()));
-        Box buttons=new Box(Orientation.HORIZONTAL,8);buttons.setHalign(Align.END);
-        boolean[] confirmed={false},finished={false};
-        Button cancel=button(buttons,"Cancel",dialog::close);cancel.addCssClass("flat");
-        Button delete=button(buttons,"Delete",()->{
-            if(finished[0])return;
-            boolean remote=outgoing&&everyone.getActive();
-            confirmed[0]=true;
-            dialog.close();
-            accepted.accept(remote);
-        });
-        delete.addCssClass("destructive-action");
-        body.append(buttons);dialog.setChild(body);dialog.setDefaultWidget(cancel);
-        GtkWidgets.closeOnEscape(dialog);
-        dialog.onCloseRequest(()->{
-            if(!finished[0]){
-                finished[0]=true;
-                if(!confirmed[0])cancelled.run();
+        var dialog=new AlertDialog("Delete message?",activeTransfer
+                ?"Deleting an active attachment also cancels its transfer."
+                :"This message will be removed from your device.");
+        dialog.addResponse("cancel","Cancel");
+        dialog.addResponse("delete","Delete");
+        dialog.setResponseAppearance("delete",ResponseAppearance.DESTRUCTIVE);
+        dialog.setDefaultResponse("cancel");
+        dialog.setCloseResponse("cancel");
+
+        Box options=new Box(Orientation.VERTICAL,8);
+        CheckButton everyone=check(options,"Delete for everyone",false);
+        if(outgoing){
+            Label note=label("The other device will remove the message when it receives the deletion request.");
+            note.addCssClass("dim-label");note.addCssClass("caption");
+            Revealer detail=new Revealer();
+            detail.setChild(note);
+            detail.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
+            detail.setTransitionDuration(GtkMotion.SHORT);
+            options.append(detail);
+            everyone.onToggled(()->detail.setRevealChild(everyone.getActive()));
+            dialog.setExtraChild(options);
+        }
+
+        dialog.choose(parent,null,result->{
+            String response;
+            try{
+                response=dialog.chooseFinish(result);
+            }catch(Exception error){
+                cancelled.run();
+                return;
             }
-            return false;
+            if("delete".equals(response))accepted.accept(outgoing&&everyone.getActive());
+            else cancelled.run();
         });
-        dialog.present();GtkMotion.fadeIn(body,GtkMotion.SHORT);cancel.grabFocus();
     }
 }
