@@ -1,6 +1,6 @@
 package io.github.q7nm.spark.storage;
 
-import io.github.q7nm.spark.backup.BackupService;
+import io.github.q7nm.spark.backup.BackupApi;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 
@@ -13,14 +13,14 @@ public final class StorageMaintenance {
     public record Report(long databaseBytes,long sidecarBytes,long profileOtherBytes,long freeDiskBytes,
             long reusableDatabaseBytes,long historyPayloadBytes,long localStoredBytes,long localReservedBytes,
             long relayMessageBytes,long relayFileBytes,long relayReservedBytes,long localQuotaBytes,
-            long localTransfers,long relayReservations,BackupService.Usage automaticBackups) {}
+            long localTransfers,long relayReservations,BackupApi.Usage automaticBackups) {}
     public record Optimization(long beforeBytes,long afterBytes) {}
 
     private final DatabaseManager database;
     private final FileSpool spool;
-    private final BackupService backups;
+    private final BackupApi backups;
     private final Runnable changed;
-    public StorageMaintenance(DatabaseManager database,FileSpool spool,BackupService backups,Runnable changed) {
+    public StorageMaintenance(DatabaseManager database,FileSpool spool,BackupApi backups,Runnable changed) {
         this.database=Objects.requireNonNull(database);
         this.spool=Objects.requireNonNull(spool);
         this.backups=Objects.requireNonNull(backups);

@@ -4,7 +4,6 @@ import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.app.FileApi;
-import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import java.util.stream.Collectors;
 import org.gnome.gdk.ModifierType;
@@ -109,7 +108,7 @@ final class ChatHistory {
     boolean scrollPending(){return pendingScroll!=null;}
     boolean ready(String peer){return initialized&&Objects.equals(lastPeer,peer);}
 
-    void renderOperations(String peer,List<ConversationMessage> history,List<FileOperations.Snapshot> operations) {
+    void renderOperations(String peer,List<ConversationMessage> history,List<FileApi.Snapshot> operations) {
         Set<String> transfers = new HashSet<>();
         for (var message : history) if (message.attachment()!=null)
             transfers.add(message.attachment().transferId());

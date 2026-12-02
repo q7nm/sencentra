@@ -1,9 +1,8 @@
 package io.github.q7nm.spark.app;
 
-import io.github.q7nm.spark.app.FileOperations.OfferSummary;
-import io.github.q7nm.spark.app.FileOperations.Operation;
-import io.github.q7nm.spark.app.FileOperations.Snapshot;
 import io.github.q7nm.spark.files.image.ImageCompression;
+import io.github.q7nm.spark.files.model.FileOffer;
+import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
@@ -15,6 +14,22 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 public interface FileApi {
+    enum Kind { OFFER, IMAGE, FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE, POLICY, CLEAN, OPTIMIZE, QUERY }
+
+    record Snapshot(String operationId,Kind kind,String target,FileWorkProgress.Phase phase,
+            long processedBytes,long totalBytes) {
+        public Snapshot {
+            if(processedBytes<0 || totalBytes< -1 || totalBytes>=0 && processedBytes>totalBytes)
+                throw new IllegalArgumentException("Invalid local file progress");
+        }
+        public boolean determinate() { return totalBytes>=0; }
+    }
+
+    record Operation<T>(String operationId,CompletionStage<T> completion) {}
+
+    record OfferSummary(String transferId, String fileName, long size,
+            FileOffer.State state, boolean outgoing, boolean paused) {}
+
     List<Snapshot> operations();
 
     List<OfferSummary> listOffers(int limit, int offset) throws Exception;

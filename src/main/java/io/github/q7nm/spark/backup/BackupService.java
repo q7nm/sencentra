@@ -24,9 +24,6 @@ public final class BackupService implements BackupApi, AutoCloseable {
     private static final long RETRY_MILLIS = TimeUnit.MINUTES.toMillis(5);
     private static final Pattern NAME = Pattern.compile("auto-([0-9]{19}-[0-9a-f]{32})-([0-9a-f]{32})\\.sparkbackup");
 
-    public enum Error { NONE, CONFIG_INVALID, COPY_FAILED, ROTATION_FAILED, STATE_FAILED }
-    public record Status(boolean running, long lastSuccessMillis, Error error) {}
-
     private final DatabaseManager database;
     private final SettingsStorage settings;
     private final Path identityFile;
@@ -90,7 +87,6 @@ public final class BackupService implements BackupApi, AutoCloseable {
     @Override
     public BackupPolicy policy() { return policy; }
 
-    public record Usage(long files,long bytes,boolean available) {}
 
     @Override
     public synchronized Usage usage() throws GeneralSecurityException,IOException {

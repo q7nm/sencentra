@@ -1,6 +1,5 @@
 package io.github.q7nm.spark.gui.chat;
 import io.github.q7nm.spark.app.FileApi;
-import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
@@ -225,8 +224,8 @@ final class AttachmentWidgets {
         void forward(ConversationMessage message);
         void preview(ConversationMessage message);
         void export(ConversationMessage message);
-        void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String text);
-        void confirmFile(String prompt,Supplier<? extends FileOperations.Operation<?>> operation,String text);
+        void fileAction(Supplier<? extends FileApi.Operation<?>> operation,String text);
+        void confirmFile(String prompt,Supplier<? extends FileApi.Operation<?>> operation,String text);
     }
     static String bytes(long value) {
         if (value < 1024) return value + " B";

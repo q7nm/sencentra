@@ -20,7 +20,7 @@ final class FileOperationQueue implements AutoCloseable {
     }
 
     private final Runnable changed;
-    private final LinkedHashMap<String,FileOperations.Snapshot> active=new LinkedHashMap<>();
+    private final LinkedHashMap<String,FileApi.Snapshot> active=new LinkedHashMap<>();
     private volatile Thread workerThread;
     private final ThreadPoolExecutor executor;
     private boolean closed;
@@ -38,11 +38,11 @@ final class FileOperationQueue implements AutoCloseable {
                 });
     }
 
-    synchronized List<FileOperations.Snapshot> snapshots() {
+    synchronized List<FileApi.Snapshot> snapshots() {
         return List.copyOf(active.values());
     }
 
-    <T> FileOperations.Operation<T> submit(FileOperations.Kind kind,String target,Work<T> work) {
+    <T> FileApi.Operation<T> submit(FileApi.Kind kind,String target,Work<T> work) {
         Objects.requireNonNull(work);
         var job=new Job<T>(kind,target,work);
         synchronized(this) {
@@ -50,7 +50,7 @@ final class FileOperationQueue implements AutoCloseable {
                 job.result.completeExceptionally(new RejectedExecutionException(closed?"File operations closed":"File operation queue full"));
                 return job.handle();
             }
-            active.put(job.id,new FileOperations.Snapshot(job.id,kind,target,FileWorkProgress.Phase.QUEUED,0,-1));
+            active.put(job.id,new FileApi.Snapshot(job.id,kind,target,FileWorkProgress.Phase.QUEUED,0,-1));
             try { executor.execute(job); }
             catch(RejectedExecutionException error) {
                 active.remove(job.id);
@@ -69,25 +69,25 @@ final class FileOperationQueue implements AutoCloseable {
 
     private final class Job<T> implements Runnable {
         private final String id=UUID.randomUUID().toString();
-        private final FileOperations.Kind kind;
+        private final FileApi.Kind kind;
         private final String target;
         private final Work<T> work;
         private final CompletableFuture<T> result=new CompletableFuture<>();
         private long lastSignal;
         private FileWorkProgress.Phase lastPhase;
 
-        private Job(FileOperations.Kind kind,String target,Work<T> work) {
+        private Job(FileApi.Kind kind,String target,Work<T> work) {
             this.kind=Objects.requireNonNull(kind);
             this.target=Objects.requireNonNull(target);
             this.work=work;
         }
 
-        private FileOperations.Operation<T> handle() {
-            return new FileOperations.Operation<>(id,result.minimalCompletionStage());
+        private FileApi.Operation<T> handle() {
+            return new FileApi.Operation<>(id,result.minimalCompletionStage());
         }
 
         private void update(FileWorkProgress.Phase phase,long done,long total) {
-            var snapshot=new FileOperations.Snapshot(id,kind,target,phase,done,total);
+            var snapshot=new FileApi.Snapshot(id,kind,target,phase,done,total);
             synchronized(FileOperationQueue.this) {
                 if(!active.containsKey(id)) return;
                 active.put(id,snapshot);

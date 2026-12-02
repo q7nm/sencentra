@@ -7,7 +7,7 @@ import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.notifications.DesktopNotifications;
 
 import io.github.q7nm.spark.app.AppEvent;
-import io.github.q7nm.spark.app.FileOperations;
+import io.github.q7nm.spark.app.FileApi;
 import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import org.gnome.gtk.FileDialog;
@@ -60,7 +60,7 @@ public final class GtkMainWindow {
 
     private record Request(Mode mode, String query, int offset, String peerId, int historyLimit,String target) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
-                            boolean older, int connected, long archiveUnread, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus, byte[] peerAvatar) {}
+                            boolean older, int connected, long archiveUnread, List<FileApi.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus, byte[] peerAvatar) {}
 
     private final ApplicationWindow window;
     private final GtkApplication.Session session;
@@ -87,8 +87,8 @@ public final class GtkMainWindow {
         public void forward(ConversationMessage message) { panels.forward(message); }
         public void preview(ConversationMessage message) { panels.preview(message,()->chooseExport(message)); }
         public void export(ConversationMessage message) { chooseExport(message); }
-        public void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.fileAction(operation,text); }
-        public void confirmFile(String prompt,Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.confirmFile(prompt,operation,text); }
+        public void fileAction(Supplier<? extends FileApi.Operation<?>> operation,String text) { GtkMainWindow.this.fileAction(operation,text); }
+        public void confirmFile(String prompt,Supplier<? extends FileApi.Operation<?>> operation,String text) { GtkMainWindow.this.confirmFile(prompt,operation,text); }
         public void delete(ConversationMessage message) { chooseDelete(message); }
         public void jumpToReply(ConversationMessage message) {
             if(available(message)&&message.replyToMessageId()!=null)
@@ -576,11 +576,11 @@ public final class GtkMainWindow {
         runtime.prioritizePeerProfiles(peers);
     }
 
-    private void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String message) {
+    private void fileAction(Supplier<? extends FileApi.Operation<?>> operation, String message) {
         perform(() -> Objects.requireNonNull(operation.get()).completion(), message, () -> {}, true);
     }
 
-    private void confirmFile(String prompt, Supplier<? extends FileOperations.Operation<?>> operation, String message) {
+    private void confirmFile(String prompt, Supplier<? extends FileApi.Operation<?>> operation, String message) {
         confirmAction(prompt,"Confirm",()->fileAction(operation,message));
     }
 

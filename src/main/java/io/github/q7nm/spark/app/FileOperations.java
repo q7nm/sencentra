@@ -1,8 +1,6 @@
 package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.files.image.ImageCompression;
-import io.github.q7nm.spark.files.model.FileOffer;
-import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.files.transfer.FileTransferService;
@@ -19,22 +17,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 public final class FileOperations implements FileApi, AutoCloseable {
-    public enum Kind { OFFER, IMAGE, FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE, POLICY, CLEAN, OPTIMIZE, QUERY }
-
-    public record Snapshot(String operationId,Kind kind,String target,FileWorkProgress.Phase phase,
-            long processedBytes,long totalBytes) {
-        public Snapshot {
-            if(processedBytes<0 || totalBytes< -1 || totalBytes>=0 && processedBytes>totalBytes)
-                throw new IllegalArgumentException("Invalid local file progress");
-        }
-        public boolean determinate() { return totalBytes>=0; }
-    }
-
-    public record Operation<T>(String operationId,CompletionStage<T> completion) {}
-
-    public record OfferSummary(String transferId, String fileName, long size,
-            FileOffer.State state, boolean outgoing, boolean paused) {}
-
     private StorageMaintenance maintenance;
 
     void setMaintenance(StorageMaintenance value) {
