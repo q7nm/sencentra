@@ -37,6 +37,7 @@ import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
@@ -896,17 +897,17 @@ public class MessagingService {
 
     public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
             throws Exception {
-        return toHistory(peerId,messageStorage.findMessagesWithPeer(identity.nodeId(),peerId,limit,offset));
+        return toHistory(peerId,messageStorage.findHistoryRows(identity.nodeId(),peerId,limit,offset));
     }
 
     public List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception {
-        return toHistory(peerId,messageStorage.findMessagesWithPeerPrefix(identity.nodeId(),peerId,limit));
+        return toHistory(peerId,messageStorage.findHistoryRowsPrefix(identity.nodeId(),peerId,limit));
     }
 
-    private List<ConversationMessage> toHistory(String peerId,List<Message> storedMessages) throws Exception {
+    private List<ConversationMessage> toHistory(String peerId,List<MessageStorage.HistoryRow> storedMessages) throws Exception {
         List<ConversationMessage> history = new ArrayList<>();
-        for (Message message : storedMessages) {
-            history.add(toConversationMessage(message, peerId));
+        for (var row : storedMessages) {
+            history.add(toConversationMessage(row, peerId));
         }
         Collections.reverse(history);
         return List.copyOf(history);
@@ -929,7 +930,7 @@ public class MessagingService {
         List<ConversationSummary> conversations = new ArrayList<>();
         for (var row : messageStorage.findConversations(identity.nodeId(), limit, offset,archived)) {
             conversations.add(new ConversationSummary(row.peerId(), row.label(),
-                    toConversationMessage(row.lastMessage(), row.peerId()), row.unreadCount(),row.pinned(),row.archived()));
+                    toConversationMessage(row.lastHistory(), row.peerId()), row.unreadCount(),row.pinned(),row.archived()));
         }
         return List.copyOf(conversations);
     }
@@ -997,7 +998,15 @@ public class MessagingService {
 
     private ConversationMessage toConversationMessage(Message message, String peerId)
             throws Exception {
-        if (message.fileOffer()) return toAttachmentMessage(message, peerId);
+        return toConversationMessage(new MessageStorage.HistoryRow(message,
+                messageStorage.findEdit(message.messageId()),message.fileOffer()
+                ? messageStorage.findAttachment(message.messageId()) : Optional.empty()),peerId);
+    }
+
+    private ConversationMessage toConversationMessage(MessageStorage.HistoryRow stored, String peerId)
+            throws Exception {
+        Message message = stored.message();
+        if (message.fileOffer()) return toAttachmentMessage(stored, peerId);
         byte[] localPayload = message.localPayload();
         byte[] plaintext = null;
         try {
@@ -1006,7 +1015,7 @@ public class MessagingService {
             var content = MessageContent.decode(plaintext).validateFor(message.messageId());
             String text = content.text();
             long revision = 0;
-            var edit = messageStorage.findEdit(message.messageId());
+            var edit = stored.edit();
             if (edit.isPresent()) {
                 byte[] localEdit = edit.get().localPayload();
                 byte[] editPlaintext = null;
@@ -1065,8 +1074,9 @@ public class MessagingService {
                 row.confirmedBytes(manifest,outgoing),row.exported(),metadata.presentation());
     }
 
-    private ConversationMessage toAttachmentMessage(Message message, String peerId) throws Exception {
-        var row = messageStorage.findAttachment(message.messageId()).orElseThrow();
+    private ConversationMessage toAttachmentMessage(MessageStorage.HistoryRow stored, String peerId) throws Exception {
+        Message message = stored.message();
+        var row = stored.attachment().orElseThrow();
         byte[] local = row.metadata();
         byte[] plain = null;
         try {
@@ -1078,7 +1088,7 @@ public class MessagingService {
                 throw new GeneralSecurityException("Invalid attachment history context");
             String caption = metadata.caption();
             long revision = 0;
-            var edit = messageStorage.findEdit(message.messageId());
+            var edit = stored.edit();
             if (edit.isPresent()) {
                 byte[] encrypted = edit.get().localPayload();
                 byte[] decoded = null;

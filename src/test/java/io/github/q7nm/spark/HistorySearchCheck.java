@@ -51,6 +51,21 @@ public final class HistorySearchCheck {
                 try(var c=db.getConnection();var p=c.prepareStatement("INSERT INTO message_edits VALUES(?,?,?)")) {
                     p.setString(1,transfer);p.setLong(2,1);p.setBytes(3,caption);p.executeUpdate();
                 }
+                var joined=storage.findHistoryRows(LOCAL,PEER,10,0);
+                check(joined.size()==3 && joined.getFirst().message().messageId().equals(transfer)
+                        && joined.getLast().message().messageId().equals(original),"Joined history visibility/order");
+                check(Arrays.equals(joined.getFirst().attachment().orElseThrow().metadata(),metadata)
+                        && Arrays.equals(joined.getFirst().edit().orElseThrow().localPayload(),caption)
+                        && joined.getFirst().edit().orElseThrow().revision()==1,"Joined attachment and caption edit");
+                check(joined.get(1).edit().isEmpty() && joined.get(1).attachment().isEmpty()
+                        && joined.get(1).message().unread(),"Joined unedited incoming message");
+                check(joined.getLast().edit().orElseThrow().revision()==2
+                        && Arrays.equals(joined.getLast().edit().orElseThrow().localPayload(),edit),"Joined text edit");
+                check(storage.findHistoryRows(LOCAL,PEER,1,1).getFirst().message().messageId().equals(incoming),
+                        "Joined history offset");
+                var latest=storage.findConversations(LOCAL,10,0).getFirst().lastHistory();
+                check(latest.message().messageId().equals(transfer) && latest.attachment().isPresent()
+                        && latest.edit().orElseThrow().revision()==1,"Joined conversation latest attachment");
                 check(storage.historyOffset(LOCAL,PEER,transfer).orElseThrow()==0,"attachment history offset");
                 check(storage.historyOffset(LOCAL,PEER,incoming).orElseThrow()==1,"incoming history offset");
                 check(storage.historyOffset(LOCAL,PEER,original).orElseThrow()==2,"edited history offset");

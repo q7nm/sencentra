@@ -694,29 +694,70 @@ public class MessageStorage {
         }
     }
 
+    private static final String ATTACHMENT_COLUMNS = """
+            m.attachment_metadata AS attachment_metadata,
+            COALESCE(f.state,m.attachment_terminal,'EXPIRED') AS attachment_state,
+            COALESCE(f.delivered,0) AS attachment_delivered,
+            COALESCE(f.source_paused,0) AS attachment_source_paused,
+            COALESCE(f.destination_paused,0) AS attachment_destination_paused,
+            s.state AS spool_state,s.exported_at IS NOT NULL AS attachment_exported,
+            COALESCE(f.next_chunk,0) AS attachment_prefix,
+            CASE WHEN f.transfer_id IS NOT NULL THEN (SELECT COUNT(*) FROM file_chunk_confirmations c
+                WHERE c.transfer_id=m.message_id AND c.chunk_index>=f.next_chunk) ELSE 0 END AS selective_count,
+            CASE WHEN f.transfer_id IS NOT NULL THEN COALESCE((SELECT MAX(c.chunk_index) FROM file_chunk_confirmations c
+                WHERE c.transfer_id=m.message_id AND c.chunk_index>=f.next_chunk),-1) ELSE -1 END AS selective_last,
+            CASE WHEN s.direction='IN' THEN s.stored_bytes-length(s.sealed_metadata)
+                -29*(SELECT COUNT(*) FROM file_spool_chunks c WHERE c.transfer_id=s.transfer_id)
+                ELSE 0 END AS received_bytes
+            """;
+
+    private static final String ATTACHMENT_JOINS = """
+            LEFT JOIN file_offers f ON f.transfer_id=m.message_id AND m.attachment_metadata IS NOT NULL
+            LEFT JOIN file_spools s ON s.transfer_id=m.message_id
+                AND s.source_id=m.source_id AND s.destination_id=m.destination_id
+                AND m.attachment_metadata IS NOT NULL
+            """;
+
+    private static final String HISTORY_COLUMNS = """
+            m.message_id,m.source_id,m.destination_id,m.encrypted_payload,m.local_payload,
+            m.created_at,m.status,m.unread,m.control,(m.attachment_metadata IS NOT NULL) AS file_visible,
+            e.revision AS edit_revision,e.local_payload AS edit_payload,
+            """ + ATTACHMENT_COLUMNS;
+
+    private static final String HISTORY_JOINS =
+            "LEFT JOIN message_edits e ON e.message_id=m.message_id\n" + ATTACHMENT_JOINS;
+
+    public record HistoryRow(Message message, Optional<Edit> edit, Optional<AttachmentRow> attachment) {}
+
+    private AttachmentRow mapAttachment(ResultSet row) throws SQLException {
+        return new AttachmentRow(row.getBytes("attachment_metadata"),row.getString("source_id"),
+                row.getString("destination_id"),row.getString("attachment_state"),
+                row.getInt("attachment_delivered")!=0,row.getInt("attachment_source_paused")!=0,
+                row.getInt("attachment_destination_paused")!=0,row.getString("spool_state"),
+                row.getInt("attachment_exported")!=0,row.getInt("attachment_prefix"),
+                row.getInt("selective_count"),row.getInt("selective_last"),row.getLong("received_bytes"));
+    }
+
+    private HistoryRow mapHistoryRow(ResultSet row) throws SQLException {
+        Message message = mapMessage(row);
+        byte[] editPayload = row.getBytes("edit_payload");
+        Optional<Edit> edit = editPayload == null ? Optional.empty()
+                : Optional.of(new Edit(row.getLong("edit_revision"),editPayload));
+        Optional<AttachmentRow> attachment = message.fileOffer()
+                ? Optional.of(mapAttachment(row)) : Optional.empty();
+        return new HistoryRow(message,edit,attachment);
+    }
+
     public Optional<AttachmentRow> findAttachment(String messageId) throws SQLException {
-        try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement("""
-                SELECT m.attachment_metadata,m.source_id,m.destination_id,
-                    COALESCE(f.state,m.attachment_terminal,'EXPIRED') AS attachment_state,
-                    COALESCE(f.delivered,0),COALESCE(f.source_paused,0),COALESCE(f.destination_paused,0),
-                    s.state,s.exported_at IS NOT NULL,COALESCE(f.next_chunk,0),
-                    (SELECT COUNT(*) FROM file_chunk_confirmations c
-                        WHERE c.transfer_id=m.message_id AND c.chunk_index>=f.next_chunk),
-                    COALESCE((SELECT MAX(c.chunk_index) FROM file_chunk_confirmations c
-                        WHERE c.transfer_id=m.message_id AND c.chunk_index>=f.next_chunk),-1),
-                    CASE WHEN s.direction='IN' THEN s.stored_bytes-length(s.sealed_metadata)
-                        -29*(SELECT COUNT(*) FROM file_spool_chunks c WHERE c.transfer_id=s.transfer_id)
-                        ELSE 0 END
-                FROM messages m LEFT JOIN file_offers f ON f.transfer_id=m.message_id
-                    LEFT JOIN file_spools s ON s.transfer_id=m.message_id
-                        AND s.source_id=m.source_id AND s.destination_id=m.destination_id
+        String sql = """
+                SELECT m.source_id,m.destination_id,%s
+                FROM messages m %s
                 WHERE m.message_id=? AND m.attachment_metadata IS NOT NULL AND m.status<>'DELETED'
-                """)) {
+                """.formatted(ATTACHMENT_COLUMNS,ATTACHMENT_JOINS);
+        try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement(sql)) {
             query.setString(1, messageId);
             try (var row = query.executeQuery()) {
-                return row.next() ? Optional.<AttachmentRow>of(new AttachmentRow(row.getBytes(1),row.getString(2),row.getString(3),
-                        row.getString(4),row.getInt(5)!=0,row.getInt(6)!=0,row.getInt(7)!=0,row.getString(8),
-                        row.getInt(9)!=0,row.getInt(10),row.getInt(11),row.getInt(12),row.getLong(13))) : Optional.empty();
+                return row.next() ? Optional.of(mapAttachment(row)) : Optional.empty();
             }
         }
     }
@@ -856,31 +897,41 @@ public class MessageStorage {
 
     public List<Message> findMessagesWithPeer(String localId, String peerId,
             int limit, int offset) throws SQLException {
-        if (limit < 1 || limit > 500 || offset < 0) {
-            throw new IllegalArgumentException("Invalid history page");
-        }
-
-        return readHistory(localId,peerId,limit,offset);
+        return new ArrayList<>(findHistoryRows(localId,peerId,limit,offset).stream()
+                .map(HistoryRow::message).toList());
     }
 
     public List<Message> findMessagesWithPeerPrefix(String localId,String peerId,int limit) throws SQLException {
+        return new ArrayList<>(findHistoryRowsPrefix(localId,peerId,limit).stream()
+                .map(HistoryRow::message).toList());
+    }
+
+    public List<HistoryRow> findHistoryRows(String localId,String peerId,int limit,int offset) throws SQLException {
+        if (limit < 1 || limit > 500 || offset < 0)
+            throw new IllegalArgumentException("Invalid history page");
+        return readHistory(localId,peerId,limit,offset);
+    }
+
+    public List<HistoryRow> findHistoryRowsPrefix(String localId,String peerId,int limit) throws SQLException {
         if(limit<1)throw new IllegalArgumentException("Invalid history prefix");
         return readHistory(localId,peerId,limit,0);
     }
 
-    private List<Message> readHistory(String localId,String peerId,int limit,int offset) throws SQLException {
+    private List<HistoryRow> readHistory(String localId,String peerId,int limit,int offset) throws SQLException {
         String sql = """
-                SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
-                FROM messages
-                WHERE (control=0 OR attachment_metadata IS NOT NULL) AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED' AND (
-                    (source_id = ? AND destination_id = ?)
-                    OR (source_id = ? AND destination_id = ?))
-                ORDER BY created_at DESC, rowid DESC
-                LIMIT ? OFFSET ?
-                """;
+                WITH history_page AS (
+                    SELECT rowid AS sequence FROM messages
+                    WHERE (control=0 OR attachment_metadata IS NOT NULL)
+                        AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
+                        AND ((source_id=? AND destination_id=?) OR (source_id=? AND destination_id=?))
+                    ORDER BY created_at DESC,rowid DESC LIMIT ? OFFSET ?
+                )
+                SELECT %s FROM history_page page CROSS JOIN messages m ON m.rowid=page.sequence
+                %s
+                ORDER BY m.created_at DESC,m.rowid DESC
+                """.formatted(HISTORY_COLUMNS,HISTORY_JOINS);
 
-        List<Message> messages = new ArrayList<>();
+        List<HistoryRow> messages = new ArrayList<>();
         try (Connection connection = databaseManager.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, localId);
@@ -890,7 +941,7 @@ public class MessageStorage {
             statement.setInt(5, limit);
             statement.setInt(6, offset);
             try (ResultSet result = statement.executeQuery()) {
-                while (result.next()) messages.add(mapMessage(result));
+                while (result.next()) messages.add(mapHistoryRow(result));
             }
         }
         return messages;
@@ -1026,21 +1077,21 @@ public class MessageStorage {
                     WHERE (control=0 OR attachment_metadata IS NOT NULL) AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
                       AND (source_id = ? OR destination_id = ?)
                 )
-                SELECT m.message_id, m.source_id, m.destination_id,
-                       m.encrypted_payload, m.local_payload, m.created_at, m.status, m.unread, m.control, (m.attachment_metadata IS NOT NULL) AS file_visible,
+                SELECT %s,
                        r.peer_id, r.unread_count,
                        COALESCE(NULLIF(c.nickname, ''),
                        NULLIF(p.display_name, ''), r.peer_id) AS label,
-                       COALESCE(s.setting_value,'NORMAL') AS conversation_state
+                       COALESCE(settings_state.setting_value,'NORMAL') AS conversation_state
                 FROM ranked r
                 JOIN messages m ON m.rowid = r.sequence
                 LEFT JOIN contacts c ON c.node_id = r.peer_id
                 LEFT JOIN peers p ON p.node_id = r.peer_id
-                LEFT JOIN settings s ON s.setting_key='conversation_state_'||r.peer_id
-                WHERE r.position = 1 AND (COALESCE(s.setting_value,'NORMAL')='ARCHIVED')=?
-                ORDER BY (COALESCE(s.setting_value,'NORMAL')='PINNED') DESC,r.created_at DESC, r.sequence DESC
+                LEFT JOIN settings settings_state ON settings_state.setting_key='conversation_state_'||r.peer_id
+                %s
+                WHERE r.position = 1 AND (COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?
+                ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,r.created_at DESC, r.sequence DESC
                 LIMIT ? OFFSET ?
-                """;
+                """.formatted(HISTORY_COLUMNS,HISTORY_JOINS);
 
         List<ConversationRow> conversations = new ArrayList<>();
         try (Connection connection = databaseManager.getConnection();
@@ -1055,7 +1106,7 @@ public class MessageStorage {
                 while (result.next()) {
                     String state=result.getString("conversation_state");
                     conversations.add(new ConversationRow(result.getString("peer_id"),
-                            result.getString("label"), mapMessage(result),
+                            result.getString("label"), mapHistoryRow(result),
                             result.getLong("unread_count"),"PINNED".equals(state),"ARCHIVED".equals(state)));
                 }
             }
@@ -1380,8 +1431,9 @@ public class MessageStorage {
         }
     }
 
-    public record ConversationRow(String peerId, String label, Message lastMessage,
+    public record ConversationRow(String peerId, String label, HistoryRow lastHistory,
             long unreadCount, boolean pinned,boolean archived) {
+        public Message lastMessage() { return lastHistory.message(); }
     }
 
     public boolean retryExpiredText(String local,String peer,String id) throws SQLException {

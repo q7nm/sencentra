@@ -114,6 +114,9 @@ public final class FileOfferCheck {
             }
             check(messages.findAttachment(outgoingId).orElseThrow().state().equals("REJECTED"),"archived state lost");
             check(messages.findMessagesWithPeer(b,a,50,0).size()==2,"attachment lost after pruning");
+            var pruned=messages.findHistoryRows(b,a,50,0).stream()
+                    .filter(row->row.message().messageId().equals(outgoingId)).findFirst().orElseThrow();
+            check(pruned.attachment().orElseThrow().state().equals("REJECTED"),"Joined pruned attachment state");
 
             String earlyId=UUID.randomUUID().toString();
             check(messages.importDeletion(control(UUID.randomUUID().toString(),a,b,now,false),earlyId),"early deletion");
