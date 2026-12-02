@@ -187,7 +187,7 @@ public final class NettyPeerConnection implements PeerConnection {
         @Override
         protected void channelRead0(ChannelHandlerContext ctx, byte[] payload) throws Exception {
             delivered = true;
-            if (started.get() && isOpen()) packetHandler.accept(codec.decodePayload(payload));
+            if (started.get() && !closing.get()) packetHandler.accept(codec.decodePayload(payload));
         }
 
         @Override

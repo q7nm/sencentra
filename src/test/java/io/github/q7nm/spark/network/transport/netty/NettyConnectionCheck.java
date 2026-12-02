@@ -12,6 +12,7 @@ import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
+import io.netty.handler.timeout.ReadTimeoutException;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -107,11 +108,28 @@ public final class NettyConnectionCheck {
                         "Write blocked by inbound worker");
                 release.countDown();
                 check("second".equals(received.poll(5, TimeUnit.SECONDS)), "Second packet lost");
-                check(statistics.snapshot().receivedFrames() == 2, "Read accounting");
+                var largePayload = new ObjectMapper().createObjectNode().put("data", "x".repeat(200_000));
+                var large = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
+                        "large", 0, List.of(), 0, largePayload);
+                rawCodec.write(remote.getOutputStream(), large);
+                check("large".equals(received.poll(5, TimeUnit.SECONDS)),
+                        "Frame spanning multiple manual reads was lost");
+                check(statistics.snapshot().receivedFrames() == 3, "Read accounting");
                 check(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
-                connection.close();
-                connection.close();
+                check(channel.eventLoop().submit(() -> {
+                    try {
+                        connection.send(packet("event-loop"));
+                        return false;
+                    } catch (IOException expected) {
+                        return true;
+                    }
+                }).get(2, TimeUnit.SECONDS), "Synchronous send allowed on I/O loop");
+                connection.setReadTimeoutMillis(250);
+                check(errors.poll(5, TimeUnit.SECONDS) instanceof ReadTimeoutException,
+                        "Updated Netty idle read timeout did not fire");
                 check(closed.await(5, TimeUnit.SECONDS), "Close callback missing");
+                connection.close();
+                connection.close();
                 check(closeCount.get() == 1 && connection.isClosed(), "Close not idempotent");
                 try {
                     connection.send(packet("closed"));
