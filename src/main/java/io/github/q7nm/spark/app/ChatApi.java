@@ -1,12 +1,20 @@
 package io.github.q7nm.spark.app;
 
+import io.github.q7nm.spark.messaging.HistoryExport;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
+import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import io.github.q7nm.spark.routing.Route;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 public interface ChatApi {
     CompletableFuture<Void> prepareConversation(String destinationId);
@@ -17,13 +25,13 @@ public interface ChatApi {
 
     CompletableFuture<String> sendMessage(String destinationId, String text, String replyToMessageId, boolean markEarlierRead);
 
-    java.util.concurrent.CompletionStage<String> retryText(String peer,String id);
+    CompletionStage<String> retryText(String peer,String id);
 
-    java.util.concurrent.CompletionStage<String> forwardText(String peer,String id,String destination);
+    CompletionStage<String> forwardText(String peer,String id,String destination);
 
     CompletableFuture<Boolean> setTyping(String peerId, boolean active);
 
-    java.util.Set<String> getTypingPeers();
+    Set<String> getTypingPeers();
 
     CompletableFuture<Long> editMessage(String destinationId, String messageId, String text);
 
@@ -33,9 +41,9 @@ public interface ChatApi {
 
     boolean hasSecureSession(String destinationId);
 
-    java.util.concurrent.CompletionStage<io.github.q7nm.spark.messaging.model.HistorySearchPage> searchHistory(String peerId, String query, int limit, io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before);
+    CompletionStage<HistorySearchPage> searchHistory(String peerId, String query, int limit, HistorySearchPage.Cursor before);
 
-    java.util.concurrent.CompletionStage<io.github.q7nm.spark.messaging.HistoryExport.Result> exportHistory(String peerId, java.nio.file.Path destination, io.github.q7nm.spark.messaging.HistoryExport.Format format, boolean confirmPlaintext);
+    CompletionStage<HistoryExport.Result> exportHistory(String peerId, Path destination, HistoryExport.Format format, boolean confirmPlaintext);
 
     List<ConversationMessage> getConversationHistory(String peerId, int limit) throws Exception;
 
@@ -43,13 +51,13 @@ public interface ChatApi {
 
     List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception;
 
-    java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException;
+    OptionalInt historyOffset(String peerId, String messageId) throws SQLException;
 
-    java.util.concurrent.CompletionStage<Integer> clearHistory(String peerId,boolean confirmed);
+    CompletionStage<Integer> clearHistory(String peerId,boolean confirmed);
 
-    java.util.concurrent.CompletionStage<Void> setConversationState(String peerId, io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState state);
+    CompletionStage<Void> setConversationState(String peerId, MessageStorage.ConversationState state);
 
-    io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState conversationState(String peerId) throws SQLException;
+    MessageStorage.ConversationState conversationState(String peerId) throws SQLException;
 
     long archivedUnreadCount() throws SQLException;
 

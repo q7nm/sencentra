@@ -1,93 +1,119 @@
 package io.github.q7nm.spark.app;
 
-import io.github.q7nm.spark.protocol.JsonDecoding;
-
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.spark.app.notifications.NotificationService;
 import io.github.q7nm.spark.app.offline.OfflineDeliveryService;
 import io.github.q7nm.spark.app.offline.OfflineInboxService;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.q7nm.spark.identity.NodeIdentity;
-import io.github.q7nm.spark.files.storage.FileSpool;
-import io.github.q7nm.spark.files.storage.FileProgressStorage;
+import io.github.q7nm.spark.app.privacy.PrivacyService;
+import io.github.q7nm.spark.app.profile.ProfileCache;
+import io.github.q7nm.spark.app.profile.ProfileCacheStorage;
+import io.github.q7nm.spark.app.profile.ProfileDetails;
+import io.github.q7nm.spark.app.profile.ProfileExchange;
+import io.github.q7nm.spark.app.profile.ProfileRefreshQueue;
+import io.github.q7nm.spark.app.profile.ProfileService;
+import io.github.q7nm.spark.backup.BackupService;
+import io.github.q7nm.spark.config.AppPaths;
+import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.config.NetworkPreferences;
 import io.github.q7nm.spark.files.offline.OfflineFileService;
+import io.github.q7nm.spark.files.storage.FileProgressStorage;
+import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.transfer.FileTransferService;
 import io.github.q7nm.spark.files.transfer.LiveFileTransferService;
+import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.messaging.typing.TypingService;
-import io.github.q7nm.spark.network.transport.ConnectionManager;
-import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.discovery.LanDiscoveryService;
 import io.github.q7nm.spark.network.discovery.LanPeer;
 import io.github.q7nm.spark.network.discovery.NetworkAddresses;
-import java.net.InetAddress;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
+import io.github.q7nm.spark.network.relay.RelayDownloadService;
+import io.github.q7nm.spark.network.relay.RelayUploadService;
+import io.github.q7nm.spark.network.relay.StorageCapacityService;
+import io.github.q7nm.spark.network.transport.ConnectionManager;
 import io.github.q7nm.spark.network.transport.PeerConnection;
-import io.github.q7nm.spark.network.transport.TransportDialer;
 import io.github.q7nm.spark.network.transport.ReconnectService;
-import io.github.q7nm.spark.peer.Neighbor;
-import io.github.q7nm.spark.storage.directory.NeighborStorage;
+import io.github.q7nm.spark.network.transport.TransportDialer;
 import io.github.q7nm.spark.network.transport.TransportListener;
 import io.github.q7nm.spark.network.transport.netty.NettyTransport;
+import io.github.q7nm.spark.peer.Neighbor;
+import io.github.q7nm.spark.peer.PeerAddress;
 import io.github.q7nm.spark.peer.PeerAnnouncementService;
 import io.github.q7nm.spark.peer.PeerExchangeService;
-import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.peer.PeerInfo;
-import io.github.q7nm.spark.peer.PeerAddress;
+import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
+import io.github.q7nm.spark.protocol.JsonDecoding;
 import io.github.q7nm.spark.protocol.PacketDispatcher;
+import io.github.q7nm.spark.protocol.PacketType;
+import io.github.q7nm.spark.protocol.RouteRequirements;
 import io.github.q7nm.spark.protocol.payload.messaging.DataPayload;
-import io.github.q7nm.spark.routing.Route;
-import io.github.q7nm.spark.routing.RouteDiscoveryService;
+import io.github.q7nm.spark.protocol.payload.storage.StorageCapacityPayload;
 import io.github.q7nm.spark.routing.FileRouteService;
 import io.github.q7nm.spark.routing.RelayPolicy;
+import io.github.q7nm.spark.routing.Route;
+import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
+import io.github.q7nm.spark.security.MessageSignatureService;
+import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
 import io.github.q7nm.spark.security.session.AuthService;
 import io.github.q7nm.spark.security.session.E2ESessionCoordinator;
 import io.github.q7nm.spark.security.session.EncryptionService;
 import io.github.q7nm.spark.security.session.EndToEndHandshakeService;
 import io.github.q7nm.spark.security.session.HelloService;
-import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
-import io.github.q7nm.spark.security.offline.OfflineEncryptionService;
-import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.security.session.KeyAgreementService;
 import io.github.q7nm.spark.security.session.KeyConfirmationService;
-import io.github.q7nm.spark.security.MessageSignatureService;
+import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
+import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
-import io.github.q7nm.spark.storage.directory.ContactStorage;
-import io.github.q7nm.spark.storage.messaging.MessageStorage;
-import io.github.q7nm.spark.storage.directory.PeerStorage;
 import io.github.q7nm.spark.storage.SettingsStorage;
-import io.github.q7nm.spark.storage.relay.RelayStorage;
+import io.github.q7nm.spark.storage.StorageMaintenance;
+import io.github.q7nm.spark.storage.directory.ContactStorage;
+import io.github.q7nm.spark.storage.directory.NeighborStorage;
+import io.github.q7nm.spark.storage.directory.PeerStorage;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
+import io.github.q7nm.spark.storage.offline.OfflineImportStorage;
 import io.github.q7nm.spark.storage.offline.OfflineKeyStorage;
 import io.github.q7nm.spark.storage.offline.OfflinePlacementStorage;
-import io.github.q7nm.spark.storage.offline.OfflineImportStorage;
-import io.github.q7nm.spark.network.relay.StorageCapacityService;
-import io.github.q7nm.spark.protocol.payload.storage.StorageCapacityPayload;
-import io.github.q7nm.spark.config.AppPaths;
-import io.github.q7nm.spark.config.NetworkLimits;
+import io.github.q7nm.spark.storage.relay.RelayStorage;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.MessageDigest;
+import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
-import java.util.List;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.ArrayList;
+import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public final class NodeRuntime implements NodeApi, AutoCloseable {
     private static final System.Logger LOG = System.getLogger(NodeRuntime.class.getName());
 
     private final NodeIdentity identity;
     private final VaultManager vaultManager;
-    private final io.github.q7nm.spark.backup.BackupService backupService;
+    private final BackupService backupService;
     private final NetworkStatistics statistics = new NetworkStatistics();
     private final AppEventBus events = new AppEventBus();
     private final BoundedTasks connectionTasks=new BoundedTasks("spark-direct-connect",4,32);
@@ -95,9 +121,9 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     private final InetAddress bindAddress;
     private final PeerStorage peerStorage;
     private final SettingsStorage settingsStorage;
-    private final io.github.q7nm.spark.app.privacy.PrivacyService privacy;
-    private final io.github.q7nm.spark.app.profile.ProfileService profileService;
-    private final io.github.q7nm.spark.app.notifications.NotificationService notifications;
+    private final PrivacyService privacy;
+    private final ProfileService profileService;
+    private final NotificationService notifications;
     private final RelayStorage relayStorage;
     private final StorageCapacityService storageCapacity;
     private final PeerAnnouncementService announcementService;
@@ -118,9 +144,9 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     private final OfflineInboxService offlineInbox;
     private final ChatService chatService;
     private final TypingService typingService;
-    private final io.github.q7nm.spark.app.profile.ProfileExchange profileExchange;
+    private final ProfileExchange profileExchange;
     private int profileRefreshOffset;
-    private final io.github.q7nm.spark.app.profile.ProfileRefreshQueue profileRefresh=new io.github.q7nm.spark.app.profile.ProfileRefreshQueue();
+    private final ProfileRefreshQueue profileRefresh=new ProfileRefreshQueue();
     private final FileTransferService fileTransfers;
     private final FileOperations fileOperations;
     private final LiveFileTransferService liveFiles;
@@ -149,7 +175,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
             int port,
             String bindHost,
             String advertisedHost,
-            VaultManager vaultManager) throws IOException, SQLException, java.security.GeneralSecurityException {
+            VaultManager vaultManager) throws IOException, SQLException, GeneralSecurityException {
 
         if (vaultManager == null || !vaultManager.isUnlocked()) {
             throw new IllegalArgumentException("An unlocked vault is required");
@@ -182,10 +208,10 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
         this.peerStorage.deleteExpiredAddresses(
                 System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         this.settingsStorage = new SettingsStorage(databaseManager);
-        this.privacy = new io.github.q7nm.spark.app.privacy.PrivacyService(identity.nodeId(),settingsStorage,contactStorage);
-        this.profileService = new io.github.q7nm.spark.app.profile.ProfileService(identity.nodeId(),settingsStorage,vaultManager,
+        this.privacy = new PrivacyService(identity.nodeId(),settingsStorage,contactStorage);
+        this.profileService = new ProfileService(identity.nodeId(),settingsStorage,vaultManager,
                 () -> events.publish(new AppEvent.ProfileChanged()));
-        this.notifications = new io.github.q7nm.spark.app.notifications.NotificationService(settingsStorage);
+        this.notifications = new NotificationService(settingsStorage);
         this.relayStorage = new RelayStorage(databaseManager, settingsStorage);
         this.lanEnabled = Boolean.parseBoolean(settingsStorage
                 .findSetting("lan_discovery_enabled").orElse("true"));
@@ -206,7 +232,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
             relayPolicy.setTextPolicy(new RelayPolicy.TextPolicy(false,true,0));
         }
         String avoided=settingsStorage.findSetting("relay_avoided_nodes").orElse("");
-        if(!avoided.isEmpty()) relayPolicy.setAvoidedNodes(java.util.Set.of(avoided.split(",",-1)));
+        if(!avoided.isEmpty()) relayPolicy.setAvoidedNodes(Set.of(avoided.split(",",-1)));
         relayStorage.setMessageAdmission(relayPolicy::allowsText);
         MessageStorage messageStorage = new MessageStorage(databaseManager);
         this.connectionManager = new ConnectionManager();
@@ -270,9 +296,9 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
                 var known=peerStorage.findPeerById(packet.sourceId());
                 if(known.isEmpty()) return false;
                 byte[] encoded=known.get().publicKey();
-                if(!java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(encoded))
+                if(!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded))
                         .equals(packet.sourceId())) return false;
-                var key=java.security.KeyFactory.getInstance("Ed25519").generatePublic(new java.security.spec.X509EncodedKeySpec(encoded));
+                var key=KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(encoded));
                 DataPayload payload = JsonDecoding.<DataPayload>tree(objectMapper, packet.payload(), DataPayload.class);
                 return packet.requestId().equals(payload.messageId())
                         && new MessageSignatureService().verify(key,payload.messageId(),packet.sourceId(),
@@ -342,9 +368,9 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
                 () -> events.publish(new AppEvent.TypingChanged()));
 
         typingService.setPrivacy(privacy);
-        this.profileExchange = new io.github.q7nm.spark.app.profile.ProfileExchange(identity,profileService,contactStorage,peerStorage,
+        this.profileExchange = new ProfileExchange(identity,profileService,contactStorage,peerStorage,
                 sessionCoordinator::findSession,packetDispatcher.getDataRoutingService(),objectMapper,
-                new io.github.q7nm.spark.app.profile.ProfileCacheStorage(databaseManager,vaultManager,identity.nodeId()),
+                new ProfileCacheStorage(databaseManager,vaultManager,identity.nodeId()),
                 () -> events.publish(new AppEvent.ProfileChanged()));
 
         profileExchange.setPrivacy(privacy);
@@ -388,15 +414,15 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
 
         packetDispatcher.setPeerDisconnectedHandler(typingService::clearPeer);
         sessionCoordinator.setDataHandler(packet -> {
-            if (packet.type() == io.github.q7nm.spark.protocol.PacketType.TYPING) typingService.receive(packet);
-            else if (packet.type()==io.github.q7nm.spark.protocol.PacketType.PROFILE_QUERY
-                    || packet.type()==io.github.q7nm.spark.protocol.PacketType.PROFILE_RESULT) profileExchange.receive(packet);
+            if (packet.type() == PacketType.TYPING) typingService.receive(packet);
+            else if (packet.type()==PacketType.PROFILE_QUERY
+                    || packet.type()==PacketType.PROFILE_RESULT) profileExchange.receive(packet);
             else if (LiveFileTransferService.handles(packet.type())) liveFiles.receive(packet);
             else messagingService.handleDelivered(packet);
         });
         packetDispatcher.setLocalDeliveryHandler(sessionCoordinator::handleDelivered);
 
-        java.util.function.Predicate<java.net.InetSocketAddress> endpointAllowed =
+        Predicate<InetSocketAddress> endpointAllowed =
                 endpoint -> !NetworkAddresses.isLocalListener(endpoint.getAddress(),
                         endpoint.getPort(), bindAddress, port);
         NettyTransport transport = new NettyTransport(port, bindAddress, frameCodec,
@@ -409,10 +435,10 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
                 peerManager::isConnected, this::restoreNeighbor);
         this.lanDiscovery = new LanDiscoveryService(identity, port, bindAddress, peerManager::isConnected,
                 this::connectLanPeer, () -> events.publish(new AppEvent.NetworkChanged()));
-        this.backupService = new io.github.q7nm.spark.backup.BackupService(databaseManager,
+        this.backupService = new BackupService(databaseManager,
                 AppPaths.getKeysDirectory().resolve("identity.bin"), AppPaths.getDataDirectory(),
                 identity.nodeId(), vaultManager);
-        fileOperations.setMaintenance(new io.github.q7nm.spark.storage.StorageMaintenance(databaseManager,fileSpool,backupService,()->{
+        fileOperations.setMaintenance(new StorageMaintenance(databaseManager,fileSpool,backupService,()->{
             messagingService.notifyConversationsChanged();
             events.publish(new AppEvent.FileTransfersChanged());
         }));
@@ -474,7 +500,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     }
 
     @Override
-    public void prioritizePeerProfiles(java.util.Collection<String> peers){
+    public void prioritizePeerProfiles(Collection<String> peers){
         if(!closed)profileRefresh.offer(peers);
     }
 
@@ -496,7 +522,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     }
 
     @Override
-    public io.github.q7nm.spark.backup.BackupService getBackupService() {
+    public BackupService getBackupService() {
         return backupService;
     }
 
@@ -629,7 +655,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     }
 
     public Optional<OfflineEncryptionService.PublicBundle> findOfflineKey(String nodeId)
-            throws SQLException, java.security.GeneralSecurityException, IOException {
+            throws SQLException, GeneralSecurityException, IOException {
         return offlineKeys.find(nodeId);
     }
 
@@ -641,11 +667,11 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
         return offlineEncryption;
     }
 
-    public io.github.q7nm.spark.network.relay.RelayUploadService relayUploads() {
+    public RelayUploadService relayUploads() {
         return storageCapacity.uploads();
     }
 
-    public io.github.q7nm.spark.network.relay.RelayDownloadService relayDownloads() {
+    public RelayDownloadService relayDownloads() {
         return storageCapacity.downloads();
     }
 
@@ -657,11 +683,11 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     @Override
     public RelayPolicy.TextPolicy getTextRelayPolicy() { return relayPolicy.textPolicy(); }
     @Override
-    public java.util.Set<String> getAvoidedRelays() { return relayPolicy.avoidedNodes(); }
+    public Set<String> getAvoidedRelays() { return relayPolicy.avoidedNodes(); }
 
     @Override
     public synchronized void setTextRelayPolicy(RelayPolicy.TextPolicy next) throws SQLException {
-        java.util.Objects.requireNonNull(next);
+        Objects.requireNonNull(next);
         settingsStorage.saveSetting("text_relay_policy","1:"+(next.enabled()?"1":"0")+":"+
                 (next.contactsOnly()?"1":"0")+":"+next.bytesPerSecond());
         relayPolicy.setTextPolicy(next);
@@ -672,7 +698,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     public synchronized void setAvoidedRelay(String id,boolean avoided) throws SQLException {
         if(id==null || !id.matches("[0-9a-f]{64}") || identity.nodeId().equals(id))
             throw new IllegalArgumentException("Invalid relay ID");
-        var next=new java.util.TreeSet<>(relayPolicy.avoidedNodes());
+        var next=new TreeSet<>(relayPolicy.avoidedNodes());
         if(avoided) next.add(id);else next.remove(id);
         if(next.size()>16) throw new IllegalArgumentException("Maximum 16 excluded intermediaries");
         settingsStorage.saveSetting("relay_avoided_nodes",String.join(",",next));
@@ -697,22 +723,22 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     }
 
     @Override
-    public java.util.concurrent.CompletionStage<Optional<io.github.q7nm.spark.app.profile.ProfileDetails>> requestPeerProfile(String peerId) {
+    public CompletionStage<Optional<ProfileDetails>> requestPeerProfile(String peerId) {
         return profileExchange.request(peerId,() -> chatService.prepareConversation(peerId));
     }
 
     @Override
-    public Optional<io.github.q7nm.spark.app.profile.ProfileDetails> getCachedPeerProfile(String peerId) {
+    public Optional<ProfileDetails> getCachedPeerProfile(String peerId) {
         return profileExchange.cached(peerId);
     }
 
     @Override
-    public io.github.q7nm.spark.app.profile.ProfileCache.Observation observePeerProfile(String peerId) {
+    public ProfileCache.Observation observePeerProfile(String peerId) {
         return profileExchange.observe(peerId);
     }
 
     @Override
-    public io.github.q7nm.spark.app.profile.ProfileService getProfileService() {
+    public ProfileService getProfileService() {
         return profileService;
     }
 
@@ -765,7 +791,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
                 || identity.nodeId().equals(destinationId)) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid destination"));
         }
-        var requirements = new io.github.q7nm.spark.protocol.RouteRequirements(fileBytes, excludedNodes);
+        var requirements = new RouteRequirements(fileBytes, excludedNodes);
         if (!requirements.requiresFileRelay() || requirements.excludedNodes().contains(identity.nodeId())
                 || requirements.excludedNodes().contains(destinationId)) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid file route requirements"));
@@ -800,7 +826,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     }
 
     @Override
-    public io.github.q7nm.spark.app.notifications.NotificationService getNotificationService() {
+    public NotificationService getNotificationService() {
         return notifications;
     }
 
@@ -823,15 +849,15 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     }
 
     @Override
-    public io.github.q7nm.spark.app.privacy.PrivacyService.Preferences getPrivacyPreferences() {
+    public PrivacyService.Preferences getPrivacyPreferences() {
         return privacy.preferences();
     }
 
     @Override
-    public java.util.Set<String> getBlockedPeers() { return privacy.blockedPeers(); }
+    public Set<String> getBlockedPeers() { return privacy.blockedPeers(); }
 
     @Override
-    public void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception {
+    public void configurePrivacy(PrivacyService.Preferences next) throws Exception {
         chatService.configurePrivacy(next);
         events.publish(new AppEvent.TypingChanged());
     }
@@ -851,7 +877,7 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
 
     @Override
     public void changeMasterPassword(char[] currentPassword,char[] newPassword)
-            throws IOException,java.security.GeneralSecurityException {
+            throws IOException,GeneralSecurityException {
         synchronized(vaultManager) {
             if(closed) throw new IllegalStateException("Node runtime is closed");
             vaultManager.changePassword(currentPassword,newPassword);
@@ -875,15 +901,15 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
     }
 
     @Override
-    public io.github.q7nm.spark.config.NetworkPreferences getNetworkPreferences() throws SQLException {
-        return io.github.q7nm.spark.config.NetworkPreferences.load(settingsStorage);
+    public NetworkPreferences getNetworkPreferences() throws SQLException {
+        return NetworkPreferences.load(settingsStorage);
     }
 
     @Override
-    public void setNetworkPreferences(io.github.q7nm.spark.config.NetworkPreferences next) throws Exception {
-        java.util.Objects.requireNonNull(next);
+    public void setNetworkPreferences(NetworkPreferences next) throws Exception {
+        Objects.requireNonNull(next);
         var bind = NetworkAddresses.resolveBind(next.bindHost());
-        if (bind != null && !bind.isLoopbackAddress() && java.net.NetworkInterface.getByInetAddress(bind) == null)
+        if (bind != null && !bind.isLoopbackAddress() && NetworkInterface.getByInetAddress(bind) == null)
             throw new IllegalArgumentException("Bind address is not present on this device");
         next.save(settingsStorage);
     }
@@ -968,8 +994,8 @@ public final class NodeRuntime implements NodeApi, AutoCloseable {
 
             List<PeerAddress> local = new ArrayList<>();
             for (LanPeer peer : lanDiscovery.getPeers().stream()
-                    .sorted(java.util.Comparator.comparingLong((LanPeer peer) ->
-                            java.util.Objects.requireNonNull(peer).seenAt()).reversed()).toList()) {
+                    .sorted(Comparator.comparingLong((LanPeer peer) ->
+                            Objects.requireNonNull(peer).seenAt()).reversed()).toList()) {
                 if (peer.nodeId().equals(destinationId)) {
                     local.add(new PeerAddress(destinationId, peer.host(), peer.port(), null));
                 }

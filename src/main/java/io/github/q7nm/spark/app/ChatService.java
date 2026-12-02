@@ -1,27 +1,39 @@
 package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.app.offline.OfflineDeliveryService;
-
+import io.github.q7nm.spark.app.privacy.PrivacyService;
+import io.github.q7nm.spark.messaging.HistoryExport;
 import io.github.q7nm.spark.messaging.MessagingService;
-import io.github.q7nm.spark.messaging.typing.TypingService;
-import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
-import java.sql.SQLException;
+import io.github.q7nm.spark.messaging.model.HistorySearchPage;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.messaging.typing.TypingService;
 import io.github.q7nm.spark.routing.Route;
 import io.github.q7nm.spark.routing.RouteDiscoveryService;
 import io.github.q7nm.spark.routing.RouteProbeService;
 import io.github.q7nm.spark.routing.RoutingTable;
 import io.github.q7nm.spark.security.session.E2ESessionCoordinator;
+import io.github.q7nm.spark.storage.messaging.MessageStorage;
 
 import java.io.IOException;
-import java.util.Optional;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -51,7 +63,7 @@ public final class ChatService implements ChatApi, AutoCloseable {
     private final AtomicBoolean started = new AtomicBoolean();
     private final BoundedTasks mutations=new BoundedTasks("spark-chat-mutations",1,32);
     private volatile boolean closed;
-    private final java.util.concurrent.ExecutorService historyWorker =
+    private final ExecutorService historyWorker =
             Executors.newSingleThreadExecutor(task -> {
                 Thread thread = new Thread(task,"spark-history-search");
                 thread.setDaemon(true);
@@ -113,14 +125,14 @@ public final class ChatService implements ChatApi, AutoCloseable {
             var existing=pendingPreparations.get(destinationId);
             if(existing!=null) return existing.copy();
             if(pendingPreparations.size()>=128)
-                return CompletableFuture.failedFuture(new java.util.concurrent.RejectedExecutionException("Conversation preparation limit reached"));
+                return CompletableFuture.failedFuture(new RejectedExecutionException("Conversation preparation limit reached"));
             pendingPreparations.put(destinationId,preparation);
         }
         preparation.orTimeout(45,TimeUnit.SECONDS).whenComplete((value,error)->pendingPreparations.remove(destinationId,preparation));
         try {
             ensureRoute(destinationId)
                 .thenCompose(route -> {
-                    if(closed || preparation.isDone()) return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
+                    if(closed || preparation.isDone()) return CompletableFuture.failedFuture(new CancellationException());
                     if (!refreshSession && sessionCoordinator.findSession(destinationId).isPresent()) {
                         return CompletableFuture.completedFuture(null);
                     }
@@ -184,18 +196,18 @@ public final class ChatService implements ChatApi, AutoCloseable {
     }
 
     @Override
-    public java.util.concurrent.CompletionStage<String> retryText(String peer,String id) {
+    public CompletionStage<String> retryText(String peer,String id) {
         validateNodeId(peer);
         return submitHistory(()->messagingService.retryText(peer,id));
     }
 
     @Override
-    public java.util.concurrent.CompletionStage<String> forwardText(String peer,String id,String destination) {
+    public CompletionStage<String> forwardText(String peer,String id,String destination) {
         validateNodeId(peer);validateNodeId(destination);
         return submitHistory(()->messagingService.forwardText(peer,id,destination));
     }
 
-    public void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception {
+    public void configurePrivacy(PrivacyService.Preferences next) throws Exception {
         messagingService.configurePrivacy(next);
     }
 
@@ -212,7 +224,7 @@ public final class ChatService implements ChatApi, AutoCloseable {
     }
 
     @Override
-    public java.util.Set<String> getTypingPeers() {
+    public Set<String> getTypingPeers() {
         return typingService.activePeers();
     }
 
@@ -323,7 +335,7 @@ public final class ChatService implements ChatApi, AutoCloseable {
             historyPending = null;
             historyWorker.shutdownNow();
         }
-        if (abandoned != null) abandoned.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed"));
+        if (abandoned != null) abandoned.completeExceptionally(new CancellationException("Chat service closed"));
         outbox.shutdownNow();
         outboxDeliveries.close();
         mutations.close();
@@ -332,7 +344,7 @@ public final class ChatService implements ChatApi, AutoCloseable {
             preparations=List.copyOf(pendingPreparations.values());
             pendingPreparations.clear();
         }
-        preparations.forEach(f->f.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed")));
+        preparations.forEach(f->f.completeExceptionally(new CancellationException("Chat service closed")));
     }
 
     public boolean awaitTermination(long millis) throws InterruptedException {
@@ -359,20 +371,20 @@ public final class ChatService implements ChatApi, AutoCloseable {
     }
 
     @Override
-    public java.util.concurrent.CompletionStage<io.github.q7nm.spark.messaging.model.HistorySearchPage> searchHistory(
+    public CompletionStage<HistorySearchPage> searchHistory(
             String peerId, String query, int limit,
-            io.github.q7nm.spark.messaging.model.HistorySearchPage.Cursor before) {
+            HistorySearchPage.Cursor before) {
         return submitHistory(() -> messagingService.searchHistory(peerId,query,limit,before));
     }
 
     @Override
-    public java.util.concurrent.CompletionStage<io.github.q7nm.spark.messaging.HistoryExport.Result> exportHistory(
-            String peerId, java.nio.file.Path destination,
-            io.github.q7nm.spark.messaging.HistoryExport.Format format, boolean confirmPlaintext) {
+    public CompletionStage<HistoryExport.Result> exportHistory(
+            String peerId, Path destination,
+            HistoryExport.Format format, boolean confirmPlaintext) {
         return submitHistory(() -> messagingService.exportHistory(peerId,destination,format,confirmPlaintext));
     }
 
-    private <T> java.util.concurrent.CompletionStage<T> submitHistory(java.util.concurrent.Callable<T> action) {
+    private <T> CompletionStage<T> submitHistory(Callable<T> action) {
         var result = new CompletableFuture<T>();
         synchronized (historyLock) {
             if (closed || historyPending != null) {
@@ -395,7 +407,7 @@ public final class ChatService implements ChatApi, AutoCloseable {
                     }
                     complete.run();
                 });
-            } catch (java.util.concurrent.RejectedExecutionException e) {
+            } catch (RejectedExecutionException e) {
                 historyPending = null;
                 result.completeExceptionally(e);
             }
@@ -425,26 +437,26 @@ public final class ChatService implements ChatApi, AutoCloseable {
     }
 
     @Override
-    public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
+    public OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.historyOffset(peerId, messageId);
     }
 
     @Override
-    public java.util.concurrent.CompletionStage<Integer> clearHistory(String peerId,boolean confirmed) {
+    public CompletionStage<Integer> clearHistory(String peerId,boolean confirmed) {
         validateNodeId(peerId);
         return submitHistory(()->messagingService.clearHistory(peerId,confirmed));
     }
 
     @Override
-    public java.util.concurrent.CompletionStage<Void> setConversationState(String peerId,
-            io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState state) {
+    public CompletionStage<Void> setConversationState(String peerId,
+            MessageStorage.ConversationState state) {
         validateNodeId(peerId);
         return submitHistory(()->{ messagingService.setConversationState(peerId,state);return null; });
     }
 
     @Override
-    public io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
+    public MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.conversationState(peerId);
     }
@@ -509,7 +521,7 @@ public final class ChatService implements ChatApi, AutoCloseable {
 
         return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new))
                 .thenApply(ignored -> {
-                    java.util.Set<List<String>> verified = new java.util.HashSet<>();
+                    Set<List<String>> verified = new HashSet<>();
                     for (int i = 0; i < candidates.size(); i++) {
                         if (checks.get(i).join()) verified.add(candidates.get(i).path());
                     }

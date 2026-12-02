@@ -1,16 +1,18 @@
 package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.files.image.ImageCompression;
-import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.model.FileOffer;
-import io.github.q7nm.spark.files.storage.FileStoragePolicy;
+import io.github.q7nm.spark.files.model.FileWorkProgress;
 import io.github.q7nm.spark.files.storage.FileSpool;
+import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.files.transfer.FileTransferService;
 import io.github.q7nm.spark.files.transfer.LiveFileTransferService;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import io.github.q7nm.spark.protocol.payload.files.FileControl;
+import io.github.q7nm.spark.storage.StorageMaintenance;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -33,9 +35,9 @@ public final class FileOperations implements FileApi, AutoCloseable {
     public record OfferSummary(String transferId, String fileName, long size,
             FileOffer.State state, boolean outgoing, boolean paused) {}
 
-    private io.github.q7nm.spark.storage.StorageMaintenance maintenance;
+    private StorageMaintenance maintenance;
 
-    void setMaintenance(io.github.q7nm.spark.storage.StorageMaintenance value) {
+    void setMaintenance(StorageMaintenance value) {
         maintenance=Objects.requireNonNull(value);
     }
 
@@ -120,9 +122,9 @@ public final class FileOperations implements FileApi, AutoCloseable {
         try{
             Operation<String> operation=queue.submit(Kind.IMAGE,peerId,work->
                     transfers.offerClipboardImage(peerId,owned,mode,caption,replyToMessageId,work).transferId());
-            operation.completion().whenComplete((value,error)->java.util.Arrays.fill(owned,(byte)0));
+            operation.completion().whenComplete((value,error)->Arrays.fill(owned,(byte)0));
             return operation;
-        }catch(RuntimeException error){java.util.Arrays.fill(owned,(byte)0);throw error;}
+        }catch(RuntimeException error){Arrays.fill(owned,(byte)0);throw error;}
     }
 
     @Override
@@ -166,7 +168,7 @@ public final class FileOperations implements FileApi, AutoCloseable {
     }
 
     @Override
-    public CompletionStage<io.github.q7nm.spark.storage.StorageMaintenance.Report> storageReport() {
+    public CompletionStage<StorageMaintenance.Report> storageReport() {
         return reader.submit(Kind.QUERY,"storage",work->maintenance.report()).completion();
     }
 
@@ -176,7 +178,7 @@ public final class FileOperations implements FileApi, AutoCloseable {
     }
 
     @Override
-    public Operation<io.github.q7nm.spark.storage.StorageMaintenance.Optimization> optimizeStorage(boolean confirmed) {
+    public Operation<StorageMaintenance.Optimization> optimizeStorage(boolean confirmed) {
         return queue.submit(Kind.OPTIMIZE,"storage",work->maintenance.optimize(confirmed));
     }
 

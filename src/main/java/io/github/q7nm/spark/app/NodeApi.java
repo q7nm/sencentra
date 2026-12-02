@@ -1,24 +1,36 @@
 package io.github.q7nm.spark.app;
 
-import io.github.q7nm.spark.network.metrics.NetworkStatistics;
+import io.github.q7nm.spark.app.notifications.NotificationService;
+import io.github.q7nm.spark.app.privacy.PrivacyService;
+import io.github.q7nm.spark.app.profile.ProfileCache;
+import io.github.q7nm.spark.app.profile.ProfileDetails;
+import io.github.q7nm.spark.app.profile.ProfileService;
+import io.github.q7nm.spark.backup.BackupApi;
+import io.github.q7nm.spark.config.NetworkPreferences;
 import io.github.q7nm.spark.network.discovery.LanPeer;
+import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.peer.Neighbor;
 import io.github.q7nm.spark.peer.PeerInfo;
-import io.github.q7nm.spark.routing.Route;
-import io.github.q7nm.spark.routing.RelayPolicy;
-import io.github.q7nm.spark.storage.relay.RelayStorage;
 import io.github.q7nm.spark.protocol.payload.storage.StorageCapacityPayload;
+import io.github.q7nm.spark.routing.RelayPolicy;
+import io.github.q7nm.spark.routing.Route;
+import io.github.q7nm.spark.storage.relay.RelayStorage;
+
 import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.sql.SQLException;
+import java.util.Collection;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 
 public interface NodeApi {
-    void prioritizePeerProfiles(java.util.Collection<String> peers);
+    void prioritizePeerProfiles(Collection<String> peers);
 
-    io.github.q7nm.spark.backup.BackupApi getBackupService();
+    BackupApi getBackupService();
 
     void connect(String host, int port) throws IOException;
 
@@ -52,7 +64,7 @@ public interface NodeApi {
 
     RelayPolicy.TextPolicy getTextRelayPolicy();
 
-    java.util.Set<String> getAvoidedRelays();
+    Set<String> getAvoidedRelays();
 
     void setTextRelayPolicy(RelayPolicy.TextPolicy next) throws SQLException;
 
@@ -62,13 +74,13 @@ public interface NodeApi {
 
     void setMaxRelayFileBytes(long bytes) throws SQLException;
 
-    java.util.concurrent.CompletionStage<Optional<io.github.q7nm.spark.app.profile.ProfileDetails>> requestPeerProfile(String peerId);
+    CompletionStage<Optional<ProfileDetails>> requestPeerProfile(String peerId);
 
-    Optional<io.github.q7nm.spark.app.profile.ProfileDetails> getCachedPeerProfile(String peerId);
+    Optional<ProfileDetails> getCachedPeerProfile(String peerId);
 
-    io.github.q7nm.spark.app.profile.ProfileCache.Observation observePeerProfile(String peerId);
+    ProfileCache.Observation observePeerProfile(String peerId);
 
-    io.github.q7nm.spark.app.profile.ProfileService getProfileService();
+    ProfileService getProfileService();
 
     String getProfileName() throws SQLException;
 
@@ -94,23 +106,23 @@ public interface NodeApi {
 
     CompletableFuture<Boolean> probeRoute(String destinationId, int rank) throws IOException;
 
-    io.github.q7nm.spark.app.notifications.NotificationService getNotificationService();
+    NotificationService getNotificationService();
 
     Runnable subscribe(Consumer<AppEvent> listener);
 
     FileApi getFileOperations();
 
-    io.github.q7nm.spark.app.privacy.PrivacyService.Preferences getPrivacyPreferences();
+    PrivacyService.Preferences getPrivacyPreferences();
 
-    java.util.Set<String> getBlockedPeers();
+    Set<String> getBlockedPeers();
 
-    void configurePrivacy(io.github.q7nm.spark.app.privacy.PrivacyService.Preferences next) throws Exception;
+    void configurePrivacy(PrivacyService.Preferences next) throws Exception;
 
     void setBlocked(String peer,boolean blocked) throws Exception;
 
     ChatApi getChatService();
 
-    void changeMasterPassword(char[] currentPassword,char[] newPassword) throws IOException,java.security.GeneralSecurityException;
+    void changeMasterPassword(char[] currentPassword,char[] newPassword) throws IOException,GeneralSecurityException;
 
     String getNodeId();
 
@@ -118,9 +130,9 @@ public interface NodeApi {
 
     List<String> getAdvertisedAddresses();
 
-    io.github.q7nm.spark.config.NetworkPreferences getNetworkPreferences() throws SQLException;
+    NetworkPreferences getNetworkPreferences() throws SQLException;
 
-    void setNetworkPreferences(io.github.q7nm.spark.config.NetworkPreferences next) throws Exception;
+    void setNetworkPreferences(NetworkPreferences next) throws Exception;
 
     String getBindHost();
 

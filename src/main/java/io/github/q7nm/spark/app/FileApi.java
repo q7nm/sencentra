@@ -7,6 +7,8 @@ import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.storage.FileStoragePolicy;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
+import io.github.q7nm.spark.storage.StorageMaintenance;
+
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -53,11 +55,11 @@ public interface FileApi {
 
     Operation<Boolean> remove(String transferId);
 
-    CompletionStage<io.github.q7nm.spark.storage.StorageMaintenance.Report> storageReport();
+    CompletionStage<StorageMaintenance.Report> storageReport();
 
     Operation<FileSpool.Cleanup> cleanStorage(long completedBefore,boolean includeUnexported,boolean confirmed);
 
-    Operation<io.github.q7nm.spark.storage.StorageMaintenance.Optimization> optimizeStorage(boolean confirmed);
+    Operation<StorageMaintenance.Optimization> optimizeStorage(boolean confirmed);
 
     Operation<FileStoragePolicy> setLocalStorage(long quotaBytes,long retentionMillis);
 
