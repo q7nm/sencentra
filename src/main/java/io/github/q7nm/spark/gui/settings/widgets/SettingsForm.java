@@ -7,6 +7,7 @@ import io.github.q7nm.spark.gui.widgets.GtkWidgets;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import org.gnome.glib.GLib;
 import org.gnome.adw.ActionRow;
+import org.gnome.adw.ComboRow;
 import org.gnome.adw.PreferencesGroup;
 import org.gnome.adw.PreferencesRow;
 import org.gnome.adw.SwitchRow;
@@ -20,6 +21,7 @@ import org.gnome.gtk.Orientation;
 import org.gnome.gtk.ListBox;
 import org.gnome.gtk.ListBoxRow;
 import org.gnome.gtk.SelectionMode;
+import org.gnome.gtk.StringList;
 import org.gnome.gtk.Widget;
 import java.math.BigDecimal;
 import java.util.Locale;
@@ -65,6 +67,17 @@ public final class SettingsForm {
         row.setVisible(widget.getVisible());
         widget.onNotify("visible",ignored->row.setVisible(widget.getVisible()));
         group().add(row);
+    }
+    public ComboRow choice(String title,int selected,String... options) {
+        var row=new ComboRow();
+        row.setUseMarkup(false);
+        row.setTitle(title);
+        var model=new StringList();
+        for(String option:options)model.append(option);
+        row.setModel(model);
+        row.setSelected(selected);
+        group().add(row);
+        return row;
     }
     public SwitchRow toggle(String title,boolean active) {
         var row=new SwitchRow();

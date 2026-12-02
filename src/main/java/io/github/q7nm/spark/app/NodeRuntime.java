@@ -64,6 +64,7 @@ import io.github.q7nm.spark.storage.offline.OfflineImportStorage;
 import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.protocol.payload.storage.StorageCapacityPayload;
 import io.github.q7nm.spark.config.AppPaths;
+import io.github.q7nm.spark.config.AppearanceTheme;
 import io.github.q7nm.spark.config.NetworkLimits;
 
 import java.io.IOException;
@@ -820,6 +821,10 @@ public final class NodeRuntime implements AutoCloseable {
 
     public List<String> getAdvertisedAddresses() {
         return NetworkAddresses.advertised(bindAddress, advertisedHost);
+    }
+
+    public void setAppearanceTheme(AppearanceTheme theme) throws SQLException {
+        theme.save(settingsStorage);
     }
 
     public io.github.q7nm.spark.config.NetworkPreferences getNetworkPreferences() throws SQLException {

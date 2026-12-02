@@ -2,6 +2,8 @@ package io.github.q7nm.spark.gui;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.ProfileAccess;
+import io.github.q7nm.spark.config.AppearanceTheme;
+import io.github.q7nm.spark.gui.settings.ThemeStyle;
 import io.github.q7nm.spark.gui.startup.GtkRestoreWindow;
 import io.github.q7nm.spark.gui.chat.GtkMainWindow;
 import io.github.q7nm.spark.gui.widgets.FormFields;
@@ -48,7 +50,7 @@ public final class GtkApplication {
                 java.nio.file.Path recovery, char[] newPassword, boolean replace) throws Exception;
     }
 
-    public record Session(NodeRuntime runtime, String nodeId, String profileName, int port) {
+    public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme) {
     }
 
     public static void run(ProfileAccess profile, boolean networkDefaults,
@@ -62,7 +64,7 @@ public final class GtkApplication {
                 NodeRuntime runtime = profile.createRuntime(password, confirmation,
                         networkDefaults, port, bindHost, advertisedHost);
                 profile.startRuntime();
-                return new Session(runtime, runtime.getNodeId(), runtime.getProfileName(), runtime.getPort());
+                return new Session(runtime, runtime.getNodeId(), runtime.getProfileName(), runtime.getPort(), AppearanceTheme.forStartup());
             } catch (Exception | LinkageError failure) {
                 try {
                     profile.closeRuntime();
@@ -72,6 +74,7 @@ public final class GtkApplication {
                 throw failure;
             }
         };
+        AppearanceTheme initialTheme=AppearanceTheme.forStartup();
         Application application = new Application(APPLICATION_ID, ApplicationFlags.NON_UNIQUE);
         ApplicationWindow[] active = new ApplicationWindow[1];
 
@@ -81,6 +84,7 @@ public final class GtkApplication {
                     active[0].present();
                     return;
                 }
+                ThemeStyle.apply(initialTheme);
                 ApplicationWindow window = new ApplicationWindow(application);
                 active[0] = window;
                 window.setTitle("SPARK");
@@ -235,6 +239,7 @@ public final class GtkApplication {
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                     busy[0] = false;
                     if (result != null) {
+                        ThemeStyle.apply(result.theme());
                         new GtkMainWindow(window, toolbar, result, worker).show();
                     } else {
                         create[0] = needsCreation;

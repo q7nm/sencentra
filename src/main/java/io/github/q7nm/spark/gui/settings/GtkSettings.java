@@ -2,10 +2,21 @@ package io.github.q7nm.spark.gui.settings;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
-import io.github.q7nm.spark.gui.settings.pages.*;
+import io.github.q7nm.spark.gui.settings.pages.AppearanceSettingsPage;
+import io.github.q7nm.spark.gui.settings.pages.NetworkSettingsPage;
+import io.github.q7nm.spark.gui.settings.pages.PrivacySettingsPage;
+import io.github.q7nm.spark.gui.settings.pages.NotificationsSettingsPage;
+import io.github.q7nm.spark.gui.settings.pages.RelaySettingsPage;
+import io.github.q7nm.spark.gui.settings.pages.StorageSettingsPage;
+import io.github.q7nm.spark.gui.settings.pages.BackupSettingsPage;
+import io.github.q7nm.spark.gui.settings.pages.SecuritySettingsPage;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Image;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
@@ -23,6 +34,7 @@ public final class GtkSettings {
     public void show() {
         clear(panel.navigation);
         sections.clear();
+        add("Appearance",Image.fromIconName("weather-clear-symbolic"),new AppearanceSettingsPage(form)::show);
         add("Network",SparkIcons.Kind.NETWORK,new NetworkSettingsPage(form)::show);
         add("Privacy",SparkIcons.Kind.PRIVACY,new PrivacySettingsPage(form)::show);
         add("Notifications",SparkIcons.Kind.BELL,new NotificationsSettingsPage(form)::show);
@@ -33,12 +45,14 @@ public final class GtkSettings {
         select(sections.keySet().iterator().next());
     }
     private void add(String title,SparkIcons.Kind kind,Runnable page) {
+        add(title,SparkIcons.create(kind),page);
+    }
+    private void add(String title,Image icon,Runnable page) {
         Button button=new Button();
         Label caption=label(title);
         caption.setXalign(0);
         caption.setHexpand(true);
         Box row=new Box(Orientation.HORIZONTAL,10);
-        var icon=SparkIcons.create(kind);
         row.append(icon);
         row.append(caption);
         button.setChild(row);

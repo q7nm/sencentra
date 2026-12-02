@@ -4,6 +4,8 @@ import io.github.q7nm.spark.backup.*;
 import io.github.q7nm.spark.identity.*;
 import io.github.q7nm.spark.security.vault.VaultManager;
 import io.github.q7nm.spark.storage.DatabaseManager;
+import io.github.q7nm.spark.storage.SettingsStorage;
+import io.github.q7nm.spark.config.AppearanceTheme;
 import java.io.*;
 import java.nio.file.*;
 import java.sql.*;
@@ -24,6 +26,15 @@ public final class BackupSnapshotCheck {
             String local = identity.nodeId(), peer = "a".repeat(64), other = "b".repeat(64);
             DatabaseManager source = new DatabaseManager(root.resolve("source.db"));
             source.initialize();
+            var settings=new SettingsStorage(source);
+            check(AppearanceTheme.load(settings)==AppearanceTheme.SYSTEM,"Default appearance");
+            for(var theme:AppearanceTheme.values()){
+                theme.save(settings);
+                check(AppearanceTheme.load(settings)==theme,"Appearance round trip");
+            }
+            settings.saveSetting("appearance_theme","invalid");
+            check(AppearanceTheme.load(settings)==AppearanceTheme.SYSTEM,"Unknown appearance fallback");
+            AppearanceTheme.DARK.save(settings);
             try (var c = source.getConnection(); var s = c.createStatement()) {
                 s.executeUpdate("INSERT INTO peers VALUES('"+peer+"',X'01','peer',NULL,1,2),('"+other+"',X'02','other',NULL,1,2)");
                 s.executeUpdate("INSERT INTO contacts VALUES('"+peer+"','contact',NULL,NULL,1)");
@@ -64,7 +75,8 @@ public final class BackupSnapshotCheck {
                 eq(c,"SELECT count(*) FROM peers",2);
                 eq(c,"SELECT count(*) FROM offline_peer_keys",1);
                 eq(c,"SELECT count(*) FROM peer_addresses",2);
-                eq(c,"SELECT count(*) FROM settings",3);
+                eq(c,"SELECT count(*) FROM settings",4);
+                check(AppearanceTheme.load(new SettingsStorage(new DatabaseManager(defaults)))==AppearanceTheme.DARK,"Appearance included in settings backup");
                 eq(c,"SELECT count(*) FROM settings WHERE setting_key='profile_details_v1'",1);
                 eq(c,"SELECT count(*) FROM settings WHERE setting_key='backup_enabled'",0);
                 eq(c,"SELECT count(*) FROM messages WHERE status='DELETED' AND local_payload IS NULL",2);
