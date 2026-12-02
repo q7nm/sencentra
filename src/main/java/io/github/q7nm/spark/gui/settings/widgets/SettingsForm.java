@@ -96,7 +96,7 @@ public final class SettingsForm {
     public Button primary(String title,Runnable action){return actionButton(title,action,true);}
 
     public Button back(String title,Runnable action){
-        return actionButton(title,()->{panel.settingsDirection(false);action.run();},false);
+        return actionButton(title,action,false);
     }
 
     private Button actionButton(String title,Runnable action,boolean primary){

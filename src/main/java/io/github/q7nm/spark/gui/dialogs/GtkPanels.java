@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.gui.settings.GtkSettings;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
 
 import io.github.q7nm.spark.app.NodeRuntime;
@@ -62,7 +63,6 @@ public final class GtkPanels {
         private ScrolledWindow settingsScroll;
         private long settingsGeneration;
         private String settingsTitle;
-        private boolean settingsForward=true;
         public final Label status = label("");
         public final Box navigation = new Box(Orientation.VERTICAL, 4);
         public boolean closed, busy, profilePending;
@@ -99,7 +99,8 @@ public final class GtkPanels {
                 if(settings){
                     settingsPages=new Stack();
                     settingsPages.setVexpand(true);settingsPages.setHexpand(true);
-                    settingsPages.setTransitionDuration(io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE);
+                    settingsPages.setTransitionType(StackTransitionType.CROSSFADE);
+                    settingsPages.setTransitionDuration(GtkMotion.PAGE);
                     settingsScroll=contentScroll;
                     settingsPages.addNamed(contentScroll,"page0");
                     outer.append(settingsPages);outer.append(status);
@@ -122,15 +123,13 @@ public final class GtkPanels {
             });
             closeOnEscape(window);
         }
-        public void settingsDirection(boolean forward){settingsForward=forward;}
-
         public void beginSettingsPage(String title){
             if(settingsSplit!=null){
                 settingsSplit.getContent().setTitle(title);
                 settingsSplit.setShowContent(true);
             }
             if(settingsPages==null||settingsTitle==null||Objects.equals(settingsTitle,title)){
-                clear(body);settingsTitle=title;settingsForward=true;return;
+                clear(body);settingsTitle=title;return;
             }
             ScrolledWindow previous=settingsScroll;
             body.setSensitive(false);
@@ -141,9 +140,8 @@ public final class GtkPanels {
             body=nextBody;settingsScroll=next;settingsTitle=title;
             String name="page"+(++settingsGeneration);
             settingsPages.addNamed(next,name);
-            io.github.q7nm.spark.gui.widgets.GtkMotion.slide(settingsPages,name,settingsForward);
-            settingsForward=true;
-            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,io.github.q7nm.spark.gui.widgets.GtkMotion.PAGE+80,()->{
+            settingsPages.setVisibleChildName(name);
+            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,GtkMotion.PAGE+80,()->{
                 if(!closed&&previous.getParent()==settingsPages&&previous!=settingsScroll)
                     settingsPages.remove(previous);
                 return false;
