@@ -121,7 +121,7 @@ public final class GtkMainWindow {
     private record Draft(String text, String reply, String edit, String original, String description) {}
     private String replyId, editId, originalDraft, description = "";
     private boolean confirmationOpen;
-    private boolean actionPending, programmaticChange;
+    private boolean actionPending, textSubmissionPending, programmaticChange;
     private long lastInput;
     private Mode mode = Mode.CHATS;
     private int offset;
@@ -379,6 +379,7 @@ public final class GtkMainWindow {
     }
 
     private void switchMode(Mode nextMode) {
+        if(actionPending||choosingFile||confirmationOpen)return;
         boolean changed=mode!=nextMode;
         mode = nextMode;
         offset = 0;
@@ -895,11 +896,12 @@ public final class GtkMainWindow {
 
     private void updateComposer() {
         syncLocalSearchView();
-        boolean enabled = selected != null && !actionPending && !choosingFile && !confirmationOpen;
+        boolean available = (!actionPending||textSubmissionPending)&&!choosingFile&&!confirmationOpen;
+        boolean enabled = selected != null && available;
         UiUpdates.sensitive(peerDetails,enabled);
         UiUpdates.sensitive(searchChat,enabled);
-        sidebar.setActionsEnabled(!actionPending&&!choosingFile&&!confirmationOpen,mode.name());
-        chatComposer.update(selected!=null,enabled,editId!=null,replyId!=null,description,composeText());
+        sidebar.setActionsEnabled(available,mode.name());
+        chatComposer.update(selected!=null,enabled,actionPending,editId!=null,replyId!=null,description,composeText());
 
     }
 
@@ -997,7 +999,7 @@ public final class GtkMainWindow {
                         historyView.followNextRender(peer);
                     }
                     lastInput = 0;
-                }, true);
+                }, true, true);
     }
 
     private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after) {
@@ -1005,8 +1007,14 @@ public final class GtkMainWindow {
     }
 
     private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after, boolean restoreFocus) {
+        perform(action,success,after,restoreFocus,false);
+    }
+
+    private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after,
+                         boolean restoreFocus, boolean textSubmission) {
         if (actionPending || choosingFile || closed.get()) return;
         actionPending = true;
+        textSubmissionPending = textSubmission;
         updateComposer();
         showActionError("");
         worker.execute(() -> {
@@ -1024,6 +1032,7 @@ public final class GtkMainWindow {
         GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
             if (closed.get()) return false;
             actionPending = false;
+            textSubmissionPending = false;
             if (success) {
                 after.run();
                 toasts.show(message);

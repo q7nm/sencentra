@@ -2,7 +2,20 @@ package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Overlay;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
+import org.gnome.gtk.TextView;
+import org.gnome.gtk.WrapMode;
 import org.gnome.pango.EllipsizeMode;
 
 final class ChatComposer {
@@ -76,11 +89,13 @@ final class ChatComposer {
 
     Box widget(){return root;}
 
-    void update(boolean selected,boolean enabled,boolean editing,boolean replying,String description,String text){
+    void update(boolean selected,boolean enabled,boolean pending,boolean editing,boolean replying,String description,String text){
         UiUpdates.visible(root,selected);
         UiUpdates.sensitive(field,enabled);
+        boolean editable=enabled&&!pending;
+        if(field.getEditable()!=editable)field.setEditable(editable);
         UiUpdates.sensitive(attach,enabled&&!editing);
-        UiUpdates.sensitive(send,enabled&&!text.isBlank());
+        UiUpdates.sensitive(send,enabled&&!pending&&!text.isBlank());
         UiUpdates.sensitive(cancel,enabled);
         UiUpdates.text(context,description);
         UiUpdates.reveal(contextReveal,editing||replying);
