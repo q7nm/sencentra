@@ -29,7 +29,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.gnome.adw.ToolbarView;
 import io.github.q7nm.spark.gui.widgets.ToastFeedback;
-import org.gnome.gtk.ApplicationWindow;
+import org.gnome.adw.ApplicationWindow;
+import org.gnome.adw.HeaderBar;
+import io.github.q7nm.spark.gui.dialogs.ApplicationMenu;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Entry;
@@ -54,6 +56,7 @@ public final class GtkMainWindow {
 
     private final ApplicationWindow window;
     private final ToolbarView toolbar;
+    private final HeaderBar header;
     private final GtkApplication.Session session;
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -125,9 +128,10 @@ public final class GtkMainWindow {
     private Snapshot last;
     private Request lastRequest;
 
-    public GtkMainWindow(ApplicationWindow window, ToolbarView toolbar, GtkApplication.Session session, ExecutorService worker) {
+    public GtkMainWindow(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, GtkApplication.Session session, ExecutorService worker) {
         this.window = window;
         this.toolbar = toolbar;
+        this.header = header;
         this.session = session;
         this.runtime = session.runtime();
         this.worker = worker;
@@ -146,10 +150,11 @@ public final class GtkMainWindow {
         window.setDefaultSize(1080, 720);
         Paned root = new Paned(Orientation.HORIZONTAL);
 
+        var menu=ApplicationMenu.install(window,header,panels::settings,
+                ()->!closed.get()&&!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen());
         sidebar.build(window,session.profileName(),
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.profile();},
                 this::openGlobalSearch,
-                ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.settings();},
                 window::close,()->switchMode(Mode.CHATS),globalSearch);
         root.setStartChild(sidebar.widget());
 
@@ -255,6 +260,7 @@ public final class GtkMainWindow {
         EventControllerKey searchKeys=new EventControllerKey();
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key,code,modifiers)->{
+            if(window.getVisibleDialog()!=null || (menu.getPopover()!=null&&menu.getPopover().getVisible()))return false;
             if(key==0xff1b&&historyView.dismissMenu())return true;
             if(key==0xff1b&&(localSearch.isOpen()||"search".equals(chatHeaders.getVisibleChildName())
                     ||"search".equals(chatPages.getVisibleChildName()))&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){

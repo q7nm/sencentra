@@ -54,7 +54,7 @@ final class ChatSidebar {
 
     Box widget(){return root;}
 
-    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable settings,Runnable quit,Runnable backToChats,GlobalSearchPage global) {
+    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable quit,Runnable backToChats,GlobalSearchPage global) {
         installStyle(window);
         root.addCssClass("spark-chat-sidebar");
         root.setSizeRequest(244,-1);
@@ -132,8 +132,6 @@ final class ChatSidebar {
         compact(connection);connection.addCssClass("dim-label");labels.append(connection);
         profileRow.append(labels);profileButton.setChild(profileRow);
         profileButton.onClicked(openProfile::run);line.append(profileButton);
-        Button settingsButton=new Button();iconButton(settingsButton,SparkIcons.Kind.SETTINGS,"Settings");
-        settingsButton.onClicked(settings::run);line.append(settingsButton);
         Button quitButton=new Button();iconButton(quitButton,SparkIcons.Kind.LOGOUT,"Quit SPARK");
         quitButton.onClicked(quit::run);line.append(quitButton);
         footer.append(line);normal.append(footer);

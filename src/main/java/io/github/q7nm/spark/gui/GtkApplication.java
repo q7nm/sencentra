@@ -90,9 +90,10 @@ public final class GtkApplication {
                 window.setTitle("SPARK");
                 window.setDefaultSize(440,440);
                 ToolbarView toolbar = new ToolbarView();
-                toolbar.addTopBar(new HeaderBar());
+                var header = new HeaderBar();
+                toolbar.addTopBar(header);
                 window.setContent(toolbar);
-                showUnlock(window, toolbar, worker, profile::exists, startup, profile::restore);
+                showUnlock(window, toolbar, header, worker, profile::exists, startup, profile::restore);
                 window.present();
                 MacWindowActivation.activateAfterPresent();
             });
@@ -103,7 +104,7 @@ public final class GtkApplication {
         }
     }
 
-    private static void showUnlock(ApplicationWindow window, ToolbarView toolbar, ExecutorService worker,
+    private static void showUnlock(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, ExecutorService worker,
             BooleanSupplier vaultExists, Startup startup, Restore restore) {
         StartupStyle.install(window);
         FormFields.install(window);
@@ -240,7 +241,7 @@ public final class GtkApplication {
                     busy[0] = false;
                     if (result != null) {
                         ThemeStyle.apply(result.theme());
-                        new GtkMainWindow(window, toolbar, result, worker).show();
+                        new GtkMainWindow(window, toolbar, header, result, worker).show();
                     } else {
                         create[0] = needsCreation;
                         refresh.run();
