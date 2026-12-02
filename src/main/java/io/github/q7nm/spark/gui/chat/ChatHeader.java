@@ -1,7 +1,15 @@
 package io.github.q7nm.spark.gui.chat;
 
-import io.github.q7nm.spark.gui.widgets.*;
-import org.gnome.gtk.*;
+import io.github.q7nm.spark.gui.widgets.AvatarImages;
+import io.github.q7nm.spark.gui.widgets.AvatarView;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Widget;
 import org.gnome.pango.EllipsizeMode;
 
 final class ChatHeader {
@@ -39,6 +47,10 @@ final class ChatHeader {
     }
 
     Box widget(){return root;}
+
+    void addRouteIndicator(Widget indicator){
+        root.insertChildAfter(indicator,profile);
+    }
 
     void select(String name,byte[] image){
         UiUpdates.text(title,name);avatar.setImage(image==null?placeholder:image);

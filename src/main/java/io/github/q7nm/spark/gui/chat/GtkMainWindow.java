@@ -75,6 +75,7 @@ public final class GtkMainWindow {
     private final Stack chatSurface=new Stack();
     private final Spinner chatLoading=new Spinner();
     private final ChatHeader chatHeader=new ChatHeader();
+    private final ChatRouteIndicator chatRoute;
     private final Button peerDetails=chatHeader.profile;
     private final Button searchChat=chatHeader.search;
     private String highlightedMessage;
@@ -141,6 +142,7 @@ public final class GtkMainWindow {
         this.header = header;
         this.session = session;
         this.runtime = session.runtime();
+        this.chatRoute = new ChatRouteIndicator(runtime, worker, closed);
         this.worker = worker;
         this.panels = new GtkPanels(window, runtime, worker, this::refresh);
         this.globalSearch = new GlobalSearchPage(window,runtime,worker,closed,this::closeGlobalSearch,
@@ -173,6 +175,7 @@ public final class GtkMainWindow {
         chat.setHexpand(true);
         chatHeaders.setTransitionType(StackTransitionType.CROSSFADE);
         chatHeaders.setVhomogeneous(false);
+        chatHeader.addRouteIndicator(chatRoute.widget());
         chatHeaders.addNamed(chatHeader.widget(),"chat");
         chatHeaders.addNamed(localSearch.header(),"search");
         chatHeaders.setVisibleChildName("chat");
@@ -250,6 +253,7 @@ public final class GtkMainWindow {
             if (closed.get()) return false;
             updateTyping();
             updateConversationActivity();
+            chatRoute.tick();
             return true;
         });
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,10000,()->{
@@ -280,7 +284,7 @@ public final class GtkMainWindow {
         EventControllerKey searchKeys=new EventControllerKey();
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key,code,modifiers)->{
-            if(window.getVisibleDialog()!=null || headerControls.popoverOpen()
+            if(window.getVisibleDialog()!=null || headerControls.popoverOpen() || chatRoute.popoverOpen()
                     || (menu.getPopover()!=null&&menu.getPopover().getVisible()))return false;
             if(key==0xff1b&&historyView.dismissMenu())return true;
             if(key==0xff1b&&(localSearch.isOpen()||"search".equals(chatHeaders.getVisibleChildName())
@@ -313,6 +317,7 @@ public final class GtkMainWindow {
         });
         window.onCloseRequest(() -> {
             globalSearch.close();localSearch.close();
+            chatRoute.closePopover();
             stopTyping();
             activity.clearFocus();
             closed.set(true);
@@ -326,6 +331,11 @@ public final class GtkMainWindow {
             if (event instanceof AppEvent.NotificationRequested notice) notifications.offer(notice.notice());
             if (event instanceof AppEvent.TypingChanged) {
                 activity.requestTypingWork();
+            }
+            if (event instanceof AppEvent.DirectoryChanged || event instanceof AppEvent.ProfileChanged) {
+                chatRoute.invalidate(true);
+            } else if (event instanceof AppEvent.RoutesChanged || event instanceof AppEvent.NetworkChanged) {
+                chatRoute.invalidate(false);
             }
             if (event instanceof AppEvent.ConversationsChanged || event instanceof AppEvent.DirectoryChanged
                     || event instanceof AppEvent.NetworkChanged || event instanceof AppEvent.ProfileChanged) {
@@ -354,6 +364,7 @@ public final class GtkMainWindow {
         if(closed.get()||selected==null||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
         if(globalSearch.isOpen())closeGlobalSearch();
         stopTyping();historyView.dismissMenu();
+        chatRoute.closePopover();
         localSearch.open(selected);
         syncLocalSearchView();
         localSearch.focus();
@@ -420,6 +431,7 @@ public final class GtkMainWindow {
         }
         highlightedMessage = null;
         selected = row.peerId();
+        chatRoute.select(selected);
         sidebar.select(selected);
         UiUpdates.text(peerProfileStatus,"");
         UiUpdates.visible(peerProfileStatus,false);
@@ -894,6 +906,7 @@ public final class GtkMainWindow {
         boolean enabled = selected != null && !actionPending && !choosingFile && !confirmationOpen;
         UiUpdates.sensitive(peerDetails,enabled);
         UiUpdates.sensitive(searchChat,enabled);
+        chatRoute.setEnabled(enabled);
         sidebar.setActionsEnabled(!actionPending&&!choosingFile&&!confirmationOpen,mode.name());
         headerControls.setActionsEnabled(!actionPending&&!choosingFile&&!confirmationOpen);
         chatComposer.update(selected!=null,enabled,editId!=null,replyId!=null,description,composeText());
