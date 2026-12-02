@@ -11,7 +11,7 @@ import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
-import io.github.q7nm.spark.network.transport.PeerConnection;
+import io.github.q7nm.spark.network.transport.SocketPeerConnection;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.security.vault.VaultManager;
@@ -64,8 +64,8 @@ public final class FileShardImportCheck {
                     var client=new StorageCapacityService(recipient,bPeers,mapper,new RelayStorage(bDb,new SettingsStorage(bDb)));
                     var server=new StorageCapacityService(relay,rPeers,mapper,relayStore);
                     var errors=new AtomicReference<Throwable>();
-                    try(var b=new PeerConnection(socketB,new FrameCodec(new NetworkStatistics()),p->{},errors::set);
-                            var r=new PeerConnection(socketR,new FrameCodec(new NetworkStatistics()),p->{},errors::set)){
+                    try(var b=new SocketPeerConnection(socketB,new FrameCodec(new NetworkStatistics()),p->{},errors::set);
+                            var r=new SocketPeerConnection(socketR,new FrameCodec(new NetworkStatistics()),p->{},errors::set)){
                         b.setPacketHandler(p->{try{client.handle(p,relay.nodeId(),b,relay.keyPair().getPublic());}catch(Exception e){errors.set(e);throw new IllegalStateException(e);}});
                         r.setPacketHandler(p->{try{server.handle(p,recipient.nodeId(),r,recipient.keyPair().getPublic());}catch(Exception e){errors.set(e);throw new IllegalStateException(e);}});
                         bPeers.registerAuthenticatedPeer(relay.nodeId(),b);

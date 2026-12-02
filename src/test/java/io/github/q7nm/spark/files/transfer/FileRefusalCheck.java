@@ -6,7 +6,7 @@ import io.github.q7nm.spark.files.transit.FileRouteRefusal;
 import io.github.q7nm.spark.identity.NodeIdentity;
 import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
-import io.github.q7nm.spark.network.transport.PeerConnection;
+import io.github.q7nm.spark.network.transport.SocketPeerConnection;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.protocol.Packet;
@@ -90,8 +90,8 @@ public final class FileRefusalCheck {
             a.setSoTimeout(2000);
             b.setSoTimeout(250);
             var peers = new PeerManager(manager, relay.nodeId());
-            peers.registerAuthenticatedPeer(A, new PeerConnection(relayA, codec, p -> {}, e -> {}));
-            peers.registerAuthenticatedPeer(B, new PeerConnection(relayB, codec, p -> {}, e -> {}));
+            peers.registerAuthenticatedPeer(A, new SocketPeerConnection(relayA, codec, p -> {}, e -> {}));
+            peers.registerAuthenticatedPeer(B, new SocketPeerConnection(relayB, codec, p -> {}, e -> {}));
             var routing = new DataRoutingService(relay.nodeId(), peers,
                     new RoutingTable(relay.nodeId(), statistics), p -> {}, statistics);
             routing.setFileRefusalIdentity(relay);

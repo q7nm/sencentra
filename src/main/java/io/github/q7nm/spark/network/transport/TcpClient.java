@@ -11,7 +11,7 @@ import java.net.Socket;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-public class TcpClient {
+public final class TcpClient implements TransportDialer {
 
     private final FrameCodec codec;
     private final Consumer<Packet> packetHandler;
@@ -91,7 +91,7 @@ public class TcpClient {
 
             try {
                 socket.setTcpNoDelay(true);
-                PeerConnection connection = new PeerConnection(
+                PeerConnection connection = new SocketPeerConnection(
                         socket, codec, packetHandler, errorHandler, true);
                 handler.accept(connection);
                 connection.start();

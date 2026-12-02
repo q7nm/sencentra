@@ -112,7 +112,7 @@ public final class TransportHardeningCheck {
             } finally { worker.shutdownNow(); }
         }
 
-        try (var connection = new PeerConnection(new Socket(),codec,p->{},e->{})) {
+        try (var connection = new SocketPeerConnection(new Socket(),codec,p->{},e->{})) {
             check(NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND > NetworkLimits.INPUT_BYTES_PER_SECOND
                     && NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND < NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND,
                     "authenticated/direct rate separation");
@@ -189,7 +189,7 @@ public final class TransportHardeningCheck {
             }
         }
         var stalled=new StalledSocket();
-        var connection=new PeerConnection(stalled,codec,p->{},e->{},false,1000,200);
+        var connection=new SocketPeerConnection(stalled,codec,p->{},e->{},false,1000,200);
         var worker=Executors.newSingleThreadExecutor();
         try {
             var sending=worker.submit(()->connection.send(packet));

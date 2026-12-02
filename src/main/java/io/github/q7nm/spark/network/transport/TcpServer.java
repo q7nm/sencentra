@@ -11,7 +11,7 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.util.function.Consumer;
 
-public class TcpServer implements AutoCloseable {
+public final class TcpServer implements TransportListener {
 
     private final int port;
     private final InetAddress bindAddress;
@@ -78,7 +78,7 @@ public class TcpServer implements AutoCloseable {
                 socket = serverSocket.accept();
                 socket.setTcpNoDelay(true);
 
-                PeerConnection connection = new PeerConnection(
+                PeerConnection connection = new SocketPeerConnection(
                         socket,
                         codec,
                         packetHandler,

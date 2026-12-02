@@ -9,6 +9,7 @@ import io.github.q7nm.spark.network.metrics.NetworkStatistics;
 import io.github.q7nm.spark.network.relay.StorageCapacityService;
 import io.github.q7nm.spark.network.transport.ConnectionManager;
 import io.github.q7nm.spark.network.transport.PeerConnection;
+import io.github.q7nm.spark.network.transport.SocketPeerConnection;
 import io.github.q7nm.spark.peer.PeerManager;
 import io.github.q7nm.spark.protocol.FrameCodec;
 import io.github.q7nm.spark.security.offline.OfflineReceipt;
@@ -160,7 +161,7 @@ public final class FileShardReceiptCheck {
         return h;
     }
     private static PeerConnection connection(Socket socket,AtomicReference<Throwable> errors){
-        return new PeerConnection(socket,new FrameCodec(new NetworkStatistics()),p->{},errors::set);
+        return new SocketPeerConnection(socket,new FrameCodec(new NetworkStatistics()),p->{},errors::set);
     }
     private static void link(PeerConnection a,PeerConnection b,NodeIdentity ia,NodeIdentity ib,
             PeerManager pa,PeerManager pb,StorageCapacityService sa,StorageCapacityService sb,AtomicReference<Throwable> errors){
