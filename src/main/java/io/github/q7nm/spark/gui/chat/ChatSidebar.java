@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 final class ChatSidebar {
@@ -245,6 +246,10 @@ final class ChatSidebar {
     void updateConnections(Map<String,ConnectionRoute> states){
         SidebarList list=lists.get(currentMode);
         if(list!=null)list.updateConnections(states);
+    }
+
+    void updateTyping(Set<String> peers){
+        for(SidebarList list:lists.values())list.updateTyping(peers);
     }
 
     private static void selectedClass(Button button,boolean selected){

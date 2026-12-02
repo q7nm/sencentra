@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 final class SidebarList {
@@ -30,6 +31,7 @@ final class SidebarList {
     private final ScrolledWindow scroll=new ScrolledWindow();
     private final LinkedHashMap<String,Slot> views=new LinkedHashMap<>();
     private boolean initialized;
+    private Set<String> typingPeers=Set.of();
 
     private static final class Slot {
         final SidebarRow row;
@@ -75,6 +77,15 @@ final class SidebarList {
         }
     }
 
+    void updateTyping(Set<String> peers){
+        if("CONTACTS".equals(mode)||typingPeers.equals(peers))return;
+        typingPeers=peers;
+        for(var entry:views.entrySet()){
+            Slot slot=entry.getValue();
+            if(!slot.retiring)slot.row.setTyping(peers.contains(entry.getKey()));
+        }
+    }
+
     private void retire(String id,Slot slot){
         if(slot.retiring)return;
         if(!rows.getMapped()){
@@ -112,6 +123,7 @@ final class SidebarList {
                 rows.insertChildAfter(slot.wrapper,previous);
             }
             if(slot.retiring){slot.retiring=false;slot.generation++;}
+            slot.row.setTyping(typingPeers.contains(row.peerId()));
             slot.row.update(row,action);
             UiUpdates.sensitive(slot.row.button,enabled);
             if(!Objects.equals(slot.wrapper.getPrevSibling(),previous))rows.reorderChildAfter(slot.wrapper,previous);

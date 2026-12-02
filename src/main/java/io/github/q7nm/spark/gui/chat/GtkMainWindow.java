@@ -150,7 +150,7 @@ public final class GtkMainWindow {
                 target->{closeLocalSearch();jumpTo(target);},row->{},
                 ()->!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen(),true);
         this.notifications = new DesktopNotifications(runtime);
-        this.activity = new ConversationActivity(runtime,worker,closed,() -> selected,typing);
+        this.activity = new ConversationActivity(runtime,worker,closed,() -> selected,typing,sidebar::updateTyping);
         this.historyView = new ChatHistory(closed,attachmentActions,runtime.getFileOperations());
     }
 

@@ -8,17 +8,27 @@ import org.gnome.gtk.Box;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.ScrolledWindow;
 import java.lang.foreign.Arena;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.*;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 final class ConversationActivity {
+    static final String TYPING_LABEL="Typing…";
     private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final AtomicBoolean closed;
     private final Supplier<String> selectedPeer;
     private final Label typing;
+    private final Consumer<Set<String>> typingChanged;
     private Set<String> previouslyVisibleUnread = Set.of();
     private boolean readPending;
     private long nextReadAt;
@@ -33,12 +43,12 @@ final class ConversationActivity {
     private String typingPeer;
     private String preparationPeer;
     private long preparationAt;
-    private java.util.concurrent.CompletableFuture<Void> typingPreparation;
+    private CompletableFuture<Void> typingPreparation;
 
     ConversationActivity(NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,
-                         Supplier<String> selectedPeer,Label typing) {
+                         Supplier<String> selectedPeer,Label typing,Consumer<Set<String>> typingChanged) {
         this.runtime=runtime;this.worker=worker;this.closed=closed;
-        this.selectedPeer=selectedPeer;this.typing=typing;
+        this.selectedPeer=selectedPeer;this.typing=typing;this.typingChanged=typingChanged;
     }
     void select(String peer,boolean active) {
         previouslyVisibleUnread=Set.of();
@@ -73,7 +83,7 @@ final class ConversationActivity {
             previouslyVisibleUnread=Set.of();
             return;
         }
-        var visible=new java.util.HashSet<String>();
+        var visible=new HashSet<String>();
         try(Arena arena=Arena.ofConfined()) {
             var bounds=new org.gnome.graphene.Rect(arena);
             double height=adjustment.getPageSize(),top=adjustment.getValue()-adjustment.getLower();
@@ -108,7 +118,7 @@ final class ConversationActivity {
                     return false;
                 });
             });
-        } catch (java.util.concurrent.RejectedExecutionException exception) { readPending = false; }
+        } catch (RejectedExecutionException exception) { readPending = false; }
     }
 
     private void requestConversationWork() {
@@ -129,7 +139,7 @@ final class ConversationActivity {
                 } catch (RuntimeException ignored) {
                 } finally { conversationWork.set(false); }
             });
-        } catch (java.util.concurrent.RejectedExecutionException exception) { conversationWork.set(false); }
+        } catch (RejectedExecutionException exception) { conversationWork.set(false); }
     }
 
     void updateTyping(String peer) {
@@ -147,7 +157,7 @@ final class ConversationActivity {
                     typingWork.set(false);
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException exception) {
+        } catch (RejectedExecutionException exception) {
             typingWork.set(false);
         }
     }
@@ -177,14 +187,15 @@ final class ConversationActivity {
             }
         }
 
-        Set<String> incoming = chat.getTypingPeers();
+        Set<String> incoming = Set.copyOf(chat.getTypingPeers());
         if (closed.get()) return;
         GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
             if (!closed.get()) {
                 String peerId = selectedPeer.get();
                 boolean visible = peerId != null && incoming.contains(peerId);
-                UiUpdates.text(typing,visible ? "Typing…" : "");
+                UiUpdates.text(typing,visible ? TYPING_LABEL : "");
                 UiUpdates.visible(typing,visible);
+                typingChanged.accept(incoming);
             }
             return false;
         });

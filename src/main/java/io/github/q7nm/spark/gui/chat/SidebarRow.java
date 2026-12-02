@@ -27,6 +27,7 @@ final class SidebarRow {
     private final AvatarView avatar=new AvatarView(44);
     private final Box connectionDot=new Box(Orientation.HORIZONTAL,0);
     private final boolean contact;
+    private boolean typing;
     final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
     final Image pin=SparkIcons.create(SparkIcons.Kind.PIN,14);
     private final Revealer unreadReveal=new Revealer();
@@ -72,13 +73,27 @@ final class SidebarRow {
         }
         row=value;
         UiUpdates.text(title,value.label());
-        UiUpdates.text(detail,value.detail());
+        if(contact)UiUpdates.text(detail,value.detail());
+        else updateDetail();
         UiUpdates.text(timestamp,time(value.timestamp()));UiUpdates.visible(timestamp,value.timestamp()>0);
         UiUpdates.visible(pin,value.pinned());
         if(value.unread()>0)UiUpdates.text(unread,value.unread()>999?"999+":Long.toString(value.unread()));
         UiUpdates.reveal(unreadReveal,value.unread()>0);
         UiUpdates.tooltip(button,value.label()+"\n"+value.peerId());
         avatar.setImage(value.avatar());
+    }
+
+    void setTyping(boolean active){
+        if(contact||typing==active)return;
+        typing=active;
+        updateDetail();
+    }
+
+    private void updateDetail(){
+        if(row==null)return;
+        UiUpdates.text(detail,typing?ConversationActivity.TYPING_LABEL:row.detail());
+        UiUpdates.css(detail,"dim-label",!typing);
+        UiUpdates.css(detail,"accent",typing);
     }
 
     void connection(ConnectionRoute state){
