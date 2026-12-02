@@ -30,20 +30,22 @@ public final class GtkSettings {
         this.panel=panel;this.runtime=runtime;
         this.form=new SettingsForm(panel,runtime,changed);
     }
-    public void show() {
+    public void show() { show(false); }
+
+    public void show(boolean network) {
         clear(panel.navigation);
         sections.clear();
-        add("Appearance",SparkIcons.Kind.APPEARANCE,new AppearanceSettingsPage(form)::show);
-        add("Network",SparkIcons.Kind.NETWORK,new NetworkSettingsPage(form)::show);
+        Button appearance=add("Appearance",SparkIcons.Kind.APPEARANCE,new AppearanceSettingsPage(form)::show);
+        Button networkButton=add("Network",SparkIcons.Kind.NETWORK,new NetworkSettingsPage(form)::show);
         add("Privacy",SparkIcons.Kind.PRIVACY,new PrivacySettingsPage(form)::show);
         add("Notifications",SparkIcons.Kind.BELL,new NotificationsSettingsPage(form)::show);
         add("Relay",SparkIcons.Kind.RELAY,new RelaySettingsPage(form)::show);
         add("Files and storage",SparkIcons.Kind.STORAGE,new StorageSettingsPage(form)::show);
         add("Backups",SparkIcons.Kind.BACKUP,()->new BackupSettingsPage(panel,runtime).show());
         add("Security",SparkIcons.Kind.SECURITY,new SecuritySettingsPage(form)::show);
-        select(sections.keySet().iterator().next());
+        select(network?networkButton:appearance);
     }
-    private void add(String title,SparkIcons.Kind kind,Runnable page) {
+    private Button add(String title,SparkIcons.Kind kind,Runnable page) {
 
         Button button=new Button();
         Label caption=label(title);
@@ -59,6 +61,7 @@ public final class GtkSettings {
         panel.navigation.append(button);
         sections.put(button,page);
         button.onClicked(()->select(button));
+        return button;
     }
     private void select(Button button) {
         if(panel.busy||panel.closed)return;

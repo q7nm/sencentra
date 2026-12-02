@@ -56,7 +56,7 @@ public final class GtkMainWindow {
 
     private record Request(Mode mode, String query, int offset, String peerId, int historyLimit,String target) {}
     private record Snapshot(List<Row> rows, boolean more, List<ConversationMessage> history,
-                            boolean older, int connected, long archiveUnread, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus, byte[] peerAvatar) {}
+                            boolean older, int connected, int routes, boolean networkRunning, int localPort, long archiveUnread, List<FileOperations.Snapshot> operations, String profileName, byte[] selfAvatar, String peerLabel, String peerStatus, byte[] peerAvatar) {}
 
     private final ApplicationWindow window;
     private final ToolbarView toolbar;
@@ -107,7 +107,7 @@ public final class GtkMainWindow {
     private final Button chats = sidebar.chats;
     private final Button contacts = sidebar.contacts;
     private final Button archive = sidebar.archive;
-    private final Button addContact = sidebar.addContact;
+    private final WindowHeaderControls headerControls = new WindowHeaderControls();
     private final ChatComposer chatComposer=new ChatComposer();
     private final TextView composer=chatComposer.field;
     private final Button send=chatComposer.send,sendFile=chatComposer.attach,cancelContext=chatComposer.cancel;
@@ -158,10 +158,21 @@ public final class GtkMainWindow {
 
         var menu=ApplicationMenu.install(window,header,panels::settings,
                 ()->!closed.get()&&!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen());
+        headerControls.install(header, this::openAddContact, () -> {
+            if (closed.get() || actionPending || choosingFile || confirmationOpen
+                    || panels.isOpen() || window.getVisibleDialog()!=null) {
+                headerControls.searching(globalSearch.isOpen());
+                return;
+            }
+            if (globalSearch.isOpen()) closeGlobalSearch();
+            else openGlobalSearch();
+        }, () -> {
+            if (!closed.get() && !actionPending && !choosingFile && !confirmationOpen
+                    && !panels.isOpen() && window.getVisibleDialog()==null) panels.networkSettings();
+        });
         sidebar.build(window,session.profileName(),
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.profile();},
-                this::openGlobalSearch,
-                window::close,()->switchMode(Mode.CHATS),globalSearch);
+                ()->switchMode(Mode.CHATS),globalSearch);
         root.setStartChild(sidebar.widget());
 
         ChatStyle.install(window);
@@ -276,7 +287,8 @@ public final class GtkMainWindow {
         EventControllerKey searchKeys=new EventControllerKey();
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key,code,modifiers)->{
-            if(window.getVisibleDialog()!=null || (menu.getPopover()!=null&&menu.getPopover().getVisible()))return false;
+            if(window.getVisibleDialog()!=null || headerControls.popoverOpen()
+                    || (menu.getPopover()!=null&&menu.getPopover().getVisible()))return false;
             if(key==0xff1b&&historyView.dismissMenu())return true;
             if(key==0xff1b&&(localSearch.isOpen()||"search".equals(chatHeaders.getVisibleChildName())
                     ||"search".equals(chatPages.getVisibleChildName()))&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
@@ -299,7 +311,6 @@ public final class GtkMainWindow {
         chats.onClicked(() -> switchMode(Mode.CHATS));
         contacts.onClicked(() -> switchMode(Mode.CONTACTS));
         archive.onClicked(() -> switchMode(Mode.ARCHIVE));
-        addContact.onClicked(this::openAddContact);
         search.onChanged(() -> { offset = 0; refresh(); });
         previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(); });
         next.onClicked(() -> { offset += PAGE_SIZE; refresh(); });
@@ -338,11 +349,15 @@ public final class GtkMainWindow {
         if(localSearch.isOpen())closeLocalSearch();
         sidebar.showSearch(true);
         globalSearch.open();
+        headerControls.searching(true);
     }
 
     private void closeGlobalSearch(){
+        boolean wasOpen=globalSearch.isOpen();
         globalSearch.close();
         sidebar.showSearch(false);
+        headerControls.searching(false);
+        if(wasOpen)headerControls.focusSearch();
     }
 
     private void openLocalSearch(){
@@ -382,9 +397,11 @@ public final class GtkMainWindow {
     }
 
     private void openAddContact() {
-        if(closed.get()||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
+        if(closed.get()||actionPending||choosingFile||confirmationOpen||panels.isOpen()
+                ||window.getVisibleDialog()!=null)return;
         panels.addContact(entry->{
             if(closed.get())return;
+            if(globalSearch.isOpen())closeGlobalSearch();
             search.setText("");
             switchMode(Mode.CONTACTS);
             select(new Row(entry.nodeId(),entry.label(),"Contact"));
@@ -544,7 +561,7 @@ public final class GtkMainWindow {
         String peerLabel=request.peerId()==null?null:runtime.getPeerLabel(request.peerId());
         return new Snapshot(List.copyOf(entries.subList(0, Math.min(PAGE_SIZE, entries.size()))),
                 more, List.copyOf(history.subList(older ? 1 : 0, history.size())), older,
-                runtime.getConnectedPeerCount(), runtime.getChatService().archivedUnreadCount(), runtime.getFileOperations().operations(), profileName,
+                runtime.getConnectedPeerCount(), runtime.getRouteCount(), runtime.isRunning(), runtime.getPort(), runtime.getChatService().archivedUnreadCount(), runtime.getFileOperations().operations(), profileName,
                 avatars.self(runtime,session.nodeId(),profileName),
                 peerLabel,request.peerId() == null ? null : peerStatus(request.peerId()),
                 request.peerId()==null?null:avatars.peer(runtime,request.peerId(),peerLabel));
@@ -564,7 +581,7 @@ public final class GtkMainWindow {
             selectedLabel = snapshot.peerLabel();
             chatHeader.update(selectedLabel,snapshot.peerAvatar(),snapshot.peerStatus());
         }
-        sidebar.connection(snapshot.connected(),session.port());
+        headerControls.updateNetwork(snapshot.networkRunning(),snapshot.connected(),snapshot.routes(),snapshot.localPort());
         sidebar.archiveUnread(snapshot.archiveUnread());
         sidebar.pagination(request.offset(),PAGE_SIZE,snapshot.more());
 
@@ -887,6 +904,7 @@ public final class GtkMainWindow {
         UiUpdates.sensitive(peerDetails,enabled);
         UiUpdates.sensitive(searchChat,enabled);
         sidebar.setActionsEnabled(!actionPending&&!choosingFile&&!confirmationOpen,mode.name());
+        headerControls.setActionsEnabled(!actionPending&&!choosingFile&&!confirmationOpen);
         chatComposer.update(selected!=null,enabled,editId!=null,replyId!=null,description,composeText());
 
     }

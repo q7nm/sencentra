@@ -340,9 +340,13 @@ public final class GtkPanels {
         new AddContactDialog(panel,runtime,worker,saved).show();
     }
 
-    public void settings() {
+    public void settings() { settings(false); }
+
+    public void networkSettings() { settings(true); }
+
+    private void settings(boolean network) {
         Panel panel = open("Settings",true);
-        if (panel != null) new GtkSettings(panel,runtime,changed).show();
+        if (panel != null) new GtkSettings(panel,runtime,changed).show(network);
     }
 
     public void profile() {
