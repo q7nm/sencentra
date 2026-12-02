@@ -38,15 +38,15 @@ public class ConnectionManager implements AutoCloseable {
         }
 
         long sameAddress = connections.stream()
-                .filter(existing -> existing.getSocket().getInetAddress()
-                        .equals(connection.getSocket().getInetAddress()))
+                .filter(existing -> existing.remoteIpAddress()
+                        .equals(connection.remoteIpAddress()))
                 .count();
 
         if (sameAddress >= NetworkLimits.MAX_CONNECTIONS_PER_IP) {
             throw new IllegalStateException("Connection limit for remote IP reached");
         }
 
-        if (!connection.isOutbound() && !admitIncoming(connection.getSocket().getInetAddress())) {
+        if (!connection.isOutbound() && !admitIncoming(connection.remoteIpAddress())) {
             throw new IllegalStateException("Incoming connection rate limit exceeded");
         }
 

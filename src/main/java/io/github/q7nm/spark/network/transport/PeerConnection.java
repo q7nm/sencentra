@@ -93,6 +93,27 @@ public class PeerConnection implements AutoCloseable {
         return outbound;
     }
 
+    /**
+     * Transport-neutral endpoint and connection options. Keep the underlying
+     * socket private to transport code when migrating callers.
+     */
+    public java.net.InetAddress remoteIpAddress() {
+        return socket.getInetAddress();
+    }
+
+    public java.net.SocketAddress remoteAddress() {
+        return socket.getRemoteSocketAddress();
+    }
+
+    public void enableKeepAlive() throws java.net.SocketException {
+        socket.setKeepAlive(true);
+    }
+
+    public void setReadTimeoutMillis(int timeoutMillis) throws java.net.SocketException {
+        socket.setSoTimeout(timeoutMillis);
+    }
+
+    // Temporary bridge until all callers have been checked.
     public Socket getSocket() {
         return socket;
     }

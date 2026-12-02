@@ -241,7 +241,7 @@ public class PacketDispatcher {
         if (session.expectedNodeId != null
                 && !session.expectedNodeId.equals(payload.nodeId())) {
             throw new SecurityException("Connected node does not match expected Node ID"
-                    + " (endpoint=" + session.connection.getSocket().getRemoteSocketAddress()
+                    + " (endpoint=" + session.connection.remoteAddress()
                     + ", expected=" + session.expectedNodeId
                     + ", received=" + payload.nodeId() + ")");
         }
@@ -313,7 +313,7 @@ public class PacketDispatcher {
         }
 
         session.connection.markAuthenticated();
-        session.connection.getSocket().setSoTimeout(45_000);
+        session.connection.setReadTimeoutMillis(45_000);
         session.authenticatedHandler.accept(peerId);
         peerChangeHandler.run();
         sendPeerLists(session.connection, peerId);

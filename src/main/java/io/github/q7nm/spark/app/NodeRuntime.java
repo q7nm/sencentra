@@ -1061,8 +1061,8 @@ public final class NodeRuntime implements AutoCloseable {
             if (closed || !allowed.getAsBoolean()) {
                 throw new IllegalStateException("Connection no longer requested");
             }
-            connection.getSocket().setKeepAlive(true);
-            connection.getSocket().setSoTimeout(NetworkLimits.HANDSHAKE_TIMEOUT_MILLIS);
+            connection.enableKeepAlive();
+            connection.setReadTimeoutMillis(NetworkLimits.HANDSHAKE_TIMEOUT_MILLIS);
             connection.setCloseHandler(connectionManager::removeConnection);
             connectionManager.addConnection(connection);
             packetDispatcher.attach(connection, expectedNodeId, allowed, authenticated);
