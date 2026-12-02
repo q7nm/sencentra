@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from package_desktop import ROOT, verify_jar
+from package_desktop import ROOT, export_package_icons, verify_jar
 
 REPO = "https://repo.msys2.org/mingw/ucrt64/"
 # Official MSYS2 mirrorlist.mingw entries. Prefer the last working mirror.
@@ -321,7 +321,8 @@ def main():
         parser.error("Linux x86_64 required")
     if os.geteuid() == 0:
         parser.error("Run as a regular user, not root")
-    required = ["mvn", "git", "wine", "winepath", "x86_64-w64-mingw32-gcc"]
+    required = ["mvn", "git", "wine", "winepath", "x86_64-w64-mingw32-gcc",
+                "x86_64-w64-mingw32-windres"]
     if not args.gtk_prefix:
         required.append("bsdtar")
     if args.msys2_keyring:
@@ -344,6 +345,13 @@ def main():
 
 
 def build_windows(args, cache, makensis, work):
+    # Render on the Linux build host, not with the Windows DLLs under Wine.
+    icon = export_package_icons(work / "icons", "windows")
+    resource = icon.parent / "spark-icon.rc"
+    resource.write_text('1 ICON "SPARK.ico"\n', encoding="ascii")
+    resource_object = icon.parent / "spark-icon.o"
+    run("x86_64-w64-mingw32-windres", "-i", resource.name, "-O", "coff",
+        "-o", resource_object.name, cwd=icon.parent)
     build = work / "maven"
     run("mvn", "-B", "-Dspark.build.directory=" + str(build), "package", "-DskipTests")
     jars = list(build.glob("spark-p2p-*.jar"))
@@ -378,7 +386,7 @@ def build_windows(args, cache, makensis, work):
         f"SPARK {version}\nCommit: {sha}\nDirty: {dirty}\nPlatform: windows/x64 (Linux cross-build)\n"
         f"Source: https://github.com/q7nm/spark-p2p/tree/{sha}\n", encoding="utf-8")
     run("x86_64-w64-mingw32-gcc", "-municode", "-mwindows", "-Os", "-s", "-static-libgcc",
-        ROOT / "packaging/windows/launcher.c", "-o", bundle / "SPARK.exe")
+        ROOT / "packaging/windows/launcher.c", resource_object, "-o", bundle / "SPARK.exe")
     if not args.skip_wine_smoke:
         marker = work / "wine-check.ok"
         smoke_env = dict(env, SPARK_PACKAGE_CHECK_MARKER=winpath(marker, env))
@@ -398,6 +406,7 @@ def build_windows(args, cache, makensis, work):
     output = dist / (name + ".exe")
     candidate = work / (name + ".exe")
     run(makensis, "-V2", "-DBUNDLE=" + str(bundle), "-DOUTPUT=" + str(candidate),
+        "-DAPP_ICON=" + str(icon),
         ROOT / "packaging/windows/installer.nsi")
     if not candidate.is_file() or candidate.stat().st_size == 0:
         raise RuntimeError("Installer not produced")

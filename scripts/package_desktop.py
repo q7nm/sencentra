@@ -27,6 +27,32 @@ def run(*args, capture=False, env=None, timeout=600):
                           text=True, stdout=subprocess.PIPE if capture else None).stdout
 
 
+def export_package_icons(output, platform):
+    """Render from canonical SVG in this build's private staging directory."""
+    env = dict(os.environ)
+    if sys.platform == "win32":
+        # CairoSVG uses cairocffi; Windows Python needs an explicit DLL search directory.
+        prefix = Path(env["SPARK_GTK_PREFIX"]).resolve()
+        directory = str(prefix / "bin")
+        previous = env.get("CAIROCFFI_DLL_DIRECTORIES")
+        env["CAIROCFFI_DLL_DIRECTORIES"] = directory + (os.pathsep + previous if previous else "")
+        env["PATH"] = directory + os.pathsep + env.get("PATH", "")
+    elif sys.platform == "darwin":
+        # Homebrew's Cairo may live outside the system library search path on ARM.
+        cairo = Path(run("brew", "--prefix", "cairo", capture=True).strip()) / "lib"
+        previous = env.get("DYLD_FALLBACK_LIBRARY_PATH")
+        env["DYLD_FALLBACK_LIBRARY_PATH"] = str(cairo) + (os.pathsep + previous if previous else "")
+    run(sys.executable, ROOT / "scripts/export_icons.py", "--output", output, env=env)
+    icon = {
+        "linux": output / "hicolor/256x256/apps/io.github.q7nm.spark-p2p.png",
+        "windows": output / "native/SPARK.ico",
+        "macos": output / "native/SPARK.icns",
+    }[platform]
+    if not icon.is_file() or icon.stat().st_size == 0:
+        raise RuntimeError("Application icon export failed: " + str(icon))
+    return icon
+
+
 def java_tool(name):
     return Path(os.environ["JAVA_HOME"]) / "bin" / (name + (".exe" if os.name == "nt" else ""))
 
@@ -363,6 +389,10 @@ def main():
     else:
         mac_gtk()
 
+    icon = export_package_icons(WORK / "icons", args.platform)
+    # The GUI runs in a child JVM. Give the macOS child access to the same icon.
+    if args.platform == "macos":
+        shutil.copy2(icon, INPUT / "SPARK.icns")
     image_root = WORK / "image"
     image_root.mkdir()
     # Temurin >=24 links from its runtime image (JEP 493). --bind-services
@@ -389,7 +419,7 @@ def main():
         "--input", INPUT, "--main-jar", "SPARK.jar",
         "--main-class", "io.github.q7nm.spark.packaging.DistributionLauncher",
         "--dest", image_root, "--runtime-image", runtime,
-        "--java-options", "-Dspark.bundle.root=$APPDIR"]
+        "--icon", icon, "--java-options", "-Dspark.bundle.root=$APPDIR"]
     if args.platform == "macos":
         command += ["--mac-package-name", "SPARK", "--mac-package-identifier", "io.github.q7nm.spark-p2p"]
     run(*command)
@@ -397,6 +427,17 @@ def main():
     image = image_root / ("SPARK.app" if args.platform == "macos" else "SPARK")
     if args.platform == "macos":
         executable = image / "Contents/MacOS/SPARK"
+        # jpackage must register the icon in the actual bundle.
+        import plistlib
+        with (image / "Contents/Info.plist").open("rb") as stream:
+            icon_name = plistlib.load(stream).get("CFBundleIconFile")
+        if not isinstance(icon_name, str) or Path(icon_name).name != icon_name:
+            raise RuntimeError("Missing or invalid macOS bundle icon")
+        resource = image / "Contents/Resources" / icon_name
+        if not resource.is_file() and not resource.suffix:
+            resource = resource.with_suffix(".icns")
+        if not resource.is_file() or resource.read_bytes() != icon.read_bytes():
+            raise RuntimeError("macOS bundle icon does not match generated ICNS")
         run("codesign", "--force", "--deep", "--sign", "-", image)
     elif args.platform == "windows":
         executable = image / "SPARK.exe"
@@ -427,6 +468,12 @@ def main():
         if args.platform == "windows":
             command += ["--win-per-user-install", "--win-menu", "--win-shortcut",
                         "--win-upgrade-uuid", "9ea812d3-83eb-4bc8-94db-c1f099fa94b6"]
+        else:
+            # A prebuilt .app already contains the launcher icon. The DMG volume is separate.
+            resources = WORK / "installer-resources"
+            resources.mkdir()
+            shutil.copy2(icon, resources / "SPARK-volume.icns")
+            command += ["--resource-dir", resources]
         run(*command)
         outputs = list(installer.glob("*." + kind))
         if len(outputs) != 1:

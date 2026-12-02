@@ -5,8 +5,15 @@ import io.github.q7nm.spark.config.AppPaths;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
@@ -64,6 +71,10 @@ public final class DistributionLauncher {
             ProcessBuilder process=new ProcessBuilder();
             Map<String,String> env=process.environment();
             String bundle=System.getProperty("spark.bundle.root");
+            if(mac&&desktop&&bundle!=null){
+                Path dockIcon=Path.of(bundle,"SPARK.icns");
+                if(Files.isRegularFile(dockIcon))command.add("-Xdock:icon="+dockIcon.toAbsolutePath());
+            }
             if(bundle!=null){
                 Path gtk=Path.of(bundle,"gtk").toRealPath();
                 Path lib=gtk.resolve(windows?"bin":"lib");

@@ -41,7 +41,8 @@ def main():
     native.mkdir(parents=True, exist_ok=True)
     ico_sizes = [(n, n) for n in (16, 24, 32, 48, 64, 128, 256)]
     ico_frames = [render(color, n) for n, _ in ico_sizes]
-    ico_frames[-1].save(native / "SPARK.ico", sizes=ico_sizes, append_images=ico_frames[:-1])
+    ico_frames[-1].save(native / "SPARK.ico", sizes=ico_sizes, append_images=ico_frames[:-1],
+                        bitmap_format="bmp")
     render(color, 1024).save(native / "SPARK.icns")
     for name, fill in (("dark", b"#2e3436"), ("light", b"#ffffff")):
         tray = output / "tray" / name

@@ -2,6 +2,8 @@ Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
 Name "SPARK"
+Icon "${APP_ICON}"
+UninstallIcon "${APP_ICON}"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\SPARK"
 RequestExecutionLevel user

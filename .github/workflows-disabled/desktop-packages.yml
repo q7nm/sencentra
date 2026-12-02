@@ -42,16 +42,17 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-1 libgtk-4-bin libadwaita-1-0 libnotify4 libgdk-pixbuf2.0-bin adwaita-icon-theme hicolor-icon-theme shared-mime-info xvfb xauth
+          sudo apt-get install -y libgtk-4-1 libgtk-4-bin libadwaita-1-0 libnotify4 libgdk-pixbuf2.0-bin libcairo2 adwaita-icon-theme hicolor-icon-theme shared-mime-info xvfb xauth
       - name: Install macOS GTK
         if: matrix.platform == 'macos'
-        run: brew install gtk4 libadwaita adwaita-icon-theme shared-mime-info
+        run: brew install gtk4 libadwaita cairo adwaita-icon-theme shared-mime-info
       - uses: msys2/setup-msys2@v2
         if: matrix.platform == 'windows'
         with:
           msystem: UCRT64
           update: true
           install: >-
+            mingw-w64-ucrt-x86_64-cairo
             mingw-w64-ucrt-x86_64-gtk4
             mingw-w64-ucrt-x86_64-libadwaita
             mingw-w64-ucrt-x86_64-adwaita-icon-theme
@@ -70,6 +71,8 @@ jobs:
             if (-not (Test-Path (Join-Path $wixBin 'candle.exe'))) { throw 'WiX is required for the EXE installer' }
             $wixBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
+      - name: Install icon build dependencies
+        run: python -m pip install CairoSVG==2.8.2 Pillow==12.3.0
       - name: Compile executable JAR
         run: mvn -B -ntp clean package -DskipTests
       - name: Build and verify Linux JAR
