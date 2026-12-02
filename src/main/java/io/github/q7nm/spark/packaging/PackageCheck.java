@@ -1,6 +1,17 @@
 package io.github.q7nm.spark.packaging;
 
+import io.netty.bootstrap.ServerBootstrap;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
+import io.netty.channel.socket.nio.NioServerSocketChannel;
+import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
+import io.netty.handler.timeout.ReadTimeoutHandler;
+import io.netty.handler.timeout.WriteTimeoutHandler;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.sql.DriverManager;
+import java.util.concurrent.TimeUnit;
 import java.util.Arrays;
 import org.gnome.gtk.*;
 import org.gnome.gio.ApplicationFlags;
@@ -11,7 +22,42 @@ import org.bouncycastle.crypto.params.Argon2Parameters;
 /** Runs without reading or creating a user's SPARK profile. */
 public final class PackageCheck {
     private PackageCheck(){}
+    private static void checkNetty() throws Exception {
+        var group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
+        try {
+            var server = new ServerBootstrap().group(group)
+                    .channel(NioServerSocketChannel.class)
+                    .childHandler(new ChannelInboundHandlerAdapter())
+                    .bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).sync().channel();
+            try {
+                if (!server.isActive()) throw new IllegalStateException("Netty NIO bind failed");
+                var codec = new LengthFieldBasedFrameDecoder(1024, 0, 4, 0, 4);
+                var reader = new ReadTimeoutHandler(1);
+                var writer = new WriteTimeoutHandler(1);
+                var channel = new io.netty.channel.embedded.EmbeddedChannel(codec, reader, writer);
+                try {
+                    var input = io.netty.buffer.Unpooled.buffer(8).writeInt(4).writeInt(42);
+                    if (!channel.writeInbound(input)) throw new IllegalStateException("Netty codec smoke check");
+                    io.netty.buffer.ByteBuf decoded = channel.readInbound();
+                    try {
+                        if (decoded.readableBytes() != 4 || decoded.readInt() != 42)
+                            throw new IllegalStateException("Netty codec payload mismatch");
+                    } finally {
+                        decoded.release();
+                    }
+                } finally {
+                    channel.finishAndReleaseAll();
+                }
+            } finally {
+                server.close().sync();
+            }
+        } finally {
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).sync();
+        }
+    }
+
     public static void main(String[] args)throws Exception{
+        checkNetty();
         Class.forName("org.sqlite.JDBC");
         try(var db=DriverManager.getConnection("jdbc:sqlite::memory:");var stmt=db.createStatement();
             var row=stmt.executeQuery("SELECT 1")){

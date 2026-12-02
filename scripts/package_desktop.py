@@ -296,7 +296,9 @@ def verify_jar(jar):
             if archive.read(icon) != (ROOT / "data" / icon).read_bytes():
                 raise RuntimeError("Embedded icon does not match source: " + icon)
         deps = [n for n in archive.namelist() if n.startswith("META-INF/spark-libs/") and n.endswith(".jar")]
-        for required in ("gtk-", "bcprov-", "sqlite-jdbc-", "jackson-databind-"):
+        for required in ("gtk-", "bcprov-", "sqlite-jdbc-", "jackson-databind-",
+                         "netty-common-", "netty-buffer-", "netty-resolver-", "netty-transport-4.",
+                         "netty-codec-base-", "netty-handler-4."):
             if not any(Path(n).name.startswith(required) for n in deps):
                 raise RuntimeError("Missing embedded dependency " + required)
 
