@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Arrays;
 import org.gnome.adw.Adw;
+import org.gnome.adw.AlertDialog;
 import org.gnome.adw.Application;
 import org.gnome.adw.ApplicationWindow;
 import org.gnome.adw.HeaderBar;
@@ -89,12 +90,12 @@ public final class PackageCheck {
         argon.generateBytes(new byte[]{1,2,3},key);
         if(Arrays.equals(key,new byte[32]))throw new IllegalStateException("Argon2 smoke check");
         Arrays.fill(key,(byte)0);
-        // Verify native library loading and the minimum API needed by FileDialog.
-        if(Gtk.getMajorVersion()!=4||Gtk.getMinorVersion()<10)
-            throw new IllegalStateException("GTK 4.10 or later is required");
+        if(Gtk.getMajorVersion()!=4||Gtk.getMinorVersion()<14)
+            throw new IllegalStateException("GTK 4.14 or later is required");
         FileDialog.getType();
-        if(Adw.getMajorVersion()!=1||Adw.getMinorVersion()<4)
-            throw new IllegalStateException("Libadwaita 1.4 or later is required");
+        if(Adw.getMajorVersion()!=1||Adw.getMinorVersion()<5)
+            throw new IllegalStateException("Libadwaita 1.5 or later is required");
+        AlertDialog.getType();
         if(System.getProperty("os.name","").toLowerCase(Locale.ROOT).contains("mac")
                 && !Arrays.asList(args).contains("--gui")){
             if(!GraphicsEnvironment.isHeadless())throw new IllegalStateException("macOS AWT must be headless");

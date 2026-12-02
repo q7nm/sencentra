@@ -14,10 +14,12 @@ import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gio.ApplicationFlags;
 import org.gnome.glib.GLib;
+import org.gnome.adw.Adw;
 import org.gnome.adw.Application;
 import org.gnome.adw.ApplicationWindow;
 import org.gnome.adw.HeaderBar;
 import org.gnome.adw.ToolbarView;
+import org.gnome.gtk.Gtk;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
@@ -52,6 +54,10 @@ public final class GtkApplication {
 
     public static void run(ProfileAccess profile, boolean networkDefaults,
             Integer port, String bindHost, String advertisedHost) throws Exception {
+        if (Gtk.getMajorVersion() != 4 || Gtk.getMinorVersion() < 14)
+            throw new IllegalStateException("GTK 4.14 or later is required");
+        if (Adw.getMajorVersion() != 1 || Adw.getMinorVersion() < 5)
+            throw new IllegalStateException("Libadwaita 1.5 or later is required");
         Startup startup = (password, confirmation) -> {
             try {
                 NodeRuntime runtime = profile.createRuntime(password, confirmation,

@@ -15,7 +15,7 @@ The current development version is controlled through an interactive console; an
 mvn clean package
 ```
 
-The executable JAR in `target/` contains the Java runtime dependencies (original dependency JARs, including signed Bouncy Castle and SQLite native resources). It defaults to the GTK interface; use `--cli` for the console. Java 25 is required; the GUI additionally requires native GTK 4.10+ and Libadwaita 1.4+.
+The executable JAR in `target/` contains the Java runtime dependencies (original dependency JARs, including signed Bouncy Castle and SQLite native resources). It defaults to the GTK interface; use `--cli` for the console. Java 25 is required; the GUI additionally requires native GTK 4.14+ and Libadwaita 1.5+.
 
 ```bash
 java -jar target/spark-p2p-0.1.0-SNAPSHOT.jar

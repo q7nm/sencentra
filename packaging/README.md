@@ -8,7 +8,7 @@ Open the Desktop packages workflow on GitHub Actions, choose the successful run 
 
 - Windows x64: run the EXE installer. Java 25, GTK and Libadwaita are included; no MSYS2 installation should be required.
 - macOS Apple Silicon (aarch64) or Intel (x64): open the matching DMG and copy SPARK to Applications. Java 25, GTK and Libadwaita are included. These builds are ad-hoc signed, not Developer ID signed or notarized. Gatekeeper may block them. Use only a verified trusted package.
-- Linux: run `java -jar SPARK-...jar` with Java 25 and GTK 4.10+ and Libadwaita 1.4+ installed. Fedora: `sudo dnf install gtk4 libadwaita libnotify`. Ubuntu 24.04+: `sudo apt install libgtk-4-1 libadwaita-1-0 libnotify4`. No Maven required.
+- Linux: run `java -jar SPARK-...jar` with Java 25 and GTK 4.14+ and Libadwaita 1.5+ installed. Fedora: `sudo dnf install gtk4 libadwaita libnotify`. Ubuntu 24.04+: `sudo apt install libgtk-4-1 libadwaita-1-0 libnotify4`. No Maven required.
 - Linux portable: extract the tar.gz without losing executable permissions and run `./SPARK/bin/SPARK`. This includes the Java runtime, GTK and Libadwaita libraries built on Ubuntu 24.04 x64. It still needs compatible glibc, system graphics drivers, fonts, and a working desktop session; older distributions may not work.
 
 The executable JAR defaults to the GUI; `--cli` opens the console. Existing profile location and network arguments are unchanged. Keep a backup before updating experimental builds. Do not copy one unlocked identity to multiple machines.

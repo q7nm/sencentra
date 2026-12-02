@@ -1,5 +1,6 @@
 package io.github.q7nm.spark.gui.widgets;
-import org.gnome.gtk.AlertDialog;
+import org.gnome.adw.AlertDialog;
+import org.gnome.adw.ResponseAppearance;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -77,22 +78,21 @@ public final class GtkWidgets {
     }
 
     public static void confirm(Window parent,String prompt,String accept,Runnable action,Runnable cancelled) {
-        var dialog = new AlertDialog();
-        dialog.setMessage("Confirm action");
-        dialog.setDetail(prompt);
-        dialog.setModal(true);
-        dialog.setButtons(new String[]{"Cancel", accept});
-        dialog.setCancelButton(0);
-        dialog.setDefaultButton(0);
+        var dialog = new AlertDialog("Confirm action", prompt);
+        dialog.addResponse("cancel", "Cancel");
+        dialog.addResponse("accept", accept);
+        dialog.setResponseAppearance("accept", ResponseAppearance.SUGGESTED);
+        dialog.setCloseResponse("cancel");
+        dialog.setDefaultResponse("cancel");
         dialog.choose(parent, null, result -> {
-            int response;
+            String response;
             try {
                 response = dialog.chooseFinish(result);
             } catch (Exception error) {
                 cancelled.run();
                 return;
             }
-            if (response == 1) action.run();
+            if ("accept".equals(response)) action.run();
             else cancelled.run();
         });
     }
