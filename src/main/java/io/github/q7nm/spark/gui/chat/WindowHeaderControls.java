@@ -10,30 +10,17 @@ import org.gnome.gtk.MenuButton;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Popover;
 import org.gnome.gtk.Separator;
-import org.gnome.gtk.ToggleButton;
 
-/** Window-wide actions and a read-only summary of local network state. */
+/** Window-wide read-only summary of local network state. */
 final class WindowHeaderControls {
-    private final Button add = new Button();
-    private final ToggleButton search = new ToggleButton();
     private final MenuButton network = new MenuButton();
     private final Popover details = new Popover();
     private final Label state = new Label("Loading…");
     private final Label peers = new Label("—");
     private final Label routes = new Label("—");
     private final Label port = new Label("—");
-    private boolean syncingSearch;
 
-    void install(HeaderBar header, Runnable addContact, Runnable toggleSearch, Runnable settings) {
-        add.setIconName("list-add-symbolic");
-        add.setTooltipText("Add contact");
-        add.onClicked(addContact::run);
-        search.setIconName("system-search-symbolic");
-        search.setTooltipText("Global search (Ctrl+F)");
-        search.onToggled(() -> { if (!syncingSearch) toggleSearch.run(); });
-        header.packStart(add);
-        header.packStart(search);
-
+    void install(HeaderBar header, Runnable settings) {
         network.setIconName("network-offline-symbolic");
         network.setTooltipText("Network status");
         Box content = new Box(Orientation.VERTICAL, 10);
@@ -88,20 +75,9 @@ final class WindowHeaderControls {
         UiUpdates.tooltip(network, "Network status · " + summary);
     }
 
-    void searching(boolean active) {
-        if (search.getActive() == active) return;
-        syncingSearch = true;
-        try { search.setActive(active); }
-        finally { syncingSearch = false; }
-    }
-
-    void focusSearch() { search.grabFocus(); }
-
     boolean popoverOpen() { return details.getMapped(); }
 
     void setActionsEnabled(boolean enabled) {
-        UiUpdates.sensitive(add, enabled);
-        UiUpdates.sensitive(search, enabled);
         UiUpdates.sensitive(network, enabled);
     }
 }

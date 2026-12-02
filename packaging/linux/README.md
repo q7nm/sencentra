@@ -13,6 +13,19 @@ The canonical desktop integration sources are in `data/`, following the layout u
 
 Use `/usr/share` for a normal system installation and `/app/share` inside Flatpak. The desktop entry expects an executable named `spark-p2p` on PATH (install the launcher as `/usr/bin/spark-p2p` or `/app/bin/spark-p2p`, respectively). This change does not install that launcher, register icons on the host or modify the existing portable Linux image. The desktop entry deliberately has no D-Bus activation flag because the current launcher has no D-Bus activation contract.
 
+## Development launch (Maven)
+
+For GNOME/KDE on Linux, register the desktop entry and icon for your current user:
+
+```sh
+python3 scripts/install_dev_desktop.py
+mvn compile exec:exec@gtk
+```
+
+The optional script copies the existing icons into the current user's XDG data directory and creates a development desktop entry with the same application ID, a Maven command and the checkout working directory. It does not need sudo, install a package or alter profile data. Run in the normal desktop environment, not with a test profile's isolated XDG_DATA_HOME. It refuses to overwrite conflicting files unless you explicitly pass `--replace`. A user-local desktop entry may shadow a system-installed SPARK; remove the development entry when switching to an installed package. The launcher depends on the checkout, Maven and your Java environment. If the launcher has no JDK on its PATH, start with Maven from a terminal instead.
+
+Restart SPARK to check its taskbar/dock icon. Wayland shells match the application ID to the desktop file and installed icon; GTK's window icon is only a fallback where the platform supports it. A generic icon can persist if the compositor has not matched or reloaded the desktop entry. The app does not automatically install desktop metadata on launch.
+
 ## Validation and release preparation
 
 ```sh

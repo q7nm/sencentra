@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.GtkApplication;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.notifications.DesktopNotifications;
@@ -158,21 +159,13 @@ public final class GtkMainWindow {
 
         var menu=ApplicationMenu.install(window,header,panels::settings,
                 ()->!closed.get()&&!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen());
-        headerControls.install(header, this::openAddContact, () -> {
-            if (closed.get() || actionPending || choosingFile || confirmationOpen
-                    || panels.isOpen() || window.getVisibleDialog()!=null) {
-                headerControls.searching(globalSearch.isOpen());
-                return;
-            }
-            if (globalSearch.isOpen()) closeGlobalSearch();
-            else openGlobalSearch();
-        }, () -> {
+        headerControls.install(header, () -> {
             if (!closed.get() && !actionPending && !choosingFile && !confirmationOpen
                     && !panels.isOpen() && window.getVisibleDialog()==null) panels.networkSettings();
         });
         sidebar.build(window,session.profileName(),
                 ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.profile();},
-                ()->switchMode(Mode.CHATS),globalSearch);
+                this::openGlobalSearch,window::close,()->switchMode(Mode.CHATS),globalSearch);
         root.setStartChild(sidebar.widget());
 
         ChatStyle.install(window);
@@ -193,7 +186,6 @@ public final class GtkMainWindow {
         chatPages.addNamed(conversation,"chat");
         chatPages.addNamed(localSearch.widget(),"search");
         chatPages.setVisibleChildName("chat");
-        chat.append(chatPages);
         typing.onNotify("visible",ignored->UiUpdates.visible(peerProfileStatus,
                 !typing.getVisible()&&!peerProfileStatus.getText().isBlank()));
         peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
@@ -271,12 +263,13 @@ public final class GtkMainWindow {
         chatSurface.setHhomogeneous(false);
         chatSurface.setVhomogeneous(false);
         chatSurface.setTransitionType(StackTransitionType.CROSSFADE);
-        chatSurface.addNamed(chat,"chat");
+        chatSurface.addNamed(chatPages,"chat");
         chatLoading.setHalign(Align.CENTER);
         chatLoading.setValign(Align.CENTER);
         chatSurface.addNamed(chatLoading,"loading");
         chatSurface.setVisibleChildName("chat");
-        root.setEndChild(chatSurface);
+        chat.append(chatSurface);
+        root.setEndChild(chat);
         root.setResizeStartChild(false);
         root.setResizeEndChild(true);
         root.setShrinkStartChild(false);
@@ -311,6 +304,7 @@ public final class GtkMainWindow {
         chats.onClicked(() -> switchMode(Mode.CHATS));
         contacts.onClicked(() -> switchMode(Mode.CONTACTS));
         archive.onClicked(() -> switchMode(Mode.ARCHIVE));
+        sidebar.addContact.onClicked(this::openAddContact);
         search.onChanged(() -> { offset = 0; refresh(); });
         previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(); });
         next.onClicked(() -> { offset += PAGE_SIZE; refresh(); });
@@ -349,15 +343,11 @@ public final class GtkMainWindow {
         if(localSearch.isOpen())closeLocalSearch();
         sidebar.showSearch(true);
         globalSearch.open();
-        headerControls.searching(true);
     }
 
     private void closeGlobalSearch(){
-        boolean wasOpen=globalSearch.isOpen();
         globalSearch.close();
         sidebar.showSearch(false);
-        headerControls.searching(false);
-        if(wasOpen)headerControls.focusSearch();
     }
 
     private void openLocalSearch(){
@@ -383,7 +373,7 @@ public final class GtkMainWindow {
         boolean searching=selected!=null&&localSearch.isOpen();
         String page=searching?"search":"chat";
         if(!page.equals(chatHeaders.getVisibleChildName()))chatHeaders.setVisibleChildName(page);
-        io.github.q7nm.spark.gui.widgets.GtkMotion.slide(chatPages,page,searching);
+        GtkMotion.slide(chatPages,page,searching);
         UiUpdates.visible(chatHeaders,selected!=null);
     }
 
@@ -581,6 +571,7 @@ public final class GtkMainWindow {
             selectedLabel = snapshot.peerLabel();
             chatHeader.update(selectedLabel,snapshot.peerAvatar(),snapshot.peerStatus());
         }
+        sidebar.connection(snapshot.connected(),snapshot.localPort());
         headerControls.updateNetwork(snapshot.networkRunning(),snapshot.connected(),snapshot.routes(),snapshot.localPort());
         sidebar.archiveUnread(snapshot.archiveUnread());
         sidebar.pagination(request.offset(),PAGE_SIZE,snapshot.more());

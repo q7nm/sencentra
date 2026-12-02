@@ -7,6 +7,8 @@ import io.github.q7nm.spark.gui.settings.ThemeStyle;
 import io.github.q7nm.spark.gui.startup.GtkRestoreWindow;
 import io.github.q7nm.spark.gui.chat.GtkMainWindow;
 import io.github.q7nm.spark.gui.widgets.FormFields;
+import io.github.q7nm.spark.gui.widgets.ApplicationIcon;
+import org.gnome.gtk.Window;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.startup.StartupStyle;
@@ -87,6 +89,9 @@ public final class GtkApplication {
                 ThemeStyle.apply(initialTheme);
                 ApplicationWindow window = new ApplicationWindow(application);
                 active[0] = window;
+                String iconName = ApplicationIcon.resolve(window);
+                Window.setDefaultIconName(iconName);
+                window.setIconName(iconName);
                 window.setTitle("SPARK");
                 window.setDefaultSize(440,440);
                 ToolbarView toolbar = new ToolbarView();

@@ -19,6 +19,7 @@ import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.Separator;
 import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.Widget;
 import org.gnome.gtk.Window;
 import org.gnome.pango.EllipsizeMode;
@@ -47,13 +48,15 @@ final class ChatSidebar {
     }
     private static CssProvider styles;
     private final Box root=new Box(Orientation.VERTICAL,0);
-    private final Stack pages=new Stack(),sections=new Stack();
+    private final Stack pages=new Stack(),headers=new Stack(),sections=new Stack();
+    private final Button history=new Button();
     private final Map<String,SidebarList> lists=new LinkedHashMap<>();
     private final Label archiveUnread=new Label("");
     private final Revealer archiveUnreadReveal=new Revealer();
     private final Button back=new Button();
     private final Revealer paginationReveal=new Revealer();
     private final Label self=new Label("");
+    private final Label connection=new Label("");
     private final Label page=new Label("");
     private final AvatarView selfPicture=new AvatarView(44);
     private final Box pagination=new Box(Orientation.HORIZONTAL,6);
@@ -61,17 +64,32 @@ final class ChatSidebar {
     private boolean actionsEnabled=true;
     final Entry search=new Entry();
     final Button previous=new Button(),next=new Button();
-    final Button chats=new Button(),contacts=new Button(),archive=new Button();
+    final Button chats=new Button(),contacts=new Button(),archive=new Button(),addContact=new Button();
 
     Box widget(){return root;}
 
-    void build(Window window,String profile,Runnable openProfile,Runnable backToChats,GlobalSearchPage global) {
+    void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable quit,Runnable backToChats,GlobalSearchPage global) {
         installStyle(window);
         root.addCssClass("spark-chat-sidebar");
         root.setSizeRequest(244,-1);
         Box top=new Box(Orientation.VERTICAL,10);
-        top.setMarginStart(12);top.setMarginEnd(12);top.setMarginTop(8);top.setMarginBottom(8);
+        top.setMarginStart(12);top.setMarginEnd(12);top.setMarginBottom(8);
         Box normal=new Box(Orientation.VERTICAL,0);normal.setVexpand(true);
+        Box header=new Box(Orientation.HORIZONTAL,6);
+        Label brand=new Label("SPARK");
+        brand.addCssClass("title-1");
+        brand.setHalign(Align.START);brand.setHexpand(true);
+        header.append(brand);
+        iconButton(addContact,SparkIcons.Kind.PLUS,"Add contact");
+        header.append(addContact);
+        iconButton(history,SparkIcons.Kind.SEARCH,"Global search");
+        history.onClicked(searchHistory::run);header.append(history);
+        headers.setHhomogeneous(true);
+        headers.addNamed(header,"normal");
+        headers.addNamed(global.header(),"search");
+        headers.setVisibleChildName("normal");
+        headers.setMarginStart(12);headers.setMarginEnd(12);headers.setMarginTop(12);headers.setMarginBottom(8);
+        root.append(headers);
         Box modes=new Box(Orientation.HORIZONTAL,4);
         modes.setHomogeneous(true);
         modeButton(chats,"Chats");modeButton(contacts,"Contacts");
@@ -125,16 +143,14 @@ final class ChatSidebar {
         profileRow.append(selfPicture.widget());
         Box labels=new Box(Orientation.VERTICAL,3);labels.setHexpand(true);
         compact(self);self.addCssClass("heading");labels.append(self);
+        compact(connection);connection.addCssClass("dim-label");labels.append(connection);
         profileRow.append(labels);profileButton.setChild(profileRow);
         profileButton.onClicked(openProfile::run);line.append(profileButton);
+        Button quitButton=new Button();iconButton(quitButton,SparkIcons.Kind.LOGOUT,"Quit SPARK");
+        quitButton.onClicked(quit::run);line.append(quitButton);
         footer.append(line);normal.append(footer);
         sections.setVexpand(true);sections.setHexpand(true);
-        Box searchPage=new Box(Orientation.VERTICAL,0);
-        Box searchHeader=global.header();
-        searchHeader.setMarginStart(12);searchHeader.setMarginEnd(12);
-        searchHeader.setMarginTop(12);searchHeader.setMarginBottom(8);
-        searchPage.append(searchHeader);searchPage.append(global.widget());
-        sections.addNamed(normal,"normal");sections.addNamed(searchPage,"search");
+        sections.addNamed(normal,"normal");sections.addNamed(global.widget(),"search");
         sections.setVisibleChildName("normal");root.append(sections);
         profile(profile,null);
     }
@@ -142,7 +158,9 @@ final class ChatSidebar {
     void showSearch(boolean open){
         String name=open?"search":"normal";
         if(name.equals(sections.getVisibleChildName()))return;
+        headers.setVisibleChildFull(name,StackTransitionType.CROSSFADE);
         GtkMotion.slide(sections,name,open);
+        if(!open)history.grabFocus();
     }
 
     private static void reveal(Revealer revealer,Widget child){
@@ -181,6 +199,7 @@ final class ChatSidebar {
 
     void setActionsEnabled(boolean enabled,String mode){
         actionsEnabled=enabled;
+        UiUpdates.sensitive(addContact,enabled);
         UiUpdates.sensitive(chats,enabled);UiUpdates.sensitive(contacts,enabled);
         UiUpdates.sensitive(archive,enabled&&"CHATS".equals(mode));UiUpdates.sensitive(back,enabled&&"ARCHIVE".equals(mode));
         for(var item:lists.entrySet())item.getValue().setActionsEnabled(enabled&&item.getKey().equals(mode));
@@ -194,6 +213,11 @@ final class ChatSidebar {
     void profile(String name,byte[] avatar){
         UiUpdates.text(self,name==null||name.isBlank()?"Local profile":name);
         selfPicture.setImage(avatar);
+    }
+
+    void connection(int count,int port){
+        UiUpdates.text(connection,count==0?"No direct peers":count+" connected");
+        UiUpdates.tooltip(connection,count+" directly connected peers · TCP "+port);
     }
 
     void pagination(int offset,int size,boolean more){
