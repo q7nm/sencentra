@@ -87,8 +87,10 @@ final class SidebarRow {
             if(state==null)ConnectionRoute.applyUnknown(detail,"Checking…");
             else state.apply(detail);
         }else{
-            UiUpdates.visible(connectionDot,state!=null&&state.kind()!=ConnectionRoute.Kind.UNKNOWN);
-            if(state!=null&&state.kind()!=ConnectionRoute.Kind.UNKNOWN)state.applyStyle(connectionDot);
+            boolean connected=state!=null&&(state.kind()==ConnectionRoute.Kind.DIRECT
+                    ||state.kind()==ConnectionRoute.Kind.RELAYED);
+            if(connected)state.applyStyle(connectionDot);
+            UiUpdates.visible(connectionDot,connected);
             if(row!=null)UiUpdates.tooltip(button,row.label()+"\n"+row.peerId()+"\n"+
                     (state==null?"Checking…":state.caption()));
         }

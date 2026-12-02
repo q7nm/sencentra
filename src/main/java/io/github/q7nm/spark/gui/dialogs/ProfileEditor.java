@@ -138,10 +138,9 @@ final class ProfileEditor {
         panel.body.append(scroll);
 
         Box actions=new Box(Orientation.HORIZONTAL,8);actions.setHalign(Align.END);
-        actions.setMarginStart(16);actions.setMarginEnd(16);actions.setMarginBottom(12);
         Button close=Button.withLabel("Close");close.addCssClass("flat");close.onClicked(panel::close);
         Button save=Button.withLabel("Save changes");save.addCssClass("suggested-action");
-        actions.append(close);actions.append(save);panel.body.append(actions);
+        actions.append(close);actions.append(save);form.append(actions);
         Runnable submit=()->{
             if(panel.busy||panel.closed)return;
             String newName=name.getText().strip(),newStatus=status.getText(),newAbout=text(about);
