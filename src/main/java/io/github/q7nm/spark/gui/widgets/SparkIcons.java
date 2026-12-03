@@ -18,7 +18,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class SparkIcons {
-    public enum Kind { APPEARANCE, NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR, PAPERCLIP, SEND, SAVE_EDIT, DOCUMENT }
+    public enum Kind { APPEARANCE, NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH, SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE, DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR, PAPERCLIP, SEND, SAVE_EDIT, DOCUMENT, CONNECTION_DIRECT, CONNECTION_RELAYED }
     private static final Map<Kind,Texture> CACHE=new HashMap<>();
     private SparkIcons() {}
 
@@ -130,6 +130,12 @@ public final class SparkIcons {
                 case CLOCK -> {g.draw(new Ellipse2D.Double(4,4,16,16));line(g,12,7,12,12);line(g,12,12,15,14);}
                 case SENT -> {line(g,4,12,9,17);line(g,9,17,20,6);}
                 case DELIVERED, READ -> {line(g,2,12,7,17);line(g,7,17,18,6);line(g,12,17,23,6);}
+                case CONNECTION_DIRECT, CONNECTION_RELAYED -> {
+                    g.setColor(new Color(0x303036));
+                    g.fill(new Ellipse2D.Double(0,0,24,24));
+                    g.setColor(new Color(kind==Kind.CONNECTION_DIRECT?0x35b86b:0xe5a84b));
+                    g.fill(new Ellipse2D.Double(3,3,18,18));
+                }
                 case DELIVERY_ERROR -> {g.draw(new Ellipse2D.Double(4,4,16,16));line(g,12,8,12,13);g.fill(new Ellipse2D.Double(11,15,2,2));}
                 case CLOSE -> {line(g,5,5,19,19);line(g,19,5,5,19);}
                 case PLAY -> {line(g,8,4,20,12);line(g,20,12,8,20);line(g,8,20,8,4);}

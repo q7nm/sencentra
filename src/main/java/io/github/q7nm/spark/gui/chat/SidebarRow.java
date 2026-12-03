@@ -15,6 +15,7 @@ import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Overlay;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.Stack;
 import org.gnome.pango.EllipsizeMode;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -25,7 +26,7 @@ import java.util.function.Consumer;
 final class SidebarRow {
     final Button button=new Button();
     private final AvatarView avatar=new AvatarView(44);
-    private final Box connectionDot=new Box(Orientation.HORIZONTAL,0);
+    private final Stack connectionDot=new Stack();
     private final boolean contact;
     private boolean typing;
     final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
@@ -42,7 +43,9 @@ final class SidebarRow {
             Overlay portrait=new Overlay();
             portrait.setChild(avatar.widget());
             portrait.setHalign(Align.CENTER);portrait.setValign(Align.CENTER);
-            connectionDot.addCssClass("spark-connection-dot");
+            connectionDot.addNamed(SparkIcons.create(SparkIcons.Kind.CONNECTION_DIRECT,13),"direct");
+            connectionDot.addNamed(SparkIcons.create(SparkIcons.Kind.CONNECTION_RELAYED,13),"relayed");
+            connectionDot.setSizeRequest(13,13);
             connectionDot.setHalign(Align.END);connectionDot.setValign(Align.END);
             connectionDot.setCanTarget(false);
             connectionDot.setVisible(false);
@@ -104,7 +107,10 @@ final class SidebarRow {
         }else{
             boolean connected=state!=null&&(state.kind()==ConnectionRoute.Kind.DIRECT
                     ||state.kind()==ConnectionRoute.Kind.RELAYED);
-            if(connected)state.applyStyle(connectionDot);
+            if(connected){
+                String mark=state.kind()==ConnectionRoute.Kind.DIRECT?"direct":"relayed";
+                if(!mark.equals(connectionDot.getVisibleChildName()))connectionDot.setVisibleChildName(mark);
+            }
             UiUpdates.visible(connectionDot,connected);
             if(row!=null)UiUpdates.tooltip(button,row.label()+"\n"+row.peerId()+"\n"+
                     (state==null?"Checking…":state.caption()));
