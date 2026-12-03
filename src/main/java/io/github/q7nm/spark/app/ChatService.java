@@ -6,6 +6,7 @@ import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.messaging.typing.TypingService;
 import io.github.q7nm.spark.messaging.model.Message;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import io.github.q7nm.spark.messaging.model.HistoryWindow;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import java.sql.SQLException;
 import io.github.q7nm.spark.routing.Route;
@@ -404,6 +405,11 @@ public final class ChatService implements AutoCloseable {
     public List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception {
         validateNodeId(peerId);
         return messagingService.getConversationHistoryPrefix(peerId,limit);
+    }
+
+    public HistoryWindow getHistoryWindow(String peerId,int limit,String anchor,String fallback,int newerCount) throws Exception {
+        validateNodeId(peerId);
+        return messagingService.getHistoryWindow(peerId,limit,anchor,fallback,newerCount);
     }
 
     public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {

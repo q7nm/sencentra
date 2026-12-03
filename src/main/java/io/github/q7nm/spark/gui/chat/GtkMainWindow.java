@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.net.URI;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import io.github.q7nm.spark.messaging.model.HistoryWindow;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
@@ -56,6 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class GtkMainWindow {
     private static final int PAGE_SIZE = 50;
+    private static final int HISTORY_WINDOW=100,HISTORY_STEP=50;
 
     private enum Mode { CHATS, CONTACTS, ARCHIVE }
 
@@ -63,13 +65,12 @@ public final class GtkMainWindow {
     private static final int ALL=SIDEBAR|HISTORY|PROFILE|NETWORK|OPERATIONS;
 
     private record SidebarRequest(Mode mode,String query,int offset) {}
-    private record HistoryRequest(String peerId,long generation,int limit,String target) {}
+    private record HistoryRequest(String peerId,long generation,String anchor,String fallback,int newerCount,String target) {}
     private record Request(SidebarRequest sidebar,HistoryRequest history) {}
     private record SidebarSnapshot(List<Row> rows,boolean more,long archiveUnread) {}
-    private record HistorySnapshot(List<ConversationMessage> messages,boolean older) {}
     private record ProfileSnapshot(String name,byte[] selfAvatar,String peerLabel,String peerStatus,byte[] peerAvatar) {}
     private record NetworkSnapshot(int connected,int port) {}
-    private record Snapshot(SidebarSnapshot sidebar,HistorySnapshot history,ProfileSnapshot profile,
+    private record Snapshot(SidebarSnapshot sidebar,HistoryWindow history,ProfileSnapshot profile,
                             NetworkSnapshot network,List<FileOperations.Snapshot> operations,int failed) {}
 
     private final ApplicationWindow window;
@@ -139,7 +140,8 @@ public final class GtkMainWindow {
     private long lastInput;
     private Mode mode = Mode.CHATS;
     private int offset;
-    private int historyLimit=PAGE_SIZE;
+    private String historyAnchor,historyFallback;
+    private int historyNewerCount;
     private boolean historyPrefetchFailed;
     private String selected;
     private String selectedLabel;
@@ -149,7 +151,7 @@ public final class GtkMainWindow {
     private Runnable unsubscribe = () -> {};
     private SidebarSnapshot lastSidebar;
     private SidebarRequest lastSidebarRequest;
-    private HistorySnapshot lastHistory;
+    private HistoryWindow lastHistory;
     private HistoryRequest lastHistoryRequest;
     private List<FileOperations.Snapshot> lastOperations=List.of();
 
@@ -211,8 +213,7 @@ public final class GtkMainWindow {
         conversation.append(toasts.wrap(historyView.panel()));
         historyView.latestAction(()->{
             if(selected==null||actionPending||choosingFile||confirmationOpen)return;
-            highlightedMessage=null;
-            historyView.followNextRender(selected);
+            latestHistory(selected);
             refresh(HISTORY);
         });
         historyView.widget().getVadjustment().onNotify("value",ignored->{
@@ -457,7 +458,8 @@ public final class GtkMainWindow {
         showActionError("");
         updateComposer();
         selectedLabel = row.label();
-        historyLimit=PAGE_SIZE;
+        historyAnchor=historyFallback=null;
+        historyNewerCount=0;
         historyPrefetchFailed=false;
         chatHeader.select(selectedLabel,row.avatar());
         UiUpdates.visible(typing,false);
@@ -479,9 +481,20 @@ public final class GtkMainWindow {
         select(new Row(target.peer(), target.label(), ""));
         if (!Objects.equals(selected, target.peer())) return;
         highlightedMessage = target.messageId();
+        historyAnchor=target.messageId();
+        historyFallback=null;
+        historyNewerCount=HISTORY_STEP;
         historyView.jumpOnNextRender(target.messageId());
         historyPrefetchFailed=false;
         refresh(HISTORY);
+    }
+
+    private void latestHistory(String peer){
+        historyAnchor=historyFallback=null;
+        historyNewerCount=0;
+        highlightedMessage=null;
+        historyPrefetchFailed=false;
+        historyView.followNextRender(peer);
     }
 
     private void invalidate(int areas) {
@@ -498,7 +511,7 @@ public final class GtkMainWindow {
 
     private Request request(){
         return new Request(new SidebarRequest(mode,mode==Mode.CONTACTS?search.getText():"",offset),
-                new HistoryRequest(selected,selectionGeneration,historyLimit,highlightedMessage));
+                new HistoryRequest(selected,selectionGeneration,historyAnchor,historyFallback,historyNewerCount,highlightedMessage));
     }
 
     private void refresh(){refresh(ALL);}
@@ -510,17 +523,16 @@ public final class GtkMainWindow {
         loading=true;
         int batch=dirty;
         dirty=0;
+        if((batch&HISTORY)!=0)pinReadingWindow();
         Request requested=request();
         if((batch&SIDEBAR)!=0&&!requested.sidebar().equals(lastSidebarRequest)){
             UiUpdates.sensitive(previous,false);
             UiUpdates.sensitive(next,false);
         }
-        String anchor=currentHistory(requested.history())&&!lastHistory.messages().isEmpty()
-                ?lastHistory.messages().getFirst().messageId():null;
         try{
             queries.execute(()->{
                 if(closed.get())return;
-                Snapshot result=load(requested,anchor,batch);
+                Snapshot result=load(requested,batch);
                 if(closed.get())return;
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                     if(!closed.get())completeRefresh(requested,result,batch);
@@ -530,6 +542,18 @@ public final class GtkMainWindow {
         }catch(RejectedExecutionException failure){
             completeRefresh(requested,new Snapshot(null,null,null,null,null,batch),batch);
         }
+    }
+
+    private void pinReadingWindow(){
+        HistoryRequest current=request().history();
+        if(historyAnchor!=null||!currentHistory(current)||lastHistory.newer()
+                ||!current.equals(lastHistoryRequest)||lastHistory.messages().size()<HISTORY_WINDOW
+                ||!historyView.ready(selected)||historyView.scrollPending()
+                ||historyView.followingLatest(selected)||historyView.nearBottom())return;
+        List<ConversationMessage> items=lastHistory.messages();
+        historyAnchor=items.getLast().messageId();
+        historyFallback=items.get(items.size()-2).messageId();
+        historyNewerCount=0;
     }
 
     private boolean currentHistory(HistoryRequest requested){
@@ -556,7 +580,12 @@ public final class GtkMainWindow {
         }
         if((failed&HISTORY)!=0){
             historyPrefetchFailed=true;
-            if(currentHistory(current.history()))historyLimit=lastHistoryRequest.limit();
+            if(currentHistory(current.history())){
+                historyAnchor=lastHistoryRequest.anchor();
+                historyFallback=lastHistoryRequest.fallback();
+                historyNewerCount=lastHistoryRequest.newerCount();
+                highlightedMessage=lastHistoryRequest.target();
+            }
             showLoadedChat();
         }
         UiUpdates.text(status,failedAreas==0?"":"Could not load local data.");
@@ -565,9 +594,9 @@ public final class GtkMainWindow {
         refresh(0);
     }
 
-    private Snapshot load(Request request,String anchor,int areas){
+    private Snapshot load(Request request,int areas){
         SidebarSnapshot sidebarResult=null;
-        HistorySnapshot historyResult=null;
+        HistoryWindow historyResult=null;
         ProfileSnapshot profileResult=null;
         NetworkSnapshot networkResult=null;
         List<FileOperations.Snapshot> operationsResult=null;
@@ -577,7 +606,7 @@ public final class GtkMainWindow {
             catch(Exception failure){failed|=SIDEBAR;}
         }
         if((areas&HISTORY)!=0){
-            try{historyResult=loadHistory(request.history(),anchor);}
+            try{historyResult=loadHistory(request.history());}
             catch(Exception failure){failed|=HISTORY;}
         }
         if((areas&PROFILE)!=0){
@@ -613,20 +642,10 @@ public final class GtkMainWindow {
                 entries.size()>PAGE_SIZE,runtime.getChatService().archivedUnreadCount());
     }
 
-    private HistorySnapshot loadHistory(HistoryRequest request,String anchor) throws Exception {
-        int limit=request.limit();
-        List<ConversationMessage> history=List.of();
-        if(request.peerId()!=null){
-            var service=runtime.getChatService();
-            for(String id:new String[]{anchor,request.target()}){
-                if(id==null)continue;
-                var found=service.historyOffset(request.peerId(),id);
-                if(found.isPresent())limit=Math.max(limit,Math.addExact(found.getAsInt(),1));
-            }
-            history=service.getConversationHistoryPrefix(request.peerId(),Math.addExact(limit,1));
-        }
-        boolean older=history.size()>limit;
-        return new HistorySnapshot(List.copyOf(history.subList(older?1:0,history.size())),older);
+    private HistoryWindow loadHistory(HistoryRequest request) throws Exception {
+        if(request.peerId()==null)return new HistoryWindow(List.of(),Map.of(),false,false,true);
+        return runtime.getChatService().getHistoryWindow(request.peerId(),HISTORY_WINDOW,
+                request.anchor(),request.fallback(),request.newerCount());
     }
 
     private ProfileSnapshot loadProfile(String peer) throws Exception {
@@ -656,14 +675,19 @@ public final class GtkMainWindow {
         boolean operationsChanged=(areas&OPERATIONS)!=0&&!lastOperations.equals(snapshot.operations());
         if((areas&OPERATIONS)!=0)lastOperations=snapshot.operations();
         if((areas&HISTORY)!=0){
-            HistorySnapshot history=snapshot.history();
+            HistoryWindow history=snapshot.history();
             if(!currentHistory(request.history())||!lastHistory.messages().equals(history.messages())||operationsChanged)
                 historyView.renderOperations(selected,history.messages(),lastOperations);
-            historyView.render(selected,history.messages(),highlightedMessage);
+            boolean preserve=currentHistory(request.history())&&(lastHistory.newer()||history.newer());
+            historyView.render(selected,history.messages(),history.references(),highlightedMessage,preserve);
             if(highlightedMessage!=null&&history.messages().stream().noneMatch(item->highlightedMessage.equals(item.messageId()))){
-                highlightedMessage=null;showActionError("Original message unavailable.");
+                highlightedMessage=null;
+                if(!history.anchorFound())showActionError("Original message unavailable.");
             }
-            historyLimit=Math.max(historyLimit,history.messages().size());
+            List<ConversationMessage> items=history.messages();
+            historyAnchor=history.newer()&&!items.isEmpty()?items.getLast().messageId():null;
+            historyFallback=historyAnchor!=null&&items.size()>1?items.get(items.size()-2).messageId():null;
+            historyNewerCount=0;
             historyPrefetchFailed=false;
             lastHistory=history;
             lastHistoryRequest=request().history();
@@ -887,7 +911,7 @@ public final class GtkMainWindow {
                     enqueue.apply(selection).whenComplete((value,error)->finishAction(error==null,
                             "File offer queued.",()->{
                                 setComposer("");replyId=editId=originalDraft=null;description="";
-                                highlightedMessage=null;historyView.followNextRender(peer);
+                                latestHistory(peer);
                             },true));
                 }catch(RuntimeException error){finishAction(false,"File offer queued.",()->{},true);}
                 finally{cleanup.run();}
@@ -1079,8 +1103,7 @@ public final class GtkMainWindow {
                     replyId = editId = originalDraft = null;
                     description = "";
                     if(edit==null) {
-                        highlightedMessage=null;
-                        historyView.followNextRender(peer);
+                        latestHistory(peer);
                     }
                     lastInput = 0;
                 }, true, true);
@@ -1141,12 +1164,22 @@ public final class GtkMainWindow {
                 && historyView.ready(selected)&&!historyView.scrollPending();
         activity.tick(selected,active,currentHistory,historyView.widget(),historyView.content(),
                 currentHistory?lastHistory.messages():List.of(),historyView.messages());
-        historyView.updateLatest(selected!=null);
+        historyView.updateLatest(selected!=null,currentHistory(request().history())&&lastHistory.newer());
         if(selected!=null&&historyView.ready(selected)&&!localSearch.isOpen())historyView.updatePhotos();
         if(currentHistory&&!loading&&!historyPrefetchFailed&&!actionPending&&!confirmationOpen
-                &&lastHistory.older()&&lastHistoryRequest.limit()==historyLimit
-                &&historyLimit<Integer.MAX_VALUE-PAGE_SIZE-1&&historyView.nearTop()){
-            historyLimit+=PAGE_SIZE;
+                &&lastHistoryRequest.equals(request().history())&&!historyView.menuOpen()
+                &&!lastHistory.messages().isEmpty()){
+            List<ConversationMessage> items=lastHistory.messages();
+            if(lastHistory.older()&&historyView.nearTop()){
+                historyAnchor=items.getFirst().messageId();
+                historyFallback=items.size()>1?items.get(1).messageId():null;
+                historyNewerCount=HISTORY_STEP;
+            }else if(lastHistory.newer()&&historyView.nearBottom()){
+                historyAnchor=items.getLast().messageId();
+                historyFallback=items.size()>1?items.get(items.size()-2).messageId():null;
+                historyNewerCount=HISTORY_STEP;
+            }else return;
+            highlightedMessage=null;
             refresh(HISTORY);
         }
     }

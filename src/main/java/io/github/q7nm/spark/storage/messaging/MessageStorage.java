@@ -13,7 +13,13 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 public class MessageStorage {
@@ -918,6 +924,65 @@ public class MessageStorage {
     }
 
     private List<HistoryRow> readHistory(String localId,String peerId,int limit,int offset) throws SQLException {
+        try(Connection connection=databaseManager.getConnection()){
+            return readHistory(connection,localId,peerId,limit,offset);
+        }
+    }
+
+    public record HistorySlice(List<HistoryRow> rows,boolean older,boolean newer,boolean anchorFound){
+        public HistorySlice { rows=List.copyOf(rows); }
+    }
+
+    public HistorySlice findHistoryWindow(String localId,String peerId,int limit,String anchor,String fallback,int newerCount)
+            throws SQLException {
+        if(limit<1||limit>499||newerCount<0||newerCount>=limit)
+            throw new IllegalArgumentException("Invalid history window");
+        try(Connection connection=databaseManager.getConnection()){
+            connection.setAutoCommit(false);
+            try{
+                OptionalInt rank=anchor==null?OptionalInt.empty():historyOffset(connection,localId,peerId,anchor);
+                boolean anchorFound=anchor==null||rank.isPresent();
+                if(rank.isEmpty()&&anchor!=null&&fallback!=null)
+                    rank=historyOffset(connection,localId,peerId,fallback);
+                int offset=Math.max(0,rank.orElse(0)-newerCount);
+                var rows=readHistory(connection,localId,peerId,limit+1,offset);
+                boolean older=rows.size()>limit;
+                HistorySlice slice=new HistorySlice(rows.subList(0,Math.min(rows.size(),limit)),older,offset>0,anchorFound);
+                connection.commit();
+                return slice;
+            }catch(SQLException|RuntimeException failure){
+                connection.rollback();
+                throw failure;
+            }
+        }
+    }
+
+    public List<HistoryRow> findHistoryReferences(String localId,String peerId,Set<String> ids) throws SQLException {
+        if(ids.isEmpty())return List.of();
+        if(ids.size()>499)throw new IllegalArgumentException("Too many history references");
+        String sql="""
+                SELECT %s FROM messages m
+                %s
+                WHERE m.message_id IN (%s)
+                    AND (m.control=0 OR m.attachment_metadata IS NOT NULL)
+                    AND (m.local_payload IS NOT NULL OR m.attachment_metadata IS NOT NULL) AND m.status<>'DELETED'
+                    AND ((m.source_id=? AND m.destination_id=?) OR (m.source_id=? AND m.destination_id=?))
+                """.formatted(HISTORY_COLUMNS,HISTORY_JOINS,String.join(",",Collections.nCopies(ids.size(),"?")));
+        List<HistoryRow> rows=new ArrayList<>();
+        try(Connection connection=databaseManager.getConnection();
+            PreparedStatement statement=connection.prepareStatement(sql)){
+            int index=1;
+            for(String id:ids)statement.setString(index++,id);
+            statement.setString(index++,localId);statement.setString(index++,peerId);
+            statement.setString(index++,peerId);statement.setString(index,localId);
+            try(ResultSet result=statement.executeQuery()){
+                while(result.next())rows.add(mapHistoryRow(result));
+            }
+        }
+        return List.copyOf(rows);
+    }
+
+    private List<HistoryRow> readHistory(Connection connection,String localId,String peerId,int limit,int offset) throws SQLException {
         String sql = """
                 WITH history_page AS (
                     SELECT rowid AS sequence FROM messages
@@ -932,8 +997,7 @@ public class MessageStorage {
                 """.formatted(HISTORY_COLUMNS,HISTORY_JOINS);
 
         List<HistoryRow> messages = new ArrayList<>();
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, localId);
             statement.setString(2, peerId);
             statement.setString(3, peerId);
@@ -948,8 +1012,13 @@ public class MessageStorage {
     }
 
     public OptionalInt historyOffset(String localId, String peerId, String messageId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement("""
+        try(Connection connection=databaseManager.getConnection()){
+            return historyOffset(connection,localId,peerId,messageId);
+        }
+    }
+
+    private OptionalInt historyOffset(Connection connection,String localId,String peerId,String messageId) throws SQLException {
+        try (var query = connection.prepareStatement("""
                         SELECT COUNT(*) FROM messages newer
                         JOIN messages target ON target.message_id=?
                         WHERE target.status<>'DELETED'

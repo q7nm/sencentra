@@ -58,6 +58,7 @@ final class ChatHistory {
     private String forceBottomPeer,jumpMessage;
     private String lastPeer,unreadBoundary;
     private List<ConversationMessage> lastHistory=List.of();
+    private Map<String,ConversationMessage> lastReferences=Map.of();
 
     ChatHistory(AtomicBoolean closed,Actions actions,FileOperations files) {
         this.closed=closed;this.actions=actions;this.files=files;
@@ -107,9 +108,13 @@ final class ChatHistory {
         var value=historyScroll.getVadjustment();
         return historyScroll.getMapped()&&value.getPageSize()>0&&value.getValue()-value.getLower()<=160;
     }
-    void updateLatest(boolean selected){
+    boolean nearBottom(){
         var value=historyScroll.getVadjustment();
-        boolean show=selected&&initialized&&value.getUpper()-value.getPageSize()-value.getValue()>100;
+        return historyScroll.getMapped()&&value.getPageSize()>0&&value.getUpper()-value.getPageSize()-value.getValue()<=160;
+    }
+    void updateLatest(boolean selected,boolean newer){
+        var value=historyScroll.getVadjustment();
+        boolean show=selected&&initialized&&(newer||value.getUpper()-value.getPageSize()-value.getValue()>100);
         boolean wasVisible=latest.getVisible();
         UiUpdates.visible(latest,show);
         if(show&&!wasVisible)GtkMotion.fadeIn(latest,GtkMotion.SHORT);
@@ -166,9 +171,11 @@ final class ChatHistory {
         clearPhotos();
         clearMessages();
         pendingScroll=null;scrollGeneration++;
-        initialized=false;lastHistory=List.of();forceBottomPeer=null;jumpMessage=null;unreadBoundary=null;
+        initialized=false;lastHistory=List.of();lastReferences=Map.of();forceBottomPeer=null;jumpMessage=null;unreadBoundary=null;
         UiUpdates.visible(latest,false);
     }
+
+    boolean followingLatest(String peer){return peer!=null&&peer.equals(forceBottomPeer);}
 
     void followNextRender(String peer) {
         forceBottomPeer=peer;
@@ -203,22 +210,23 @@ final class ChatHistory {
         for(AttachmentWidgets widget:attachmentWidgets.values())widget.releasePhoto();
     }
 
-    void render(String peer,List<ConversationMessage> history,String highlight) {
+    void render(String peer,List<ConversationMessage> history,Map<String,ConversationMessage> references,String highlight,boolean preserve) {
         boolean force=peer!=null&&peer.equals(forceBottomPeer);
         boolean newConversation=!initialized||!Objects.equals(lastPeer,peer);
         String firstUnread=history.stream().filter(item->!item.outgoing()&&item.unread())
                 .map(item->Objects.requireNonNull(item).messageId()).findFirst().orElse(null);
         boolean boundaryChanged=!Objects.equals(unreadBoundary,firstUnread);
         unreadBoundary=firstUnread;
-        if(!force&&!newConversation&&!boundaryChanged&&sameLayout(history,lastHistory)){
+        if(!force&&!newConversation&&!boundaryChanged&&sameLayout(history,lastHistory)&&lastReferences.equals(references)){
             updateMetadata(history);
         }else{
-            updateHistory(peer,history,force,boundaryChanged&&!newConversation);
+            updateHistory(peer,history,references,force,boundaryChanged&&!newConversation,preserve);
             if(force)forceBottomPeer=null;
             lastPeer=peer;initialized=true;
         }
         if(newConversation&&!force&&jumpMessage==null&&firstUnread!=null)jumpMessage=firstUnread;
         lastHistory=List.copyOf(history);
+        lastReferences=references;
         Set<String> eligible=new HashSet<>();
         for(AttachmentWidgets attachment:attachmentWidgets.values())
             if(attachment.photoEligible())eligible.add(attachment.photoId());
@@ -252,13 +260,13 @@ final class ChatHistory {
         });
     }
 
-    private void updateHistory(String peer,List<ConversationMessage> history,boolean force,boolean animateBoundary) {
+    private void updateHistory(String peer,List<ConversationMessage> history,Map<String,ConversationMessage> references,boolean force,boolean animateBoundary,boolean preserve) {
         boolean samePage = initialized && Objects.equals(lastPeer,peer);
         var adjustment = historyScroll.getVadjustment();
         double position = pendingScroll != null && samePage ? pendingScroll : adjustment.getValue();
-        boolean bottom = force || (samePage && pendingScroll != null ? pendingBottom
+        boolean bottom = force || (!preserve && (samePage && pendingScroll != null ? pendingBottom
                 : samePage ? adjustment.getUpper() - adjustment.getPageSize() - position <= 24
-                : true);
+                : true));
         String anchorId=null;
         double anchorDelta=0;
         if (samePage && !bottom) {
@@ -304,7 +312,7 @@ final class ChatHistory {
             }
             Box previous = null;
             ConversationMessage preceding=null;
-            Map<String,ConversationMessage> byId=new HashMap<>();
+            Map<String,ConversationMessage> byId=new HashMap<>(references);
             for(var item:history)byId.put(item.messageId(),item);
             for (var message : history) {
                 String id = message.messageId();
@@ -324,7 +332,7 @@ final class ChatHistory {
                     messages.insertChildAfter(replacement, previous);
                     messageWidgets.put(id, replacement);
                     widget = replacement;
-                    if(samePage&&prior==null&&(lastHistory.isEmpty()||
+                    if(samePage&&!preserve&&prior==null&&(lastHistory.isEmpty()||
                             message.createdAt()>=lastHistory.getLast().createdAt()))
                         GtkMotion.fadeIn(widget,GtkMotion.SHORT);
                 }

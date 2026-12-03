@@ -3,6 +3,7 @@ package io.github.q7nm.spark.messaging;
 import io.github.q7nm.spark.protocol.JsonDecoding;
 
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
+import io.github.q7nm.spark.messaging.model.HistoryWindow;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
@@ -41,6 +42,10 @@ import java.util.Optional;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.Arrays;
 import java.util.function.Consumer;
@@ -902,6 +907,21 @@ public class MessagingService {
 
     public List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception {
         return toHistory(peerId,messageStorage.findHistoryRowsPrefix(identity.nodeId(),peerId,limit));
+    }
+
+    public HistoryWindow getHistoryWindow(String peerId,int limit,String anchor,String fallback,int newerCount) throws Exception {
+        validateConversationPeer(peerId);
+        var slice=messageStorage.findHistoryWindow(identity.nodeId(),peerId,limit,anchor,fallback,newerCount);
+        List<ConversationMessage> messages=toHistory(peerId,slice.rows());
+        Set<String> missing=new HashSet<>();
+        for(var message:messages)if(message.replyToMessageId()!=null)missing.add(message.replyToMessageId());
+        for(var message:messages)missing.remove(message.messageId());
+        Map<String,ConversationMessage> references=new HashMap<>();
+        for(var row:messageStorage.findHistoryReferences(identity.nodeId(),peerId,missing)){
+            ConversationMessage original=toConversationMessage(row,peerId);
+            references.put(original.messageId(),original);
+        }
+        return new HistoryWindow(messages,references,slice.older(),slice.newer(),slice.anchorFound());
     }
 
     private List<ConversationMessage> toHistory(String peerId,List<MessageStorage.HistoryRow> storedMessages) throws Exception {

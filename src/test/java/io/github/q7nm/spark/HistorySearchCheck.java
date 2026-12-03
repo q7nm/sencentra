@@ -1,15 +1,23 @@
 package io.github.q7nm.spark;
 
 import io.github.q7nm.spark.messaging.HistorySearch;
-import io.github.q7nm.spark.messaging.model.*;
+import io.github.q7nm.spark.messaging.model.HistorySearchPage;
+import io.github.q7nm.spark.messaging.model.Message;
+import io.github.q7nm.spark.messaging.model.MessageContent;
 import io.github.q7nm.spark.security.vault.HistoryEncryptionService;
 import io.github.q7nm.spark.storage.DatabaseManager;
 import io.github.q7nm.spark.storage.messaging.MessageStorage;
 import io.github.q7nm.spark.files.storage.FileSpool;
 import io.github.q7nm.spark.files.model.FileAttachmentMetadata;
 import io.github.q7nm.spark.security.vault.VaultManager;
-import java.nio.file.*;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 public final class HistorySearchCheck {
@@ -105,6 +113,44 @@ public final class HistorySearchCheck {
                 var refreshed=storage.findMessagesWithPeerPrefix(LOCAL,PEER,554);
                 check(refreshed.getFirst().messageId().equals(newest)&&refreshed.getLast().messageId().equals(original),
                         "Expanded prefix preserves old anchor after new arrival");
+                var window=storage.findHistoryWindow(LOCAL,PEER,100,null,null,0);
+                check(window.rows().size()==100&&window.older()&&!window.newer()&&window.anchorFound(),
+                        "Bounded latest window");
+                check(window.rows().getFirst().message().messageId().equals(newest),"Latest window begins at newest");
+                String firstAnchor=window.rows().getLast().message().messageId();
+                var olderWindow=storage.findHistoryWindow(LOCAL,PEER,100,firstAnchor,null,50);
+                check(olderWindow.rows().size()==100&&olderWindow.newer()&&olderWindow.older(),
+                        "Bounded older window");
+                check(olderWindow.rows().get(50).message().messageId().equals(firstAnchor),
+                        "Older window overlaps previous window");
+                String newerAnchor=olderWindow.rows().getFirst().message().messageId();
+                var backWindow=storage.findHistoryWindow(LOCAL,PEER,100,newerAnchor,null,50);
+                check(backWindow.rows().stream().map(row->row.message().messageId()).toList()
+                        .equals(window.rows().stream().map(row->row.message().messageId()).toList())
+                        &&!backWindow.newer(),"Return to latest window");
+                var distant=storage.findHistoryWindow(LOCAL,PEER,100,original,null,50);
+                check(distant.rows().size()==51&&distant.newer()&&!distant.older()&&distant.anchorFound()
+                        &&distant.rows().getLast().message().messageId().equals(original),"Distant anchor bounded jump");
+                String stableAnchor=distant.rows().getFirst().message().messageId();
+                var stable=storage.findHistoryWindow(LOCAL,PEER,100,stableAnchor,null,0);
+                String tied=insert(storage,crypto,LOCAL,PEER,"same timestamp",2000,"DELIVERED",false,false);
+                var afterArrival=storage.findHistoryWindow(LOCAL,PEER,100,stableAnchor,null,0);
+                check(afterArrival.rows().stream().map(row->row.message().messageId()).toList()
+                        .equals(stable.rows().stream().map(row->row.message().messageId()).toList()),
+                        "Anchored window survives a new arrival");
+                check(storage.findHistoryWindow(LOCAL,PEER,100,null,null,0).rows().getFirst().message().messageId().equals(tied),
+                        "Window preserves rowid ordering for equal timestamps");
+                var missing=storage.findHistoryWindow(LOCAL,PEER,100,other,stableAnchor,0);
+                check(!missing.anchorFound()&&missing.rows().getFirst().message().messageId().equals(stableAnchor),
+                        "Foreign anchor rejected; valid fallback retained");
+                var references=storage.findHistoryReferences(LOCAL,PEER,Set.of(original,transfer,other));
+                check(references.size()==2&&references.stream().allMatch(row->row.edit().isPresent()),
+                        "Bounded references include current edits, exclude other chats");
+                check(storage.findMessageById(incoming).orElseThrow().unread(),"Window and references did not mark read");
+                try{storage.findHistoryWindow(LOCAL,PEER,500,null,null,0);throw new AssertionError("Oversized history window");}
+                catch(IllegalArgumentException expected) {}
+                try{storage.findHistoryWindow(LOCAL,PEER,100,null,null,100);throw new AssertionError("Invalid history window center");}
+                catch(IllegalArgumentException expected) {}
                 try{storage.findMessagesWithPeer(LOCAL,PEER,501,0);throw new AssertionError("Paged API lost limit");}
                 catch(IllegalArgumentException expected) {}
                 try{storage.findMessagesWithPeerPrefix(LOCAL,PEER,0);throw new AssertionError("Zero prefix accepted");}
