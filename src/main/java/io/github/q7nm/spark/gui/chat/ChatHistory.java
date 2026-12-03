@@ -340,7 +340,18 @@ final class ChatHistory {
         rows.put(id,binding);
         item.setChild(binding.widget());
         binding.apply(state);
-        if(animateIds.remove(id))GtkMotion.fadeIn(binding.widget(),GtkMotion.SHORT);
+        if(animateIds.remove(id)){
+            if(binding.widget().getMapped())GtkMotion.fadeIn(binding.widget(),GtkMotion.SHORT);
+            else{
+                boolean[] first={true};
+                binding.widget().onMap(()->{
+                    if(first[0]){
+                        first[0]=false;
+                        if(bound.get(item)==binding)GtkMotion.fadeIn(binding.widget(),GtkMotion.SHORT);
+                    }
+                });
+            }
+        }
     }
 
     private void unbind(ListItem item){
@@ -374,16 +385,20 @@ final class ChatHistory {
             modelKeys.subList(start,end).clear();
             model.splice(start,end-start,new String[0]);
         }
-        for(int i=0;i<next.size();i++){
+        for(int i=0;i<next.size();){
             String key=next.get(i);
-            if(i<modelKeys.size()&&key.equals(modelKeys.get(i)))continue;
+            if(i<modelKeys.size()&&key.equals(modelKeys.get(i))){i++;continue;}
             int old=modelKeys.indexOf(key);
             if(old>=0){
                 modelKeys.remove(old);
                 model.splice(old,1,new String[0]);
             }
-            modelKeys.add(i,key);
-            model.splice(i,0,new String[]{key});
+            int end=i+1;
+            while(end<next.size()&&!modelKeys.contains(next.get(end)))end++;
+            List<String> additions=next.subList(i,end);
+            modelKeys.addAll(i,additions);
+            model.splice(i,0,additions.toArray(String[]::new));
+            i=end;
         }
     }
 
