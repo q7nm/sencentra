@@ -16,6 +16,7 @@ import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Popover;
 import org.gnome.gtk.PositionType;
 import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.Widget;
 import java.lang.foreign.Arena;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -34,7 +35,6 @@ final class MessageMenu {
     MessageMenu(Box anchor,Box popupAnchor,BooleanSupplier available,Consumer<Items> populate){
         this.anchor=anchor;this.popupAnchor=popupAnchor;this.available=available;this.populate=populate;
         anchor.setFocusable(true);
-        anchor.setCursorFromName("default");
         GestureClick click=new GestureClick();
         click.setButton(3);click.setPropagationPhase(PropagationPhase.CAPTURE);
         click.onPressed((count,x,y)->{
@@ -68,7 +68,6 @@ final class MessageMenu {
     private void openAt(int x,int y){
         if(active!=null||!available.getAsBoolean())return;
         Popover popup=new Popover();
-        popup.setCursorFromName("default");
         popup.setHasArrow(false);
         popup.addCssClass("spark-message-menu");
         Box items=new Box(Orientation.VERTICAL,2);
@@ -88,13 +87,14 @@ final class MessageMenu {
             items.append(button);
         });
         if(items.getFirstChild()==null)return;
-        anchor.grabFocus();
+        var root=anchor.getRoot();
+        if(root!=null)root.setFocus(anchor);
         active=popup;
         popup.setChild(items);
         popup.onClosed(()->{
             if(active==popup){
                 active=null;
-                if(popup.getParent()!=null)popup.unparent();
+                detach(popup);
             }
         });
         try{
@@ -133,6 +133,15 @@ final class MessageMenu {
         if(popup==null)return;
         active=null;
         popup.popdown();
+        detach(popup);
+    }
+
+    private void detach(Popover popup){
         if(popup.getParent()!=null)popup.unparent();
+        if(!anchor.getMapped()||!anchor.isSensitive())return;
+        var root=anchor.getRoot();
+        if(root==null)return;
+        Widget focus=root.getFocus();
+        if(focus==null||focus.isAncestor(anchor))root.setFocus(anchor);
     }
 }
