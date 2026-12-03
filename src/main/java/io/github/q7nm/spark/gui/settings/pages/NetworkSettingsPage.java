@@ -46,7 +46,7 @@ public final class NetworkSettingsPage {
                             runtime.setNetworkPreferences(defaults);
                             return defaults;
                         }, defaults -> { reset.get().accept(defaults); panel.toast("Defaults saved for next start."); })));
-        panel.run(() -> new NetworkView(runtime.getNetworkPreferences(),runtime.isLanDiscoveryEnabled(),
+        panel.read(() -> new NetworkView(runtime.getNetworkPreferences(),runtime.isLanDiscoveryEnabled(),
                 runtime.isLanDiscoveryRunning(),runtime.getPort(),runtime.getBindHost(),runtime.getAdvertisedHost(),
                 runtime.getConnectedPeerCount(),runtime.getKnownPeerCount(),runtime.getRouteCount()), view -> {
             form.section("Current connection");

@@ -47,7 +47,7 @@ final class ProfileEditor {
         panel.body.setMarginTop(0);panel.body.setMarginBottom(0);
         panel.body.setVexpand(true);
         panel.window.present();
-        panel.run(this::read,self->{
+        panel.read(this::read,self->{
             current=Objects.requireNonNull(self);
             build();
         });

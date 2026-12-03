@@ -163,7 +163,7 @@ public final class GtkMainWindow {
         this.queries=workers.queries();
         this.media=workers.media();
         this.chatRoute = new ChatRouteIndicator(runtime, workers.observations(), closed, chatHeader.connection, sidebar);
-        this.panels = new GtkPanels(window, runtime, commands, this::refresh);
+        this.panels = new GtkPanels(window, runtime, commands, workers.dialogs(), this::refresh);
         this.globalSearch = new GlobalSearchPage(window,runtime,workers.search(),closed,this::closeGlobalSearch,
                 this::jumpTo,row->select(row),()->!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen());
         this.localSearch=new GlobalSearchPage(window,runtime,workers.search(),closed,this::closeLocalSearch,

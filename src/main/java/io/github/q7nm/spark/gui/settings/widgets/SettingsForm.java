@@ -28,7 +28,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
-import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.copyableLabel;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 
 public final class SettingsForm {
     public static final long MIB=1024L*1024;
@@ -173,7 +174,13 @@ public final class SettingsForm {
             long generation;
 
             void refresh(){
-                Set<String> ids=Set.copyOf(source.get());
+                long expected=++generation;
+                panel.read(()->Set.copyOf(source.get()),ids->{
+                    if(generation==expected&&panel.currentPage(content))render(ids,expected);
+                });
+            }
+
+            void render(Set<String> ids,long expected){
                 nodeGroup.setTitle(ids.size()+" nodes");
                 empty.setVisible(ids.isEmpty());
                 rows.entrySet().removeIf(entry->{
@@ -182,7 +189,6 @@ public final class SettingsForm {
                     return true;
                 });
                 var missing=ids.stream().filter(peer->!rows.containsKey(peer)).sorted().toList();
-                long expected=++generation;
                 if(missing.isEmpty())return;
                 int[] index={0};
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
@@ -217,7 +223,6 @@ public final class SettingsForm {
             }
         }
         var nodes=new NodeList();
-        // Keep the add control above the list by attaching it to its original group.
         group=manageGroup;
         primary(add,()->{
             String peer=id.getText().strip().toLowerCase(Locale.ROOT);

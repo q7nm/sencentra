@@ -16,7 +16,6 @@ import org.gnome.gtk.Stack;
 import org.gnome.gtk.ScrolledWindow;
 
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
 
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.copyableLabel;
@@ -124,20 +123,14 @@ final class ChatSettingsNavigation {
         }else{
             RemoteProfileView remote=new RemoteProfileView(person.id(),person.name());
             profile.append(remote.widget());
-            remote.update(runtime.observePeerProfile(person.id()));
-            try{
-                worker.execute(()->{
-                    try{
-                        if(runtime.getBlockedPeers().contains(person.id()))return;
-                        runtime.requestPeerProfile(person.id()).whenComplete((result,error)->
-                                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                                    if(error==null&&!panel.closed&&current("profile")&&expected==profileGeneration)
-                                        remote.update(runtime.observePeerProfile(person.id()));
-                                    return false;
-                                }));
-                    }catch(RuntimeException ignored){}
-                });
-            }catch(RejectedExecutionException ignored){}
+            remote.showAvatar(person.avatar());
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                if(!panel.closed&&current("profile")&&expected==profileGeneration){
+                    remote.refresh(runtime,worker,()->!panel.closed&&!panel.busy&&current("profile")&&expected==profileGeneration);
+                    remote.request(runtime,worker,()->!panel.closed&&!panel.busy&&current("profile")&&expected==profileGeneration);
+                }
+                return false;
+            });
         }
         Label heading=label("Identity");
         heading.addCssClass("heading");

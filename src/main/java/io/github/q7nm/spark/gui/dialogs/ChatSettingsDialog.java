@@ -37,14 +37,15 @@ final class ChatSettingsDialog {
         panel.body.addCssClass("spark-chat-settings");
         panel.body.setMarginStart(16);panel.body.setMarginEnd(16);
         panel.body.setSpacing(12);
-        panel.run(()->new View(runtime.getContactService().getEntry(peer),runtime.getBlockedPeers().contains(peer),
+        panel.read(()->new View(runtime.getContactService().getEntry(peer),runtime.getBlockedPeers().contains(peer),
                 runtime.getNotificationService().mutedPeers().contains(peer),runtime.getChatService().conversationState(peer)),this::build);
     }
 
     private void build(View view){
         DirectoryEntry entry=view.entry();
         remote=new RemoteProfileView(peer,entry.label());
-        panel.body.append(remote.widget());remote.update(runtime.observePeerProfile(peer));
+        panel.body.append(remote.widget());
+        remote.refresh(runtime,worker,this::profileVisible);
         Box identity=section("Identity");
         FormFields.append(identity,ProfileIdentityView.nodeIdRow(peer));
         ChatSettingsNavigation navigation=new ChatSettingsNavigation(panel,runtime,worker,peer);
@@ -81,14 +82,14 @@ final class ChatSettingsDialog {
                 "Permanently clear local history? This cannot be undone.","Clear history",()->
                         panel.stage(()->runtime.getChatService().clearHistory(peer,true),ignored->done())));
         GtkMotion.fadeIn(panel.body,GtkMotion.SHORT);
-        if(!view.blocked())refreshProfile();
+        if(!view.blocked())remote.request(runtime,worker,this::profileVisible);
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,3000,()->{
             if(panel.closed)return false;
-            remote.update(runtime.observePeerProfile(peer));return true;
+            remote.refresh(runtime,worker,this::profileVisible);return true;
         });
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,15000,()->{
             if(panel.closed)return false;
-            if(!panel.busy&&!runtime.getBlockedPeers().contains(peer))refreshProfile();
+            remote.request(runtime,worker,this::profileVisible);
             return true;
         });
     }
@@ -136,21 +137,7 @@ final class ChatSettingsDialog {
 
     private void done(){changed.run();panel.close();}
 
-    private void refreshProfile(){
-        if(panel.closed||panel.profilePending)return;
-        panel.profilePending=true;
-        try{
-            worker.execute(()->{
-                try{
-                    runtime.requestPeerProfile(peer).whenComplete((result,error)->GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                        panel.profilePending=false;
-                        if(!panel.closed&&error==null)remote.update(runtime.observePeerProfile(peer));
-                        return false;
-                    }));
-                }catch(RuntimeException error){
-                    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{panel.profilePending=false;return false;});
-                }
-            });
-        }catch(RuntimeException error){panel.profilePending=false;}
+    private boolean profileVisible(){
+        return !panel.closed&&!panel.busy&&"settings".equals(panel.chatPages.getVisibleChildName());
     }
 }

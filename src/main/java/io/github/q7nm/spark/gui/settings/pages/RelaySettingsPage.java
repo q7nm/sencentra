@@ -25,7 +25,7 @@ public final class RelaySettingsPage {
 
     public void show() {
         form.page("Relay and offline storage");
-        panel.run(() -> new RelayView(runtime.getTextRelayPolicy(),runtime.getMaxRelayFileBytes(),
+        panel.read(() -> new RelayView(runtime.getTextRelayPolicy(),runtime.getMaxRelayFileBytes(),
                 runtime.getRelayStorageCapacity()), view -> {
             form.section("Text relay");
             var enabled = form.toggle("Relay text messages for other nodes",view.text().enabled());

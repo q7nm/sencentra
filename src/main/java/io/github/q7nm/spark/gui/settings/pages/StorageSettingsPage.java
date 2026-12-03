@@ -25,7 +25,7 @@ public final class StorageSettingsPage {
     public void show() {
         form.page("Local storage");
         var files = runtime.getFileOperations();
-        panel.stage(files::policyAsync, policy -> {
+        panel.readStage(files::policyAsync, policy -> {
             form.section("Storage usage");
             Box report=new Box(Orientation.VERTICAL,10);
             form.append(report);

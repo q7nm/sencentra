@@ -13,6 +13,7 @@ public final class GuiWorkers implements AutoCloseable {
     private final ExecutorService observations=lane("observations",8);
     private final ExecutorService search=lane("search",16);
     private final ExecutorService media=lane("media",2);
+    private final ExecutorService dialogs=lane("dialogs",16);
     private Runnable cleanup=()->{};
 
     public ExecutorService commands(){return commands;}
@@ -20,6 +21,7 @@ public final class GuiWorkers implements AutoCloseable {
     public ExecutorService observations(){return observations;}
     public ExecutorService search(){return search;}
     public ExecutorService media(){return media;}
+    public ExecutorService dialogs(){return dialogs;}
 
     public void afterCommands(Runnable action){cleanup=Objects.requireNonNull(action);}
 
@@ -31,7 +33,7 @@ public final class GuiWorkers implements AutoCloseable {
     }
 
     @Override public void close(){
-        List<ExecutorService> lanes=List.of(commands,queries,observations,search,media);
+        List<ExecutorService> lanes=List.of(commands,queries,observations,search,media,dialogs);
         for(ExecutorService lane:lanes)lane.shutdown();
         try{
             for(ExecutorService lane:lanes)lane.close();

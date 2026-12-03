@@ -2,7 +2,13 @@ package io.github.q7nm.spark.gui.dialogs;
 import io.github.q7nm.spark.gui.settings.GtkSettings;
 import io.github.q7nm.spark.gui.settings.widgets.SettingsLayout;
 import io.github.q7nm.spark.gui.widgets.ToastFeedback;
-import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
+import io.github.q7nm.spark.gui.widgets.FormFields;
+import io.github.q7nm.spark.files.image.ImageCompression;
+import io.github.q7nm.spark.messaging.model.FileAttachment;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.closeOnEscape;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.scroll;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.notifications.NotificationPreferences;
@@ -10,7 +16,17 @@ import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
 import org.gnome.adw.NavigationSplitView;
-import org.gnome.gtk.*;
+import org.gnome.gtk.ApplicationWindow;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.EventControllerLegacy;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
+import org.gnome.gtk.Widget;
+import org.gnome.gtk.Window;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -24,7 +40,7 @@ public final class GtkPanels {
     public record Jump(String peer, String label, int offset, String messageId) {}
     private final ApplicationWindow parent;
     private final NodeRuntime runtime;
-    private final ExecutorService worker;
+    private final ExecutorService commands,reads;
     private final Runnable changed;
     private Panel active;
     // GTK-thread state shared across reopening the settings window.
@@ -32,10 +48,11 @@ public final class GtkPanels {
     private long notificationRevision;
     private Consumer<NotificationPreferences> notificationRollback=ignored->{};
 
-    public GtkPanels(ApplicationWindow parent, NodeRuntime runtime, ExecutorService worker, Runnable changed) {
+    public GtkPanels(ApplicationWindow parent, NodeRuntime runtime, ExecutorService commands, ExecutorService reads, Runnable changed) {
         this.parent = parent;
         this.runtime = runtime;
-        this.worker = worker;
+        this.commands = commands;
+        this.reads = reads;
         this.changed = changed;
     }
 
@@ -72,7 +89,7 @@ public final class GtkPanels {
         private String settingsTitle;
         public final Label status = label("");
         public final Box navigation = new Box(Orientation.VERTICAL, 4);
-        public boolean closed, busy, profilePending;
+        public boolean closed, busy;
         private boolean backgroundPending;
         private long operationGeneration;
         Runnable onDismiss=()->{};
@@ -84,7 +101,7 @@ public final class GtkPanels {
         Panel(String title,boolean settings,boolean compact,boolean chatNavigation) {
             chatPages=chatNavigation?new Stack():null;
             window=settings?new org.gnome.adw.Window():new Window();
-            io.github.q7nm.spark.gui.widgets.FormFields.install(window);
+            FormFields.install(window);
             body.addCssClass("spark-dialog");
             window.setTitle(title);
             window.setTransientFor(parent);
@@ -206,10 +223,8 @@ public final class GtkPanels {
             if(closed||next.equals(notificationPreferences()))return;
             notificationDraft=next;
             long revision=++notificationRevision;
-            // The application's shared worker is a single-thread executor.
-            // Submit immediately in event order, even when the dialog is closed/reopened.
             try{
-                worker.execute(()->{
+                commands.execute(()->{
                     boolean saved;
                     try{runtime.getNotificationService().configure(next);saved=true;}
                     catch(Exception error){saved=false;}
@@ -232,15 +247,28 @@ public final class GtkPanels {
         }
 
         public <T> void run(Callable<T> action, Consumer<T> done) {
-            stage(() -> {
-                try { return CompletableFuture.completedFuture(action.call()); }
-                catch (Exception e) { return CompletableFuture.failedFuture(e); }
-            }, done);
+            stageOn(commands,call(action),done,()->{});
+        }
+        public <T> void read(Callable<T> action,Consumer<T> done){
+            stageOn(reads,call(action),done,()->{});
+        }
+        public <T> void readStage(Supplier<? extends CompletionStage<T>> action,Consumer<T> done){
+            stageOn(reads,action,done,()->{});
+        }
+        private <T> Supplier<CompletionStage<T>> call(Callable<T> action){
+            return ()->{
+                try{return CompletableFuture.completedFuture(action.call());}
+                catch(Exception error){return CompletableFuture.failedFuture(error);}
+            };
         }
         public <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done) {
             stage(action,done,() -> {});
         }
         public <T> void stage(Supplier<? extends CompletionStage<T>> action, Consumer<T> done, Runnable cleanup) {
+            stageOn(commands,action,done,cleanup);
+        }
+        private <T> void stageOn(ExecutorService executor,Supplier<? extends CompletionStage<T>> action,
+                                 Consumer<T> done,Runnable cleanup){
             if (busy || closed) { cleanup.run(); return; }
             Widget focus=settingsPages==null?null:window.getFocus();
             busy = true;
@@ -261,7 +289,7 @@ public final class GtkPanels {
                 });
             }
             try {
-                worker.execute(() -> {
+                executor.execute(() -> {
                     try {
                         Objects.requireNonNull(action.get()).whenComplete((value,error) -> finish(value,error,done,focus));
                     } catch (Exception error) { finishError(focus); }
@@ -313,14 +341,19 @@ public final class GtkPanels {
             Runnable poll=()->{
                 if(closed||busy||backgroundPending||!currentPage(anchor))return;
                 backgroundPending=true;
+                long expected=operationGeneration;
                 try {
-                    worker.execute(()->{
+                    reads.execute(()->{
                         try {
                             Objects.requireNonNull(read.get()).whenComplete((value,error)->
-                                    finishBackground(anchor,value,error,render,unavailable));
-                        } catch(Exception error) { backgroundFailed(anchor,unavailable); }
+                                    finishBackground(anchor,expected,value,error,render,unavailable));
+                        } catch(Exception error) {
+                            finishBackground(anchor,expected,null,error,render,unavailable);
+                        }
                     });
-                } catch(RuntimeException error) { backgroundFailed(anchor,unavailable); }
+                } catch(RuntimeException error) {
+                    finishBackground(anchor,expected,null,error,render,unavailable);
+                }
             };
             poll.run();
             GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,interval,()->{
@@ -329,23 +362,16 @@ public final class GtkPanels {
                 return true;
             });
         }
-        private <T> void finishBackground(Widget anchor,T value,Throwable error,Consumer<T> render,Runnable unavailable) {
+        private <T> void finishBackground(Widget anchor,long expected,T value,Throwable error,Consumer<T> render,Runnable unavailable) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                 backgroundPending=false;
-                if(!closed&&!busy&&currentPage(anchor)) {
+                if(!closed&&!busy&&expected==operationGeneration&&currentPage(anchor)) {
                     if(error!=null||value==null) unavailable.run();
                     else {
                         try { render.accept(value); }
                         catch(RuntimeException failure) { unavailable.run(); }
                     }
                 }
-                return false;
-            });
-        }
-        private void backgroundFailed(Widget anchor,Runnable unavailable) {
-            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                backgroundPending=false;
-                if(!closed&&!busy&&currentPage(anchor))unavailable.run();
                 return false;
             });
         }
@@ -356,7 +382,7 @@ public final class GtkPanels {
         Panel panel=open("Add contact",false,true);
         if(panel==null)return;
         panel.onDismiss=dismissed;
-        new AddContactDialog(panel,runtime,worker,saved).show();
+        new AddContactDialog(panel,runtime,reads,saved).show();
     }
 
     public void settings() {
@@ -371,21 +397,21 @@ public final class GtkPanels {
 
     public void contact(String peer) {
         Panel panel=open("Chat settings",false,false,true);
-        if(panel!=null)new ChatSettingsDialog(panel,runtime,worker,peer,changed).show();
+        if(panel!=null)new ChatSettingsDialog(panel,runtime,reads,peer,changed).show();
     }
 
     public void forward(ConversationMessage message) {
         Panel panel=open("Forward message",false,true);
         if(panel!=null){
             panel.window.setResizable(true);panel.window.setDefaultSize(480,560);
-            new ForwardDialog(panel,runtime,worker,message,changed).show();
+            new ForwardDialog(panel,runtime,reads,message,changed).show();
             panel.window.present();
         }
     }
 
-    public static boolean previewable(io.github.q7nm.spark.messaging.model.FileAttachment file) {
+    public static boolean previewable(FileAttachment file) {
         return file != null && file.localCopyAvailable() && (file.outgoing() || file.delivered())
-                && file.size()>0 && file.size()<=io.github.q7nm.spark.files.image.ImageCompression.MAX_INPUT_BYTES
+                && file.size()>0 && file.size()<=ImageCompression.MAX_INPUT_BYTES
                 && ("image/png".equals(file.mediaType()) || "image/jpeg".equals(file.mediaType()));
     }
 
