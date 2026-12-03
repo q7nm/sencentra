@@ -6,13 +6,15 @@ import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
-import org.gnome.glib.GLib;
 import org.gnome.gdk.ModifierType;
 import org.gnome.graphene.Rect;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.EventControllerLegacy;
+import org.gnome.gtk.EventControllerScroll;
+import org.gnome.gtk.EventControllerScrollFlags;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.ListItem;
 import org.gnome.gtk.ListScrollFlags;
@@ -67,9 +69,10 @@ final class ChatHistory {
     private final Overlay panel=new Overlay();
     private final Button latest=new Button();
 
-    private long scrollGeneration;
-    private Double pendingScroll;
-    private boolean pendingBottom,initialized;
+    private static final int MAX_RESTORE_FRAMES=60;
+    private ScrollRestore pendingRestore;
+    private int restoreTick;
+    private boolean initialized;
     private String forceBottomPeer,jumpMessage;
     private String lastPeer,unreadBoundary;
     private List<ConversationMessage> lastHistory=List.of();
@@ -102,17 +105,51 @@ final class ChatHistory {
         EventControllerKey arrows=new EventControllerKey();
         arrows.setPropagationPhase(PropagationPhase.CAPTURE);
         arrows.onKeyPressed((key,code,modifiers)->{
-            if(key!=0xff52&&key!=0xff54)return false;
+            boolean arrow=key==0xff52||key==0xff54;
+            boolean page=key==0xff50||key==0xff55||key==0xff56||key==0xff57;
+            if(!arrow&&!page)return false;
             if(modifiers.contains(ModifierType.SHIFT_MASK)||
                     modifiers.contains(ModifierType.CONTROL_MASK)||
                     modifiers.contains(ModifierType.ALT_MASK)||
                     menuOpen())return false;
+            userScroll();
+            if(!arrow)return false;
             var value=historyScroll.getVadjustment();
             double max=Math.max(value.getLower(),value.getUpper()-value.getPageSize());
             value.setValue(Math.max(value.getLower(),Math.min(max,value.getValue()+(key==0xff52?-48:48))));
             return true;
         });
         historyScroll.addController(arrows);
+        var wheel=new EventControllerScroll(EventControllerScrollFlags.VERTICAL);
+        wheel.setPropagationPhase(PropagationPhase.CAPTURE);
+        wheel.onScrollBegin(this::userScroll);
+        wheel.onScroll((dx,dy)->{if(dy!=0)userScroll();return false;});
+        historyScroll.addController(wheel);
+        var touch=new EventControllerLegacy();
+        touch.setPropagationPhase(PropagationPhase.CAPTURE);
+        touch.onEvent(event->{
+            if(event!=null)switch(event.getEventType()){
+                case TOUCH_BEGIN, TOUCH_UPDATE -> userScroll();
+                default -> {}
+            }
+            return false;
+        });
+        historyScroll.addController(touch);
+        var scrollbar=new EventControllerLegacy();
+        scrollbar.setPropagationPhase(PropagationPhase.CAPTURE);
+        scrollbar.onEvent(event->{
+            if(event!=null)switch(event.getEventType()){
+                case BUTTON_PRESS, TOUCH_BEGIN, TOUCH_UPDATE -> userScroll();
+                case MOTION_NOTIFY -> {
+                    if(event.getModifierState().contains(ModifierType.BUTTON1_MASK))userScroll();
+                }
+                default -> {}
+            }
+            return false;
+        });
+        historyScroll.getVscrollbar().addController(scrollbar);
+        messages.onMap(this::startRestore);
+        messages.onUnmap(this::stopRestore);
         panel.setVexpand(true);panel.setChild(historyScroll);
         empty.addCssClass("dim-label");empty.setHalign(Align.CENTER);empty.setValign(Align.CENTER);
         empty.setCanTarget(false);empty.setVisible(false);
@@ -151,7 +188,7 @@ final class ChatHistory {
         rows.forEach((id,binding)->visible.put(id,binding.bubble.bubble));
         return visible;
     }
-    boolean scrollPending(){return pendingScroll!=null;}
+    boolean scrollPending(){return pendingRestore!=null;}
     boolean ready(String peer){return initialized&&Objects.equals(lastPeer,peer);}
 
     void renderOperations(String peer,List<ConversationMessage> history,List<FileOperations.Snapshot> operations) {
@@ -192,9 +229,9 @@ final class ChatHistory {
     }
 
     void reset() {
+        cancelRestore();
         clearPhotos();
         clearMessages();
-        pendingScroll=null;scrollGeneration++;
         initialized=false;lastHistory=List.of();lastReferences=Map.of();forceBottomPeer=null;jumpMessage=null;unreadBoundary=null;
         UiUpdates.visible(latest,false);
         UiUpdates.visible(empty,false);
@@ -203,11 +240,13 @@ final class ChatHistory {
     boolean followingLatest(String peer){return peer!=null&&peer.equals(forceBottomPeer);}
 
     void followNextRender(String peer) {
+        cancelRestore();
         forceBottomPeer=peer;
         jumpMessage=null;
     }
 
     void jumpOnNextRender(String message){
+        cancelRestore();
         jumpMessage=message;
         forceBottomPeer=null;
     }
@@ -248,15 +287,23 @@ final class ChatHistory {
         boolean layout=force||newConversation||boundaryChanged||!sameLayout(history,lastHistory)
                 ||!lastReferences.equals(references);
         var adjustment=historyScroll.getVadjustment();
-        double position=pendingScroll!=null&&!newConversation?pendingScroll:adjustment.getValue();
-        boolean bottom=force||(!preserve&&(newConversation||(pendingScroll!=null?pendingBottom:
+        ScrollRestore prior=newConversation?null:pendingRestore;
+        double position=prior!=null?prior.fallback:adjustment.getValue();
+        boolean bottom=force||(!preserve&&(newConversation||(prior!=null?prior.bottom:
                 adjustment.getUpper()-adjustment.getPageSize()-position<=24)));
         String anchor=null;
         double anchorDelta=0;
-        if(layout&&!newConversation&&!bottom){
+        boolean center=false;
+        Set<String> nextIds=new HashSet<>();
+        for(var message:history)nextIds.add(message.messageId());
+        if(layout&&!newConversation&&!force&&prior!=null&&prior.anchor!=null&&nextIds.contains(prior.anchor)){
+            anchor=prior.anchor;anchorDelta=prior.delta;center=prior.center;bottom=false;
+        }
+        if(layout&&!newConversation&&!bottom&&anchor==null){
             try(var arena=Arena.ofConfined()){
                 var bounds=new Rect(arena);
                 for(var message:lastHistory){
+                    if(!nextIds.contains(message.messageId()))continue;
                     RowBinding binding=rows.get(message.messageId());
                     if(binding==null||!binding.bubble.bubble.getMapped())continue;
                     if(binding.bubble.bubble.computeBounds(messages,bounds)
@@ -270,9 +317,8 @@ final class ChatHistory {
         }
         if(newConversation&&!force&&jumpMessage==null&&firstUnread!=null)jumpMessage=firstUnread;
         if(layout){
-            scrollGeneration++;
-            pendingScroll=newConversation?0.0:position;
-            pendingBottom=bottom;
+            stopRestore();
+            pendingRestore=new ScrollRestore(anchor,anchorDelta,center,bottom,newConversation?0.0:position);
         }
         if(newConversation)clearMessages();
         unreadBoundary=firstUnread;
@@ -315,12 +361,11 @@ final class ChatHistory {
         if(jumpMessage!=null){
             String target=jumpMessage;jumpMessage=null;
             if(states.containsKey(target)){
-                restoreScroll(target,0,true,false,position,32);
+                restoreScroll(new ScrollRestore(target,0,true,false,position));
                 return;
             }
         }
-        if(layout)restoreScroll(anchor,anchorDelta,false,bottom,pendingScroll,
-                boundaryChanged&&!newConversation?GtkMotion.SHORT+48:32);
+        if(layout&&pendingRestore!=null)restoreScroll(pendingRestore);
     }
 
     private void bind(ListItem item){
@@ -429,40 +474,114 @@ final class ChatHistory {
 
     private int positionOf(String id){return modelKeys.indexOf(MESSAGE_PREFIX+id);}
 
-    private void restoreScroll(String anchor,double delta,boolean center,boolean bottom,double fallback,int delay){
-        pendingScroll=fallback;
-        pendingBottom=bottom;
-        long generation=++scrollGeneration;
-        int target=anchor==null?-1:positionOf(anchor);
-        if(bottom&&!lastHistory.isEmpty()){
-            target=operationCards.getVisible()?modelKeys.indexOf(OPERATIONS):positionOf(lastHistory.getLast().messageId());
+    private static final class ScrollRestore {
+        final String anchor;
+        final double delta,fallback;
+        final boolean center,bottom;
+        int frames,stable;
+        boolean requested;
+        ScrollGeometry previous;
+
+        ScrollRestore(String anchor,double delta,boolean center,boolean bottom,double fallback){
+            this.anchor=anchor;this.delta=delta;this.center=center;this.bottom=bottom;this.fallback=fallback;
         }
-        if(target>=0)messages.scrollTo(target,ListScrollFlags.NONE,null);
-        int[] retries={0};
-        GLib.timeoutAdd(GLib.PRIORITY_LOW,delay,()->{
-            if(closed.get()||generation!=scrollGeneration||pendingScroll==null)return false;
-            alignShortHistory();
-            var value=historyScroll.getVadjustment();
-            double next=fallback;
-            if(bottom)next=value.getUpper()-value.getPageSize();
-            else if(anchor!=null&&states.containsKey(anchor)){
-                RowBinding binding=rows.get(anchor);
-                boolean found=false;
-                if(binding!=null&&binding.bubble.bubble.getMapped()){
-                    try(var arena=Arena.ofConfined()){
-                        var bounds=new Rect(arena);
-                        if(binding.bubble.bubble.computeBounds(messages,bounds)&&bounds.getHeight()>0){
-                            next=value.getValue()+bounds.getY()+(center?(bounds.getHeight()-value.getPageSize())/2:delta);
-                            found=true;
-                        }
-                    }
-                }
-                if(!found&&++retries[0]<5)return true;
+    }
+
+    private record ScrollGeometry(double lower,double upper,double page,double position,double target){
+        boolean stableAgainst(ScrollGeometry other){
+            return other!=null&&close(lower,other.lower)&&close(upper,other.upper)
+                    &&close(page,other.page)&&close(position,other.position)&&close(target,other.target);
+        }
+        private static boolean close(double a,double b){return Math.abs(a-b)<=0.5;}
+    }
+
+    private void userScroll(){
+        cancelRestore();
+        forceBottomPeer=null;
+        jumpMessage=null;
+    }
+
+    private void stopRestore(){
+        if(restoreTick!=0){
+            int id=restoreTick;
+            restoreTick=0;
+            messages.removeTickCallback(id);
+        }
+    }
+
+    private void cancelRestore(){
+        stopRestore();
+        pendingRestore=null;
+    }
+
+    private void restoreScroll(ScrollRestore request){
+        stopRestore();
+        pendingRestore=request;
+        startRestore();
+    }
+
+    private void startRestore(){
+        if(pendingRestore==null||restoreTick!=0||closed.get()||!messages.getMapped())return;
+        ScrollRestore request=pendingRestore;
+        request.frames=0;request.stable=0;request.previous=null;request.requested=false;
+        messages.queueAllocate();
+        restoreTick=messages.addTickCallback((widget,clock)->{
+            if(closed.get()||pendingRestore!=request){
+                restoreTick=0;
+                return false;
             }
-            double max=Math.max(value.getLower(),value.getUpper()-value.getPageSize());
-            next=Math.max(value.getLower(),Math.min(next,max));
-            if(Math.abs(value.getValue()-next)>0.5)value.setValue(next);
-            pendingScroll=null;
+            if(++request.frames>MAX_RESTORE_FRAMES){
+                pendingRestore=null;restoreTick=0;
+                return false;
+            }
+            if(messages.getHeight()<=0)return true;
+            if(!request.requested){
+                request.requested=true;
+                int target=request.anchor==null?-1:positionOf(request.anchor);
+                if(request.bottom&&!lastHistory.isEmpty())
+                    target=operationCards.getVisible()?modelKeys.indexOf(OPERATIONS):
+                            positionOf(lastHistory.getLast().messageId());
+                if(target>=0){
+                    RowBinding binding=request.anchor==null?null:rows.get(request.anchor);
+                    if(request.bottom||binding==null||!binding.bubble.bubble.getMapped())
+                        messages.scrollTo(target,ListScrollFlags.NONE,null);
+                }
+                return true;
+            }
+            int padding=topPadding;
+            alignShortHistory();
+            if(topPadding!=padding){
+                request.previous=null;request.stable=0;
+                return true;
+            }
+            var value=historyScroll.getVadjustment();
+            if(value.getPageSize()<=0)return true;
+            double target=request.fallback;
+            if(request.bottom)target=value.getUpper()-value.getPageSize();
+            else if(request.anchor!=null&&states.containsKey(request.anchor)){
+                RowBinding binding=rows.get(request.anchor);
+                if(binding==null||!binding.bubble.bubble.getMapped())return true;
+                try(var arena=Arena.ofConfined()){
+                    var bounds=new Rect(arena);
+                    if(!binding.bubble.bubble.computeBounds(messages,bounds)||bounds.getHeight()<=0)return true;
+                    target=value.getValue()+bounds.getY()+
+                            (request.center?(bounds.getHeight()-value.getPageSize())/2:request.delta);
+                }
+            }
+            double lower=value.getLower(),upper=value.getUpper(),page=value.getPageSize();
+            target=Math.max(lower,Math.min(target,Math.max(lower,upper-page)));
+            var geometry=new ScrollGeometry(lower,upper,page,value.getValue(),target);
+            if(!geometry.stableAgainst(request.previous)){
+                request.stable=0;request.previous=geometry;
+                return true;
+            }
+            if(++request.stable<2)return true;
+            if(Math.abs(value.getValue()-target)>0.5){
+                value.setValue(target);
+                request.stable=0;request.previous=null;
+                return true;
+            }
+            pendingRestore=null;restoreTick=0;
             return false;
         });
     }
