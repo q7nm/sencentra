@@ -31,6 +31,9 @@ final class SidebarList {
     private final ScrolledWindow scroll=new ScrolledWindow();
     private final LinkedHashMap<String,Slot> views=new LinkedHashMap<>();
     private boolean initialized;
+    private List<String> order=List.of(),pendingOrder;
+    private final Set<Slot> moving=new HashSet<>();
+    private boolean moveCompletionQueued;
     private Set<String> typingPeers=Set.of();
 
     private static final class Slot {
@@ -58,6 +61,7 @@ final class SidebarList {
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         scroll.setOverlayScrolling(false);scroll.setVexpand(true);scroll.setHexpand(true);
         scroll.setChild(listing);
+        rows.onUnmap(this::scheduleMoveCompletion);
     }
 
     ScrolledWindow widget(){return scroll;}
@@ -109,9 +113,61 @@ final class SidebarList {
             return false;
         });
     }
-    void render(List<Row> data,String selected,Consumer<Row> action,boolean enabled){
-        var ids=new HashSet<String>();
-        for(Row row:data)ids.add(row.peerId());
+    private void beginMove(List<String> target){
+        pendingOrder=target;
+        var working=new ArrayList<>(order);
+        var added=new ArrayList<Slot>();
+        for(int i=0;i<target.size();i++){
+            String id=target.get(i);
+            if(id.equals(working.get(i)))continue;
+            working.remove(id);
+            working.add(i,id);
+            Slot slot=Objects.requireNonNull(views.get(id));
+            if(moving.add(slot))added.add(slot);
+        }
+        for(Slot slot:added)UiUpdates.reveal(slot.wrapper,false);
+        scheduleMoveCompletion();
+    }
+
+    private void scheduleMoveCompletion(){
+        if(pendingOrder==null||moveCompletionQueued)return;
+        if(rows.getMapped()&&moving.stream().anyMatch(slot->
+                slot.wrapper.getRevealChild()||slot.wrapper.getChildRevealed()))return;
+        moveCompletionQueued=true;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+            moveCompletionQueued=false;
+            if(pendingOrder!=null&&(!rows.getMapped()||moving.stream().noneMatch(slot->
+                    slot.wrapper.getRevealChild()||slot.wrapper.getChildRevealed())))finishMove();
+            return false;
+        });
+    }
+
+    private void finishMove(){
+        List<String> target=pendingOrder;
+        if(target==null)return;
+        pendingOrder=null;
+        List<Slot> reveal=List.copyOf(moving);
+        moving.clear();
+        Widget previous=null;
+        for(String id:target){
+            Slot slot=views.get(id);
+            if(slot==null||slot.retiring)continue;
+            if(!Objects.equals(slot.wrapper.getPrevSibling(),previous))
+                rows.reorderChildAfter(slot.wrapper,previous);
+            previous=slot.wrapper;
+        }
+        order=target;
+        for(Slot slot:reveal)if(!slot.retiring)UiUpdates.reveal(slot.wrapper,true);
+    }
+
+    void render(List<Row> data,String selected,Consumer<Row> action,boolean enabled,boolean animateReorder){
+        List<String> target=data.stream().map(Row::peerId).toList();
+        var ids=new HashSet<>(target);
+        boolean animate=animateReorder&&initialized&&rows.getMapped()&&!"CONTACTS".equals(mode)
+                &&order.size()==target.size()&&views.size()==target.size()
+                &&ids.equals(new HashSet<>(order))&&views.values().stream().noneMatch(slot->slot.retiring)
+                &&(pendingOrder!=null||!order.equals(target));
+        if(!animate)finishMove();
         for(String id:new ArrayList<>(views.keySet())){
             if(!ids.contains(id))retire(id,Objects.requireNonNull(views.get(id)));
         }
@@ -121,6 +177,7 @@ final class SidebarList {
             if(slot==null){
                 slot=new Slot("CONTACTS".equals(mode));
                 views.put(row.peerId(),slot);
+                slot.wrapper.onNotify("child-revealed",ignored->scheduleMoveCompletion());
                 if(!initialized||!rows.getMapped()){
                     slot.wrapper.setTransitionDuration(0);
                     UiUpdates.reveal(slot.wrapper,true);
@@ -132,10 +189,14 @@ final class SidebarList {
             slot.row.setTyping(typingPeers.contains(row.peerId()));
             slot.row.update(row,action);
             UiUpdates.sensitive(slot.row.button,enabled);
-            if(!Objects.equals(slot.wrapper.getPrevSibling(),previous))rows.reorderChildAfter(slot.wrapper,previous);
-            previous=slot.wrapper;
-            UiUpdates.reveal(slot.wrapper,true);
+            if(!animate){
+                if(!Objects.equals(slot.wrapper.getPrevSibling(),previous))rows.reorderChildAfter(slot.wrapper,previous);
+                previous=slot.wrapper;
+                UiUpdates.reveal(slot.wrapper,true);
+            }
         }
+        if(animate)beginMove(target);
+        else order=target;
         select(selected);
         empty.setText(switch(mode){
             case "CONTACTS"->"No matching contacts";

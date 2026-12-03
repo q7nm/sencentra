@@ -221,7 +221,7 @@ final class ChatSidebar {
     void render(List<Row> data,String mode,String selected,boolean reset,Consumer<Row> action){
         if(!mode.equals(currentMode))return;
         SidebarList list=Objects.requireNonNull(lists.get(mode));
-        list.render(data,selected,action,actionsEnabled);
+        list.render(data,selected,action,actionsEnabled,!reset);
         if(reset)list.resetScroll();
         String previous=pages.getVisibleChildName();
         if(!mode.equals(previous)){
