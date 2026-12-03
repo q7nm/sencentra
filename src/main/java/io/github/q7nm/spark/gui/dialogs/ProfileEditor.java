@@ -23,7 +23,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm;
-import static io.github.q7nm.spark.gui.widgets.GtkWidgets.copyableLabel;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.scroll;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.text;
@@ -124,11 +123,8 @@ final class ProfileEditor {
 
         section(form,"Identity");
         Box identity=FormFields.card();
-        Label idLabel=label("Node ID");idLabel.addCssClass("dim-label");
-        Box idRow=new Box(Orientation.VERTICAL,4);
-        idRow.append(idLabel);
-        Label id=copyableLabel(runtime.getNodeId());id.addCssClass("monospace");
-        idRow.append(id);FormFields.append(identity,idRow);form.append(identity);
+        FormFields.append(identity,ProfileIdentityView.nodeIdRow(runtime.getNodeId()));
+        form.append(identity);
 
         ScrolledWindow scroll=scroll(form);
         scroll.setHexpand(true);scroll.setHalign(Align.FILL);
