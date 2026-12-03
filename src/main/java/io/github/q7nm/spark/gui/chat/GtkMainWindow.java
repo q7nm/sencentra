@@ -52,7 +52,7 @@ import static io.github.q7nm.spark.gui.chat.ChatSnapshotLoader.PROFILE;
 import static io.github.q7nm.spark.gui.chat.ChatSnapshotLoader.NETWORK;
 import static io.github.q7nm.spark.gui.chat.ChatSnapshotLoader.OPERATIONS;
 import static io.github.q7nm.spark.gui.chat.ChatSnapshotLoader.ALL;
-import static io.github.q7nm.spark.gui.chat.ChatSnapshotLoader.preview;
+import static io.github.q7nm.spark.gui.chat.MessageText.preview;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -60,7 +60,6 @@ import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public final class GtkMainWindow {
     private static final int PAGE_SIZE = 50;
@@ -76,7 +75,7 @@ public final class GtkMainWindow {
     private final DesktopNotifications notifications;
     private final ConversationActivity activity;
     private final ChatSidebar sidebar = new ChatSidebar();
-    private final ChatSnapshotLoader snapshotLoader;
+    private final ChatRefresh refreshCoordinator;
     private final GlobalSearchPage globalSearch,localSearch;
     private final Stack chatHeaders=new Stack(),chatPages=new Stack();
     private final Stack chatSurface=new Stack();
@@ -87,8 +86,6 @@ public final class GtkMainWindow {
     private final Button searchChat=chatHeader.search;
     private String highlightedMessage;
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final AtomicBoolean idleScheduled = new AtomicBoolean();
-    private final AtomicInteger eventChanges = new AtomicInteger();
     private final ChatHistory historyView;
     private final ToastFeedback toasts = new ToastFeedback();
     private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
@@ -110,7 +107,6 @@ public final class GtkMainWindow {
             perform(() -> runtime.getChatService().retryText(message.peerId(),message.messageId()),"Message queued for retry.",() -> {});
         }
     };
-    private final AtomicInteger fileChanges = new AtomicInteger();
     private final Label status = new Label("");
     private final Entry search = sidebar.search;
     private final Button chats = sidebar.chats;
@@ -138,8 +134,7 @@ public final class GtkMainWindow {
     private boolean historyPrefetchFailed;
     private String selected;
     private String selectedLabel;
-    private boolean loading;
-    private int dirty,failedAreas;
+    private int failedAreas;
     private long selectionGeneration;
     private Runnable unsubscribe = () -> {};
     private SidebarSnapshot lastSidebar;
@@ -154,9 +149,11 @@ public final class GtkMainWindow {
         this.header = header;
         this.session = session;
         this.runtime = session.runtime();
-        this.snapshotLoader=new ChatSnapshotLoader(runtime,session.nodeId());
         this.commands=workers.commands();
         this.queries=workers.queries();
+        this.refreshCoordinator=new ChatRefresh(closed,queries,new ChatSnapshotLoader(runtime,session.nodeId()),
+                batch->{if((batch&HISTORY)!=0)pinReadingWindow();return request();},
+                this::request,this::completeRefresh);
         this.attachments=new ChatAttachments(window,runtime,workers.media(),closed,composer,new ChatAttachments.Host(){
             public boolean canAttach(){return GtkMainWindow.this.canAttach();}
             public String peer(){return selected;}
@@ -225,7 +222,7 @@ public final class GtkMainWindow {
             refresh(HISTORY);
         });
         historyView.widget().getVadjustment().onNotify("value",ignored->{
-            if(!loading&&!historyView.scrollPending())historyPrefetchFailed=false;
+            if(!refreshCoordinator.loading()&&!historyView.scrollPending())historyPrefetchFailed=false;
         });
         status.setWrap(true);
         UiUpdates.visible(status,false);
@@ -272,12 +269,7 @@ public final class GtkMainWindow {
             return false;
         });
         composer.addController(keys);
-        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 200, () -> {
-            if (closed.get()) return false;
-            int changes=fileChanges.getAndSet(0);
-            if(changes!=0)refresh(changes);
-            return true;
-        });
+        refreshCoordinator.startFilePolling();
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 500, () -> {
             if (closed.get()) return false;
             updateTyping();
@@ -345,7 +337,7 @@ public final class GtkMainWindow {
                 refresh(SIDEBAR);
             }
         });
-        sidebar.onScroll(()->{if(!loading)sidebarPrefetchFailed=false;});
+        sidebar.onScroll(()->{if(!refreshCoordinator.loading())sidebarPrefetchFailed=false;});
         window.onNotify("is-active",ignored->{
             if(!window.isActive()&&!historyView.menuOpen())historyView.clearSelections();
         });
@@ -372,9 +364,9 @@ public final class GtkMainWindow {
                 invalidate(SIDEBAR|PROFILE);
             if(event instanceof AppEvent.NetworkChanged)invalidate(NETWORK);
             if(event instanceof AppEvent.FileTransfersChanged)
-                fileChanges.getAndUpdate(value->value|SIDEBAR|HISTORY|OPERATIONS);
+                refreshCoordinator.invalidateFiles(SIDEBAR|HISTORY|OPERATIONS);
             if(event instanceof AppEvent.FileOperationsChanged)
-                fileChanges.getAndUpdate(value->value|OPERATIONS);
+                refreshCoordinator.invalidateFiles(OPERATIONS);
         });
         switchMode(Mode.CHATS);
     }
@@ -438,7 +430,7 @@ public final class GtkMainWindow {
     }
 
     private void prefetchSidebar(){
-        if(closed.get()||loading||sidebarPrefetchFailed||lastSidebar==null||!lastSidebar.more()
+        if(closed.get()||refreshCoordinator.loading()||sidebarPrefetchFailed||lastSidebar==null||!lastSidebar.more()
                 ||!request().sidebar().equals(lastSidebarRequest)||globalSearch.isOpen()
                 ||!sidebar.nearBottom()||sidebarLimit>Integer.MAX_VALUE-PAGE_SIZE-1)return;
         sidebarLimit+=PAGE_SIZE;
@@ -528,17 +520,7 @@ public final class GtkMainWindow {
         historyView.followNextRender(peer);
     }
 
-    private void invalidate(int areas) {
-        if(closed.get())return;
-        eventChanges.getAndUpdate(value->value|areas);
-        if(!idleScheduled.compareAndSet(false,true))return;
-        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-            idleScheduled.set(false);
-            int changes=eventChanges.getAndSet(0);
-            if(!closed.get()&&changes!=0)refresh(changes);
-            return false;
-        });
-    }
+    private void invalidate(int areas){refreshCoordinator.invalidate(areas);}
 
     private Request request(){
         return new Request(new SidebarRequest(mode,mode==Mode.CONTACTS?search.getText():"",sidebarLimit,sidebarGeneration),
@@ -547,29 +529,7 @@ public final class GtkMainWindow {
 
     private void refresh(){refresh(ALL);}
 
-    private void refresh(int areas){
-        if(closed.get())return;
-        dirty|=areas;
-        if(loading||dirty==0)return;
-        loading=true;
-        int batch=dirty;
-        dirty=0;
-        if((batch&HISTORY)!=0)pinReadingWindow();
-        Request requested=request();
-        try{
-            queries.execute(()->{
-                if(closed.get())return;
-                Snapshot result=snapshotLoader.load(requested,batch);
-                if(closed.get())return;
-                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                    if(!closed.get())completeRefresh(requested,result,batch);
-                    return false;
-                });
-            });
-        }catch(RejectedExecutionException failure){
-            completeRefresh(requested,new Snapshot(null,null,null,null,null,batch),batch);
-        }
-    }
+    private void refresh(int areas){refreshCoordinator.refresh(areas);}
 
     private void pinReadingWindow(){
         HistoryRequest current=request().history();
@@ -589,14 +549,7 @@ public final class GtkMainWindow {
                 &&Objects.equals(lastHistoryRequest.peerId(),requested.peerId());
     }
 
-    private void completeRefresh(Request requested,Snapshot result,int batch){
-        loading=false;
-        Request current=request();
-        int accepted=batch;
-        if(!requested.sidebar().equals(current.sidebar()))accepted&=~SIDEBAR;
-        if(!requested.history().equals(current.history()))accepted&=~HISTORY;
-        if(requested.history().generation()!=current.history().generation())accepted&=~PROFILE;
-        dirty|=batch&~accepted;
+    private void completeRefresh(Request requested,Request current,Snapshot result,int accepted){
         int failed=result.failed()&accepted;
         int ready=accepted&~failed;
         failedAreas=(failedAreas&~accepted)|failed;
@@ -618,7 +571,6 @@ public final class GtkMainWindow {
         UiUpdates.text(status,failedAreas==0?"":"Could not load local data.");
         UiUpdates.visible(status,failedAreas!=0);
         if(ready!=0)render(requested,result,ready);
-        refresh(0);
     }
 
     private void render(Request request,Snapshot snapshot,int areas){
@@ -962,7 +914,7 @@ public final class GtkMainWindow {
                 currentHistory?lastHistory.messages():List.of(),historyView.messages());
         historyView.updateLatest(selected!=null,currentHistory(request().history())&&lastHistory.newer());
         if(selected!=null&&historyView.ready(selected)&&!localSearch.isOpen())historyView.updatePhotos();
-        if(currentHistory&&!loading&&!historyPrefetchFailed&&!actionPending&&!confirmationOpen
+        if(currentHistory&&!refreshCoordinator.loading()&&!historyPrefetchFailed&&!actionPending&&!confirmationOpen
                 &&lastHistoryRequest.equals(request().history())&&!historyView.menuOpen()
                 &&!lastHistory.messages().isEmpty()){
             List<ConversationMessage> items=lastHistory.messages();

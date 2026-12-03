@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.gui.chat;
 
+import io.github.q7nm.spark.messaging.model.ConversationMessage;
+
 /** Limits layout work without modifying stored message text. */
 final class MessageText {
     private static final int PREVIEW_CODE_POINTS = 2000;
@@ -30,6 +32,12 @@ final class MessageText {
         }
         if(offset<text.length())preview.append('…');
         return preview.toString();
+    }
+
+    static String preview(ConversationMessage message) {
+        if (message == null) return "";
+        String text = message.attachment() != null ? "File: " + message.attachment().fileName() : message.text();
+        return singleLine(text, 40);
     }
 
     private static boolean lineBreak(int cp){

@@ -61,7 +61,7 @@ final class ChatAttachments {
     boolean busy(){return choosingFile;}
 
     private static Path localPath(File file) {
-        if (file == null) throw new IllegalArgumentException("No file host.peer()");
+        if (file == null) throw new IllegalArgumentException("No file selected");
         URI uri = URI.create(file.getUri());
         if (!"file".equalsIgnoreCase(uri.getScheme())) throw new IllegalArgumentException("Choose a local file");
         return Path.of(uri);

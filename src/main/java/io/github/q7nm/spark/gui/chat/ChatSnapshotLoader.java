@@ -2,7 +2,6 @@ package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.app.NodeRuntime;
-import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.messaging.model.HistoryWindow;
 import io.github.q7nm.spark.peer.DirectoryEntry;
@@ -10,6 +9,7 @@ import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import static io.github.q7nm.spark.gui.chat.MessageText.preview;
 
 final class ChatSnapshotLoader {
     static final int HISTORY_WINDOW=100;
@@ -104,9 +104,5 @@ final class ChatSnapshotLoader {
         return runtime.getCachedPeerProfile(peer).map(profile->Objects.requireNonNull(profile).status()).orElse(null);
     }
 
-    static String preview(ConversationMessage message) {
-        if (message == null) return "";
-        String text = message.attachment() != null ? "File: " + message.attachment().fileName() : message.text();
-        return MessageText.singleLine(text, 40);
-    }
+
 }
