@@ -913,6 +913,12 @@ public class MessagingService {
         return toHistory(peerId,messageStorage.findHistoryRowsPrefix(identity.nodeId(),peerId,limit));
     }
 
+    public Optional<ConversationMessage> latestEditableMessage(String peerId) throws Exception {
+        validateConversationPeer(peerId);
+        var row=messageStorage.findLatestEditableMessage(identity.nodeId(),peerId);
+        return row.isPresent()?Optional.of(toConversationMessage(row.get(),peerId)):Optional.empty();
+    }
+
     public HistoryWindow getHistoryWindow(String peerId,int limit,String anchor,String fallback,int newerCount) throws Exception {
         validateConversationPeer(peerId);
         var slice=messageStorage.findHistoryWindow(identity.nodeId(),peerId,limit,anchor,fallback,newerCount);

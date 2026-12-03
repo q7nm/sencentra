@@ -959,6 +959,27 @@ public class MessageStorage {
         }
     }
 
+    public Optional<HistoryRow> findLatestEditableMessage(String localId,String peerId) throws SQLException {
+        String sql="""
+                WITH latest AS (
+                    SELECT rowid AS sequence FROM messages
+                    WHERE source_id=? AND destination_id=? AND status<>'DELETED'
+                        AND (control=0 OR attachment_metadata IS NOT NULL)
+                        AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL)
+                    ORDER BY created_at DESC,rowid DESC LIMIT 1
+                )
+                SELECT %s FROM latest CROSS JOIN messages m ON m.rowid=latest.sequence
+                %s
+                """.formatted(HISTORY_COLUMNS,HISTORY_JOINS);
+        try(Connection connection=databaseManager.getConnection();
+            PreparedStatement statement=connection.prepareStatement(sql)){
+            statement.setString(1,localId);statement.setString(2,peerId);
+            try(ResultSet result=statement.executeQuery()){
+                return result.next()?Optional.of(mapHistoryRow(result)):Optional.empty();
+            }
+        }
+    }
+
     public List<HistoryRow> findHistoryReferences(String localId,String peerId,Set<String> ids) throws SQLException {
         if(ids.isEmpty())return List.of();
         if(ids.size()>499)throw new IllegalArgumentException("Too many history references");

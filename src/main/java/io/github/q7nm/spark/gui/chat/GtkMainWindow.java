@@ -136,7 +136,8 @@ public final class GtkMainWindow {
     private String replyId, editId, originalDraft, description = "";
     private boolean confirmationOpen;
     private boolean actionPending, textSubmissionPending, programmaticChange;
-    private long lastInput;
+    private long lastInput,composerRevision;
+    private boolean latestEditPending;
     private Mode mode = Mode.CHATS;
     private int sidebarLimit=PAGE_SIZE;
     private long sidebarGeneration;
@@ -236,6 +237,7 @@ public final class GtkMainWindow {
             focusComposer();
         });
         composer.getBuffer().onChanged(() -> {
+            composerRevision++;
             if (!programmaticChange) {
                 lastInput = System.nanoTime();
                 updateTyping();
@@ -251,6 +253,9 @@ public final class GtkMainWindow {
             if(key==0xff1b&&(replyId!=null||editId!=null)&&!actionPending&&!choosingFile&&!confirmationOpen){
                 cancelAction();return true;
             }
+            if(key==0xff52&&!modifiers.contains(ModifierType.SHIFT_MASK)
+                    &&!modifiers.contains(ModifierType.CONTROL_MASK)&&!modifiers.contains(ModifierType.ALT_MASK)
+                    &&!modifiers.contains(ModifierType.SUPER_MASK)&&editLatest())return true;
             if ((key == 0xff0d || key == 0xff8d)
                     && !modifiers.contains(ModifierType.SHIFT_MASK)
                     && !modifiers.contains(ModifierType.CONTROL_MASK)
@@ -1057,6 +1062,41 @@ public final class GtkMainWindow {
         composer.grabFocus();
     }
 
+    private boolean canEditLatest(){
+        return !closed.get()&&selected!=null&&!actionPending&&!choosingFile&&!confirmationOpen
+                &&replyId==null&&editId==null&&!panels.isOpen()&&!globalSearch.isOpen()&&!localSearch.isOpen()
+                &&window.getVisibleDialog()==null&&"chat".equals(chatSurface.getVisibleChildName())
+                &&composer.hasFocus()&&composeText().isEmpty();
+    }
+
+    private boolean editLatest(){
+        if(!canEditLatest())return false;
+        if(latestEditPending)return true;
+        latestEditPending=true;
+        String peer=selected;
+        long generation=selectionGeneration,revision=composerRevision;
+        try{
+            queries.execute(()->{
+                ConversationMessage message=null;
+                boolean failed=false;
+                try{message=runtime.getChatService().latestEditableMessage(peer).orElse(null);}
+                catch(Exception failure){failed=true;}
+                ConversationMessage result=message;
+                boolean error=failed;
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                    latestEditPending=false;
+                    if(generation!=selectionGeneration||revision!=composerRevision||!canEditLatest())return false;
+                    if(error)showActionError("Could not load the last sent message.");
+                    else if(result!=null)chooseEdit(result);
+                    return false;
+                });
+            });
+        }catch(RejectedExecutionException failure){
+            latestEditPending=false;
+        }
+        return true;
+    }
+
     private void chooseEdit(ConversationMessage message) {
         if (!current(message) || !message.outgoing()) return;
         cancelAction();
@@ -1064,12 +1104,18 @@ public final class GtkMainWindow {
         editId = message.messageId();
         description = "Editing: " + preview(message);
         setComposer(message.text() == null ? "" : message.text());
+        try(var arena=Arena.ofConfined()){
+            var end=new TextIter(arena);
+            composer.getBuffer().getEndIter(end);
+            composer.getBuffer().placeCursor(end);
+        }
         updateComposer();
         composer.grabFocus();
     }
 
     private void cancelAction() {
         if (actionPending) return;
+        composerRevision++;
         if (editId != null) setComposer(originalDraft == null ? "" : originalDraft);
         replyId = editId = originalDraft = null;
         description = "";

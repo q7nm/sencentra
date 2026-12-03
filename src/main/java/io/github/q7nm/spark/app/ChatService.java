@@ -410,6 +410,11 @@ public final class ChatService implements AutoCloseable {
         return messagingService.getConversationHistoryPrefix(peerId,limit);
     }
 
+    public Optional<ConversationMessage> latestEditableMessage(String peerId) throws Exception {
+        validateNodeId(peerId);
+        return messagingService.latestEditableMessage(peerId);
+    }
+
     public HistoryWindow getHistoryWindow(String peerId,int limit,String anchor,String fallback,int newerCount) throws Exception {
         validateNodeId(peerId);
         return messagingService.getHistoryWindow(peerId,limit,anchor,fallback,newerCount);
