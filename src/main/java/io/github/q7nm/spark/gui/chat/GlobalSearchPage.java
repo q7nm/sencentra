@@ -2,16 +2,36 @@ package io.github.q7nm.spark.gui.chat;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
-import io.github.q7nm.spark.gui.widgets.*;
+import io.github.q7nm.spark.gui.widgets.AvatarView;
+import io.github.q7nm.spark.gui.widgets.FormFields;
+import io.github.q7nm.spark.gui.widgets.GtkMotion;
+import io.github.q7nm.spark.gui.widgets.GtkWidgets;
+import io.github.q7nm.spark.gui.widgets.PeerAvatarCache;
+import io.github.q7nm.spark.gui.widgets.SparkIcons;
+import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.messaging.model.HistorySearchPage;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.Widget;
+import org.gnome.gtk.Window;
 import org.gnome.pango.EllipsizeMode;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -23,7 +43,10 @@ final class GlobalSearchPage {
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("dd MMM HH:mm").withZone(ZoneId.systemDefault());
     private enum Scope{MESSAGES,CONTACTS}
     private record Request(long generation,String query,Scope scope,HistorySearchPage.Cursor cursor,int offset,String peer){}
-    private record Result(String peer,String label,String detail,String date,String messageId,byte[] avatar){}
+    private record Key(String peer,String messageId){}
+    private record Result(String peer,String label,String detail,String date,String messageId,byte[] avatar){
+        Key key(){return new Key(peer,messageId);}
+    }
     private record Batch(List<Result> results,HistorySearchPage.Cursor next,boolean more,int offset){}
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -36,15 +59,17 @@ final class GlobalSearchPage {
     private final PeerAvatarCache avatars=new PeerAvatarCache(80);
     private final Box header=new Box(Orientation.HORIZONTAL,6),root=new Box(Orientation.VERTICAL,8);
     private final Stack pages=new Stack();
-    private final java.util.Map<Scope,ResultPane> panes=new java.util.LinkedHashMap<>();
+    private final Map<Scope,ResultPane> panes=new LinkedHashMap<>();
     private static final class ResultPane {
-        final Box root=new Box(Orientation.VERTICAL,8),rows=new Box(Orientation.VERTICAL,4);
+        final Box root=new Box(Orientation.VERTICAL,8),rows=new Box(Orientation.VERTICAL,0);
+        final Map<Key,ResultRow> views=new LinkedHashMap<>();
         final Label status=new Label("Search messages or contacts");
         final ScrolledWindow scroll=new ScrolledWindow();
     }
     private final Entry query=FormFields.input("","Search",256);
     private final Button messages=Button.withLabel("Messages"),contacts=Button.withLabel("Contacts");
-    private final HashSet<String> seen=new HashSet<>();
+    private final Map<Key,Result> results=new LinkedHashMap<>();
+    private boolean replacing;
     private boolean open,loading,more,ready,jumping,prefetchQueued;
     private long generation;
     private int offset;
@@ -114,8 +139,8 @@ final class GlobalSearchPage {
 
     void open(String targetPeer){
         if(conversationOnly&&targetPeer==null)return;
-        if(!open||!java.util.Objects.equals(peer,targetPeer)){
-            open=false;peer=targetPeer;query.setText("");open=true;
+        if(!open||!Objects.equals(peer,targetPeer)){
+            open=false;clearAll();peer=targetPeer;query.setText("");open=true;
             scope=Scope.MESSAGES;pages.setVisibleChildName(scope.name());updateTabs();restart();
         }
         query.grabFocus();
@@ -125,7 +150,7 @@ final class GlobalSearchPage {
         if(!open)return;
         open=false;long expected=++generation;ready=false;more=false;jumping=false;
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,pages.getTransitionDuration()+40,()->{
-            if(!open&&generation==expected){query.setText("");clearResults();for(ResultPane pane:panes.values())GtkWidgets.clear(pane.rows);}
+            if(!open&&generation==expected){query.setText("");clearAll();}
             return false;
         });
     }
@@ -141,22 +166,30 @@ final class GlobalSearchPage {
         UiUpdates.css(contacts,"spark-selected",scope==Scope.CONTACTS);
     }
 
-    private ResultPane pane(){return java.util.Objects.requireNonNull(panes.get(scope));}
+    private ResultPane pane(){return Objects.requireNonNull(panes.get(scope));}
 
-    private void clearResults(){
-        ResultPane pane=pane();
-        GtkWidgets.clear(pane.rows);seen.clear();cursor=null;offset=0;
-        var adjustment=pane.scroll.getVadjustment();adjustment.setValue(adjustment.getLower());
+    private void clearAll(){
+        results.clear();cursor=null;offset=0;replacing=true;
+        for(ResultPane pane:panes.values()){
+            GtkWidgets.clear(pane.rows);
+            pane.views.clear();
+            var adjustment=pane.scroll.getVadjustment();
+            adjustment.setValue(adjustment.getLower());
+        }
     }
 
     private void restart(){
         if(!open)return;
         long expected=++generation;
         ready=false;more=false;jumping=false;
-        clearResults();
+        results.clear();cursor=null;offset=0;replacing=true;
         String text=query.getText().strip();
-        if(text.isEmpty()){showStatus(conversationOnly?"Search messages and filenames in this chat":"Search messages or contacts");return;}
-        showStatus("Searching…");
+        if(text.isEmpty()){
+            renderResults();
+            showStatus(conversationOnly?"Search messages and filenames in this chat":"Search messages or contacts");
+            return;
+        }
+        showStatus(pane().views.isEmpty()?"Searching…":"");
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,250,()->{
             if(open&&expected==generation&&!ready){ready=true;more=true;load();}
             return false;
@@ -175,7 +208,7 @@ final class GlobalSearchPage {
             prefetchQueued=false;
             if(open&&ready&&more&&!loading){
                 var adj=pane().scroll.getVadjustment();
-                if(seen.isEmpty()||adj.getUpper()-adj.getPageSize()-adj.getValue()<160)load();
+                if(results.isEmpty()||adj.getUpper()-adj.getPageSize()-adj.getValue()<160)load();
             }
             return false;
         });
@@ -235,34 +268,104 @@ final class GlobalSearchPage {
             loading=false;
             if(closed.get()||!open)return false;
             if(request.generation()!=generation){load();return false;}
-            if(batch==null){more=false;showStatus("Search unavailable. Change the query to retry.");return false;}
-            cursor=batch.next();offset=batch.offset();more=batch.more();
-            for(Result result:batch.results()){
-                String key=result.messageId()==null?result.peer():result.messageId();
-                if(seen.add(key))addResult(result);
+            if(batch==null){
+                more=false;
+                if(replacing){renderResults();replacing=false;}
+                showStatus("Search unavailable. Change the query to retry.");
+                return false;
             }
-            showStatus(seen.isEmpty()?(more?"Searching…":"No results found"):"");
+            cursor=batch.next();offset=batch.offset();more=batch.more();
+            for(Result result:batch.results())results.putIfAbsent(result.key(),result);
+            renderResults();
+            replacing=false;
+            showStatus(results.isEmpty()?(more?"Searching…":"No results found"):"");
             schedulePrefetch();
             return false;
         });
     }
 
-    private void addResult(Result result){
-        Button button=new Button();button.addCssClass("spark-sidebar-row");button.setHexpand(true);
-        Box line=new Box(Orientation.HORIZONTAL,8);
-        AvatarView avatar=new AvatarView(40);avatar.setImage(result.avatar());line.append(avatar.widget());
-        Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);
-        Box heading=new Box(Orientation.HORIZONTAL,4);
-        Label name=compact(result.label());name.addCssClass("heading");name.setHexpand(true);heading.append(name);
-        if(!result.date().isBlank()){Label date=new Label(result.date());date.addCssClass("dim-label");date.addCssClass("caption");heading.append(date);}
-        details.append(heading);
-        Label preview=compact(result.detail().replaceAll("\\s+"," "));
-        preview.addCssClass("dim-label");details.append(preview);line.append(details);
-        button.setChild(line);
-        button.setTooltipText(result.label()+"\n"+result.detail());
-        long expected=generation;
-        button.onClicked(()->{if(expected==generation)activate(result);});
-        pane().rows.append(button);
+    private void renderResults(){
+        ResultPane pane=pane();
+        for(Key key:List.copyOf(pane.views.keySet())){
+            if(!results.containsKey(key))retire(pane,key,pane.views.get(key));
+        }
+        Widget previous=null;
+        for(Result result:results.values()){
+            Key key=result.key();
+            ResultRow row=pane.views.get(key);
+            if(row==null){
+                row=new ResultRow();
+                pane.views.put(key,row);
+                pane.rows.insertChildAfter(row.wrapper,previous);
+            }
+            if(row.retiring){row.retiring=false;row.revision++;}
+            row.update(result,generation,scope);
+            if(!Objects.equals(row.wrapper.getPrevSibling(),previous))
+                pane.rows.reorderChildAfter(row.wrapper,previous);
+            previous=row.wrapper;
+            UiUpdates.reveal(row.wrapper,true);
+        }
+    }
+
+    private void retire(ResultPane pane,Key key,ResultRow row){
+        if(row.retiring)return;
+        if(!pane.rows.getMapped()){
+            pane.rows.remove(row.wrapper);pane.views.remove(key);return;
+        }
+        row.retiring=true;
+        long expected=++row.revision;
+        UiUpdates.reveal(row.wrapper,false);
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,GtkMotion.PAGE+40,()->{
+            if(row.retiring&&row.revision==expected&&pane.views.get(key)==row){
+                if(Objects.equals(row.wrapper.getParent(),pane.rows))pane.rows.remove(row.wrapper);
+                pane.views.remove(key);
+            }
+            return false;
+        });
+    }
+
+    private final class ResultRow {
+        final Revealer wrapper=new Revealer();
+        final Button button=new Button();
+        final AvatarView avatar=new AvatarView(40);
+        final Label name=compact(""),date=new Label(""),preview=compact("");
+        Result result;
+        Scope rowScope;
+        long rowGeneration,revision;
+        boolean retiring;
+
+        ResultRow(){
+            button.addCssClass("spark-sidebar-row");button.setHexpand(true);
+            Box line=new Box(Orientation.HORIZONTAL,8);
+            line.append(avatar.widget());
+            Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);
+            Box heading=new Box(Orientation.HORIZONTAL,4);
+            name.addCssClass("heading");name.setHexpand(true);heading.append(name);
+            date.addCssClass("dim-label");date.addCssClass("caption");heading.append(date);
+            details.append(heading);
+            preview.addCssClass("dim-label");details.append(preview);line.append(details);
+            button.setChild(line);
+            button.onClicked(()->{
+                if(!retiring&&rowGeneration==generation&&rowScope==scope&&result!=null)activate(result);
+            });
+            Box spacing=new Box(Orientation.VERTICAL,0);
+            spacing.setMarginBottom(4);spacing.append(button);
+            wrapper.setChild(spacing);
+            wrapper.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
+            wrapper.setTransitionDuration(GtkMotion.PAGE);
+        }
+
+        void update(Result next,long current,Scope scope){
+            rowGeneration=current;rowScope=scope;
+            if(result==next)return;
+            result=next;
+            UiUpdates.text(name,next.label());
+            UiUpdates.text(date,next.date());
+            UiUpdates.visible(date,!next.date().isBlank());
+            UiUpdates.text(preview,next.detail().replaceAll("\\s+"," "));
+            UiUpdates.tooltip(button,next.label()+"\n"+next.detail());
+            avatar.setImage(next.avatar());
+        }
     }
 
     private static Label compact(String text){
