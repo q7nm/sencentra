@@ -8,6 +8,9 @@ import org.gnome.gtk.CheckButton;
 import org.gnome.gtk.DropDown;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.GestureClick;
+import org.gnome.gtk.EventSequenceState;
+import org.gnome.gtk.Widget;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Picture;
 import org.gnome.gtk.PolicyType;
@@ -61,6 +64,16 @@ public final class GtkWidgets {
         button.onClicked(action::run);
         box.append(button);
         return button;
+    }
+
+    public static void mouseBack(Widget widget,BooleanSupplier back){
+        var gesture=new GestureClick();
+        gesture.setButton(8);
+        gesture.setPropagationPhase(PropagationPhase.CAPTURE);
+        gesture.onPressed((count,x,y)->{
+            if(count==1&&back.getAsBoolean())gesture.setState(EventSequenceState.CLAIMED);
+        });
+        widget.addController(gesture);
     }
 
     public static void closeOnEscape(Window window) {

@@ -7,6 +7,7 @@ import io.github.q7nm.spark.files.image.ImageCompression;
 import io.github.q7nm.spark.messaging.model.FileAttachment;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.closeOnEscape;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.mouseBack;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.scroll;
 
@@ -173,6 +174,7 @@ public final class GtkPanels {
                 return false;
             });
             closeOnEscape(window,()->navigateBack.getAsBoolean());
+            mouseBack(window,()->!closed&&!busy&&navigateBack.getAsBoolean());
         }
         public void toast(String message){
             if(!closed&&settingsToasts!=null)settingsToasts.show(message);

@@ -78,6 +78,7 @@ final class AttachmentWidgets {
             symbol.addCssClass("spark-file-symbol");symbol.setSizeRequest(42,42);
             symbol.setHalign(Align.CENTER);symbol.setValign(Align.CENTER);
             symbols.setHalign(Align.CENTER);symbols.setValign(Align.CENTER);
+            symbols.setVexpand(true);
             symbols.setTransitionType(StackTransitionType.CROSSFADE);
             for(SparkIcons.Kind kind:new SparkIcons.Kind[]{DOCUMENT,DOWNLOAD,PAUSE,PLAY,CLOCK,IMAGE,CLOSE,DELIVERY_ERROR}){
                 var icon=SparkIcons.create(kind,23);

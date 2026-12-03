@@ -53,6 +53,7 @@ import static io.github.q7nm.spark.gui.chat.ChatSnapshotLoader.NETWORK;
 import static io.github.q7nm.spark.gui.chat.ChatSnapshotLoader.OPERATIONS;
 import static io.github.q7nm.spark.gui.chat.ChatSnapshotLoader.ALL;
 import static io.github.q7nm.spark.gui.chat.MessageText.preview;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.mouseBack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -326,6 +327,7 @@ public final class GtkMainWindow {
             return false;
         });
         window.addController(searchKeys);
+        mouseBack(window,this::navigateBack);
 
         chats.onClicked(() -> switchMode(Mode.CHATS));
         contacts.onClicked(() -> switchMode(Mode.CONTACTS));
@@ -369,6 +371,21 @@ public final class GtkMainWindow {
                 refreshCoordinator.invalidateFiles(OPERATIONS);
         });
         switchMode(Mode.CHATS);
+    }
+
+    private boolean navigateBack(){
+        if(closed.get()||actionPending||attachments.busy()||confirmationOpen||panels.isOpen()
+                ||window.getVisibleDialog()!=null||historyView.menuOpen())return false;
+        if(localSearch.isOpen()&&"search".equals(chatHeaders.getVisibleChildName())){
+            closeLocalSearch();return true;
+        }
+        if(globalSearch.isOpen()){
+            closeGlobalSearch();return true;
+        }
+        if(mode==Mode.ARCHIVE){
+            switchMode(Mode.CHATS);return true;
+        }
+        return false;
     }
 
     private void openGlobalSearch(){

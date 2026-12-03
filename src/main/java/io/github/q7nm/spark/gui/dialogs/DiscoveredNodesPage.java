@@ -92,7 +92,7 @@ final class DiscoveredNodesPage {
         search.grabFocus();prioritizeVisibleProfiles();load();
     }
 
-    private void leave(){
+    void leave(){
         active=false;
     }
 
