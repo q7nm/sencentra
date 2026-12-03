@@ -61,6 +61,12 @@ final class SidebarList {
     }
 
     ScrolledWindow widget(){return scroll;}
+    boolean nearBottom(){
+        var value=scroll.getVadjustment();
+        return scroll.getMapped()&&value.getPageSize()>0&&value.getUpper()-value.getPageSize()-value.getValue()<=160;
+    }
+    void onScroll(Runnable callback){scroll.getVadjustment().onNotify("value",ignored->callback.run());}
+    void resetScroll(){var value=scroll.getVadjustment();value.setValue(value.getLower());}
     void prepend(Widget widget){listing.prepend(widget);}
     void setActionsEnabled(boolean enabled){
         for(Slot slot:views.values())UiUpdates.sensitive(slot.row.button,enabled&&!slot.retiring);

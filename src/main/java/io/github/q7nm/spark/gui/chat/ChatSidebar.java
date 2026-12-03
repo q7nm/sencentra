@@ -56,16 +56,12 @@ final class ChatSidebar {
     private final Label archiveUnread=new Label("");
     private final Revealer archiveUnreadReveal=new Revealer();
     private final Button back=new Button();
-    private final Revealer paginationReveal=new Revealer();
     private final Label self=new Label("");
     private final Label connection=new Label("");
-    private final Label page=new Label("");
     private final AvatarView selfPicture=new AvatarView(44);
-    private final Box pagination=new Box(Orientation.HORIZONTAL,6);
     private String currentMode="";
     private boolean actionsEnabled=true;
     final Entry search=new Entry();
-    final Button previous=new Button(),next=new Button();
     final Button chats=new Button(),contacts=new Button(),archive=new Button(),addContact=new Button();
 
     Box widget(){return root;}
@@ -129,13 +125,6 @@ final class ChatSidebar {
         normal.append(pages);
         pages.setVisibleChildName("CHATS");
 
-        inset(pagination,8);
-        iconButton(previous,SparkIcons.Kind.LEFT,"Previous page");
-        iconButton(next,SparkIcons.Kind.RIGHT,"Next page");
-        page.setHexpand(true);
-        pagination.append(previous);pagination.append(page);pagination.append(next);
-        reveal(paginationReveal,pagination);normal.append(paginationReveal);
-
         normal.append(new Separator(Orientation.HORIZONTAL));
         Box footer=new Box(Orientation.VERTICAL,8);inset(footer,10);
         Box line=new Box(Orientation.HORIZONTAL,6);
@@ -165,11 +154,6 @@ final class ChatSidebar {
         if(!open)history.grabFocus();
     }
 
-    private static void reveal(Revealer revealer,Widget child){
-        revealer.setChild(child);
-        revealer.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-    }
-
     private static void inset(Box box,int value){
         box.setMarginStart(value);box.setMarginEnd(value);box.setMarginTop(value);box.setMarginBottom(value);
     }
@@ -194,7 +178,6 @@ final class ChatSidebar {
         selectedClass(contacts,"CONTACTS".equals(mode));
         if(changed){
             for(SidebarList list:lists.values())list.setActionsEnabled(false);
-            UiUpdates.reveal(paginationReveal,false);
         }
         setActionsEnabled(actionsEnabled,mode);
     }
@@ -222,20 +205,24 @@ final class ChatSidebar {
         UiUpdates.tooltip(connection,count+" directly connected peers · TCP "+port);
     }
 
-    void pagination(int offset,int size,boolean more){
-        UiUpdates.text(page,Integer.toString(offset/size+1));
-        UiUpdates.sensitive(previous,offset>0);UiUpdates.sensitive(next,more);
-        UiUpdates.reveal(paginationReveal,offset>0||more);
+    boolean nearBottom(){
+        SidebarList list=lists.get(currentMode);
+        return "normal".equals(sections.getVisibleChildName())&&list!=null&&list.nearBottom();
+    }
+
+    void onScroll(Runnable callback){
+        for(SidebarList list:lists.values())list.onScroll(callback);
     }
 
     void select(String peer){
         for(SidebarList list:lists.values())list.select(peer);
     }
 
-    void render(List<Row> data,String mode,String selected,Consumer<Row> action){
+    void render(List<Row> data,String mode,String selected,boolean reset,Consumer<Row> action){
         if(!mode.equals(currentMode))return;
         SidebarList list=Objects.requireNonNull(lists.get(mode));
         list.render(data,selected,action,actionsEnabled);
+        if(reset)list.resetScroll();
         String previous=pages.getVisibleChildName();
         if(!mode.equals(previous)){
             List<String> order=List.of("CHATS","ARCHIVE","CONTACTS");

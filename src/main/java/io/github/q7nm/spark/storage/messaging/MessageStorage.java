@@ -1128,6 +1128,7 @@ public class MessageStorage {
 
     public List<ConversationRow> findConversations(String localId, int limit, int offset,boolean archived)
             throws SQLException {
+        validateConversationPage(limit,offset);
         return readConversations(localId,limit,offset,archived,null);
     }
 
@@ -1135,14 +1136,21 @@ public class MessageStorage {
             throws SQLException {
         if(query==null||query.isBlank()||query.length()>256)
             throw new IllegalArgumentException("Invalid conversation search");
+        validateConversationPage(limit,offset);
         return readConversations(localId,limit,offset,false,query.strip().toLowerCase(Locale.ROOT));
+    }
+
+    public List<ConversationRow> findConversationsPrefix(String localId,int limit,boolean archived) throws SQLException {
+        if(limit<1)throw new IllegalArgumentException("Invalid conversation prefix");
+        return readConversations(localId,limit,0,archived,null);
+    }
+
+    private static void validateConversationPage(int limit,int offset){
+        if(limit<1||limit>500||offset<0)throw new IllegalArgumentException("Invalid conversation page");
     }
 
     private List<ConversationRow> readConversations(String localId,int limit,int offset,boolean archived,String term)
             throws SQLException {
-        if (limit < 1 || limit > 500 || offset < 0) {
-            throw new IllegalArgumentException("Invalid conversation page");
-        }
 
         String sql = """
                 WITH ranked AS (

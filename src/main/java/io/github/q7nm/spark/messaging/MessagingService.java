@@ -954,6 +954,10 @@ public class MessagingService {
         return conversationSummaries(messageStorage.findConversations(identity.nodeId(),limit,offset,archived));
     }
 
+    public List<ConversationSummary> getConversationsPrefix(int limit,boolean archived) throws Exception {
+        return conversationSummaries(messageStorage.findConversationsPrefix(identity.nodeId(),limit,archived));
+    }
+
     public List<ConversationSummary> searchConversations(String query,int limit,int offset) throws Exception {
         return conversationSummaries(messageStorage.searchConversations(identity.nodeId(),query,limit,offset));
     }

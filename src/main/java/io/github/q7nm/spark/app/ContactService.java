@@ -93,6 +93,10 @@ public final class ContactService {
         return directoryPage(false,query,limit,offset);
     }
 
+    public List<DirectoryEntry> contactsPrefix(String query,int limit) throws SQLException {
+        return withConnectionState(peers.contactsPrefix(localNodeId,query,limit));
+    }
+
     public List<DirectoryEntry> discoveredPrefix(String query,int limit) throws SQLException {
         return withConnectionState(peers.discoveredPrefix(localNodeId,query,limit));
     }

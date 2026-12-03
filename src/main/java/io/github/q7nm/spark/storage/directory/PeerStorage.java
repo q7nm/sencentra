@@ -101,6 +101,11 @@ public class PeerStorage {
         return readDirectory(localId,saved,query,limit,offset);
     }
 
+    public List<DirectoryEntry> contactsPrefix(String localId,String query,int limit) throws SQLException {
+        if(limit<1)throw new IllegalArgumentException("Invalid directory limit");
+        return readDirectory(localId,true,query,limit,0);
+    }
+
     public List<DirectoryEntry> discoveredPrefix(String localId,String query,int limit) throws SQLException {
         if(limit<1)throw new IllegalArgumentException("Invalid directory limit");
         return readDirectory(localId,false,query,limit,0);

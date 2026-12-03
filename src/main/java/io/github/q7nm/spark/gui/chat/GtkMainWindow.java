@@ -64,7 +64,7 @@ public final class GtkMainWindow {
     private static final int SIDEBAR=1,HISTORY=2,PROFILE=4,NETWORK=8,OPERATIONS=16;
     private static final int ALL=SIDEBAR|HISTORY|PROFILE|NETWORK|OPERATIONS;
 
-    private record SidebarRequest(Mode mode,String query,int offset) {}
+    private record SidebarRequest(Mode mode,String query,int limit,long generation) {}
     private record HistoryRequest(String peerId,long generation,String anchor,String fallback,int newerCount,String target) {}
     private record Request(SidebarRequest sidebar,HistoryRequest history) {}
     private record SidebarSnapshot(List<Row> rows,boolean more,long archiveUnread) {}
@@ -119,8 +119,6 @@ public final class GtkMainWindow {
     private final AtomicInteger fileChanges = new AtomicInteger();
     private final Label status = new Label("");
     private final Entry search = sidebar.search;
-    private final Button previous = sidebar.previous;
-    private final Button next = sidebar.next;
     private final Button chats = sidebar.chats;
     private final Button contacts = sidebar.contacts;
     private final Button archive = sidebar.archive;
@@ -139,7 +137,9 @@ public final class GtkMainWindow {
     private boolean actionPending, textSubmissionPending, programmaticChange;
     private long lastInput;
     private Mode mode = Mode.CHATS;
-    private int offset;
+    private int sidebarLimit=PAGE_SIZE;
+    private long sidebarGeneration;
+    private boolean sidebarPrefetchFailed;
     private String historyAnchor,historyFallback;
     private int historyNewerCount;
     private boolean historyPrefetchFailed;
@@ -271,6 +271,7 @@ public final class GtkMainWindow {
             updateTyping();
             updateConversationActivity();
             chatRoute.tick();
+            prefetchSidebar();
             return true;
         });
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,10000,()->{
@@ -326,9 +327,13 @@ public final class GtkMainWindow {
         contacts.onClicked(() -> switchMode(Mode.CONTACTS));
         archive.onClicked(() -> switchMode(Mode.ARCHIVE));
         sidebar.addContact.onClicked(this::openAddContact);
-        search.onChanged(() -> { offset = 0; refresh(SIDEBAR); });
-        previous.onClicked(() -> { offset = Math.max(0, offset - PAGE_SIZE); refresh(SIDEBAR); });
-        next.onClicked(() -> { offset += PAGE_SIZE; refresh(SIDEBAR); });
+        search.onChanged(()->{
+            if(mode==Mode.CONTACTS){
+                resetSidebarWindow();
+                refresh(SIDEBAR);
+            }
+        });
+        sidebar.onScroll(()->{if(!loading)sidebarPrefetchFailed=false;});
         window.onNotify("is-active",ignored->{
             if(!window.isActive()&&!historyView.menuOpen())historyView.clearSelections();
         });
@@ -405,13 +410,27 @@ public final class GtkMainWindow {
         if(actionPending||choosingFile||confirmationOpen)return;
         boolean changed=mode!=nextMode;
         mode = nextMode;
-        offset = 0;
+        if(changed)resetSidebarWindow();
         sidebar.mode(mode.name(),changed);
         if(changed){
             chatRoute.visiblePeers(List.of());
             sidebar.select(selected);
         }
         refresh(lastSidebar==null?ALL:SIDEBAR);
+    }
+
+    private void resetSidebarWindow(){
+        sidebarLimit=PAGE_SIZE;
+        sidebarGeneration++;
+        sidebarPrefetchFailed=false;
+    }
+
+    private void prefetchSidebar(){
+        if(closed.get()||loading||sidebarPrefetchFailed||lastSidebar==null||!lastSidebar.more()
+                ||!request().sidebar().equals(lastSidebarRequest)||globalSearch.isOpen()
+                ||!sidebar.nearBottom()||sidebarLimit>Integer.MAX_VALUE-PAGE_SIZE-1)return;
+        sidebarLimit+=PAGE_SIZE;
+        refresh(SIDEBAR);
     }
 
     private void openAddContact() {
@@ -510,7 +529,7 @@ public final class GtkMainWindow {
     }
 
     private Request request(){
-        return new Request(new SidebarRequest(mode,mode==Mode.CONTACTS?search.getText():"",offset),
+        return new Request(new SidebarRequest(mode,mode==Mode.CONTACTS?search.getText():"",sidebarLimit,sidebarGeneration),
                 new HistoryRequest(selected,selectionGeneration,historyAnchor,historyFallback,historyNewerCount,highlightedMessage));
     }
 
@@ -525,10 +544,6 @@ public final class GtkMainWindow {
         dirty=0;
         if((batch&HISTORY)!=0)pinReadingWindow();
         Request requested=request();
-        if((batch&SIDEBAR)!=0&&!requested.sidebar().equals(lastSidebarRequest)){
-            UiUpdates.sensitive(previous,false);
-            UiUpdates.sensitive(next,false);
-        }
         try{
             queries.execute(()->{
                 if(closed.get())return;
@@ -574,9 +589,9 @@ public final class GtkMainWindow {
         int ready=accepted&~failed;
         failedAreas=(failedAreas&~accepted)|failed;
         if((failed&SIDEBAR)!=0){
-            if(lastSidebar!=null&&requested.sidebar().equals(lastSidebarRequest))
-                sidebar.pagination(offset,PAGE_SIZE,lastSidebar.more());
-            else UiUpdates.sensitive(previous,offset>0);
+            sidebarPrefetchFailed=true;
+            if(lastSidebarRequest!=null&&requested.sidebar().generation()==lastSidebarRequest.generation())
+                sidebarLimit=lastSidebarRequest.limit();
         }
         if((failed&HISTORY)!=0){
             historyPrefetchFailed=true;
@@ -627,19 +642,19 @@ public final class GtkMainWindow {
     private SidebarSnapshot loadSidebar(SidebarRequest request) throws Exception {
         List<Row> entries;
         if(request.mode()==Mode.CONTACTS){
-            List<DirectoryEntry> found=runtime.getContactService().getContacts(request.query(),PAGE_SIZE+1,request.offset());
+            List<DirectoryEntry> found=runtime.getContactService().contactsPrefix(request.query(),request.limit()+1);
             entries=found.stream().map(entry->new Row(entry.nodeId(),entry.label(),
                     "Checking…",0,false,0,false,avatars.peer(runtime,entry.nodeId(),entry.label()))).toList();
         }else{
-            List<ConversationSummary> found=runtime.getChatService().getConversations(
-                    PAGE_SIZE+1,request.offset(),request.mode()==Mode.ARCHIVE);
+            List<ConversationSummary> found=runtime.getChatService().getConversationsPrefix(
+                    request.limit()+1,request.mode()==Mode.ARCHIVE);
             entries=found.stream().map(entry->new Row(entry.peerId(),entry.label(),
                     entry.lastMessage()==null?"No messages yet":(entry.lastMessage().outgoing()?"You: ":"")+preview(entry.lastMessage()),
                     entry.unreadCount(),entry.pinned(),entry.lastMessage()==null?0:entry.lastMessage().createdAt(),
                     false,avatars.peer(runtime,entry.peerId(),entry.label()))).toList();
         }
-        return new SidebarSnapshot(List.copyOf(entries.subList(0,Math.min(PAGE_SIZE,entries.size()))),
-                entries.size()>PAGE_SIZE,runtime.getChatService().archivedUnreadCount());
+        return new SidebarSnapshot(List.copyOf(entries.subList(0,Math.min(request.limit(),entries.size()))),
+                entries.size()>request.limit(),runtime.getChatService().archivedUnreadCount());
     }
 
     private HistoryWindow loadHistory(HistoryRequest request) throws Exception {
@@ -702,10 +717,11 @@ public final class GtkMainWindow {
 
     private void renderSidebar(SidebarRequest request,SidebarSnapshot snapshot){
         sidebar.archiveUnread(snapshot.archiveUnread());
-        sidebar.pagination(request.offset(),PAGE_SIZE,snapshot.more());
+        boolean reset=lastSidebarRequest==null||lastSidebarRequest.generation()!=request.generation();
+        sidebarPrefetchFailed=false;
         if(lastSidebar==null||!request.equals(lastSidebarRequest)||!lastSidebar.rows().equals(snapshot.rows()))
-            sidebar.render(snapshot.rows(),request.mode().name(),selected,row->{
-                if(actionPending||choosingFile||confirmationOpen||mode!=request.mode())return;
+            sidebar.render(snapshot.rows(),request.mode().name(),selected,reset,row->{
+                if(actionPending||choosingFile||confirmationOpen||mode!=request.mode()||sidebarGeneration!=request.generation())return;
                 select(row);
             });
         chatRoute.visiblePeers(snapshot.rows().stream().map(Row::peerId).toList());
