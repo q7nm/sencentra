@@ -1,5 +1,7 @@
 package io.github.q7nm.spark.gui;
 
+import io.github.q7nm.spark.concurrent.ShutdownWait;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -36,7 +38,8 @@ public final class GuiWorkers implements AutoCloseable {
         List<ExecutorService> lanes=List.of(commands,queries,observations,search,media,dialogs);
         for(ExecutorService lane:lanes)lane.shutdown();
         try{
-            for(ExecutorService lane:lanes)lane.close();
+            ShutdownWait.finish("GUI operations", lanes.stream().map(ShutdownWait::executor)
+                    .toArray(ShutdownWait.Awaiter[]::new));
         }finally{
             cleanup.run();
         }

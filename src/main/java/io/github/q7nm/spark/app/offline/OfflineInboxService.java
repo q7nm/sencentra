@@ -197,4 +197,8 @@ public final class OfflineInboxService implements AutoCloseable {
         closed = true;
         worker.shutdownNow();
     }
+
+    public boolean awaitTermination(long millis) throws InterruptedException {
+        return worker.awaitTermination(millis, TimeUnit.MILLISECONDS);
+    }
 }

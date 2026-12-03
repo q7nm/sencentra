@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.protocol.JsonDecoding;
+import io.github.q7nm.spark.concurrent.ShutdownWait;
 
 import io.github.q7nm.spark.app.offline.OfflineDeliveryService;
 import io.github.q7nm.spark.app.offline.OfflineInboxService;
@@ -1122,12 +1123,12 @@ public final class NodeRuntime implements AutoCloseable {
             if(closed) return;
             closed=true;
         }
+        heartbeat.shutdownNow();
         tcpServer.close();
         connectionManager.closeAll();
         peerManager.closeAll();
         connectionTasks.close();
         chatService.close();
-        heartbeat.shutdownNow();
         backupService.close();
         lanDiscovery.close();
         events.close();
@@ -1140,12 +1141,10 @@ public final class NodeRuntime implements AutoCloseable {
         offlineFiles.close();
         liveFiles.close();
         fileTransfers.close();
-        try {
-            if(!chatService.awaitTermination(5000) || !connectionTasks.awaitTermination(5000))
-                System.err.println("[spark] Background operations did not stop within deadline");
-        } catch(InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        ShutdownWait.finish("background operations",
+                chatService::awaitTermination, connectionTasks::awaitTermination,
+                ShutdownWait.executor(heartbeat), offlineInbox::awaitTermination,
+                profileExchange::awaitTermination);
         historyEncryptionService.close();
     }
 }

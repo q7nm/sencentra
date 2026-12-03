@@ -1848,6 +1848,7 @@ def run_suites(suites, classpath):
                       "io.github.q7nm.spark.network.transport.netty.NettyTransportCheck",
                       "io.github.q7nm.spark.network.transport.netty.NettyEdgeCheck",
                       "io.github.q7nm.spark.app.CoreConcurrencyCheck",
+                      "io.github.q7nm.spark.concurrent.ShutdownWaitCheck",
                       "io.github.q7nm.spark.CryptoAdversarialCheck"):
             subprocess.run(["java","-cp",classpath,check],cwd=ROOT,check=True)
     if "storage-maintenance" in suites:

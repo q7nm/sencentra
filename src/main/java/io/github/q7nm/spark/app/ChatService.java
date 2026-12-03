@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.app;
 
 import io.github.q7nm.spark.app.offline.OfflineDeliveryService;
+import io.github.q7nm.spark.concurrent.ShutdownWait;
 
 import io.github.q7nm.spark.messaging.MessagingService;
 import io.github.q7nm.spark.messaging.typing.TypingService;
@@ -330,14 +331,9 @@ public final class ChatService implements AutoCloseable {
     }
 
     public boolean awaitTermination(long millis) throws InterruptedException {
-        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(millis);
-        if(!mutations.awaitTermination(millis)) return false;
-        long remaining=Math.max(0,TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()));
-        if(!historyWorker.awaitTermination(remaining,TimeUnit.MILLISECONDS)) return false;
-        remaining=Math.max(0,TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()));
-        if (!outbox.awaitTermination(remaining,TimeUnit.MILLISECONDS)) return false;
-        remaining=Math.max(0,TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()));
-        return outboxDeliveries.awaitTermination(remaining);
+        return ShutdownWait.awaitAll(millis, mutations::awaitTermination,
+                ShutdownWait.executor(historyWorker), ShutdownWait.executor(outbox),
+                outboxDeliveries::awaitTermination);
     }
 
     public Optional<Route> findRoute(String destinationId) {

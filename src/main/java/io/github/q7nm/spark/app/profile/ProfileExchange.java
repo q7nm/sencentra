@@ -286,4 +286,8 @@ public final class ProfileExchange implements AutoCloseable {
         synchronized(persistenceLock){persisted.clear();}
         for(var item:items) item.future().completeExceptionally(new CancellationException("Profile exchange closed"));
     }
+
+    public boolean awaitTermination(long millis) throws InterruptedException {
+        return worker.awaitTermination(millis, TimeUnit.MILLISECONDS);
+    }
 }
