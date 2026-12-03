@@ -47,6 +47,10 @@ public final class HistorySearchCheck {
                 try(var c=db.getConnection();var p=c.prepareStatement("INSERT INTO message_edits VALUES(?,?,?)")) {
                     p.setString(1,original);p.setLong(2,2);p.setBytes(3,edit);p.executeUpdate();
                 }
+                var editable=storage.findLatestEditableMessage(LOCAL,PEER).orElseThrow();
+                check(editable.message().messageId().equals(original)&&editable.edit().orElseThrow().revision()==2,
+                        "Latest own message includes current revision");
+                check(storage.findLatestEditableMessage(LOCAL,OTHER).isEmpty(),"Incoming-only conversation has no edit target");
                 var manifest=spool.prepareOutgoing(new byte[]{1,2,3},"Holiday.JPG",PEER,"image/jpeg");
                 String transfer=manifest.transferId();
                 byte[] metadata=crypto.encrypt(new FileAttachmentMetadata(manifest,"old caption",null).encode(),transfer,LOCAL,PEER);
@@ -60,6 +64,9 @@ public final class HistorySearchCheck {
                 try(var c=db.getConnection();var p=c.prepareStatement("INSERT INTO message_edits VALUES(?,?,?)")) {
                     p.setString(1,transfer);p.setLong(2,1);p.setBytes(3,caption);p.executeUpdate();
                 }
+                var latestEditable=storage.findLatestEditableMessage(LOCAL,PEER).orElseThrow();
+                check(latestEditable.message().messageId().equals(transfer)&&latestEditable.attachment().isPresent()
+                        &&latestEditable.edit().orElseThrow().revision()==1,"Latest own attachment caption");
                 var joined=storage.findHistoryRows(LOCAL,PEER,10,0);
                 check(joined.size()==3 && joined.getFirst().message().messageId().equals(transfer)
                         && joined.getLast().message().messageId().equals(original),"Joined history visibility/order");
@@ -162,6 +169,14 @@ public final class HistorySearchCheck {
                 try { search.search(null,"x",51,null);throw new AssertionError("Oversized result limit accepted"); }
                 catch(IllegalArgumentException expected) {}
                 checkConversationPrefix(storage,crypto);
+                String editPeer="e".repeat(64);
+                insert(storage,crypto,LOCAL,editPeer,"first",5000,"DELIVERED",false,false);
+                String lastOwn=insert(storage,crypto,LOCAL,editPeer,"second",5000,"QUEUED",false,false);
+                insert(storage,crypto,editPeer,LOCAL,"incoming",5001,"RECEIVED",true,false);
+                insert(storage,crypto,LOCAL,editPeer,"deleted",5002,"DELETED",false,false);
+                insert(storage,crypto,LOCAL,editPeer,"control",5003,"QUEUED",false,true);
+                check(storage.findLatestEditableMessage(LOCAL,editPeer).orElseThrow().message().messageId().equals(lastOwn),
+                        "Latest own edit target skips incoming, deleted, control and other conversations");
             }
             System.out.println("SPARK bounded encrypted history search, latest edits and pagination checks passed");
         } finally {
