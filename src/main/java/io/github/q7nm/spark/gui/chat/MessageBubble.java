@@ -109,7 +109,7 @@ final class MessageBubble {
         replyGesture.setButton(1);
         replyGesture.setPropagationPhase(PropagationPhase.CAPTURE);
         replyGesture.onPressed((count,x,y)->{
-            if(count!=2||!actions.available(this.message)||overButton(line,line,x,y))return;
+            if(count!=2||!actions.available(this.message)||overReplyExcludedWidget(line,line,x,y))return;
             replyGesture.setState(EventSequenceState.CLAIMED);
             clearSelection();
             actions.reply(this.message);
@@ -232,9 +232,9 @@ final class MessageBubble {
         dialog.present(parent);
     }
 
-    private static boolean overButton(Widget node,Box line,double x,double y){
+    private boolean overReplyExcludedWidget(Widget node,Box line,double x,double y){
         if(!node.getVisible()||!node.getMapped())return false;
-        if(node instanceof Button){
+        if(node instanceof Button||Objects.equals(node,selectableText)){
             try(var arena=Arena.ofConfined()){
                 var bounds=new Rect(arena);
                 return node.computeBounds(line,bounds)
@@ -243,7 +243,7 @@ final class MessageBubble {
             }
         }
         for(Widget child=node.getFirstChild();child!=null;child=child.getNextSibling())
-            if(overButton(child,line,x,y))return true;
+            if(overReplyExcludedWidget(child,line,x,y))return true;
         return false;
     }
 
