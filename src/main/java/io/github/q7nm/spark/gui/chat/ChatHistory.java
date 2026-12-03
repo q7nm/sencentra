@@ -43,14 +43,12 @@ final class ChatHistory {
     private final PhotoCache photos;
     private final Box messages = new Box(Orientation.VERTICAL, 4);
     private final Box content=new Box(Orientation.VERTICAL,8);
-    private final Map<String,MessageBubble> bubbles=new LinkedHashMap<>();
+    private final Map<String,RowBinding> rows=new LinkedHashMap<>();
     private final Box operationCards = new Box(Orientation.VERTICAL, 4);
     private final Map<String,ProgressBar> operationBars = new LinkedHashMap<>();
     private final ScrolledWindow historyScroll;
     private final Overlay panel=new Overlay();
     private final Button latest=new Button();
-    private final Map<String, Box> messageWidgets = new LinkedHashMap<>();
-    private final Map<String, AttachmentWidgets> attachmentWidgets = new LinkedHashMap<>();
 
     private long scrollGeneration;
     private Double pendingScroll;
@@ -85,7 +83,7 @@ final class ChatHistory {
             if(modifiers.contains(ModifierType.SHIFT_MASK)||
                     modifiers.contains(ModifierType.CONTROL_MASK)||
                     modifiers.contains(ModifierType.ALT_MASK)||
-                    bubbles.values().stream().anyMatch(item->item.menu.isOpen()))return false;
+                    menuOpen())return false;
             var value=historyScroll.getVadjustment();
             double max=Math.max(value.getLower(),value.getUpper()-value.getPageSize());
             value.setValue(Math.max(value.getLower(),Math.min(max,value.getValue()+(key==0xff52?-48:48))));
@@ -124,7 +122,7 @@ final class ChatHistory {
     Box content(){return content;}
     Map<String,Box> messages(){
         Map<String,Box> visible=new LinkedHashMap<>();
-        bubbles.forEach((id,bubble)->visible.put(id,bubble.bubble));
+        rows.forEach((id,binding)->visible.put(id,binding.bubble.bubble));
         return visible;
     }
     boolean scrollPending(){return pendingScroll!=null;}
@@ -194,11 +192,11 @@ final class ChatHistory {
         if(height<=0)return;
         try(var arena=Arena.ofConfined()){
             var bounds=new Rect(arena);
-            for(var entry:attachmentWidgets.entrySet()){
-                AttachmentWidgets attachment=entry.getValue();
-                if(!attachment.photoEligible())continue;
-                MessageBubble bubble=bubbles.get(entry.getKey());
-                boolean visible=bubble!=null&&bubble.bubble.getMapped()&&bubble.bubble.computeBounds(content,bounds)
+            for(RowBinding binding:rows.values()){
+                AttachmentWidgets attachment=binding.attachment;
+                if(attachment==null||!attachment.photoEligible())continue;
+                MessageBubble bubble=binding.bubble;
+                boolean visible=bubble.bubble.getMapped()&&bubble.bubble.computeBounds(content,bounds)
                         &&bounds.getY()+bounds.getHeight()>=top-160&&bounds.getY()<=top+height+160;
                 attachment.displayPhoto(photos,visible);
             }
@@ -207,7 +205,7 @@ final class ChatHistory {
 
     void clearPhotos(){
         photos.clear();
-        for(AttachmentWidgets widget:attachmentWidgets.values())widget.releasePhoto();
+        for(RowBinding binding:rows.values())binding.releasePhoto();
     }
 
     void render(String peer,List<ConversationMessage> history,Map<String,ConversationMessage> references,String highlight,boolean preserve) {
@@ -228,20 +226,22 @@ final class ChatHistory {
         lastHistory=List.copyOf(history);
         lastReferences=references;
         Set<String> eligible=new HashSet<>();
-        for(AttachmentWidgets attachment:attachmentWidgets.values())
-            if(attachment.photoEligible())eligible.add(attachment.photoId());
+        for(RowBinding binding:rows.values()){
+            AttachmentWidgets attachment=binding.attachment;
+            if(attachment!=null&&attachment.photoEligible())eligible.add(attachment.photoId());
+        }
         photos.retain(eligible);
         if(jumpMessage!=null){
             String target=jumpMessage;jumpMessage=null;
             jumpToMessage(target);
         }
-        for(var entry:bubbles.entrySet())entry.getValue().highlight(entry.getKey().equals(highlight));
+        for(var entry:rows.entrySet())entry.getValue().bubble.highlight(entry.getKey().equals(highlight));
     }
 
     private void jumpToMessage(String id){
-        MessageBubble item=bubbles.get(id);
+        RowBinding item=rows.get(id);
         if(item==null)return;
-        Box widget=item.bubble;
+        Box widget=item.bubble.bubble;
         long generation=++scrollGeneration;
         pendingScroll=historyScroll.getVadjustment().getValue();
         pendingBottom=false;
@@ -273,8 +273,8 @@ final class ChatHistory {
             try(var arena=Arena.ofConfined()) {
                 var bounds=new Rect(arena);
                 for(var item:lastHistory) {
-                    var existing=bubbles.get(item.messageId());
-                    var widget=existing==null?null:existing.bubble;
+                    var existing=rows.get(item.messageId());
+                    var widget=existing==null?null:existing.bubble.bubble;
                     if(widget!=null && widget.computeBounds(content,bounds) &&
                             bounds.getY()+bounds.getHeight()>position) {
                         anchorId=item.messageId();
@@ -286,7 +286,7 @@ final class ChatHistory {
         }
         Align alignment=history.isEmpty()?Align.CENTER:Align.END;
         if(messages.getValign()!=alignment)messages.setValign(alignment);
-        if (!samePage || history.isEmpty() || messageWidgets.isEmpty()) {
+        if (!samePage || history.isEmpty() || rows.isEmpty()) {
             clearMessages();
             if (peer == null || history.isEmpty()) {
                 Label empty=new Label(peer==null?"Select a conversation":"No messages yet");
@@ -298,15 +298,13 @@ final class ChatHistory {
             var old = new HashMap<String, ConversationMessage>();
             if (samePage) for (var message : lastHistory) old.put(message.messageId(), message);
             var ids = history.stream().map(message -> Objects.requireNonNull(message).messageId()).collect(Collectors.toSet());
-            var iterator = messageWidgets.entrySet().iterator();
+            var iterator = rows.entrySet().iterator();
             while (iterator.hasNext()) {
                 var item = iterator.next();
                 if (!ids.contains(item.getKey())) {
-                    var removed=bubbles.remove(item.getKey());
-                    if(removed!=null)removed.menu.dispose();
-                    messages.remove(item.getValue());
-                    var oldAttachment=attachmentWidgets.remove(item.getKey());
-                    if(oldAttachment!=null)oldAttachment.releasePhoto();
+                    var binding=item.getValue();
+                    binding.dispose();
+                    messages.remove(binding.widget());
                     iterator.remove();
                 }
             }
@@ -316,29 +314,26 @@ final class ChatHistory {
             for(var item:history)byId.put(item.messageId(),item);
             for (var message : history) {
                 String id = message.messageId();
-                Box widget = messageWidgets.get(id);
-                var prior = old.get(id);
-                var attachment = attachmentWidgets.get(id);
-                if (widget != null && canReuse(prior,message)) {
-                    if(attachment!=null)attachment.updateMessage(message);
-                    bubbles.get(id).update(message);
-                } else {
-                    var oldAttachment=attachmentWidgets.remove(id);
-                    if(oldAttachment!=null)oldAttachment.releasePhoto();
-                    var removed=bubbles.remove(id);
-                    if(removed!=null)removed.menu.dispose();
-                    if (widget != null) messages.remove(widget);
-                    Box replacement = createMessage(message);
-                    messages.insertChildAfter(replacement, previous);
-                    messageWidgets.put(id, replacement);
-                    widget = replacement;
+                RowBinding binding=rows.get(id);
+                var prior=old.get(id);
+                if(binding!=null&&canReuse(prior,message)){
+                    binding.update(message);
+                }else{
+                    if(binding!=null){
+                        binding.dispose();
+                        messages.remove(binding.widget());
+                    }
+                    binding=new RowBinding(message,actions,files);
+                    rows.put(id,binding);
+                    messages.insertChildAfter(binding.widget(),previous);
                     if(samePage&&!preserve&&prior==null&&(lastHistory.isEmpty()||
                             message.createdAt()>=lastHistory.getLast().createdAt()))
-                        GtkMotion.fadeIn(widget,GtkMotion.SHORT);
+                        GtkMotion.fadeIn(binding.widget(),GtkMotion.SHORT);
                 }
-                if (!Objects.equals(widget.getPrevSibling(), previous)) messages.reorderChildAfter(widget, previous);
-                previous = widget;
-                bubbles.get(id).context(preceding,byId.get(message.replyToMessageId()),id.equals(unreadBoundary));
+                Box widget=binding.widget();
+                if(!Objects.equals(widget.getPrevSibling(),previous))messages.reorderChildAfter(widget,previous);
+                previous=widget;
+                binding.bubble.context(preceding,byId.get(message.replyToMessageId()),id.equals(unreadBoundary));
                 preceding=message;
             }
         }
@@ -353,8 +348,8 @@ final class ChatHistory {
             double max = Math.max(value.getLower(), value.getUpper() - value.getPageSize());
             double target=pendingScroll;
             if(!pendingBottom && anchor!=null) {
-                var existing=bubbles.get(anchor);
-                var widget=existing==null?null:existing.bubble;
+                var existing=rows.get(anchor);
+                var widget=existing==null?null:existing.bubble.bubble;
                 if(widget!=null)try(var arena=Arena.ofConfined()) {
                     var bounds=new Rect(arena);
                     if(widget.computeBounds(content,bounds))target=bounds.getY()+delta;
@@ -371,10 +366,8 @@ final class ChatHistory {
         for(int i=0;i<history.size();i++){
             ConversationMessage next=history.get(i);
             if(next.equals(lastHistory.get(i)))continue;
-            AttachmentWidgets attachment=attachmentWidgets.get(next.messageId());
-            if(attachment!=null)attachment.updateMessage(next);
-            MessageBubble bubble=bubbles.get(next.messageId());
-            if(bubble!=null)bubble.update(next);
+            RowBinding binding=rows.get(next.messageId());
+            if(binding!=null)binding.update(next);
         }
     }
 
@@ -406,34 +399,49 @@ final class ChatHistory {
                 &&old.attachment().presentation()==next.attachment().presentation());
     }
 
-    private Box createMessage(ConversationMessage message){
-        AttachmentWidgets attachment=null;
-        if(message.attachment()!=null){
-            attachment=new AttachmentWidgets(message,actions,files);
-            attachmentWidgets.put(message.messageId(),attachment);
+    private static final class RowBinding {
+        final MessageBubble bubble;
+        final AttachmentWidgets attachment;
+
+        RowBinding(ConversationMessage message,Actions actions,FileOperations files){
+            attachment=message.attachment()==null?null:new AttachmentWidgets(message,actions,files);
+            bubble=new MessageBubble(message,attachment,actions);
         }
-        MessageBubble bubble=new MessageBubble(message,attachment,actions);
-        bubbles.put(message.messageId(),bubble);
-        return bubble.row;
+
+        Box widget(){return bubble.row;}
+
+        void update(ConversationMessage message){
+            if(attachment!=null)attachment.updateMessage(message);
+            bubble.update(message);
+        }
+
+        void releasePhoto(){
+            if(attachment!=null)attachment.releasePhoto();
+        }
+
+        void dispose(){
+            bubble.menu.dispose();
+            bubble.clearSelection();
+            releasePhoto();
+        }
     }
 
     void clearSelections(){
-        for(MessageBubble bubble:bubbles.values())bubble.clearSelection();
+        for(RowBinding binding:rows.values())binding.bubble.clearSelection();
     }
 
     boolean menuOpen(){
-        return bubbles.values().stream().anyMatch(bubble->bubble.menu.isOpen());
+        return rows.values().stream().anyMatch(binding->binding.bubble.menu.isOpen());
     }
 
     boolean dismissMenu(){
-        for(MessageBubble bubble:bubbles.values())if(bubble.menu.dismiss())return true;
+        for(RowBinding binding:rows.values())if(binding.bubble.menu.dismiss())return true;
         return false;
     }
 
     private void clearMessages(){
-        for(MessageBubble bubble:bubbles.values())bubble.menu.dispose();
-        for(AttachmentWidgets attachment:attachmentWidgets.values())attachment.releasePhoto();
-        bubbles.clear();clear(messages);
-        messageWidgets.clear();attachmentWidgets.clear();
+        for(RowBinding binding:rows.values())binding.dispose();
+        rows.clear();
+        clear(messages);
     }
 }
