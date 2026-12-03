@@ -78,6 +78,7 @@ public final class HistorySearchCheck {
                 check(storage.historyOffset(LOCAL,PEER,incoming).orElseThrow()==1,"incoming history offset");
                 check(storage.historyOffset(LOCAL,PEER,original).orElseThrow()==2,"edited history offset");
                 check(storage.historyOffset(LOCAL,PEER,other).isEmpty(),"foreign conversation history offset");
+                checkConversationSearch(db,storage);
                 var search=new HistorySearch(LOCAL,storage,crypto);
                 var page=search.search(null,"привет",10,null);
                 check(page.hits().size()==3 && page.hits().stream().map(nonnullValue -> Objects.requireNonNull(nonnullValue).messageId())
@@ -165,6 +166,38 @@ public final class HistorySearchCheck {
             Arrays.fill(password,'\0');
             try(var paths=Files.walk(root)) {
                 for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+            }
+        }
+    }
+
+    private static void checkConversationSearch(DatabaseManager db,MessageStorage storage) throws Exception {
+        String contactOnly="d".repeat(64);
+        try(var connection=db.getConnection();
+            var peer=connection.prepareStatement("INSERT INTO peers(node_id,public_key,display_name,first_seen,last_seen) VALUES(?,X'01',?,0,0)");
+            var contact=connection.prepareStatement("INSERT INTO contacts(node_id,nickname,created_at) VALUES(?,?,0)");
+            var state=connection.prepareStatement("INSERT INTO settings(setting_key,setting_value) VALUES(?,?)")){
+            peer.setString(1,PEER);peer.setString(2,"Владислав");peer.executeUpdate();
+            peer.setString(1,OTHER);peer.setString(2,"ВЛАДимир");peer.executeUpdate();
+            contact.setString(1,PEER);contact.setString(2,"Друг_100%");contact.executeUpdate();
+            contact.setString(1,contactOnly);contact.setString(2,"Влад без чата");contact.executeUpdate();
+            state.setString(1,"conversation_state_"+OTHER);state.setString(2,"ARCHIVED");state.executeUpdate();
+        }
+        try{
+            var matches=storage.searchConversations(LOCAL,"вЛаД",10,0);
+            check(matches.size()==2&&matches.stream().anyMatch(row->row.peerId().equals(OTHER)&&row.archived()),
+                    "Unicode chat search includes archived non-contacts");
+            check(matches.stream().noneMatch(row->row.peerId().equals(contactOnly)),"Contact without chat excluded");
+            check(storage.searchConversations(LOCAL,"дРУГ_100%",10,0).getFirst().peerId().equals(PEER),
+                    "Literal nickname search");
+            check(storage.searchConversations(LOCAL,"100_",10,0).isEmpty(),"No SQL wildcard matching");
+            check(storage.searchConversations(LOCAL,"влад",1,1).getFirst().peerId().equals(matches.get(1).peerId()),
+                    "Stable chat search pagination");
+            check(storage.findConversations(LOCAL,10,0,false).size()==1
+                    &&storage.findConversations(LOCAL,10,0,true).size()==1,"Normal and archive listings unchanged");
+        }finally{
+            try(var connection=db.getConnection();
+                var delete=connection.prepareStatement("DELETE FROM settings WHERE setting_key=?")){
+                delete.setString(1,"conversation_state_"+OTHER);delete.executeUpdate();
             }
         }
     }

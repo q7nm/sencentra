@@ -441,6 +441,10 @@ public final class ChatService implements AutoCloseable {
         return messagingService.getConversations(limit,offset,archived);
     }
 
+    public List<ConversationSummary> searchConversations(String query,int limit,int offset) throws Exception {
+        return messagingService.searchConversations(query,limit,offset);
+    }
+
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
         return messagingService.getConversations(limit, offset);
     }

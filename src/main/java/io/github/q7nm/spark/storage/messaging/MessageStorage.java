@@ -16,11 +16,13 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import org.sqlite.Function;
 
 public class MessageStorage {
 
@@ -1126,6 +1128,18 @@ public class MessageStorage {
 
     public List<ConversationRow> findConversations(String localId, int limit, int offset,boolean archived)
             throws SQLException {
+        return readConversations(localId,limit,offset,archived,null);
+    }
+
+    public List<ConversationRow> searchConversations(String localId,String query,int limit,int offset)
+            throws SQLException {
+        if(query==null||query.isBlank()||query.length()>256)
+            throw new IllegalArgumentException("Invalid conversation search");
+        return readConversations(localId,limit,offset,false,query.strip().toLowerCase(Locale.ROOT));
+    }
+
+    private List<ConversationRow> readConversations(String localId,int limit,int offset,boolean archived,String term)
+            throws SQLException {
         if (limit < 1 || limit > 500 || offset < 0) {
             throw new IllegalArgumentException("Invalid conversation page");
         }
@@ -1157,26 +1171,35 @@ public class MessageStorage {
                 LEFT JOIN peers p ON p.node_id = r.peer_id
                 LEFT JOIN settings settings_state ON settings_state.setting_key='conversation_state_'||r.peer_id
                 %s
-                WHERE r.position = 1 AND (COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?
+                WHERE r.position = 1 AND %s
                 ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,r.created_at DESC, r.sequence DESC
                 LIMIT ? OFFSET ?
-                """.formatted(HISTORY_COLUMNS,HISTORY_JOINS);
+                """.formatted(HISTORY_COLUMNS,HISTORY_JOINS,term==null
+                    ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
+                    : "(instr(r.peer_id,?)>0 OR instr(spark_fold(p.display_name),?)>0 OR instr(spark_fold(c.nickname),?)>0)");
 
         List<ConversationRow> conversations = new ArrayList<>();
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            for (int parameter = 1; parameter <= 5; parameter++) {
-                statement.setString(parameter, localId);
-            }
-            statement.setInt(6,archived?1:0);
-            statement.setInt(7, limit);
-            statement.setInt(8, offset);
-            try (ResultSet result = statement.executeQuery()) {
-                while (result.next()) {
-                    String state=result.getString("conversation_state");
-                    conversations.add(new ConversationRow(result.getString("peer_id"),
-                            result.getString("label"), mapHistoryRow(result),
-                            result.getLong("unread_count"),"PINNED".equals(state),"ARCHIVED".equals(state)));
+        try (Connection connection = databaseManager.getConnection()) {
+            if(term!=null)Function.create(connection,"spark_fold",new Function(){
+                @Override protected void xFunc() throws SQLException {
+                    String value=value_text(0);
+                    result(value==null?"":value.toLowerCase(Locale.ROOT));
+                }
+            });
+            try(PreparedStatement statement=connection.prepareStatement(sql)){
+                for(int parameter=1;parameter<=5;parameter++)statement.setString(parameter,localId);
+                int parameter=6;
+                if(term==null)statement.setInt(parameter++,archived?1:0);
+                else for(int i=0;i<3;i++)statement.setString(parameter++,term);
+                statement.setInt(parameter++,limit);
+                statement.setInt(parameter,offset);
+                try(ResultSet result=statement.executeQuery()){
+                    while(result.next()){
+                        String state=result.getString("conversation_state");
+                        conversations.add(new ConversationRow(result.getString("peer_id"),
+                                result.getString("label"),mapHistoryRow(result),
+                                result.getLong("unread_count"),"PINNED".equals(state),"ARCHIVED".equals(state)));
+                    }
                 }
             }
         }

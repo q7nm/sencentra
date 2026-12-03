@@ -947,8 +947,16 @@ public class MessagingService {
     }
 
     public List<ConversationSummary> getConversations(int limit,int offset,boolean archived) throws Exception {
+        return conversationSummaries(messageStorage.findConversations(identity.nodeId(),limit,offset,archived));
+    }
+
+    public List<ConversationSummary> searchConversations(String query,int limit,int offset) throws Exception {
+        return conversationSummaries(messageStorage.searchConversations(identity.nodeId(),query,limit,offset));
+    }
+
+    private List<ConversationSummary> conversationSummaries(List<MessageStorage.ConversationRow> rows) throws Exception {
         List<ConversationSummary> conversations = new ArrayList<>();
-        for (var row : messageStorage.findConversations(identity.nodeId(), limit, offset,archived)) {
+        for (var row : rows) {
             conversations.add(new ConversationSummary(row.peerId(), row.label(),
                     toConversationMessage(row.lastHistory(), row.peerId()), row.unreadCount(),row.pinned(),row.archived()));
         }

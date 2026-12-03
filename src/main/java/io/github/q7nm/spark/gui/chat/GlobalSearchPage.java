@@ -41,7 +41,7 @@ import java.util.function.Consumer;
 final class GlobalSearchPage {
     private static final int BATCH=30;
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("dd MMM HH:mm").withZone(ZoneId.systemDefault());
-    private enum Scope{MESSAGES,CONTACTS}
+    private enum Scope{MESSAGES,CHATS}
     private record Request(long generation,String query,Scope scope,HistorySearchPage.Cursor cursor,int offset,String peer){}
     private record Key(String peer,String messageId){}
     private record Result(String peer,String label,String detail,String date,String messageId,byte[] avatar){
@@ -63,11 +63,11 @@ final class GlobalSearchPage {
     private static final class ResultPane {
         final Box root=new Box(Orientation.VERTICAL,8),rows=new Box(Orientation.VERTICAL,0);
         final Map<Key,ResultRow> views=new LinkedHashMap<>();
-        final Label status=new Label("Search messages or contacts");
+        final Label status=new Label("Search messages or chats");
         final ScrolledWindow scroll=new ScrolledWindow();
     }
     private final Entry query=FormFields.input("","Search",256);
-    private final Button messages=Button.withLabel("Messages"),contacts=Button.withLabel("Contacts");
+    private final Button messages=Button.withLabel("Messages"),chats=Button.withLabel("Chats");
     private final Map<Key,Result> results=new LinkedHashMap<>();
     private boolean replacing;
     private boolean open,loading,more,ready,jumping,prefetchQueued;
@@ -99,15 +99,16 @@ final class GlobalSearchPage {
             query.setPlaceholderText("Search in this chat");
         }
         Box tabs=new Box(Orientation.HORIZONTAL,4);tabs.setHomogeneous(true);
-        messages.addCssClass("spark-sidebar-mode");contacts.addCssClass("spark-sidebar-mode");
-        tabs.append(messages);tabs.append(contacts);
+        messages.addCssClass("spark-sidebar-mode");chats.addCssClass("spark-sidebar-mode");
+        tabs.append(messages);tabs.append(chats);
         if(!conversationOnly)root.append(tabs);
         root.setMarginStart(8);root.setMarginEnd(8);root.setMarginBottom(8);root.setVexpand(true);
         pages.setVexpand(true);pages.setHexpand(true);
         for(Scope value:Scope.values()){
-            if(conversationOnly&&value==Scope.CONTACTS)continue;
+            if(conversationOnly&&value==Scope.CHATS)continue;
             ResultPane pane=new ResultPane();
-            if(conversationOnly)pane.status.setText("Search messages and filenames in this chat");
+            pane.status.setText(conversationOnly?"Search messages and filenames in this chat":
+                    value==Scope.CHATS?"Search chats by name":"Search messages and filenames");
             panes.put(value,pane);
             pane.scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
             pane.scroll.setOverlayScrolling(false);pane.scroll.setPropagateNaturalWidth(false);
@@ -124,7 +125,7 @@ final class GlobalSearchPage {
         pages.setVisibleChildName(scope.name());
         root.append(pages);
         messages.onClicked(()->switchScope(Scope.MESSAGES));
-        contacts.onClicked(()->switchScope(Scope.CONTACTS));
+        chats.onClicked(()->switchScope(Scope.CHATS));
         query.onChanged(this::restart);
         query.onActivate(()->{if(open&&!ready&&!query.getText().isBlank()){ready=true;more=true;load();}});
         updateTabs();
@@ -163,7 +164,7 @@ final class GlobalSearchPage {
 
     private void updateTabs(){
         UiUpdates.css(messages,"spark-selected",scope==Scope.MESSAGES);
-        UiUpdates.css(contacts,"spark-selected",scope==Scope.CONTACTS);
+        UiUpdates.css(chats,"spark-selected",scope==Scope.CHATS);
     }
 
     private ResultPane pane(){return Objects.requireNonNull(panes.get(scope));}
@@ -186,7 +187,8 @@ final class GlobalSearchPage {
         String text=query.getText().strip();
         if(text.isEmpty()){
             renderResults();
-            showStatus(conversationOnly?"Search messages and filenames in this chat":"Search messages or contacts");
+            showStatus(conversationOnly?"Search messages and filenames in this chat":
+                    scope==Scope.CHATS?"Search chats by name":"Search messages and filenames");
             return;
         }
         showStatus(pane().views.isEmpty()?"Searching…":"");
@@ -226,7 +228,7 @@ final class GlobalSearchPage {
                             if(page==null){finishAsync(request,null);return;}
                             execute(request,()->messageBatch(page));
                         });
-            }else execute(request,()->contactBatch(request));
+            }else execute(request,()->chatBatch(request));
         }catch(RuntimeException error){finishAsync(request,null);}
     }
 
@@ -253,12 +255,17 @@ final class GlobalSearchPage {
         return new Batch(List.copyOf(result),page.next(),page.next()!=null,0);
     }
 
-    private Batch contactBatch(Request request) throws Exception{
-        var found=runtime.getContactService().getContacts(request.query(),BATCH+1,request.offset());
+    private Batch chatBatch(Request request) throws Exception{
+        var found=runtime.getChatService().searchConversations(request.query(),BATCH+1,request.offset());
         var result=new ArrayList<Result>();
         for(var entry:found.subList(0,Math.min(BATCH,found.size()))){
-            result.add(new Result(entry.nodeId(),entry.label(),entry.directlyConnected()?"Directly connected":"Contact",
-                    "",null,avatars.peer(runtime,entry.nodeId(),entry.label())));
+            var latest=entry.lastMessage();
+            String preview=latest==null?"No messages yet":(latest.outgoing()?"You: ":"")
+                    +MessageText.singleLine(latest.attachment()==null?latest.text():"File: "+latest.attachment().fileName(),120);
+            if(entry.archived())preview="Archived · "+preview;
+            String date=latest==null?"":DATE.format(Instant.ofEpochMilli(latest.createdAt()));
+            result.add(new Result(entry.peerId(),entry.label(),preview,date,null,
+                    avatars.peer(runtime,entry.peerId(),entry.label())));
         }
         return new Batch(List.copyOf(result),null,found.size()>BATCH,request.offset()+result.size());
     }
@@ -375,7 +382,10 @@ final class GlobalSearchPage {
 
     private void activate(Result result){
         if(!open||jumping||!canSelect.getAsBoolean())return;
-        if(result.messageId()==null){select.accept(new ChatSidebar.Row(result.peer(),result.label(),"Contact"));return;}
+        if(result.messageId()==null){
+            select.accept(new ChatSidebar.Row(result.peer(),result.label(),result.detail(),0,false,0,false,result.avatar()));
+            return;
+        }
         jumping=true;
         long expected=generation;
         try{
