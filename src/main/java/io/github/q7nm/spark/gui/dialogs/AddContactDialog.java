@@ -177,7 +177,7 @@ final class AddContactDialog {
         formPage.append(actions);
         pages.addNamed(formPage,"form");
         pages.addNamed(nodes.widget(),"nodes");
-        panel.navigateBack=()->{
+        panel.mouseNavigateBack=()->{
             if(!"nodes".equals(pages.getVisibleChildName()))return false;
             if(!panel.closed&&!panel.busy){nodes.leave();back.run();}
             return true;

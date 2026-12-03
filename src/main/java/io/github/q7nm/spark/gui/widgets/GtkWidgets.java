@@ -71,7 +71,7 @@ public final class GtkWidgets {
         gesture.setButton(8);
         gesture.setPropagationPhase(PropagationPhase.CAPTURE);
         gesture.onPressed((count,x,y)->{
-            if(count==1&&back.getAsBoolean())gesture.setState(EventSequenceState.CLAIMED);
+            if(back.getAsBoolean())gesture.setState(EventSequenceState.CLAIMED);
         });
         widget.addController(gesture);
     }

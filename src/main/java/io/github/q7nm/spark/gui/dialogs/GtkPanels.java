@@ -95,6 +95,7 @@ public final class GtkPanels {
         private long operationGeneration;
         Runnable onDismiss=()->{};
         BooleanSupplier navigateBack=()->false;
+        BooleanSupplier mouseNavigateBack=()->navigateBack.getAsBoolean();
         Panel(String title,boolean settings,boolean compact) {
             this(title,settings,compact,false);
         }
@@ -174,7 +175,14 @@ public final class GtkPanels {
                 return false;
             });
             closeOnEscape(window,()->navigateBack.getAsBoolean());
-            mouseBack(window,()->!closed&&!busy&&navigateBack.getAsBoolean());
+            mouseBack(window,()->{
+                if(closed||busy)return false;
+                if(window instanceof org.gnome.adw.Window adw&&adw.getVisibleDialog()!=null)return false;
+                if(settingsSplit!=null&&settingsSplit.getCollapsed()&&settingsSplit.getShowContent()){
+                    settingsSplit.setShowContent(false);return true;
+                }
+                return mouseNavigateBack.getAsBoolean();
+            });
         }
         public void toast(String message){
             if(!closed&&settingsToasts!=null)settingsToasts.show(message);

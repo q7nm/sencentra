@@ -207,6 +207,11 @@ final class ChatSidebar {
         UiUpdates.tooltip(connection,count+" directly connected peers · TCP "+port);
     }
 
+    boolean canReturnFromArchive(){
+        return "ARCHIVE".equals(currentMode)&&"normal".equals(sections.getVisibleChildName())
+                &&"ARCHIVE".equals(pages.getVisibleChildName())&&back.getMapped()&&back.isSensitive();
+    }
+
     boolean nearBottom(){
         SidebarList list=lists.get(currentMode);
         return "normal".equals(sections.getVisibleChildName())&&list!=null&&list.nearBottom();

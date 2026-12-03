@@ -384,7 +384,7 @@ public final class GtkMainWindow {
         if(globalSearch.isOpen()){
             closeGlobalSearch();return true;
         }
-        if(mode==Mode.ARCHIVE){
+        if(sidebar.canReturnFromArchive()){
             switchMode(Mode.CHATS);return true;
         }
         return false;
@@ -475,6 +475,7 @@ public final class GtkMainWindow {
             focusComposer();
             return;
         }
+        var previousDrafts=drafts.previews();
         if (!Objects.equals(selected, row.peerId())) {
             if (!saveDraft()) return;
             stopTyping();
@@ -508,7 +509,7 @@ public final class GtkMainWindow {
         activity.requestTypingWork();
         historyView.reset();
         historyView.renderOperations(selected,List.of(),List.of());
-        refresh(SIDEBAR|HISTORY|PROFILE|OPERATIONS);
+        refresh(HISTORY|PROFILE|OPERATIONS|(previousDrafts.equals(drafts.previews())?0:SIDEBAR));
     }
 
     private void showLoadedChat(){
