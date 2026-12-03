@@ -212,7 +212,7 @@ final class ChatHistory {
         unreadBoundary=firstUnread;
         if(!force&&!newConversation&&!boundaryChanged&&sameLayout(history,lastHistory)){
             updateMetadata(history);
-        }else if(force||newConversation||boundaryChanged||!sameDisplay(history,lastHistory)){
+        }else{
             updateHistory(peer,history,force,boundaryChanged&&!newConversation);
             if(force)forceBottomPeer=null;
             lastPeer=peer;initialized=true;
@@ -379,28 +379,20 @@ final class ChatHistory {
         return true;
     }
 
-    private static boolean sameDisplay(List<ConversationMessage> a,List<ConversationMessage> b){
-        if(a.size()!=b.size())return false;
-        for(int i=0;i<a.size();i++)if(!sameDisplay(a.get(i),b.get(i)))return false;
-        return true;
-    }
-
-    private static boolean sameDisplay(ConversationMessage a,ConversationMessage b){
-        return sameContent(a,b)&&Objects.equals(a.status(),b.status())
-                &&Objects.equals(a.attachment(),b.attachment());
-    }
-
     private static boolean sameContent(ConversationMessage a,ConversationMessage b){
+        return sameStructure(a,b)&&Objects.equals(a.text(),b.text())&&a.revision()==b.revision();
+    }
+
+    private static boolean sameStructure(ConversationMessage a,ConversationMessage b){
         return a!=null&&b!=null&&Objects.equals(a.messageId(),b.messageId())
                 &&Objects.equals(a.peerId(),b.peerId())&&Objects.equals(a.sourceId(),b.sourceId())
-                &&Objects.equals(a.text(),b.text())&&a.createdAt()==b.createdAt()
-                &&a.outgoing()==b.outgoing()
-                &&Objects.equals(a.replyToMessageId(),b.replyToMessageId())&&a.revision()==b.revision()
+                &&a.createdAt()==b.createdAt()&&a.outgoing()==b.outgoing()
+                &&Objects.equals(a.replyToMessageId(),b.replyToMessageId())
                 &&a.forwarded()==b.forwarded();
     }
 
     private static boolean canReuse(ConversationMessage old,ConversationMessage next){
-        return sameContent(old,next)&&(old.attachment()==null&&next.attachment()==null
+        return sameStructure(old,next)&&(old.attachment()==null&&next.attachment()==null
                 ||old.attachment()!=null&&next.attachment()!=null
                 &&old.attachment().transferId().equals(next.attachment().transferId())
                 &&old.attachment().presentation()==next.attachment().presentation());

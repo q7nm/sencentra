@@ -51,12 +51,17 @@ final class MessageBubble {
     private final Label unreadDivider=new Label("Unread messages");
     private final Revealer unreadReveal=new Revealer();
     private ConversationMessage message;
+    private final ChatHistory.Actions actions;
+    private final Box meta=new Box(Orientation.HORIZONTAL,5);
+    private final Label time=new Label("");
     private final Box deliveryMark=new Box(Orientation.HORIZONTAL,0);
     private Label selectableText;
+    private Button readMore;
     final MessageMenu menu;
 
     MessageBubble(ConversationMessage message,AttachmentWidgets attachment,ChatHistory.Actions actions){
         this.message=message;
+        this.actions=actions;
         row.setHexpand(true);
         date.addCssClass("spark-chat-date");date.setHalign(Align.CENTER);date.setVisible(false);
         row.append(date);
@@ -86,25 +91,8 @@ final class MessageBubble {
             bubble.append(reference);
         }
         if(attachment!=null)bubble.append(attachment.info);
-        if(message.text()!=null&&!message.text().isEmpty()){
-            String full=message.text();
-            int end=MessageText.previewEnd(full);
-            Label text=label(end==full.length()?full:full.substring(0,end)+"…");
-            text.setMaxWidthChars(52);text.setSelectable(true);text.setXalign(0);
-            text.addCssClass("spark-message-text");
-            selectableText=text;
-            bubble.append(text);
-            if(end<full.length()){
-                var more=Button.withLabel("Read more");
-                more.addCssClass("flat");
-                more.addCssClass("accent");
-                more.setHalign(Align.START);
-                more.onClicked(()->{if(actions.available(this.message))showFullText(bubble,full);});
-                bubble.append(more);
-            }
-        }
-        Box meta=new Box(Orientation.HORIZONTAL,5);meta.setHalign(Align.END);
-        Label time=new Label((message.edited()?"edited · ":"")+TIME.format(at(message)));
+        meta.setHalign(Align.END);
+        updateTime();
         time.addCssClass("dim-label");time.addCssClass("spark-message-meta");meta.append(time);
         if(message.outgoing()){
             deliveryMark.setValign(Align.CENTER);
@@ -113,6 +101,7 @@ final class MessageBubble {
             renderDeliveryStatus();
         }
         bubble.append(meta);
+        renderText();
         Box line=new Box(Orientation.VERTICAL,0);
         line.setHexpand(true);line.setHalign(Align.FILL);line.setCanTarget(true);
         line.append(bubble);row.append(line);
@@ -128,7 +117,7 @@ final class MessageBubble {
         line.addController(replyGesture);
         menu=new MessageMenu(line,bubble,()->actions.available(this.message),items->{
             items.add(REPLY,"Reply",()->actions.reply(this.message));
-            if(this.message.text()!=null&&!this.message.text().isEmpty())
+            if(hasText(this.message))
                 items.add(COPY,"Copy text",()->bubble.getClipboard().setText(this.message.text()));
             if(this.message.outgoing())items.add(EDIT,attachment==null?"Edit":"Edit caption",()->actions.edit(this.message));
             if(attachment==null){
@@ -141,12 +130,56 @@ final class MessageBubble {
     }
 
     void update(ConversationMessage next){
-        String previousStatus=message.status();
+        ConversationMessage previous=message;
         message=next;
-        if(message.outgoing()&&!Objects.equals(previousStatus,message.status())){
-            renderDeliveryStatus();
-            if("EXPIRED".equals(previousStatus)!="EXPIRED".equals(message.status()))menu.dispose();
+        if(!Objects.equals(previous.text(),next.text()))renderText();
+        if(previous.edited()!=next.edited())updateTime();
+        if(next.outgoing()&&!Objects.equals(previous.status(),next.status()))renderDeliveryStatus();
+        if(hasText(previous)!=hasText(next)
+                ||"EXPIRED".equals(previous.status())!="EXPIRED".equals(next.status()))menu.dispose();
+    }
+
+    private static boolean hasText(ConversationMessage value){
+        return value.text()!=null&&!value.text().isEmpty();
+    }
+
+    private void renderText(){
+        if(!hasText(message)){
+            if(selectableText!=null){
+                UiUpdates.text(selectableText,"");
+                UiUpdates.visible(selectableText,false);
+            }
+            if(readMore!=null)UiUpdates.visible(readMore,false);
+            return;
         }
+        String full=message.text();
+        int end=MessageText.previewEnd(full);
+        boolean truncated=end<full.length();
+        String preview=truncated?full.substring(0,end)+"…":full;
+        if(selectableText==null){
+            selectableText=label(preview);
+            selectableText.setMaxWidthChars(52);
+            selectableText.setSelectable(true);
+            selectableText.setXalign(0);
+            selectableText.addCssClass("spark-message-text");
+            bubble.insertChildAfter(selectableText,meta.getPrevSibling());
+        }else UiUpdates.text(selectableText,preview);
+        UiUpdates.visible(selectableText,true);
+        if(truncated&&readMore==null){
+            readMore=Button.withLabel("Read more");
+            readMore.addCssClass("flat");
+            readMore.addCssClass("accent");
+            readMore.setHalign(Align.START);
+            readMore.onClicked(()->{
+                if(hasText(message)&&actions.available(message))showFullText(bubble,message.text());
+            });
+            bubble.insertChildAfter(readMore,selectableText);
+        }
+        if(readMore!=null)UiUpdates.visible(readMore,truncated);
+    }
+
+    private void updateTime(){
+        UiUpdates.text(time,(message.edited()?"edited · ":"")+TIME.format(at(message)));
     }
 
     private void renderDeliveryStatus(){
