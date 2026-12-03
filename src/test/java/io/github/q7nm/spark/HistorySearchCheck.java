@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Locale;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -232,6 +233,19 @@ public final class HistorySearchCheck {
                 all.subList(0,50).stream().map(MessageStorage.ConversationRow::peerId).toList()),"Conversation prefix ordering");
         try{storage.findConversations(LOCAL,501,0);throw new AssertionError("Paged API lost limit");}
         catch(IllegalArgumentException expected) {}
+        String pinned=String.format(Locale.ROOT,"%064x",1);
+        String draft=String.format(Locale.ROOT,"%064x",2);
+        String archived=String.format(Locale.ROOT,"%064x",3);
+        storage.setConversationState(LOCAL,pinned,MessageStorage.ConversationState.PINNED);
+        storage.setConversationState(LOCAL,archived,MessageStorage.ConversationState.ARCHIVED);
+        var prioritized=storage.findConversationsPrefix(LOCAL,2,false,Set.of(draft,archived));
+        check(prioritized.size()==2&&prioritized.get(0).peerId().equals(pinned)
+                &&prioritized.get(1).peerId().equals(draft),"Pinned and draft priority before prefix limit");
+        check(storage.findConversationsPrefix(LOCAL,2,true,Set.of(draft,archived)).stream()
+                .map(MessageStorage.ConversationRow::peerId).toList().equals(List.of(archived)),
+                "Draft priority must preserve archive scope");
+        check(storage.findConversationsPrefix(LOCAL,2,false).get(1).peerId().equals(first.getFirst().peerId()),
+                "Normal conversation order unchanged");
     }
 
     private static String insert(MessageStorage storage,HistoryEncryptionService crypto,
