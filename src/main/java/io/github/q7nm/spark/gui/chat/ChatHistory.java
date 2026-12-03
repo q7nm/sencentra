@@ -72,7 +72,7 @@ final class ChatHistory {
     private static final int MAX_RESTORE_FRAMES=60;
     private ScrollRestore pendingRestore;
     private int restoreTick;
-    private boolean initialized;
+    private boolean initialized,historyNavigation;
     private String forceBottomPeer,jumpMessage;
     private String lastPeer,unreadBoundary;
     private List<ConversationMessage> lastHistory=List.of();
@@ -167,7 +167,7 @@ final class ChatHistory {
     void latestAction(Runnable action){latest.onClicked(action::run);}
     boolean nearTop(){
         var value=historyScroll.getVadjustment();
-        return historyScroll.getMapped()&&value.getPageSize()>0&&value.getValue()-value.getLower()<=160;
+        return historyNavigation&&historyScroll.getMapped()&&value.getPageSize()>0&&value.getValue()-value.getLower()<=160;
     }
     boolean nearBottom(){
         var value=historyScroll.getVadjustment();
@@ -232,21 +232,25 @@ final class ChatHistory {
         cancelRestore();
         clearPhotos();
         clearMessages();
-        initialized=false;lastHistory=List.of();lastReferences=Map.of();forceBottomPeer=null;jumpMessage=null;unreadBoundary=null;
+        initialized=false;historyNavigation=false;lastHistory=List.of();lastReferences=Map.of();forceBottomPeer=null;jumpMessage=null;unreadBoundary=null;
         UiUpdates.visible(latest,false);
         UiUpdates.visible(empty,false);
     }
 
-    boolean followingLatest(String peer){return peer!=null&&peer.equals(forceBottomPeer);}
+    boolean followingLatest(String peer){
+        return peer!=null&&(peer.equals(forceBottomPeer)||ready(peer)&&!historyNavigation);
+    }
 
     void followNextRender(String peer) {
         cancelRestore();
+        historyNavigation=false;
         forceBottomPeer=peer;
         jumpMessage=null;
     }
 
     void jumpOnNextRender(String message){
         cancelRestore();
+        historyNavigation=true;
         jumpMessage=message;
         forceBottomPeer=null;
     }
@@ -289,7 +293,7 @@ final class ChatHistory {
         var adjustment=historyScroll.getVadjustment();
         ScrollRestore prior=newConversation?null:pendingRestore;
         double position=prior!=null?prior.fallback:adjustment.getValue();
-        boolean bottom=force||(!preserve&&(newConversation||(prior!=null?prior.bottom:
+        boolean bottom=force||(!preserve&&(newConversation||!historyNavigation||(prior!=null?prior.bottom:
                 adjustment.getUpper()-adjustment.getPageSize()-position<=24)));
         String anchor=null;
         double anchorDelta=0;
@@ -315,7 +319,6 @@ final class ChatHistory {
                 }
             }
         }
-        if(newConversation&&!force&&jumpMessage==null&&firstUnread!=null)jumpMessage=firstUnread;
         if(layout){
             stopRestore();
             pendingRestore=new ScrollRestore(anchor,anchorDelta,center,bottom,newConversation?0.0:position);
@@ -496,6 +499,7 @@ final class ChatHistory {
     }
 
     private void userScroll(){
+        historyNavigation=true;
         cancelRestore();
         forceBottomPeer=null;
         jumpMessage=null;
@@ -531,6 +535,10 @@ final class ChatHistory {
                 return false;
             }
             if(++request.frames>MAX_RESTORE_FRAMES){
+                if(request.bottom){
+                    var value=historyScroll.getVadjustment();
+                    value.setValue(Math.max(value.getLower(),value.getUpper()-value.getPageSize()));
+                }
                 pendingRestore=null;restoreTick=0;
                 return false;
             }
