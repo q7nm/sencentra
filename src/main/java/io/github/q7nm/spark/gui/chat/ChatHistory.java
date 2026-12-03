@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class ChatHistory {
     interface Actions extends AttachmentWidgets.Actions {
+        void restoreFocus();
         void retry(ConversationMessage message);
         void delete(ConversationMessage message);
         void jumpToReply(ConversationMessage message);

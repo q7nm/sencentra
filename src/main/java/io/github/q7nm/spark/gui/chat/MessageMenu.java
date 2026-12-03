@@ -18,6 +18,7 @@ import org.gnome.gtk.PositionType;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.Widget;
 import java.lang.foreign.Arena;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
@@ -30,17 +31,20 @@ final class MessageMenu {
     private final Box popupAnchor;
     private final BooleanSupplier available;
     private final Consumer<Items> populate;
+    private final Runnable returnFocus;
     private Popover active;
+    private Widget keyboardFocus;
 
-    MessageMenu(Box anchor,Box popupAnchor,BooleanSupplier available,Consumer<Items> populate){
+    MessageMenu(Box anchor,Box popupAnchor,BooleanSupplier available,Runnable returnFocus,Consumer<Items> populate){
         this.anchor=anchor;this.popupAnchor=popupAnchor;this.available=available;this.populate=populate;
+        this.returnFocus=returnFocus;
         anchor.setFocusable(true);
         GestureClick click=new GestureClick();
         click.setButton(3);click.setPropagationPhase(PropagationPhase.CAPTURE);
         click.onPressed((count,x,y)->{
             if(!available.getAsBoolean())return;
             click.setState(EventSequenceState.CLAIMED);
-            openAt((int)Math.floor(x),(int)Math.floor(y));
+            openAt((int)Math.floor(x),(int)Math.floor(y),false);
         });
         anchor.addController(click);
         EventControllerKey keys=new EventControllerKey();
@@ -48,24 +52,26 @@ final class MessageMenu {
         keys.onKeyPressed((key,code,modifiers)->{
             if(key!=0xff67 && !(key==0xffc7 && modifiers.contains(ModifierType.SHIFT_MASK)))return false;
             if(!available.getAsBoolean())return false;
-            open();return true;
+            open(true);return true;
         });
         anchor.addController(keys);
         anchor.onUnmap(this::dispose);
     }
 
-    void open(){
+    void open(){open(false);}
+
+    private void open(boolean keyboard){
         try(var arena=Arena.ofConfined()){
             var bounds=new Rect(arena);
             if(popupAnchor.computeBounds(anchor,bounds)){
-                openAt((int)(bounds.getX()+bounds.getWidth()/2),(int)(bounds.getY()+bounds.getHeight()));
+                openAt((int)(bounds.getX()+bounds.getWidth()/2),(int)(bounds.getY()+bounds.getHeight()),keyboard);
                 return;
             }
         }
-        openAt(anchor.getWidth()/2,anchor.getHeight()/2);
+        openAt(anchor.getWidth()/2,anchor.getHeight()/2,keyboard);
     }
 
-    private void openAt(int x,int y){
+    private void openAt(int x,int y,boolean keyboard){
         if(active!=null||!available.getAsBoolean())return;
         Popover popup=new Popover();
         popup.setHasArrow(false);
@@ -81,20 +87,26 @@ final class MessageMenu {
             if(title.startsWith("Delete")||title.startsWith("Reject")||title.startsWith("Cancel transfer"))
                 button.addCssClass("destructive-action");
             button.onClicked(()->{
-                dispose();
+                dismiss();
                 if(available.getAsBoolean())action.run();
             });
             items.append(button);
         });
         if(items.getFirstChild()==null)return;
         var root=anchor.getRoot();
-        if(root!=null)root.setFocus(anchor);
+        keyboardFocus=keyboard&&root!=null?root.getFocus():null;
         active=popup;
         popup.setChild(items);
+        EventControllerKey closeKeys=new EventControllerKey();
+        closeKeys.setPropagationPhase(PropagationPhase.CAPTURE);
+        closeKeys.onKeyPressed((key,code,modifiers)->key==0xff1b&&dismiss());
+        popup.addController(closeKeys);
         popup.onClosed(()->{
             if(active==popup){
                 active=null;
-                detach(popup);
+                restoreFocus();
+                keyboardFocus=null;
+                if(popup.getParent()!=null)popup.unparent();
             }
         });
         try{
@@ -124,24 +136,36 @@ final class MessageMenu {
     boolean isOpen(){return active!=null;}
 
     boolean dismiss(){
-        if(active==null)return false;
-        active.popdown();return true;
+        Popover popup=active;
+        if(popup==null)return false;
+        restoreFocus();
+        popup.popdown();
+        return true;
     }
 
     void dispose(){
         Popover popup=active;
         if(popup==null)return;
         active=null;
+        keyboardFocus=null;
         popup.popdown();
-        detach(popup);
+        if(popup.getParent()!=null)popup.unparent();
     }
 
-    private void detach(Popover popup){
-        if(popup.getParent()!=null)popup.unparent();
+    private void restoreFocus(){
         if(!anchor.getMapped()||!anchor.isSensitive())return;
         var root=anchor.getRoot();
         if(root==null)return;
         Widget focus=root.getFocus();
-        if(focus==null||focus.isAncestor(anchor))root.setFocus(anchor);
+        if(focus!=null&&!focus.equals(anchor)&&!focus.isAncestor(anchor))return;
+        Widget previous=keyboardFocus;
+        if(previous!=null&&previous.getMapped()&&previous.isSensitive()
+                &&Objects.equals(previous.getRoot(),root)){
+            root.setFocus(previous);
+            return;
+        }
+        returnFocus.run();
+        focus=root.getFocus();
+        if(focus!=null&&(focus.equals(anchor)||focus.isAncestor(anchor)))root.setFocus(null);
     }
 }

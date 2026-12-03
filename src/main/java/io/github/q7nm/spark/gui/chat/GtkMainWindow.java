@@ -99,6 +99,7 @@ public final class GtkMainWindow {
     private final ChatHistory historyView;
     private final ToastFeedback toasts = new ToastFeedback();
     private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
+        public void restoreFocus(){restoreComposerFocus();}
         public boolean available(ConversationMessage message) { return current(message) && !choosingFile && !confirmationOpen && !panels.isOpen() && !closed.get(); }
         public void reply(ConversationMessage message) { chooseReply(message); }
         public void edit(ConversationMessage message) { chooseEdit(message); }

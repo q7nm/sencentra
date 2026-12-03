@@ -124,7 +124,7 @@ final class MessageBubble {
             }
         });
         line.addController(replyGesture);
-        menu=new MessageMenu(line,bubble,()->actions.available(this.message),items->{
+        menu=new MessageMenu(line,bubble,()->actions.available(this.message),actions::restoreFocus,items->{
             items.add(REPLY,"Reply",()->actions.reply(this.message));
             if(hasText(this.message))
                 items.add(COPY,"Copy text",()->bubble.getClipboard().setText(this.message.text()));
