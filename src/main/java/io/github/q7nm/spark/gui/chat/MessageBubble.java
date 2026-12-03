@@ -21,6 +21,8 @@ import org.gnome.graphene.Rect;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
+import org.gnome.gdk.ButtonEvent;
+import org.gnome.gtk.EventControllerLegacy;
 import org.gnome.gtk.EventSequenceState;
 import org.gnome.gtk.GestureClick;
 import org.gnome.gtk.Label;
@@ -168,6 +170,11 @@ final class MessageBubble {
             selectableText.setMaxWidthChars(52);
             selectableText.setSelectable(true);
             selectableText.setXalign(0);
+            var selectionEvents=new EventControllerLegacy();
+            selectionEvents.setPropagationPhase(PropagationPhase.CAPTURE);
+            selectionEvents.onEvent(event->event instanceof ButtonEvent button
+                    &&button.getButton()!=1);
+            selectableText.addController(selectionEvents);
             selectableText.addCssClass("spark-message-text");
             bubble.insertChildAfter(selectableText,meta.getPrevSibling());
         }else UiUpdates.text(selectableText,preview);

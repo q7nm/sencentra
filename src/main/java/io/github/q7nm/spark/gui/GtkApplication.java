@@ -92,6 +92,7 @@ public final class GtkApplication {
                 }
                 ThemeStyle.apply(initialTheme);
                 ApplicationWindow window = new ApplicationWindow(application);
+                window.getSettings().setProperty("gtk-label-select-on-focus",false);
                 active[0] = window;
                 String iconName = ApplicationIcon.resolve(window);
                 Window.setDefaultIconName(iconName);
