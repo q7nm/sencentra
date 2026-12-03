@@ -7,8 +7,6 @@ import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState;
-import org.gnome.adw.ActionRow;
-import org.gnome.adw.PreferencesGroup;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -51,8 +49,8 @@ final class ChatSettingsDialog {
         Box identity=section("Identity");
         FormFields.append(identity,ProfileIdentityView.nodeIdRow(peer));
         ChatSettingsNavigation navigation=new ChatSettingsNavigation(panel,runtime,worker,peer);
-        PreferencesGroup routeCard=actionSection("Connection");
-        action(routeCard,SparkIcons.Kind.RELAY,"Connection route",false,true,navigation::openRoute);
+        Box routeCard=section("Connection");
+        action(routeCard,SparkIcons.Kind.RELAY,"Connection route",false,navigation::openRoute);
 
         Box contact=section("Contact");
         Entry nickname=FormFields.entry(contact,"Local nickname",entry.nickname(),"Optional nickname",64);
@@ -64,7 +62,7 @@ final class ChatSettingsDialog {
         save.addCssClass("suggested-action");save.setHalign(Align.END);
         save.onClicked(()->save(nickname,host,port));panel.body.append(save);
 
-        PreferencesGroup conversation=actionSection("Conversation");
+        Box conversation=section("Conversation");
         action(conversation,SparkIcons.Kind.BELL,view.muted()?"Unmute notifications":"Mute notifications",false,()->
                 panel.run(()->{runtime.getNotificationService().setMuted(peer,!view.muted());return null;},ignored->done()));
         action(conversation,SparkIcons.Kind.PIN,view.state()==ConversationState.PINNED?"Unpin chat":"Pin chat",false,()->
@@ -74,7 +72,7 @@ final class ChatSettingsDialog {
                 panel.stage(()->runtime.getChatService().setConversationState(peer,
                         view.state()==ConversationState.ARCHIVED?ConversationState.NORMAL:ConversationState.ARCHIVED),ignored->done()));
 
-        PreferencesGroup danger=actionSection("Privacy and history");
+        Box danger=section("Privacy and history");
         action(danger,SparkIcons.Kind.PRIVACY,view.blocked()?"Unblock":"Block…",!view.blocked(),()->ask(
                 view.blocked()?"Unblock this peer?":"Block messages from this peer?",
                 view.blocked()?"Unblock":"Block",()->panel.run(()->{runtime.setBlocked(peer,!view.blocked());return null;},ignored->done())));
@@ -101,27 +99,15 @@ final class ChatSettingsDialog {
         Box card=FormFields.card();panel.body.append(card);return card;
     }
 
-    private PreferencesGroup actionSection(String title){
-        var group=new PreferencesGroup();
-        group.setTitle(title);
-        panel.body.append(group);
-        return group;
-    }
-
-    private void action(PreferencesGroup group,SparkIcons.Kind icon,String title,boolean destructive,Runnable operation){
-        action(group,icon,title,destructive,false,operation);
-    }
-
-    private void action(PreferencesGroup group,SparkIcons.Kind icon,String title,boolean destructive,boolean navigation,Runnable operation){
-        var row=new ActionRow();
-        row.setUseMarkup(false);
-        row.setTitle(title);
-        row.setActivatable(true);
-        if(destructive)row.addCssClass("destructive-action");
-        row.addPrefix(SparkIcons.create(icon));
-        if(navigation)row.addSuffix(SparkIcons.create(SparkIcons.Kind.RIGHT));
-        row.onActivated(()->{if(!panel.closed&&!panel.busy)operation.run();});
-        group.add(row);
+    private void action(Box card,SparkIcons.Kind icon,String title,boolean destructive,Runnable operation){
+        Button button=new Button();button.addCssClass("spark-chat-action");button.addCssClass("spark-chat-setting-action");
+        if(destructive)button.addCssClass("destructive-action");
+        Box line=new Box(Orientation.HORIZONTAL,10);
+        line.append(SparkIcons.create(icon));Label name=label(title);name.setHexpand(true);line.append(name);
+        line.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
+        button.setChild(line);
+        button.onClicked(()->{if(!panel.closed&&!panel.busy)operation.run();});
+        FormFields.append(card,button);
     }
 
     private void save(Entry nickname,Entry host,Entry port){
