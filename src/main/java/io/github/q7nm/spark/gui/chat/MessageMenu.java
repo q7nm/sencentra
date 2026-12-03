@@ -5,7 +5,18 @@ import org.gnome.gdk.Rectangle;
 import org.gnome.graphene.Rect;
 
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.EventSequenceState;
+import org.gnome.gtk.GestureClick;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Popover;
+import org.gnome.gtk.PositionType;
+import org.gnome.gtk.PropagationPhase;
+import java.lang.foreign.Arena;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
@@ -43,7 +54,7 @@ final class MessageMenu {
     }
 
     void open(){
-        try(var arena=java.lang.foreign.Arena.ofConfined()){
+        try(var arena=Arena.ofConfined()){
             var bounds=new Rect(arena);
             if(popupAnchor.computeBounds(anchor,bounds)){
                 openAt((int)(bounds.getX()+bounds.getWidth()/2),(int)(bounds.getY()+bounds.getHeight()));
@@ -75,6 +86,7 @@ final class MessageMenu {
             items.append(button);
         });
         if(items.getFirstChild()==null)return;
+        anchor.grabFocus();
         active=popup;
         popup.setChild(items);
         popup.onClosed(()->{
@@ -95,7 +107,7 @@ final class MessageMenu {
     }
 
     private void pointAt(Popover popup,int x,int y){
-        try(var arena=java.lang.foreign.Arena.ofConfined()){
+        try(var arena=Arena.ofConfined()){
             var bounds=new Rect(arena);
             if(!popupAnchor.computeBounds(anchor,bounds))return;
             int localX=(int)Math.floor(x-bounds.getX());

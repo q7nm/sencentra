@@ -34,6 +34,8 @@ import org.gnome.gtk.TextView;
 import org.gnome.gtk.Widget;
 import org.gnome.gtk.WrapMode;
 import org.gnome.pango.EllipsizeMode;
+import org.gnome.pango.Pango;
+import org.javagi.base.Out;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -109,10 +111,15 @@ final class MessageBubble {
         replyGesture.setButton(1);
         replyGesture.setPropagationPhase(PropagationPhase.CAPTURE);
         replyGesture.onPressed((count,x,y)->{
-            if(count!=2||!actions.available(this.message)||overReplyExcludedWidget(line,line,x,y))return;
-            replyGesture.setState(EventSequenceState.CLAIMED);
-            clearSelection();
-            actions.reply(this.message);
+            if(overReplyExcludedWidget(line,line,x,y))return;
+            if(count==2&&actions.available(this.message)){
+                replyGesture.setState(EventSequenceState.CLAIMED);
+                clearSelection();
+                actions.reply(this.message);
+            }else if(overLabel(line,x,y)){
+                replyGesture.setState(EventSequenceState.CLAIMED);
+                clearSelection();
+            }
         });
         line.addController(replyGesture);
         menu=new MessageMenu(line,bubble,()->actions.available(this.message),items->{
@@ -234,17 +241,38 @@ final class MessageBubble {
 
     private boolean overReplyExcludedWidget(Widget node,Box line,double x,double y){
         if(!node.getVisible()||!node.getMapped())return false;
-        if(node instanceof Button||Objects.equals(node,selectableText)){
-            try(var arena=Arena.ofConfined()){
-                var bounds=new Rect(arena);
-                return node.computeBounds(line,bounds)
-                        &&x>=bounds.getX()&&y>=bounds.getY()
-                        &&x<bounds.getX()+bounds.getWidth()&&y<bounds.getY()+bounds.getHeight();
-            }
-        }
+        if(Objects.equals(node,selectableText))return overText(line,x,y);
+        if(node instanceof Button)return contains(node,line,x,y);
         for(Widget child=node.getFirstChild();child!=null;child=child.getNextSibling())
             if(overReplyExcludedWidget(child,line,x,y))return true;
         return false;
+    }
+
+    private boolean overLabel(Box line,double x,double y){
+        return selectableText!=null&&selectableText.getVisible()&&selectableText.getMapped()
+                &&contains(selectableText,line,x,y);
+    }
+
+    private boolean overText(Box line,double x,double y){
+        if(!overLabel(line,x,y))return false;
+        try(var arena=Arena.ofConfined()){
+            var bounds=new Rect(arena);
+            if(!selectableText.computeBounds(line,bounds))return false;
+            var offsetX=new Out<Integer>();
+            var offsetY=new Out<Integer>();
+            selectableText.getLayoutOffsets(offsetX,offsetY);
+            int px=(int)Math.floor((x-bounds.getX()-offsetX.get())*Pango.SCALE);
+            int py=(int)Math.floor((y-bounds.getY()-offsetY.get())*Pango.SCALE);
+            return selectableText.getLayout().xyToIndex(px,py,new Out<Integer>(),new Out<Integer>());
+        }
+    }
+
+    private static boolean contains(Widget node,Box line,double x,double y){
+        try(var arena=Arena.ofConfined()){
+            var bounds=new Rect(arena);
+            return node.computeBounds(line,bounds)&&x>=bounds.getX()&&y>=bounds.getY()
+                    &&x<bounds.getX()+bounds.getWidth()&&y<bounds.getY()+bounds.getHeight();
+        }
     }
 
     private static ZonedDateTime at(ConversationMessage item){
