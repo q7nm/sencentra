@@ -6,11 +6,26 @@ import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.peer.DirectoryEntry;
-import org.gnome.gtk.*;
+import org.gnome.adw.ExpanderRow;
+import org.gnome.adw.PreferencesGroup;
+import org.gnome.adw.PreferencesRow;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Stack;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
-import static io.github.q7nm.spark.gui.widgets.GtkWidgets.*;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.button;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 
 final class AddContactDialog {
     private final GtkPanels.Panel panel;
@@ -43,9 +58,10 @@ final class AddContactDialog {
         body.append(preview.widget());
         body.append(identity);
 
-        Box advanced=new Box(Orientation.VERTICAL,4);
-        Box connection=FormFields.card();
-        connection.setMarginTop(8);
+        var options=new ExpanderRow();
+        options.setUseMarkup(false);
+        options.setTitle("Advanced connection settings");
+        options.setExpanded(false);
         Box addressRow=new Box(Orientation.HORIZONTAL,10);
         Box addressField=new Box(Orientation.VERTICAL,4);
         addressField.setHexpand(true);
@@ -58,27 +74,15 @@ final class AddContactDialog {
         port.setWidthChars(5);port.setMaxWidthChars(5);port.setHexpand(false);
         portField.append(portLabel);portField.append(port);
         addressRow.append(addressField);addressRow.append(portField);
-        FormFields.append(connection,addressRow);
-        advanced.append(connection);
-        Revealer reveal=new Revealer();
-        reveal.setChild(advanced);reveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-
-        Button options=new Button();options.addCssClass("flat");
-        Box optionRow=new Box(Orientation.HORIZONTAL,8);
-        Label optionTitle=label("Advanced connection settings");
-        optionTitle.setHexpand(true);
-        optionRow.append(optionTitle);
-        Label arrow=label("›");
-        optionRow.append(arrow);options.setChild(optionRow);
-        Consumer<Boolean> expand=expanded->{
-            boolean open=Boolean.TRUE.equals(expanded);
-            reveal.setRevealChild(open);
-            arrow.setText(open?"⌄":"›");
-            optionTitle.setText(open?"Hide connection settings":"Advanced connection settings");
-        };
-        options.onClicked(()->expand.accept(!reveal.getRevealChild()));
-        Box extra=new Box(Orientation.VERTICAL,0);
-        extra.append(options);extra.append(reveal);
+        addressRow.setMarginStart(16);addressRow.setMarginEnd(16);
+        addressRow.setMarginTop(12);addressRow.setMarginBottom(12);
+        var connection=new PreferencesRow();
+        connection.setActivatable(false);
+        connection.setSelectable(false);
+        connection.setChild(addressRow);
+        options.addRow(connection);
+        var extra=new PreferencesGroup();
+        extra.add(options);
         body.append(extra);
 
         Label error=label("");
@@ -102,7 +106,7 @@ final class AddContactDialog {
             }
             Integer number=null;
             if(address.isEmpty()&&!portText.isEmpty()){
-                expand.accept(true);
+                options.setExpanded(true);
                 invalid(error,host,"Enter an address when specifying a port.");return;
             }
             if(!address.isEmpty()){
@@ -112,7 +116,7 @@ final class AddContactDialog {
                     number=portText.isEmpty()?NetworkLimits.DEFAULT_PORT:Integer.valueOf(portText);
                     if(number<1||number>65535)throw new IllegalArgumentException();
                 } catch(IllegalArgumentException failure){
-                    expand.accept(true);
+                    options.setExpanded(true);
                     invalid(error,port,"Enter a valid address and port (1–65535).");return;
                 }
             }
@@ -128,13 +132,13 @@ final class AddContactDialog {
             },entry->{
                 panel.onDismiss=()->{};
                 panel.close();
-                saved.accept(java.util.Objects.requireNonNull(entry));
+                saved.accept(Objects.requireNonNull(entry));
             });
             if(preview.isKnown(node))save.run();
             else confirm(panel.window,"This Node ID has not been discovered yet. It may be offline or incorrect. Add it anyway?","Add contact",save);
         };
         add.onClicked(submit::run);
-        for(Entry input:java.util.List.of(id,name,host,port)){
+        for(Entry input:List.of(id,name,host,port)){
             input.onActivate(submit::run);
             input.onChanged(()->error.setVisible(false));
         }
