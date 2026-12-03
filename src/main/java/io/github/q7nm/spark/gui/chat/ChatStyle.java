@@ -38,6 +38,10 @@ final class ChatStyle {
                     background-color: alpha(currentColor, 0.15);
                 }
                 .spark-chat-history { background-color: alpha(currentColor, 0.035); }
+                .spark-history-list, .spark-history-list > row {
+                    background-color: transparent; padding: 0; margin: 0; min-height: 0;
+                    box-shadow: none; border: none;
+                }
                 .spark-message {
                     padding: 9px 12px; border-radius: 14px;
                     background-color: alpha(currentColor, 0.075);

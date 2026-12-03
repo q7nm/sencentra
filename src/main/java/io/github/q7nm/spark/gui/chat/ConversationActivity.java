@@ -7,6 +7,8 @@ import org.gnome.glib.GLib;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Widget;
+import org.gnome.graphene.Rect;
 import java.lang.foreign.Arena;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -64,7 +66,7 @@ final class ConversationActivity {
         runtime.getNotificationService().setFocusedPeer(null);
     }
     void tick(String selected, boolean active, boolean currentPage,
-              ScrolledWindow historyScroll,Box content,List<ConversationMessage> history,Map<String,Box> messageWidgets) {
+              ScrolledWindow historyScroll,Widget content,List<ConversationMessage> history,Map<String,Box> messageWidgets) {
         conversationIntent.set(active ? selected : null);
         if (selected != null && System.nanoTime() - nextProfilePoll >= 0) {
             nextProfilePoll = System.nanoTime() + 5_000_000_000L;
@@ -86,10 +88,9 @@ final class ConversationActivity {
         }
         var visible=new HashSet<String>();
         try(Arena arena=Arena.ofConfined()) {
-            var bounds=new org.gnome.graphene.Rect(arena);
-            double height=adjustment.getPageSize(),top=adjustment.getValue()-adjustment.getLower();
-            var horizontalAdjustment=historyScroll.getHadjustment();
-            double width=horizontalAdjustment.getPageSize(),left=horizontalAdjustment.getValue()-horizontalAdjustment.getLower();
+            var bounds=new Rect(arena);
+            double height=content.getHeight(),top=0;
+            double width=content.getWidth(),left=0;
             for(var message:history){
                 if(!message.unread()||message.outgoing())continue;
                 var widget=messageWidgets.get(message.messageId());
