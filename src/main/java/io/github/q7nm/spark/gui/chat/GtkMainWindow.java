@@ -9,11 +9,6 @@ import io.github.q7nm.spark.gui.notifications.DesktopNotifications;
 
 import io.github.q7nm.spark.app.AppEvent;
 import io.github.q7nm.spark.app.FileOperations;
-import io.github.q7nm.spark.files.image.ImageCompression;
-import io.github.q7nm.spark.messaging.model.FileAttachment;
-import org.gnome.gtk.FileDialog;
-import java.nio.file.Path;
-import java.net.URI;
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.messaging.model.HistoryWindow;
@@ -26,7 +21,6 @@ import org.gnome.gtk.TextIter;
 import java.lang.foreign.Arena;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
-import java.util.Map;
 import org.gnome.adw.ToolbarView;
 import io.github.q7nm.spark.gui.widgets.ToastFeedback;
 import org.gnome.adw.ApplicationWindow;
@@ -77,7 +71,7 @@ public final class GtkMainWindow {
     private final HeaderBar header;
     private final GtkApplication.Session session;
     private final NodeRuntime runtime;
-    private final ExecutorService commands,queries,media;
+    private final ExecutorService commands,queries;
     private final GtkPanels panels;
     private final DesktopNotifications notifications;
     private final ConversationActivity activity;
@@ -99,12 +93,12 @@ public final class GtkMainWindow {
     private final ToastFeedback toasts = new ToastFeedback();
     private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
         public void restoreFocus(){restoreComposerFocus();}
-        public boolean available(ConversationMessage message) { return current(message) && !choosingFile && !confirmationOpen && !panels.isOpen() && !closed.get(); }
+        public boolean available(ConversationMessage message) { return current(message) && !attachments.busy() && !confirmationOpen && !panels.isOpen() && !closed.get(); }
         public void reply(ConversationMessage message) { chooseReply(message); }
         public void edit(ConversationMessage message) { chooseEdit(message); }
         public void forward(ConversationMessage message) { panels.forward(message); }
-        public void preview(ConversationMessage message) { panels.preview(message,()->chooseExport(message)); }
-        public void export(ConversationMessage message) { chooseExport(message); }
+        public void preview(ConversationMessage message) { panels.preview(message,()->attachments.chooseExport(message)); }
+        public void export(ConversationMessage message) { attachments.chooseExport(message); }
         public void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.fileAction(operation,text); }
         public void confirmFile(String prompt,Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.confirmFile(prompt,operation,text); }
         public void delete(ConversationMessage message) { chooseDelete(message); }
@@ -125,8 +119,7 @@ public final class GtkMainWindow {
     private final ChatComposer chatComposer=new ChatComposer();
     private final TextView composer=chatComposer.field;
     private final Button send=chatComposer.send,sendFile=chatComposer.attach,cancelContext=chatComposer.cancel;
-    private boolean choosingFile;
-    private long attachmentPreparation;
+    private final ChatAttachments attachments;
     private final Label peerProfileStatus=chatHeader.status;
     private final Label typing=chatHeader.typing;
     private final Label actionStatus = new Label("");
@@ -164,14 +157,28 @@ public final class GtkMainWindow {
         this.snapshotLoader=new ChatSnapshotLoader(runtime,session.nodeId());
         this.commands=workers.commands();
         this.queries=workers.queries();
-        this.media=workers.media();
+        this.attachments=new ChatAttachments(window,runtime,workers.media(),closed,composer,new ChatAttachments.Host(){
+            public boolean canAttach(){return GtkMainWindow.this.canAttach();}
+            public String peer(){return selected;}
+            public String replyId(){return replyId;}
+            public String caption(){return composeText();}
+            public boolean current(ConversationMessage message){return GtkMainWindow.this.current(message);}
+            public boolean actionPending(){return actionPending;}
+            public void changed(){updateComposer();}
+            public void error(String message){showActionError(message);}
+            public void restoreFocus(){restoreComposerFocus();}
+            public void queue(String peer,Supplier<? extends CompletionStage<?>> enqueue){queueAttachment(peer,enqueue);}
+            public void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String message){
+                GtkMainWindow.this.fileAction(operation,message);
+            }
+        });
         this.chatRoute = new ChatRouteIndicator(runtime, workers.observations(), closed, chatHeader.connection, sidebar);
         this.panels = new GtkPanels(window, runtime, commands, workers.dialogs(), this::refresh);
         this.globalSearch = new GlobalSearchPage(window,runtime,workers.search(),closed,this::closeGlobalSearch,
-                this::jumpTo,row->select(row),()->!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen());
+                this::jumpTo,row->select(row),()->!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen());
         this.localSearch=new GlobalSearchPage(window,runtime,workers.search(),closed,this::closeLocalSearch,
                 target->{closeLocalSearch();jumpTo(target);},row->{},
-                ()->!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen(),true);
+                ()->!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen(),true);
         this.notifications = new DesktopNotifications(runtime);
         this.activity = new ConversationActivity(runtime,commands,closed,() -> selected,typing,sidebar::updateTyping);
         workers.afterCommands(activity::stopTypingOnWorker);
@@ -183,9 +190,9 @@ public final class GtkMainWindow {
         Paned root = new Paned(Orientation.HORIZONTAL);
 
         var menu=ApplicationMenu.install(window,header,panels::settings,
-                ()->!closed.get()&&!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen());
+                ()->!closed.get()&&!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen());
         sidebar.build(window,session.profileName(),
-                ()->{if(!actionPending&&!choosingFile&&!confirmationOpen)panels.profile();},
+                ()->{if(!actionPending&&!attachments.busy()&&!confirmationOpen)panels.profile();},
                 this::openGlobalSearch,window::close,()->switchMode(Mode.CHATS),globalSearch);
         root.setStartChild(sidebar.widget());
 
@@ -202,18 +209,18 @@ public final class GtkMainWindow {
         Box conversation=new Box(Orientation.VERTICAL,6);
         conversation.setVexpand(true);
         conversation.addCssClass("spark-chat-drop");
-        installFileDrop(conversation);
+        attachments.installFileDrop(conversation);
         chatPages.setVexpand(true);chatPages.setHexpand(true);
         chatPages.addNamed(conversation,"chat");
         chatPages.addNamed(localSearch.widget(),"search");
         chatPages.setVisibleChildName("chat");
         typing.onNotify("visible",ignored->UiUpdates.visible(peerProfileStatus,
                 !typing.getVisible()&&!peerProfileStatus.getText().isBlank()));
-        peerDetails.onClicked(() -> { if (selected != null && !actionPending && !choosingFile) panels.contact(selected); });
+        peerDetails.onClicked(() -> { if (selected != null && !actionPending && !attachments.busy()) panels.contact(selected); });
         searchChat.onClicked(this::openLocalSearch);
         conversation.append(toasts.wrap(historyView.panel()));
         historyView.latestAction(()->{
-            if(selected==null||actionPending||choosingFile||confirmationOpen)return;
+            if(selected==null||actionPending||attachments.busy()||confirmationOpen)return;
             latestHistory(selected);
             refresh(HISTORY);
         });
@@ -230,7 +237,7 @@ public final class GtkMainWindow {
         conversation.append(chatComposer.widget());
         peerDetails.setFocusOnClick(false);searchChat.setFocusOnClick(false);
         send.onClicked(this::submit);
-        sendFile.onClicked(this::chooseFile);
+        sendFile.onClicked(attachments::chooseFile);
         cancelContext.onClicked(() -> {
             cancelAction();
             focusComposer();
@@ -248,8 +255,8 @@ public final class GtkMainWindow {
         keys.onKeyPressed((key, code, modifiers) -> {
             if((key==0x76||key==0x56)&&modifiers.contains(ModifierType.CONTROL_MASK)
                     &&!modifiers.contains(ModifierType.SHIFT_MASK)&&!modifiers.contains(ModifierType.ALT_MASK)
-                    &&pasteImage())return true;
-            if(key==0xff1b&&(replyId!=null||editId!=null)&&!actionPending&&!choosingFile&&!confirmationOpen){
+                    &&attachments.pasteImage())return true;
+            if(key==0xff1b&&(replyId!=null||editId!=null)&&!actionPending&&!attachments.busy()&&!confirmationOpen){
                 cancelAction();return true;
             }
             if(key==0xff52&&!modifiers.contains(ModifierType.SHIFT_MASK)
@@ -311,15 +318,15 @@ public final class GtkMainWindow {
                     || (menu.getPopover()!=null&&menu.getPopover().getVisible()))return false;
             if(key==0xff1b&&historyView.dismissMenu())return true;
             if(key==0xff1b&&(localSearch.isOpen()||"search".equals(chatHeaders.getVisibleChildName())
-                    ||"search".equals(chatPages.getVisibleChildName()))&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
+                    ||"search".equals(chatPages.getVisibleChildName()))&&!panels.isOpen()&&!confirmationOpen&&!attachments.busy()){
                 closeLocalSearch();return true;
             }
-            if(key==0xff1b&&globalSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!choosingFile){
+            if(key==0xff1b&&globalSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!attachments.busy()){
                 closeGlobalSearch();return true;
             }
             if((key==0x66||key==0x46)&&modifiers.contains(ModifierType.CONTROL_MASK)
                     &&!modifiers.contains(ModifierType.ALT_MASK)
-                    &&!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen()){
+                    &&!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen()){
                 if(modifiers.contains(ModifierType.SHIFT_MASK)){if(selected!=null)openLocalSearch();else return false;}
                 else openGlobalSearch();
                 return true;
@@ -373,7 +380,7 @@ public final class GtkMainWindow {
     }
 
     private void openGlobalSearch(){
-        if(closed.get()||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
+        if(closed.get()||actionPending||attachments.busy()||confirmationOpen||panels.isOpen())return;
         if(localSearch.isOpen())closeLocalSearch();
         sidebar.showSearch(true);
         globalSearch.open();
@@ -385,7 +392,7 @@ public final class GtkMainWindow {
     }
 
     private void openLocalSearch(){
-        if(closed.get()||selected==null||actionPending||choosingFile||confirmationOpen||panels.isOpen())return;
+        if(closed.get()||selected==null||actionPending||attachments.busy()||confirmationOpen||panels.isOpen())return;
         if(globalSearch.isOpen())closeGlobalSearch();
         stopTyping();historyView.dismissMenu();
         localSearch.open(selected);
@@ -412,7 +419,7 @@ public final class GtkMainWindow {
     }
 
     private void switchMode(Mode nextMode) {
-        if(actionPending||choosingFile||confirmationOpen)return;
+        if(actionPending||attachments.busy()||confirmationOpen)return;
         boolean changed=mode!=nextMode;
         mode = nextMode;
         if(changed)resetSidebarWindow();
@@ -439,7 +446,7 @@ public final class GtkMainWindow {
     }
 
     private void openAddContact() {
-        if(closed.get()||actionPending||choosingFile||confirmationOpen||panels.isOpen()
+        if(closed.get()||actionPending||attachments.busy()||confirmationOpen||panels.isOpen()
                 ||window.getVisibleDialog()!=null)return;
         panels.addContact(entry->{
             if(closed.get())return;
@@ -451,7 +458,7 @@ public final class GtkMainWindow {
     }
 
     private void select(Row row) {
-        if (actionPending || choosingFile || confirmationOpen) return;
+        if (actionPending || attachments.busy() || confirmationOpen) return;
         closeLocalSearch();
         if (Objects.equals(selected, row.peerId())) {
             focusComposer();
@@ -501,7 +508,7 @@ public final class GtkMainWindow {
     }
 
     private void jumpTo(GtkPanels.Jump target) {
-        if (closed.get() || actionPending || choosingFile || confirmationOpen) return;
+        if (closed.get() || actionPending || attachments.busy() || confirmationOpen) return;
         select(new Row(target.peer(), target.label(), ""));
         if (!Objects.equals(selected, target.peer())) return;
         highlightedMessage = target.messageId();
@@ -659,7 +666,7 @@ public final class GtkMainWindow {
         sidebarPrefetchFailed=false;
         if(lastSidebar==null||!request.equals(lastSidebarRequest)||!lastSidebar.rows().equals(snapshot.rows()))
             sidebar.render(snapshot.rows(),request.mode().name(),selected,reset,row->{
-                if(actionPending||choosingFile||confirmationOpen||mode!=request.mode()||sidebarGeneration!=request.generation())return;
+                if(actionPending||attachments.busy()||confirmationOpen||mode!=request.mode()||sidebarGeneration!=request.generation())return;
                 select(row);
             });
         chatRoute.visiblePeers(snapshot.rows().stream().map(Row::peerId).toList());
@@ -683,7 +690,7 @@ public final class GtkMainWindow {
     }
 
     private void confirmAction(String prompt,String accept,Runnable action) {
-        if(closed.get()||selected==null||actionPending||choosingFile||confirmationOpen)return;
+        if(closed.get()||selected==null||actionPending||attachments.busy()||confirmationOpen)return;
         String peer=selected;
         confirmationOpen=true;
         updateComposer();
@@ -707,218 +714,20 @@ public final class GtkMainWindow {
         }
     }
 
-    private static Path localPath(org.gnome.gio.File file) {
-        if (file == null) throw new IllegalArgumentException("No file selected");
-        URI uri = URI.create(file.getUri());
-        if (!"file".equalsIgnoreCase(uri.getScheme())) throw new IllegalArgumentException("Choose a local file");
-        return Path.of(uri);
-    }
-
     private boolean canAttach(){
-        return !closed.get()&&selected!=null&&!actionPending&&!choosingFile&&editId==null
+        return !closed.get()&&selected!=null&&!actionPending&&!attachments.busy()&&editId==null
                 &&!confirmationOpen&&!panels.isOpen()&&!localSearch.isOpen();
     }
 
-    private void installFileDrop(Box conversation){
-        var type=org.gnome.gdk.FileList.getType();
-        if(type==null)return;
-        var target=new org.gnome.gtk.DropTarget(type,org.gnome.gdk.DragAction.COPY);
-        target.setPropagationPhase(PropagationPhase.CAPTURE);
-        target.onAccept(drop->drop!=null&&canAttach()&&drop.getFormats().containGtype(type));
-        target.onDrop((value,x,y)->{
-            if(value==null||!canAttach())return false;
-            try{
-                var boxed=value.getBoxed();
-                if(boxed==null||boxed.equals(java.lang.foreign.MemorySegment.NULL))return false;
-                var list=new org.gnome.gdk.FileList(boxed).getFiles();
-                var iterator=list.iterator();
-                if(!iterator.hasNext())return false;
-                Path source=localPath(iterator.next());
-                if(iterator.hasNext()){showActionError("Drop one file at a time.");return false;}
-                String peer=selected,reply=replyId,caption=composeText();
-                choosingFile=true;
-                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                    if(closed.get())return false;
-                    updateComposer();
-                    prepareAttachment(source,peer,reply,caption);
-                    return false;
-                });
-                return true;
-            }catch(RuntimeException invalid){finishFileChoice("Choose a local file.");return false;}
-        });
-        conversation.addController(target);
-    }
-
-    private void chooseFile() {
-        if(!canAttach())return;
-        String peer=selected,reply=replyId,caption=composeText();
-        FileDialog dialog=new FileDialog();
-        dialog.setTitle("Choose a file or image");dialog.setModal(true);
-        choosingFile=true;updateComposer();
+    private void queueAttachment(String peer,Supplier<? extends CompletionStage<?>> enqueue){
+        stopTyping();actionPending=true;updateComposer();showActionError("");
         try{
-            dialog.open(window,null,result->{
-                Path chosen;
-                try{chosen=localPath(dialog.openFinish(result));}
-                catch(org.javagi.base.GErrorException dismissed){finishFileChoice("");return;}
-                catch(IllegalArgumentException invalid){finishFileChoice("Choose a local file.");return;}
-                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                    prepareAttachment(chosen,peer,reply,caption);
-                    return false;
-                });
-            });
-        }catch(RuntimeException error){finishFileChoice("Could not open file chooser.");}
-    }
-
-    private void prepareAttachment(Path source,String peer,String reply,String caption){
-        if(closed.get()||!Objects.equals(selected,peer)){finishFileChoice("");return;}
-        long request=++attachmentPreparation;
-        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,15000,()->{
-            if(!closed.get()&&choosingFile&&attachmentPreparation==request)
-                finishFileChoice("Attachment preparation timed out.");
-            return false;
-        });
-        try{
-            media.execute(()->{
-                if(closed.get())return;
-                AttachmentDialog.Preview prepared=null;
-                try{prepared=AttachmentDialog.prepare(source);}catch(Exception|LinkageError ignored){}
-                AttachmentDialog.Preview preview=prepared;
-                if(closed.get()){if(preview!=null)wipe(preview.image());return;}
-                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                    if(closed.get()||request!=attachmentPreparation||!choosingFile){
-                        if(preview!=null)wipe(preview.image());return false;
-                    }
-                    if(!Objects.equals(selected,peer)){
-                        if(preview!=null)wipe(preview.image());finishFileChoice("");return false;
-                    }
-                    attachmentPreparation++;
-                    if(preview==null){finishFileChoice("Could not open the selected file.");return false;}
-                    showAttachment(peer,caption,preview,selection->{
-                        var files=runtime.getFileOperations();
-                        return (selection.compressed()?files.offerImage(peer,source,ImageCompression.Mode.COMPRESSED,selection.caption(),reply)
-                                :files.offer(peer,source,selection.caption(),reply)).completion();
-                    },()->{});
-                    return false;
-                });
-            });
-        }catch(RuntimeException error){finishFileChoice("Could not prepare the attachment.");}
-    }
-
-    private boolean pasteImage(){
-        if(!canAttach())return false;
-        var clipboard=composer.getClipboard();
-        var formats=clipboard.getFormats();
-        var type=org.gnome.gdk.Texture.getType();
-        if(type==null||formats==null||!formats.containGtype(type))return false;
-        String peer=selected,reply=replyId,caption=composeText();
-        choosingFile=true;updateComposer();
-        try{
-            clipboard.readTextureAsync(null,result->{
-                if(closed.get()||!Objects.equals(selected,peer)){finishFileChoice("");return;}
-                try{
-                    var texture=clipboard.readTextureFinish(result);
-                    if(texture==null||texture.getWidth()<=0||texture.getHeight()<=0
-                            ||texture.getWidth()>ImageCompression.MAX_DIMENSION||texture.getHeight()>ImageCompression.MAX_DIMENSION
-                            ||(long)texture.getWidth()*texture.getHeight()>ImageCompression.MAX_PIXELS){
-                        finishFileChoice("Clipboard image exceeds supported dimensions.");return;
-                    }
-                    media.execute(()->{if(!closed.get())prepareClipboard(texture,peer,reply,caption);});
-                }catch(Exception error){finishFileChoice("Could not read the clipboard image.");}
-            });
-        }catch(RuntimeException error){finishFileChoice("Could not read the clipboard image.");}
-        return true;
-    }
-
-    private void prepareClipboard(org.gnome.gdk.Texture texture,String peer,String reply,String caption){
-        byte[] bytes=null,thumbnail=null;
-        try{
-            bytes=texture.saveToPngBytes();
-            if(bytes==null||bytes.length==0||bytes.length>ImageCompression.MAX_INPUT_BYTES)
-                throw new IllegalArgumentException("Clipboard image too large");
-            thumbnail=ImageCompression.preview(bytes,340);
-            byte[] png=bytes;
-            var preview=new AttachmentDialog.Preview("clipboard.png",png.length,thumbnail);
-            if(closed.get()){wipe(png);wipe(thumbnail);return;}
-            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
-                if(closed.get()||!Objects.equals(selected,peer)){
-                    wipe(png);wipe(preview.image());finishFileChoice("");return false;
-                }
-                showAttachment(peer,caption,preview,selection->runtime.getFileOperations()
-                        .offerClipboardImage(peer,png,selection.compressed()?ImageCompression.Mode.COMPRESSED:
-                                ImageCompression.Mode.ORIGINAL,selection.caption(),reply).completion(),()->wipe(png));
-                return false;
-            });
-        }catch(Exception error){
-            wipe(bytes);wipe(thumbnail);
-            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{finishFileChoice("Could not prepare the clipboard image.");return false;});
-        }
-    }
-
-    private void showAttachment(String peer,String caption,AttachmentDialog.Preview preview,
-            java.util.function.Function<AttachmentDialog.Selection,CompletionStage<?>> enqueue,Runnable cleanup){
-        try{
-            AttachmentDialog.show(window,preview,caption,selection->{
-                choosingFile=false;
-                if(closed.get()||!Objects.equals(selected,peer)||actionPending){cleanup.run();updateComposer();return;}
-                stopTyping();actionPending=true;updateComposer();showActionError("");
-                try{
-                    enqueue.apply(selection).whenComplete((value,error)->finishAction(error==null,
-                            "File offer queued.",()->{
-                                setComposer("");replyId=editId=originalDraft=null;description="";
-                                latestHistory(peer);
-                            },true));
-                }catch(RuntimeException error){finishAction(false,"File offer queued.",()->{},true);}
-                finally{cleanup.run();}
-            },()->{cleanup.run();finishFileChoice("");});
-        }catch(RuntimeException|LinkageError error){
-            wipe(preview.image());cleanup.run();finishFileChoice("Could not display the attachment.");
-            System.err.println("[spark] Attachment dialog failed: "+error.getClass().getSimpleName());
-        }
-    }
-
-    private static void wipe(byte[] bytes){if(bytes!=null)java.util.Arrays.fill(bytes,(byte)0);}
-
-    private void finishFileChoice(String error){
-        attachmentPreparation++;
-        choosingFile=false;
-        if(closed.get())return;
-        updateComposer();
-        if(!error.isEmpty())showActionError(error);
-        restoreComposerFocus();
-    }
-
-    private void chooseExport(ConversationMessage message) {
-        if (!current(message) || choosingFile || !message.attachment().canExport()) return;
-        FileAttachment file = message.attachment();
-        FileDialog dialog = new FileDialog();
-        dialog.setTitle("Save verified file");
-        dialog.setModal(true);
-        String name = file.fileName();
-        if (name != null && !name.isBlank() && !name.equals(".") && !name.equals("..")
-                && name.chars().noneMatch(c -> c == '/' || c == '\\' || Character.isISOControl(c))) {
-            dialog.setInitialName(name);
-        }
-        choosingFile = true;
-        updateComposer();
-        dialog.save(window, null, result -> {
-            Path destination = null;
-            try {
-                destination = localPath(dialog.saveFinish(result));
-            } catch (org.javagi.base.GErrorException dismissed) {
-            } catch (IllegalArgumentException invalid) {
-                if (!closed.get()) showActionError("Choose a local destination.");
-            } finally {
-                choosingFile = false;
-            }
-            if (closed.get()) return;
-            updateComposer();
-            if (destination == null || !current(message)) {
-                restoreComposerFocus();
-                return;
-            }
-            Path chosen = destination;
-            fileAction(() -> runtime.getFileOperations().export(file.transferId(), chosen), "Verified file saved.");
-        });
+            enqueue.get().whenComplete((value,error)->finishAction(error==null,
+                    "File offer queued.",()->{
+                        setComposer("");replyId=editId=originalDraft=null;description="";
+                        latestHistory(peer);
+                    },true));
+        }catch(RuntimeException error){finishAction(false,"File offer queued.",()->{},true);}
     }
 
     private String composeText() {
@@ -950,7 +759,7 @@ public final class GtkMainWindow {
 
     private void updateComposer() {
         syncLocalSearchView();
-        boolean available = (!actionPending||textSubmissionPending)&&!choosingFile&&!confirmationOpen;
+        boolean available = (!actionPending||textSubmissionPending)&&!attachments.busy()&&!confirmationOpen;
         boolean enabled = selected != null && available;
         UiUpdates.sensitive(peerDetails,enabled);
         UiUpdates.sensitive(searchChat,enabled);
@@ -960,7 +769,7 @@ public final class GtkMainWindow {
     }
 
     private void focusComposer() {
-        if (!closed.get() && selected != null && !actionPending && !choosingFile && !confirmationOpen && !panels.isOpen()
+        if (!closed.get() && selected != null && !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen()
                 && !localSearch.isOpen() && window.getVisibleDialog()==null
                 && "chat".equals(chatSurface.getVisibleChildName())) {
             composer.grabFocus();
@@ -987,7 +796,7 @@ public final class GtkMainWindow {
     }
 
     private boolean canEditLatest(){
-        return !closed.get()&&selected!=null&&!actionPending&&!choosingFile&&!confirmationOpen
+        return !closed.get()&&selected!=null&&!actionPending&&!attachments.busy()&&!confirmationOpen
                 &&replyId==null&&editId==null&&!panels.isOpen()&&!globalSearch.isOpen()&&!localSearch.isOpen()
                 &&window.getVisibleDialog()==null&&"chat".equals(chatSurface.getVisibleChildName())
                 &&composer.hasFocus()&&composeText().isEmpty();
@@ -1047,7 +856,7 @@ public final class GtkMainWindow {
     }
 
     private void chooseDelete(ConversationMessage message) {
-        if(closed.get()||!current(message)||choosingFile||confirmationOpen||panels.isOpen())return;
+        if(closed.get()||!current(message)||attachments.busy()||confirmationOpen||panels.isOpen())return;
         confirmationOpen=true;
         updateComposer();
         Runnable dismissed=()->{
@@ -1073,7 +882,7 @@ public final class GtkMainWindow {
     }
 
     private void submit() {
-        if (selected == null || actionPending || choosingFile || confirmationOpen) return;
+        if (selected == null || actionPending || attachments.busy() || confirmationOpen) return;
         String text = composeText();
         if (text.isBlank()) return;
         if (text.length() > 262144) {
@@ -1106,7 +915,7 @@ public final class GtkMainWindow {
 
     private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after,
                          boolean restoreFocus, boolean textSubmission) {
-        if (actionPending || choosingFile || closed.get()) return;
+        if (actionPending || attachments.busy() || closed.get()) return;
         actionPending = true;
         textSubmissionPending = textSubmission;
         updateComposer();
@@ -1145,7 +954,7 @@ public final class GtkMainWindow {
 
     private void updateConversationActivity() {
         boolean active = !closed.get() && window.isActive() && !panels.isOpen()
-                && !choosingFile && !confirmationOpen && selected != null && !localSearch.isOpen()
+                && !attachments.busy() && !confirmationOpen && selected != null && !localSearch.isOpen()
                 && window.getVisibleDialog()==null && "chat".equals(chatSurface.getVisibleChildName());
         boolean currentHistory = active && currentHistory(request().history())
                 && historyView.ready(selected)&&!historyView.scrollPending();
@@ -1174,7 +983,7 @@ public final class GtkMainWindow {
     private void updateTyping() {
         String peer = selected;
         boolean active = peer != null && window.isActive() && !actionPending
-                && !choosingFile && !confirmationOpen && !panels.isOpen() && !localSearch.isOpen()
+                && !attachments.busy() && !confirmationOpen && !panels.isOpen() && !localSearch.isOpen()
                 && window.getVisibleDialog()==null && editId == null && lastInput != 0
                 && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
         activity.updateTyping(active ? peer : null);
