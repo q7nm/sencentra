@@ -94,8 +94,7 @@ public final class GtkPanels {
         private boolean backgroundPending;
         private long operationGeneration;
         Runnable onDismiss=()->{};
-        BooleanSupplier navigateBack=()->false;
-        BooleanSupplier mouseNavigateBack=()->navigateBack.getAsBoolean();
+        BooleanSupplier mouseNavigateBack=()->false;
         Panel(String title,boolean settings,boolean compact) {
             this(title,settings,compact,false);
         }
@@ -174,7 +173,7 @@ public final class GtkPanels {
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{onDismiss.run();return false;});
                 return false;
             });
-            closeOnEscape(window,()->navigateBack.getAsBoolean());
+            closeOnEscape(window);
             mouseBack(window,()->{
                 if(closed||busy)return false;
                 if(window instanceof org.gnome.adw.Window adw&&adw.getVisibleDialog()!=null)return false;

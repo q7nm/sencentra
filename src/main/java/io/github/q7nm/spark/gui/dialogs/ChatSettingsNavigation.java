@@ -36,7 +36,7 @@ final class ChatSettingsNavigation {
     ChatSettingsNavigation(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,String peer){
         this.panel=panel;this.runtime=runtime;this.worker=worker;this.peer=peer;
         pages=panel.chatPages;
-        panel.navigateBack=this::back;
+        panel.mouseNavigateBack=this::back;
     }
 
     void openRoute(){

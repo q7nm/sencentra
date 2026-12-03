@@ -319,6 +319,10 @@ public final class GtkMainWindow {
             if(key==0xff1b&&globalSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!attachments.busy()){
                 closeGlobalSearch();return true;
             }
+            if(key==0xff1b&&sidebar.canReturnFromArchive()&&!actionPending
+                    &&!attachments.busy()&&!confirmationOpen&&!panels.isOpen()){
+                switchMode(Mode.CHATS);return true;
+            }
             if((key==0x66||key==0x46)&&modifiers.contains(ModifierType.CONTROL_MASK)
                     &&!modifiers.contains(ModifierType.ALT_MASK)
                     &&!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen()){
