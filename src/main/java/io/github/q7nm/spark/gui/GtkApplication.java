@@ -30,8 +30,12 @@ import org.gnome.gtk.Orientation;
 import org.gnome.gtk.PasswordEntry;
 
 import java.util.Arrays;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BiConsumer;
+import java.nio.file.Path;
+import io.github.q7nm.spark.backup.BackupRestore;
+import org.gnome.gtk.Justification;
 import java.util.function.BooleanSupplier;
 
 public final class GtkApplication {
@@ -48,8 +52,8 @@ public final class GtkApplication {
 
     @FunctionalInterface
     public interface Restore {
-        io.github.q7nm.spark.backup.BackupRestore.Result restore(java.nio.file.Path archive, char[] password,
-                java.nio.file.Path recovery, char[] newPassword, boolean replace) throws Exception;
+        BackupRestore.Result restore(Path archive, char[] password,
+                Path recovery, char[] newPassword, boolean replace) throws Exception;
     }
 
     public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme) {
@@ -80,7 +84,7 @@ public final class GtkApplication {
         Application application = new Application(APPLICATION_ID, ApplicationFlags.NON_UNIQUE);
         ApplicationWindow[] active = new ApplicationWindow[1];
 
-        try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
+        try (GuiWorkers workers = new GuiWorkers()) {
             application.onActivate(() -> {
                 if (active[0] != null) {
                     active[0].present();
@@ -98,7 +102,7 @@ public final class GtkApplication {
                 var header = new HeaderBar();
                 toolbar.addTopBar(header);
                 window.setContent(toolbar);
-                showUnlock(window, toolbar, header, worker, profile::exists, startup, profile::restore);
+                showUnlock(window, toolbar, header, workers, profile::exists, startup, profile::restore);
                 window.present();
                 MacWindowActivation.activateAfterPresent();
             });
@@ -109,8 +113,9 @@ public final class GtkApplication {
         }
     }
 
-    private static void showUnlock(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, ExecutorService worker,
+    private static void showUnlock(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, GuiWorkers workers,
             BooleanSupplier vaultExists, Startup startup, Restore restore) {
+        ExecutorService worker=workers.commands();
         StartupStyle.install(window);
         FormFields.install(window);
         Box content=panel();
@@ -128,7 +133,7 @@ public final class GtkApplication {
         Label prompt=new Label("");
         prompt.setWrap(true);prompt.addCssClass("heading");heading.append(prompt);
         Label detail=new Label("");
-        detail.setWrap(true);detail.setJustify(org.gnome.gtk.Justification.CENTER);
+        detail.setWrap(true);detail.setJustify(Justification.CENTER);
         detail.addCssClass("dim-label");heading.append(detail);
         content.append(heading);
 
@@ -167,7 +172,7 @@ public final class GtkApplication {
         quit.addCssClass("spark-startup-secondary");quit.addCssClass("flat");
         actions.append(restoreButton);actions.append(quit);content.append(actions);
 
-        java.util.function.BiConsumer<String,Boolean> feedback=(message,error)->{
+        BiConsumer<String,Boolean> feedback=(message,error)->{
             UiUpdates.text(status,message);
             UiUpdates.css(status,"error",error);
             UiUpdates.css(status,"dim-label",!error);
@@ -226,7 +231,8 @@ public final class GtkApplication {
             password.setSensitive(false);
             confirmation.setSensitive(false);
             feedback.accept("Starting SPARK…",false);
-            worker.execute(() -> {
+            try {
+                worker.execute(() -> {
                 Session opened = null;
                 boolean existing = true;
                 String error = null;
@@ -246,7 +252,7 @@ public final class GtkApplication {
                     busy[0] = false;
                     if (result != null) {
                         ThemeStyle.apply(result.theme());
-                        new GtkMainWindow(window, toolbar, header, result, worker).show();
+                        new GtkMainWindow(window, toolbar, header, result, workers).show();
                     } else {
                         create[0] = needsCreation;
                         refresh.run();
@@ -260,7 +266,19 @@ public final class GtkApplication {
                     }
                     return false;
                 });
-            });
+                });
+            } catch (RejectedExecutionException failure) {
+                Arrays.fill(secret,'\0');
+                if(repeated!=null)Arrays.fill(repeated,'\0');
+                busy[0]=false;
+                password.setSensitive(true);
+                confirmation.setSensitive(true);
+                submit.setSensitive(true);
+                quit.setSensitive(true);
+                restoreButton.setSensitive(true);
+                feedback.accept("Could not start SPARK.",true);
+                password.grabFocus();
+            }
         };
         submit.onClicked(unlock::run);
         password.onActivate(() -> {

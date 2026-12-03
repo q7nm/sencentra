@@ -3,6 +3,7 @@ package io.github.q7nm.spark.gui.chat;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.GtkApplication;
+import io.github.q7nm.spark.gui.GuiWorkers;
 import io.github.q7nm.spark.gui.dialogs.GtkPanels;
 import io.github.q7nm.spark.gui.notifications.DesktopNotifications;
 
@@ -76,7 +77,7 @@ public final class GtkMainWindow {
     private final HeaderBar header;
     private final GtkApplication.Session session;
     private final NodeRuntime runtime;
-    private final ExecutorService worker;
+    private final ExecutorService commands,queries,media;
     private final GtkPanels panels;
     private final DesktopNotifications notifications;
     private final ConversationActivity activity;
@@ -152,22 +153,25 @@ public final class GtkMainWindow {
     private HistoryRequest lastHistoryRequest;
     private List<FileOperations.Snapshot> lastOperations=List.of();
 
-    public GtkMainWindow(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, GtkApplication.Session session, ExecutorService worker) {
+    public GtkMainWindow(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, GtkApplication.Session session, GuiWorkers workers) {
         this.window = window;
         this.toolbar = toolbar;
         this.header = header;
         this.session = session;
         this.runtime = session.runtime();
-        this.chatRoute = new ChatRouteIndicator(runtime, worker, closed, chatHeader.connection, sidebar);
-        this.worker = worker;
-        this.panels = new GtkPanels(window, runtime, worker, this::refresh);
-        this.globalSearch = new GlobalSearchPage(window,runtime,worker,closed,this::closeGlobalSearch,
+        this.commands=workers.commands();
+        this.queries=workers.queries();
+        this.media=workers.media();
+        this.chatRoute = new ChatRouteIndicator(runtime, workers.observations(), closed, chatHeader.connection, sidebar);
+        this.panels = new GtkPanels(window, runtime, commands, this::refresh);
+        this.globalSearch = new GlobalSearchPage(window,runtime,workers.search(),closed,this::closeGlobalSearch,
                 this::jumpTo,row->select(row),()->!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen());
-        this.localSearch=new GlobalSearchPage(window,runtime,worker,closed,this::closeLocalSearch,
+        this.localSearch=new GlobalSearchPage(window,runtime,workers.search(),closed,this::closeLocalSearch,
                 target->{closeLocalSearch();jumpTo(target);},row->{},
                 ()->!actionPending&&!choosingFile&&!confirmationOpen&&!panels.isOpen(),true);
         this.notifications = new DesktopNotifications(runtime);
-        this.activity = new ConversationActivity(runtime,worker,closed,() -> selected,typing,sidebar::updateTyping);
+        this.activity = new ConversationActivity(runtime,commands,closed,() -> selected,typing,sidebar::updateTyping);
+        workers.afterCommands(activity::stopTypingOnWorker);
         this.historyView = new ChatHistory(closed,attachmentActions,runtime.getFileOperations());
     }
 
@@ -335,7 +339,6 @@ public final class GtkMainWindow {
             historyView.clearPhotos();
             unsubscribe.run();
             notifications.close();
-            worker.execute(activity::stopTypingOnWorker);
             return false;
         });
         unsubscribe = runtime.subscribe(event -> {
@@ -515,7 +518,8 @@ public final class GtkMainWindow {
         String anchor=currentHistory(requested.history())&&!lastHistory.messages().isEmpty()
                 ?lastHistory.messages().getFirst().messageId():null;
         try{
-            worker.execute(()->{
+            queries.execute(()->{
+                if(closed.get())return;
                 Snapshot result=load(requested,anchor,batch);
                 if(closed.get())return;
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
@@ -796,7 +800,8 @@ public final class GtkMainWindow {
             return false;
         });
         try{
-            Thread.ofVirtual().name("spark-attachment-preview").start(()->{
+            media.execute(()->{
+                if(closed.get())return;
                 AttachmentDialog.Preview prepared=null;
                 try{prepared=AttachmentDialog.prepare(source);}catch(Exception|LinkageError ignored){}
                 AttachmentDialog.Preview preview=prepared;
@@ -839,7 +844,7 @@ public final class GtkMainWindow {
                             ||(long)texture.getWidth()*texture.getHeight()>ImageCompression.MAX_PIXELS){
                         finishFileChoice("Clipboard image exceeds supported dimensions.");return;
                     }
-                    worker.execute(()->prepareClipboard(texture,peer,reply,caption));
+                    media.execute(()->{if(!closed.get())prepareClipboard(texture,peer,reply,caption);});
                 }catch(Exception error){finishFileChoice("Could not read the clipboard image.");}
             });
         }catch(RuntimeException error){finishFileChoice("Could not read the clipboard image.");}
@@ -1096,14 +1101,18 @@ public final class GtkMainWindow {
         textSubmissionPending = textSubmission;
         updateComposer();
         showActionError("");
-        worker.execute(() -> {
-            try {
-                Objects.requireNonNull(action.get()).whenComplete((value, error) -> finishAction(
-                        error == null && !Boolean.FALSE.equals(value), success, after, restoreFocus));
-            } catch (Exception exception) {
-                finishAction(false, success, after, restoreFocus);
-            }
-        });
+        try {
+            commands.execute(() -> {
+                try {
+                    Objects.requireNonNull(action.get()).whenComplete((value, error) -> finishAction(
+                            error == null && !Boolean.FALSE.equals(value), success, after, restoreFocus));
+                } catch (Exception exception) {
+                    finishAction(false, success, after, restoreFocus);
+                }
+            });
+        } catch (RejectedExecutionException failure) {
+            finishAction(false,success,after,restoreFocus);
+        }
     }
 
     private void finishAction(boolean success, String message, Runnable after, boolean restoreFocus) {
