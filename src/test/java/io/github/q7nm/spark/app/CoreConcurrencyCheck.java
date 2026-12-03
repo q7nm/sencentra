@@ -163,6 +163,34 @@ public final class CoreConcurrencyCheck {
                 queue.refreshReachability(Set.of(peer),Set.of(),reset);
                 check(storage.findNextPending(source,now).orElseThrow().destinationId().equals(peer),"Reconnect did not wake");
                 check(storage.findNextPending(source,now,Set.of(peer)).isEmpty(),"Other recipient cooldown reset");
+                var started=new CountDownLatch(1);
+                var release=new CountDownLatch(1);
+                var done=new CountDownLatch(1);
+                var failure=new AtomicReference<Throwable>();
+                try{
+                    queue.dispatch(excluded->storage.findNextPending(source,now,excluded),message->{
+                        try{
+                            check(storage.reserveAttempt(message.messageId(),now,now+120000),"Active reservation failed");
+                            started.countDown();
+                            release.await();
+                        }catch(Throwable error){failure.set(error);}
+                        finally{done.countDown();}
+                    });
+                    check(started.await(5,TimeUnit.SECONDS),"Active recipient never started");
+                    queue.refreshReachability(Set.of(),Set.of(),reset);
+                    var resets=new AtomicInteger();
+                    RecipientOutbox.Wake counted=recipients->{resets.incrementAndGet();reset.reset(recipients);};
+                    queue.refreshReachability(Set.of(peer),Set.of(),counted);
+                    check(resets.get()==0,"Reset during active delivery");
+                    release.countDown();
+                    check(done.await(5,TimeUnit.SECONDS),"Active delivery did not finish");
+                    long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                    while(resets.get()==0&&System.nanoTime()<deadline){
+                        queue.refreshReachability(Set.of(peer),Set.of(),counted);
+                        if(resets.get()==0)Thread.sleep(10);
+                    }
+                    check(failure.get()==null&&resets.get()==1,"Deferred reset after active delivery");
+                }finally{release.countDown();}
             }
         }finally{
             try(var paths=Files.walk(root)){

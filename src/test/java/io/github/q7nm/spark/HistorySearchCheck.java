@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -160,6 +161,7 @@ public final class HistorySearchCheck {
                 catch(IllegalArgumentException expected) {}
                 try { search.search(null,"x",51,null);throw new AssertionError("Oversized result limit accepted"); }
                 catch(IllegalArgumentException expected) {}
+                checkConversationPrefix(storage,crypto);
             }
             System.out.println("SPARK bounded encrypted history search, latest edits and pagination checks passed");
         } finally {
@@ -200,6 +202,21 @@ public final class HistorySearchCheck {
                 delete.setString(1,"conversation_state_"+OTHER);delete.executeUpdate();
             }
         }
+    }
+
+    private static void checkConversationPrefix(MessageStorage storage,HistoryEncryptionService crypto) throws Exception {
+        for(int i=1;i<=510;i++){
+            String peer=String.format(Locale.ROOT,"%064x",i);
+            insert(storage,crypto,LOCAL,peer,"conversation prefix",3000+i,"DELIVERED",false,false);
+        }
+        var first=storage.findConversationsPrefix(LOCAL,50,false);
+        var all=storage.findConversationsPrefix(LOCAL,601,false);
+        check(all.size()==512,"Conversation prefix truncated");
+        check(all.stream().map(MessageStorage.ConversationRow::peerId).distinct().count()==512,"Duplicate conversation prefix");
+        check(first.stream().map(MessageStorage.ConversationRow::peerId).toList().equals(
+                all.subList(0,50).stream().map(MessageStorage.ConversationRow::peerId).toList()),"Conversation prefix ordering");
+        try{storage.findConversations(LOCAL,501,0);throw new AssertionError("Paged API lost limit");}
+        catch(IllegalArgumentException expected) {}
     }
 
     private static String insert(MessageStorage storage,HistoryEncryptionService crypto,

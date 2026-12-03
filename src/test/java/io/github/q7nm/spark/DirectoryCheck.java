@@ -89,6 +89,14 @@ public final class DirectoryCheck {
             check(refreshed.size()==61&&refreshed.getFirst().nodeId().equals(id(601))
                     &&refreshed.getLast().nodeId().equals(id(661)),"Scroll prefix refresh after removal");
             check(service.discoveredPrefix(id(900),31).size()==1,"Scroll prefix search by Node ID");
+            for(int i=601;i<1150;i++)contacts.add(id(i),null);
+            var savedPrefix=service.contactsPrefix("SCROLL",51);
+            var savedAll=service.contactsPrefix("scroll",601);
+            check(savedAll.size()==550&&savedAll.stream().map(e->e.nodeId()).distinct().count()==550,
+                    "Saved contacts prefix truncated or duplicated");
+            check(savedAll.subList(0,51).equals(savedPrefix),"Saved prefix ordering");
+            try{service.getContacts("",501,0);throw new AssertionError("Paged contacts lost limit");}
+            catch(IllegalArgumentException expected) {}
             service.addContact(id(1200),"Awaiting discovery");
             check(service.getEntry(id(1200)).contact()&&!service.getEntry(id(1200)).discovered(),
                     "Unknown saved node should remain distinguishable");
