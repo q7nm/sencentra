@@ -94,6 +94,7 @@ final class ChatHistory {
         factory.onTeardown(object->{if(object instanceof ListItem item)unbind(item);});
         messages=new ListView(new NoSelection<>(model),factory);
         messages.addCssClass("spark-history-list");
+        messages.setCursorFromName("default");
         messages.setShowSeparators(false);
         messages.setSingleClickActivate(false);
         messages.setVexpand(true);

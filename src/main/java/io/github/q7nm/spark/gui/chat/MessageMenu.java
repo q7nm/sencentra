@@ -34,6 +34,7 @@ final class MessageMenu {
     MessageMenu(Box anchor,Box popupAnchor,BooleanSupplier available,Consumer<Items> populate){
         this.anchor=anchor;this.popupAnchor=popupAnchor;this.available=available;this.populate=populate;
         anchor.setFocusable(true);
+        anchor.setCursorFromName("default");
         GestureClick click=new GestureClick();
         click.setButton(3);click.setPropagationPhase(PropagationPhase.CAPTURE);
         click.onPressed((count,x,y)->{
@@ -67,6 +68,7 @@ final class MessageMenu {
     private void openAt(int x,int y){
         if(active!=null||!available.getAsBoolean())return;
         Popover popup=new Popover();
+        popup.setCursorFromName("default");
         popup.setHasArrow(false);
         popup.addCssClass("spark-message-menu");
         Box items=new Box(Orientation.VERTICAL,2);
