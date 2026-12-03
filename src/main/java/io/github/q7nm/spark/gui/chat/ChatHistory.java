@@ -6,8 +6,28 @@ import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.app.FileOperations;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
-import java.util.*;
+import org.gnome.gdk.ModifierType;
+import org.gnome.graphene.Rect;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Overlay;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.ProgressBar;
+import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.ScrolledWindow;
+import java.lang.foreign.Arena;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
 
@@ -61,9 +81,9 @@ final class ChatHistory {
         arrows.setPropagationPhase(PropagationPhase.CAPTURE);
         arrows.onKeyPressed((key,code,modifiers)->{
             if(key!=0xff52&&key!=0xff54)return false;
-            if(modifiers.contains(org.gnome.gdk.ModifierType.SHIFT_MASK)||
-                    modifiers.contains(org.gnome.gdk.ModifierType.CONTROL_MASK)||
-                    modifiers.contains(org.gnome.gdk.ModifierType.ALT_MASK)||
+            if(modifiers.contains(ModifierType.SHIFT_MASK)||
+                    modifiers.contains(ModifierType.CONTROL_MASK)||
+                    modifiers.contains(ModifierType.ALT_MASK)||
                     bubbles.values().stream().anyMatch(item->item.menu.isOpen()))return false;
             var value=historyScroll.getVadjustment();
             double max=Math.max(value.getLower(),value.getUpper()-value.getPageSize());
@@ -165,8 +185,8 @@ final class ChatHistory {
         var adjustment=historyScroll.getVadjustment();
         double top=adjustment.getValue()-adjustment.getLower(),height=adjustment.getPageSize();
         if(height<=0)return;
-        try(var arena=java.lang.foreign.Arena.ofConfined()){
-            var bounds=new org.gnome.graphene.Rect(arena);
+        try(var arena=Arena.ofConfined()){
+            var bounds=new Rect(arena);
             for(var entry:attachmentWidgets.entrySet()){
                 AttachmentWidgets attachment=entry.getValue();
                 if(!attachment.photoEligible())continue;
@@ -190,7 +210,9 @@ final class ChatHistory {
                 .map(item->Objects.requireNonNull(item).messageId()).findFirst().orElse(null);
         boolean boundaryChanged=!Objects.equals(unreadBoundary,firstUnread);
         unreadBoundary=firstUnread;
-        if(force||newConversation||boundaryChanged||!sameDisplay(history,lastHistory)){
+        if(!force&&!newConversation&&!boundaryChanged&&sameLayout(history,lastHistory)){
+            updateMetadata(history);
+        }else if(force||newConversation||boundaryChanged||!sameDisplay(history,lastHistory)){
             updateHistory(peer,history,force,boundaryChanged&&!newConversation);
             if(force)forceBottomPeer=null;
             lastPeer=peer;initialized=true;
@@ -218,8 +240,8 @@ final class ChatHistory {
         GLib.timeoutAdd(GLib.PRIORITY_LOW,32,()->{
             if(closed.get()||generation!=scrollGeneration)return false;
             var adjustment=historyScroll.getVadjustment();
-            try(var arena=java.lang.foreign.Arena.ofConfined()){
-                var bounds=new org.gnome.graphene.Rect(arena);
+            try(var arena=Arena.ofConfined()){
+                var bounds=new Rect(arena);
                 if(widget.computeBounds(content,bounds)){
                     double target=bounds.getY()+(bounds.getHeight()-adjustment.getPageSize())/2;
                     double max=Math.max(adjustment.getLower(),adjustment.getUpper()-adjustment.getPageSize());
@@ -240,8 +262,8 @@ final class ChatHistory {
         String anchorId=null;
         double anchorDelta=0;
         if (samePage && !bottom) {
-            try(var arena=java.lang.foreign.Arena.ofConfined()) {
-                var bounds=new org.gnome.graphene.Rect(arena);
+            try(var arena=Arena.ofConfined()) {
+                var bounds=new Rect(arena);
                 for(var item:lastHistory) {
                     var existing=bubbles.get(item.messageId());
                     var widget=existing==null?null:existing.bubble;
@@ -265,9 +287,9 @@ final class ChatHistory {
             }
         }
         if (!history.isEmpty()) {
-            var old = new java.util.HashMap<String, ConversationMessage>();
+            var old = new HashMap<String, ConversationMessage>();
             if (samePage) for (var message : lastHistory) old.put(message.messageId(), message);
-            var ids = history.stream().map(message -> java.util.Objects.requireNonNull(message).messageId()).collect(java.util.stream.Collectors.toSet());
+            var ids = history.stream().map(message -> Objects.requireNonNull(message).messageId()).collect(Collectors.toSet());
             var iterator = messageWidgets.entrySet().iterator();
             while (iterator.hasNext()) {
                 var item = iterator.next();
@@ -289,9 +311,10 @@ final class ChatHistory {
                 Box widget = messageWidgets.get(id);
                 var prior = old.get(id);
                 var attachment = attachmentWidgets.get(id);
-                if (widget != null && attachment != null && AttachmentWidgets.canUpdateAttachment(prior, message)) {
-                    if(prior!=null&&!Objects.equals(prior.attachment(),message.attachment()))attachment.update(message.attachment());
-                } else if (widget == null || !sameDisplay(message,prior)) {
+                if (widget != null && canReuse(prior,message)) {
+                    if(attachment!=null)attachment.updateMessage(message);
+                    bubbles.get(id).update(message);
+                } else {
                     var oldAttachment=attachmentWidgets.remove(id);
                     if(oldAttachment!=null)oldAttachment.releasePhoto();
                     var removed=bubbles.remove(id);
@@ -324,8 +347,8 @@ final class ChatHistory {
             if(!pendingBottom && anchor!=null) {
                 var existing=bubbles.get(anchor);
                 var widget=existing==null?null:existing.bubble;
-                if(widget!=null)try(var arena=java.lang.foreign.Arena.ofConfined()) {
-                    var bounds=new org.gnome.graphene.Rect(arena);
+                if(widget!=null)try(var arena=Arena.ofConfined()) {
+                    var bounds=new Rect(arena);
                     if(widget.computeBounds(content,bounds))target=bounds.getY()+delta;
                 }
             }
@@ -336,6 +359,26 @@ final class ChatHistory {
         });
     }
 
+    private void updateMetadata(List<ConversationMessage> history){
+        for(int i=0;i<history.size();i++){
+            ConversationMessage next=history.get(i);
+            if(next.equals(lastHistory.get(i)))continue;
+            AttachmentWidgets attachment=attachmentWidgets.get(next.messageId());
+            if(attachment!=null)attachment.updateMessage(next);
+            MessageBubble bubble=bubbles.get(next.messageId());
+            if(bubble!=null)bubble.update(next);
+        }
+    }
+
+    private static boolean sameLayout(List<ConversationMessage> a,List<ConversationMessage> b){
+        if(a.size()!=b.size())return false;
+        for(int i=0;i<a.size();i++){
+            ConversationMessage next=a.get(i),old=b.get(i);
+            if(!sameContent(next,old)||!Objects.equals(next.attachment(),old.attachment()))return false;
+        }
+        return true;
+    }
+
     private static boolean sameDisplay(List<ConversationMessage> a,List<ConversationMessage> b){
         if(a.size()!=b.size())return false;
         for(int i=0;i<a.size();i++)if(!sameDisplay(a.get(i),b.get(i)))return false;
@@ -343,12 +386,24 @@ final class ChatHistory {
     }
 
     private static boolean sameDisplay(ConversationMessage a,ConversationMessage b){
-        return b!=null&&Objects.equals(a.messageId(),b.messageId())
+        return sameContent(a,b)&&Objects.equals(a.status(),b.status())
+                &&Objects.equals(a.attachment(),b.attachment());
+    }
+
+    private static boolean sameContent(ConversationMessage a,ConversationMessage b){
+        return a!=null&&b!=null&&Objects.equals(a.messageId(),b.messageId())
                 &&Objects.equals(a.peerId(),b.peerId())&&Objects.equals(a.sourceId(),b.sourceId())
                 &&Objects.equals(a.text(),b.text())&&a.createdAt()==b.createdAt()
-                &&Objects.equals(a.status(),b.status())&&a.outgoing()==b.outgoing()
+                &&a.outgoing()==b.outgoing()
                 &&Objects.equals(a.replyToMessageId(),b.replyToMessageId())&&a.revision()==b.revision()
-                &&Objects.equals(a.attachment(),b.attachment())&&a.forwarded()==b.forwarded();
+                &&a.forwarded()==b.forwarded();
+    }
+
+    private static boolean canReuse(ConversationMessage old,ConversationMessage next){
+        return sameContent(old,next)&&(old.attachment()==null&&next.attachment()==null
+                ||old.attachment()!=null&&next.attachment()!=null
+                &&old.attachment().transferId().equals(next.attachment().transferId())
+                &&old.attachment().presentation()==next.attachment().presentation());
     }
 
     private Box createMessage(ConversationMessage message){

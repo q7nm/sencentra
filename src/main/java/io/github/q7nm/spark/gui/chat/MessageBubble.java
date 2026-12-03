@@ -3,7 +3,17 @@ package io.github.q7nm.spark.gui.chat;
 import io.github.q7nm.spark.messaging.model.ConversationMessage;
 import io.github.q7nm.spark.gui.widgets.UiUpdates;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
-import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.*;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.CLOCK;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.SENT;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.DELIVERED;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.READ;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.DELIVERY_ERROR;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.REPLY;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.COPY;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.EDIT;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.FORWARD;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.RETRY;
+import static io.github.q7nm.spark.gui.widgets.SparkIcons.Kind.TRASH;
 import org.gnome.adw.Dialog;
 import org.gnome.adw.HeaderBar;
 import org.gnome.adw.ToolbarView;
@@ -40,7 +50,8 @@ final class MessageBubble {
     private final Label date=new Label(""),quote=new Label("");
     private final Label unreadDivider=new Label("Unread messages");
     private final Revealer unreadReveal=new Revealer();
-    private final ConversationMessage message;
+    private ConversationMessage message;
+    private final Box deliveryMark=new Box(Orientation.HORIZONTAL,0);
     private Label selectableText;
     final MessageMenu menu;
 
@@ -71,7 +82,7 @@ final class MessageBubble {
             Button reference=new Button();
             reference.setChild(quote);reference.addCssClass("spark-chat-action");
             reference.setFocusOnClick(false);reference.setTooltipText("Go to original message");
-            reference.onClicked(()->{if(actions.available(message))actions.jumpToReply(message);});
+            reference.onClicked(()->{if(actions.available(this.message))actions.jumpToReply(this.message);});
             bubble.append(reference);
         }
         if(attachment!=null)bubble.append(attachment.info);
@@ -88,7 +99,7 @@ final class MessageBubble {
                 more.addCssClass("flat");
                 more.addCssClass("accent");
                 more.setHalign(Align.START);
-                more.onClicked(()->{if(actions.available(message))showFullText(bubble,full);});
+                more.onClicked(()->{if(actions.available(this.message))showFullText(bubble,full);});
                 bubble.append(more);
             }
         }
@@ -96,26 +107,10 @@ final class MessageBubble {
         Label time=new Label((message.edited()?"edited · ":"")+TIME.format(at(message)));
         time.addCssClass("dim-label");time.addCssClass("spark-message-meta");meta.append(time);
         if(message.outgoing()){
-            String status=message.status();
-            SparkIcons.Kind kind=switch(status){
-                case "QUEUED" -> CLOCK;
-                case "SENT" -> SENT;
-                case "DELIVERED" -> DELIVERED;
-                case "READ" -> READ;
-                case "EXPIRED" -> DELIVERY_ERROR;
-                default -> null;
-            };
-            Widget mark=kind==null?new Label("·"):SparkIcons.create(kind,14);
-            mark.setValign(Align.CENTER);
-            mark.setTooltipText(switch(status){
-                case "QUEUED" -> "Waiting to send";
-                case "SENT" -> "Sent, awaiting delivery";
-                case "DELIVERED" -> "Delivered";
-                case "READ" -> "Read";
-                case "EXPIRED" -> "Delivery expired";
-                default -> status;
-            });
-            meta.append(mark);
+            deliveryMark.setValign(Align.CENTER);
+            deliveryMark.setSizeRequest(14,14);
+            meta.append(deliveryMark);
+            renderDeliveryStatus();
         }
         bubble.append(meta);
         Box line=new Box(Orientation.VERTICAL,0);
@@ -125,24 +120,59 @@ final class MessageBubble {
         replyGesture.setButton(1);
         replyGesture.setPropagationPhase(PropagationPhase.CAPTURE);
         replyGesture.onPressed((count,x,y)->{
-            if(count!=2||!actions.available(message)||overButton(line,line,x,y))return;
+            if(count!=2||!actions.available(this.message)||overButton(line,line,x,y))return;
             replyGesture.setState(EventSequenceState.CLAIMED);
             clearSelection();
-            actions.reply(message);
+            actions.reply(this.message);
         });
         line.addController(replyGesture);
-        menu=new MessageMenu(line,bubble,()->actions.available(message),items->{
-            items.add(REPLY,"Reply",()->actions.reply(message));
-            if(message.text()!=null&&!message.text().isEmpty())
-                items.add(COPY,"Copy text",()->bubble.getClipboard().setText(message.text()));
-            if(message.outgoing())items.add(EDIT,attachment==null?"Edit":"Edit caption",()->actions.edit(message));
+        menu=new MessageMenu(line,bubble,()->actions.available(this.message),items->{
+            items.add(REPLY,"Reply",()->actions.reply(this.message));
+            if(this.message.text()!=null&&!this.message.text().isEmpty())
+                items.add(COPY,"Copy text",()->bubble.getClipboard().setText(this.message.text()));
+            if(this.message.outgoing())items.add(EDIT,attachment==null?"Edit":"Edit caption",()->actions.edit(this.message));
             if(attachment==null){
-                items.add(FORWARD,"Forward",()->actions.forward(message));
-                if(message.outgoing()&&"EXPIRED".equals(message.status()))items.add(RETRY,"Retry",()->actions.retry(message));
+                items.add(FORWARD,"Forward",()->actions.forward(this.message));
+                if(this.message.outgoing()&&"EXPIRED".equals(this.message.status()))items.add(RETRY,"Retry",()->actions.retry(this.message));
             }else attachment.populateMenu(items);
-            items.add(TRASH,"Delete…",()->actions.delete(message));
+            items.add(TRASH,"Delete…",()->actions.delete(this.message));
         });
         if(attachment!=null)attachment.onMenu(menu::open);
+    }
+
+    void update(ConversationMessage next){
+        String previousStatus=message.status();
+        message=next;
+        if(message.outgoing()&&!Objects.equals(previousStatus,message.status())){
+            renderDeliveryStatus();
+            if("EXPIRED".equals(previousStatus)!="EXPIRED".equals(message.status()))menu.dispose();
+        }
+    }
+
+    private void renderDeliveryStatus(){
+        String status=message.status();
+        Widget previous=deliveryMark.getFirstChild();
+        if(previous!=null)deliveryMark.remove(previous);
+        SparkIcons.Kind kind=switch(status){
+            case "QUEUED" -> CLOCK;
+            case "SENT" -> SENT;
+            case "DELIVERED" -> DELIVERED;
+            case "READ" -> READ;
+            case "EXPIRED" -> DELIVERY_ERROR;
+            default -> null;
+        };
+        Widget mark=kind==null?new Label("·"):SparkIcons.create(kind,14);
+        mark.setValign(Align.CENTER);
+        mark.setTooltipText(switch(status){
+            case "QUEUED" -> "Waiting to send";
+            case "SENT" -> "Sent, awaiting delivery";
+            case "DELIVERED" -> "Delivered";
+            case "READ" -> "Read";
+            case "EXPIRED" -> "Delivery expired";
+            default -> status;
+        });
+
+        deliveryMark.append(mark);
     }
 
     private static void showFullText(Widget parent,String text){
@@ -169,7 +199,6 @@ final class MessageBubble {
         dialog.present(parent);
     }
 
-    // File cards and quote links retain their normal single-click actions.
     private static boolean overButton(Widget node,Box line,double x,double y){
         if(!node.getVisible()||!node.getMapped())return false;
         if(node instanceof Button){
