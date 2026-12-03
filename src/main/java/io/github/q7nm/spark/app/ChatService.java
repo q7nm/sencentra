@@ -18,6 +18,7 @@ import io.github.q7nm.spark.security.session.E2ESessionCoordinator;
 import java.io.IOException;
 import java.util.Optional;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -451,6 +452,10 @@ public final class ChatService implements AutoCloseable {
 
     public List<ConversationSummary> getConversationsPrefix(int limit,boolean archived) throws Exception {
         return messagingService.getConversationsPrefix(limit,archived);
+    }
+
+    public List<ConversationSummary> getConversationsPrefix(int limit,boolean archived,Set<String> priority) throws Exception {
+        return messagingService.getConversationsPrefix(limit,archived,priority);
     }
 
     public List<ConversationSummary> searchConversations(String query,int limit,int offset) throws Exception {

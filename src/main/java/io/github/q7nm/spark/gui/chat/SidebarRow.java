@@ -30,6 +30,7 @@ final class SidebarRow {
     private final boolean contact;
     private boolean typing;
     final Label title=new Label(""),detail=new Label(""),timestamp=new Label(""),unread=new Label("");
+    private final Label draftLabel=new Label("Draft:");
     final Image pin=SparkIcons.create(SparkIcons.Kind.PIN,14);
     private final Revealer unreadReveal=new Revealer();
     private Row row;
@@ -59,6 +60,8 @@ final class SidebarRow {
         timestamp.addCssClass("dim-label");timestamp.addCssClass("caption");upper.append(timestamp);
         labels.append(upper);
         Box lower=new Box(Orientation.HORIZONTAL,5);
+        draftLabel.setHalign(Align.START);draftLabel.addCssClass("error");draftLabel.setVisible(false);
+        lower.append(draftLabel);
         compact(detail);detail.setHexpand(true);detail.addCssClass("dim-label");lower.append(detail);
         pin.setValign(Align.CENTER);pin.setTooltipText("Pinned chat");
         UiUpdates.visible(pin,false);lower.append(pin);
@@ -94,9 +97,11 @@ final class SidebarRow {
 
     private void updateDetail(){
         if(row==null)return;
-        UiUpdates.text(detail,typing?ConversationActivity.TYPING_LABEL:row.detail());
-        UiUpdates.css(detail,"dim-label",!typing);
-        UiUpdates.css(detail,"accent",typing);
+        boolean draft=row.draft()!=null;
+        UiUpdates.visible(draftLabel,draft);
+        UiUpdates.text(detail,draft?row.draft():typing?ConversationActivity.TYPING_LABEL:row.detail());
+        UiUpdates.css(detail,"dim-label",draft||!typing);
+        UiUpdates.css(detail,"accent",!draft&&typing);
     }
 
     void connection(ConnectionRoute state){

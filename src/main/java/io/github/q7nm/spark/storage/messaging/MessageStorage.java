@@ -1163,7 +1163,12 @@ public class MessageStorage {
 
     public List<ConversationRow> findConversationsPrefix(String localId,int limit,boolean archived) throws SQLException {
         if(limit<1)throw new IllegalArgumentException("Invalid conversation prefix");
-        return readConversations(localId,limit,0,archived,null);
+        return findConversationsPrefix(localId,limit,archived,Set.of());
+    }
+
+    public List<ConversationRow> findConversationsPrefix(String localId,int limit,boolean archived,Set<String> priority) throws SQLException {
+        if(limit<1||priority.size()>64)throw new IllegalArgumentException("Invalid conversation prefix");
+        return readConversations(localId,limit,0,archived,null,List.copyOf(priority));
     }
 
     private static void validateConversationPage(int limit,int offset){
@@ -1172,7 +1177,12 @@ public class MessageStorage {
 
     private List<ConversationRow> readConversations(String localId,int limit,int offset,boolean archived,String term)
             throws SQLException {
+        return readConversations(localId,limit,offset,archived,term,List.of());
+    }
 
+    private List<ConversationRow> readConversations(String localId,int limit,int offset,boolean archived,String term,List<String> priority)
+            throws SQLException {
+        String priorityOrder=priority.isEmpty()?"":"(r.peer_id IN ("+String.join(",",Collections.nCopies(priority.size(),"?"))+")) DESC,";
         String sql = """
                 WITH ranked AS (
                     SELECT m.created_at,
@@ -1201,11 +1211,11 @@ public class MessageStorage {
                 LEFT JOIN settings settings_state ON settings_state.setting_key='conversation_state_'||r.peer_id
                 %s
                 WHERE r.position = 1 AND %s
-                ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,r.created_at DESC, r.sequence DESC
+                ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,%s r.created_at DESC, r.sequence DESC
                 LIMIT ? OFFSET ?
                 """.formatted(HISTORY_COLUMNS,HISTORY_JOINS,term==null
                     ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
-                    : "(instr(r.peer_id,?)>0 OR instr(spark_fold(p.display_name),?)>0 OR instr(spark_fold(c.nickname),?)>0)");
+                    : "(instr(r.peer_id,?)>0 OR instr(spark_fold(p.display_name),?)>0 OR instr(spark_fold(c.nickname),?)>0)",priorityOrder);
 
         List<ConversationRow> conversations = new ArrayList<>();
         try (Connection connection = databaseManager.getConnection()) {
@@ -1220,6 +1230,7 @@ public class MessageStorage {
                 int parameter=6;
                 if(term==null)statement.setInt(parameter++,archived?1:0);
                 else for(int i=0;i<3;i++)statement.setString(parameter++,term);
+                for(String peer:priority)statement.setString(parameter++,peer);
                 statement.setInt(parameter++,limit);
                 statement.setInt(parameter,offset);
                 try(ResultSet result=statement.executeQuery()){

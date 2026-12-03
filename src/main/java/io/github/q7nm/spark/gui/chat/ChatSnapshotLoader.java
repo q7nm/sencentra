@@ -6,7 +6,12 @@ import io.github.q7nm.spark.messaging.model.ConversationSummary;
 import io.github.q7nm.spark.messaging.model.HistoryWindow;
 import io.github.q7nm.spark.peer.DirectoryEntry;
 import io.github.q7nm.spark.gui.chat.ChatSidebar.Row;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import io.github.q7nm.spark.gui.chat.ChatDrafts.Preview;
+import io.github.q7nm.spark.storage.messaging.MessageStorage.ConversationState;
 import java.util.Map;
 import java.util.Objects;
 import static io.github.q7nm.spark.gui.chat.MessageText.preview;
@@ -19,7 +24,7 @@ final class ChatSnapshotLoader {
     static final int SIDEBAR=1,HISTORY=2,PROFILE=4,NETWORK=8,OPERATIONS=16;
     static final int ALL=SIDEBAR|HISTORY|PROFILE|NETWORK|OPERATIONS;
 
-    record SidebarRequest(Mode mode,String query,int limit,long generation) {}
+    record SidebarRequest(Mode mode,String query,int limit,long generation,Map<String,Preview> drafts) {}
     record HistoryRequest(String peerId,long generation,String anchor,String fallback,int newerCount,String target) {}
     record Request(SidebarRequest sidebar,HistoryRequest history) {}
     record SidebarSnapshot(List<Row> rows,boolean more,long archiveUnread) {}
@@ -74,12 +79,36 @@ final class ChatSnapshotLoader {
             entries=found.stream().map(entry->new Row(entry.nodeId(),entry.label(),
                     "Checking…",0,false,0,false,avatars.peer(runtime,entry.nodeId(),entry.label()))).toList();
         }else{
+            boolean archived=request.mode()==Mode.ARCHIVE;
+            var drafts=request.drafts();
+            int extra=Math.min(drafts.size(),Integer.MAX_VALUE-request.limit()-1);
             List<ConversationSummary> found=runtime.getChatService().getConversationsPrefix(
-                    request.limit()+1,request.mode()==Mode.ARCHIVE);
-            entries=found.stream().map(entry->new Row(entry.peerId(),entry.label(),
-                    entry.lastMessage()==null?"No messages yet":(entry.lastMessage().outgoing()?"You: ":"")+preview(entry.lastMessage()),
-                    entry.unreadCount(),entry.pinned(),entry.lastMessage()==null?0:entry.lastMessage().createdAt(),
-                    false,avatars.peer(runtime,entry.peerId(),entry.label()))).toList();
+                    request.limit()+1+extra,archived,drafts.keySet());
+            var ordered=new ArrayList<Row>();
+            var seen=new HashSet<String>();
+            for(var entry:found){
+                seen.add(entry.peerId());
+                Preview draft=drafts.get(entry.peerId());
+                ordered.add(new Row(entry.peerId(),entry.label(),
+                        entry.lastMessage()==null?"No messages yet":(entry.lastMessage().outgoing()?"You: ":"")+preview(entry.lastMessage()),
+                        entry.unreadCount(),entry.pinned(),entry.lastMessage()==null?0:entry.lastMessage().createdAt(),
+                        false,avatars.peer(runtime,entry.peerId(),entry.label()),draft==null?null:draft.text()));
+            }
+            for(var entry:drafts.entrySet()){
+                String peer=entry.getKey();
+                if(seen.contains(peer))continue;
+                ConversationState state=runtime.getChatService().conversationState(peer);
+                if((state==ConversationState.ARCHIVED)!=archived)continue;
+                String label=runtime.getPeerLabel(peer);
+                ordered.add(new Row(peer,label,"No messages yet",0,state==ConversationState.PINNED,0,
+                        false,avatars.peer(runtime,peer,label),entry.getValue().text()));
+            }
+            ordered.sort(Comparator.comparing(Row::pinned).reversed()
+                    .thenComparing(Comparator.comparingLong((Row row)->{
+                        Preview draft=drafts.get(row.peerId());
+                        return draft==null?0:draft.order();
+                    }).reversed()));
+            entries=ordered;
         }
         return new SidebarSnapshot(List.copyOf(entries.subList(0,Math.min(request.limit(),entries.size()))),
                 entries.size()>request.limit(),runtime.getChatService().archivedUnreadCount());

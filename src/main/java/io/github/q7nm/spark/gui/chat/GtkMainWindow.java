@@ -57,6 +57,7 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.mouseBack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -243,6 +244,7 @@ public final class GtkMainWindow {
         composer.getBuffer().onChanged(() -> {
             composerRevision++;
             if (!programmaticChange) {
+                if(selected!=null&&editId==null&&composeText().isBlank()&&drafts.remove(selected))refresh(SIDEBAR);
                 lastInput = System.nanoTime();
                 updateTyping();
             }
@@ -479,7 +481,7 @@ public final class GtkMainWindow {
             chatSurface.setVisibleChildFull("loading",StackTransitionType.NONE);
             chatLoading.setSpinning(true);
             toasts.dismiss();
-            Draft draft = drafts.take(row.peerId());
+            Draft draft = drafts.restore(row.peerId());
             replyId = draft == null ? null : draft.reply();
             editId = draft == null ? null : draft.edit();
             originalDraft = draft == null ? null : draft.original();
@@ -506,7 +508,7 @@ public final class GtkMainWindow {
         activity.requestTypingWork();
         historyView.reset();
         historyView.renderOperations(selected,List.of(),List.of());
-        refresh(HISTORY|PROFILE|OPERATIONS);
+        refresh(SIDEBAR|HISTORY|PROFILE|OPERATIONS);
     }
 
     private void showLoadedChat(){
@@ -540,7 +542,8 @@ public final class GtkMainWindow {
     private void invalidate(int areas){refreshCoordinator.invalidate(areas);}
 
     private Request request(){
-        return new Request(new SidebarRequest(mode,mode==Mode.CONTACTS?search.getText():"",sidebarLimit,sidebarGeneration),
+        return new Request(new SidebarRequest(mode,mode==Mode.CONTACTS?search.getText():"",sidebarLimit,sidebarGeneration,
+                        mode==Mode.CONTACTS?Map.of():drafts.previews()),
                 new HistoryRequest(selected,selectionGeneration,historyAnchor,historyFallback,historyNewerCount,highlightedMessage));
     }
 
@@ -693,6 +696,7 @@ public final class GtkMainWindow {
         try{
             enqueue.get().whenComplete((value,error)->finishAction(error==null,
                     "File offer queued.",()->{
+                        drafts.remove(peer);
                         setComposer("");replyId=editId=originalDraft=null;description="";
                         latestHistory(peer);
                     },true));
@@ -868,6 +872,7 @@ public final class GtkMainWindow {
                     replyId = editId = originalDraft = null;
                     description = "";
                     if(edit==null) {
+                        drafts.remove(peer);
                         latestHistory(peer);
                     }
                     lastInput = 0;

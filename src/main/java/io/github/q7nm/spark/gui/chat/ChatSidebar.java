@@ -33,18 +33,20 @@ import java.util.function.Consumer;
 
 final class ChatSidebar {
     record Row(String peerId,String label,String detail,long unread,boolean pinned,long timestamp,
-               boolean connected,byte[] avatar) {
-        Row(String peerId,String label,String detail){this(peerId,label,detail,0,false,0,false,null);}
+               boolean connected,byte[] avatar,String draft) {
+        Row(String peerId,String label,String detail){this(peerId,label,detail,0,false,0,false,null,null);}
+        Row(String peerId,String label,String detail,long unread,boolean pinned,long timestamp,
+            boolean connected,byte[] avatar){this(peerId,label,detail,unread,pinned,timestamp,connected,avatar,null);}
 
         @Override public boolean equals(Object other){
             return other instanceof Row value&&Objects.equals(peerId,value.peerId)
                     &&Objects.equals(label,value.label)&&Objects.equals(detail,value.detail)
                     &&unread==value.unread&&pinned==value.pinned&&timestamp==value.timestamp
-                    &&connected==value.connected&&Arrays.equals(avatar,value.avatar);
+                    &&connected==value.connected&&Arrays.equals(avatar,value.avatar)&&Objects.equals(draft,value.draft);
         }
 
         @Override public int hashCode(){
-            return 31*Objects.hash(peerId,label,detail,unread,pinned,timestamp,connected)
+            return 31*Objects.hash(peerId,label,detail,unread,pinned,timestamp,connected,draft)
                     +Arrays.hashCode(avatar);
         }
     }
