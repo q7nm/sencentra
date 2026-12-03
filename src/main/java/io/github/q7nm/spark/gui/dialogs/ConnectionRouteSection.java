@@ -21,6 +21,10 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.HashSet;
+import org.gnome.gtk.Widget;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -28,7 +32,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 
 final class ConnectionRouteSection {
@@ -52,6 +55,7 @@ final class ConnectionRouteSection {
     private final Label state=label("Checking…"),note=label("");
     private final PeerAvatarCache images=new PeerAvatarCache(80);
     private View last;
+    private final Map<String,ParticipantRow> participantRows=new LinkedHashMap<>();
     private final AtomicBoolean dirty=new AtomicBoolean(true);
     private final AtomicBoolean labelsDirty=new AtomicBoolean(true);
     private final AtomicBoolean addressesDirty=new AtomicBoolean(true);
@@ -111,7 +115,7 @@ final class ConnectionRouteSection {
                     pending=false;
                     if(!panel.closed&&visible.getAsBoolean()){
                         if(next==null){
-                            last=null;clear(people);people.setVisible(false);
+                            last=null;renderPeople(List.of());
                             UiUpdates.text(state,"Connection unknown");
                             UiUpdates.css(state,"success",false);
                             UiUpdates.css(state,"warning",false);
@@ -137,12 +141,13 @@ final class ConnectionRouteSection {
 
     private View read(View previous,boolean reloadLabels,boolean reloadAddresses) throws Exception {
         ConnectionRoute route=ConnectionRoute.read(runtime,peer);
-        boolean samePath=previous!=null&&route.path().equals(previous.route().path());
+        Map<String,Participant> priorById=new LinkedHashMap<>();
+        if(previous!=null)for(Participant participant:previous.people())priorById.put(participant.id(),participant);
         List<Participant> rows=new ArrayList<>();
         for(int i=0;i<route.path().size();i++){
             String id=route.path().get(i);
             String role=i==0?"You":i==route.path().size()-1?"Recipient":"Relay "+i;
-            Participant prior=samePath?previous.people().get(i):null;
+            Participant prior=priorById.get(id);
             String name;
             ProfileDetails self=null;
             byte[] avatar;
@@ -161,7 +166,7 @@ final class ConnectionRouteSection {
                 avatar=images.peer(runtime,id,name);
             }
             List<NetworkEndpoint> known;
-            if(prior!=null&&!reloadAddresses)known=prior.knownEndpoints();
+            if(prior!=null&&!reloadAddresses&&prior.knownEndpoints()!=null)known=prior.knownEndpoints();
             else{
                 try{known=runtime.getKnownEndpoints(id);}
                 catch(SQLException failure){known=null;}
@@ -186,29 +191,66 @@ final class ConnectionRouteSection {
     private void render(View view){
         view.route().apply(state);
         UiUpdates.text(note,view.route().explanation());
-        clear(people);
-        people.setVisible(!view.people().isEmpty());
-        for(Participant person:view.people()){
-            Button button=new Button();
+        renderPeople(view.people());
+    }
+
+    private void renderPeople(List<Participant> participants){
+        var ids=new HashSet<String>();
+        for(Participant participant:participants)ids.add(participant.id());
+        var iterator=participantRows.entrySet().iterator();
+        while(iterator.hasNext()){
+            var entry=iterator.next();
+            if(!ids.contains(entry.getKey())){
+                people.remove(entry.getValue().button);
+                iterator.remove();
+            }
+        }
+        Widget previous=null;
+        for(Participant participant:participants){
+            ParticipantRow row=participantRows.get(participant.id());
+            if(row==null){
+                row=new ParticipantRow();
+                participantRows.put(participant.id(),row);
+                people.insertChildAfter(row.button,previous);
+            }else if(!Objects.equals(row.button.getPrevSibling(),previous)){
+                people.reorderChildAfter(row.button,previous);
+            }
+            row.update(participant);
+            previous=row.button;
+        }
+        UiUpdates.visible(people,!participants.isEmpty());
+    }
+
+    private final class ParticipantRow {
+        final Button button=new Button();
+        final AvatarView avatar=new AvatarView(40);
+        final Label name=label(""),role=label(""),address=label("");
+        private Participant current;
+
+        ParticipantRow(){
             button.addCssClass("spark-list-action");
             Box row=new Box(Orientation.HORIZONTAL,10);
-            AvatarView avatar=new AvatarView(40);
-            avatar.setImage(person.avatar());
             row.append(avatar.widget());
             Box labels=new Box(Orientation.VERTICAL,3);
             labels.setHexpand(true);
-            Label name=label(person.name());name.addCssClass("heading");
-            Label role=label(person.role()+" · "+person.id().substring(0,12));
+            name.addCssClass("heading");
             role.addCssClass("caption");role.addCssClass("dim-label");
-            Label address=label(addressPreview(person));
-            address.addCssClass("caption");
-            address.addCssClass("dim-label");
+            address.addCssClass("caption");address.addCssClass("dim-label");
             labels.append(name);labels.append(role);labels.append(address);row.append(labels);
             row.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
             button.setChild(row);
-            button.onClicked(()->{if(!panel.closed&&!panel.busy&&visible.getAsBoolean())openProfile.accept(person);});
-            people.append(button);
+            button.onClicked(()->{
+                if(current!=null&&!panel.closed&&!panel.busy&&visible.getAsBoolean())openProfile.accept(current);
+            });
+        }
+
+        void update(Participant next){
+            if(next.equals(current))return;
+            if(current==null||!Arrays.equals(current.avatar(),next.avatar()))avatar.setImage(next.avatar());
+            UiUpdates.text(name,next.name());
+            UiUpdates.text(role,next.role()+" · "+next.id().substring(0,12));
+            UiUpdates.text(address,addressPreview(next));
+            current=next;
         }
     }
-
 }
