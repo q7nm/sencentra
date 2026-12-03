@@ -6,6 +6,7 @@ import io.github.q7nm.spark.gui.widgets.GtkMotion;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.SparkIcons;
 import io.github.q7nm.spark.peer.DirectoryEntry;
+import org.gnome.adw.ActionRow;
 import org.gnome.adw.ExpanderRow;
 import org.gnome.adw.PreferencesGroup;
 import org.gnome.adw.PreferencesRow;
@@ -142,13 +143,15 @@ final class AddContactDialog {
             input.onActivate(submit::run);
             input.onChanged(()->error.setVisible(false));
         }
-        Button discover=new Button();discover.addCssClass("flat");
-        Box row=new Box(Orientation.HORIZONTAL,8);
-        row.append(SparkIcons.create(SparkIcons.Kind.NETWORK));
-        Label browseTitle=label("Browse discovered nodes");browseTitle.setHexpand(true);
-        row.append(browseTitle);row.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
-        discover.setChild(row);discover.setHalign(Align.FILL);
-        body.append(discover);
+        var discover=new ActionRow();
+        discover.setUseMarkup(false);
+        discover.setTitle("Browse discovered nodes");
+        discover.setActivatable(true);
+        discover.addPrefix(SparkIcons.create(SparkIcons.Kind.NETWORK));
+        discover.addSuffix(SparkIcons.create(SparkIcons.Kind.RIGHT));
+        var discoveryGroup=new PreferencesGroup();
+        discoveryGroup.add(discover);
+        body.append(discoveryGroup);
 
         Runnable back=()->{
             GtkMotion.slide(pages,"form",false);
@@ -179,7 +182,7 @@ final class AddContactDialog {
         pages.addNamed(nodes.widget(),"nodes");
         pages.setVisibleChildName("form");
         panel.body.append(pages);
-        discover.onClicked(()->{
+        discover.onActivated(()->{
             if(panel.closed||panel.busy)return;
             panel.window.setDefaultWidget(null);
             GtkMotion.slide(pages,"nodes",true);

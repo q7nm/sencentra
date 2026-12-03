@@ -1,6 +1,8 @@
 package io.github.q7nm.spark.gui.widgets;
 
+import org.gnome.gdk.Display;
 import org.gnome.gdk.Texture;
+import org.gnome.gtk.IconTheme;
 import org.gnome.gtk.Image;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -25,6 +27,14 @@ public final class SparkIcons {
     public static Image create(Kind kind) {return create(kind,18);}
 
     public static Image create(Kind kind,int size) {
+        String name=symbolicName(kind);
+        Display display=Display.getDefault();
+        if(name!=null&&display!=null&&IconTheme.getForDisplay(display).hasIcon(name)){
+            Image icon=Image.fromIconName(name);
+            icon.setPixelSize(size);
+            icon.setSizeRequest(size,size);
+            return icon;
+        }
         Texture texture=CACHE.get(kind);
         if(texture==null) {
             try {
@@ -38,6 +48,48 @@ public final class SparkIcons {
         icon.setPixelSize(size);
         icon.setSizeRequest(size,size);
         return icon;
+    }
+
+    private static String symbolicName(Kind kind){
+        return switch(kind){
+            case APPEARANCE -> "preferences-desktop-appearance-symbolic";
+            case NETWORK -> "network-workgroup-symbolic";
+            case PRIVACY -> "system-lock-screen-symbolic";
+            case BELL -> "preferences-system-notifications-symbolic";
+            case RELAY -> "network-transmit-receive-symbolic";
+            case STORAGE -> "drive-harddisk-symbolic";
+            case BACKUP -> "document-save-symbolic";
+            case SECURITY -> "security-high-symbolic";
+            case CHAT -> "chat-message-new-symbolic";
+            case CONTACTS -> "avatar-default-symbolic";
+            case ARCHIVE -> "folder-symbolic";
+            case PLUS -> "list-add-symbolic";
+            case SEARCH -> "system-search-symbolic";
+            case SETTINGS -> "emblem-system-symbolic";
+            case LOGOUT -> "system-log-out-symbolic";
+            case LEFT -> "go-previous-symbolic";
+            case RIGHT -> "go-next-symbolic";
+            case PIN -> "view-pin-symbolic";
+            case DOWN -> "pan-down-symbolic";
+            case REPLY -> "mail-reply-sender-symbolic";
+            case COPY -> "edit-copy-symbolic";
+            case EDIT -> "document-edit-symbolic";
+            case FORWARD -> "mail-forward-symbolic";
+            case RETRY -> "view-refresh-symbolic";
+            case TRASH -> "user-trash-symbolic";
+            case CHECK -> "object-select-symbolic";
+            case CLOSE -> "window-close-symbolic";
+            case PLAY -> "media-playback-start-symbolic";
+            case PAUSE -> "media-playback-pause-symbolic";
+            case DOWNLOAD -> "go-down-symbolic";
+            case IMAGE -> "image-x-generic-symbolic";
+            case CLOCK -> "alarm-symbolic";
+            case PAPERCLIP -> "mail-attachment-symbolic";
+            case SEND -> "mail-send-symbolic";
+            case SAVE_EDIT -> "object-select-symbolic";
+            case DOCUMENT -> "text-x-generic-symbolic";
+            case SENT, DELIVERED, READ, DELIVERY_ERROR, CONNECTION_DIRECT, CONNECTION_RELAYED -> null;
+        };
     }
 
     private static byte[] render(Kind kind) throws IOException {
