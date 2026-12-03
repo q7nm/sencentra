@@ -1,6 +1,7 @@
 package io.github.q7nm.spark.gui.dialogs;
 
 import io.github.q7nm.spark.app.NodeRuntime;
+import io.github.q7nm.spark.app.NetworkEndpoint;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
 import io.github.q7nm.spark.gui.widgets.FormFields;
 import io.github.q7nm.spark.gui.widgets.GtkMotion;
@@ -18,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
+import static io.github.q7nm.spark.gui.widgets.GtkWidgets.copyableLabel;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.scroll;
 
@@ -50,7 +52,7 @@ final class ChatSettingsNavigation {
             route.start();
         }else{
             GtkMotion.slide(pages,"route",true);
-            route.refresh();
+            route.reopen();
         }
     }
 
@@ -62,7 +64,7 @@ final class ChatSettingsNavigation {
         if(current("profile")){
             profileGeneration++;
             GtkMotion.slide(pages,"route",false);
-            route.refresh();
+            route.reopen();
         }else GtkMotion.slide(pages,"settings",false);
         return true;
     }
@@ -146,7 +148,46 @@ final class ChatSettingsNavigation {
         FormFields.append(card,role);
         FormFields.append(card,ProfileIdentityView.nodeIdRow(person.id()));
         profile.append(card);
+        appendAddresses(person);
         profileScroll.getVadjustment().setValue(0);
         GtkMotion.slide(pages,"profile",true);
+    }
+
+    private void appendAddresses(ConnectionRouteSection.Participant person){
+        Label heading=label("Network addresses");
+        heading.addCssClass("heading");
+        profile.append(heading);
+        Box card=FormFields.card();
+        if(person.connectedEndpoint()!=null){
+            FormFields.append(card,addressRow("Observed TCP endpoint",person.connectedEndpoint()));
+            Label note=label("Observed from your device when the route was read. An incoming TCP port may be temporary.");
+            note.addCssClass("dim-label");note.addCssClass("caption");
+            FormFields.append(card,note);
+        }
+        String title="You".equals(person.role())?"Advertised address":"Known address";
+        if(person.knownEndpoints()==null){
+            FormFields.append(card,label("Address information unavailable."));
+        }else if(person.knownEndpoints().isEmpty()){
+            FormFields.append(card,label("No known addresses."));
+        }else{
+            for(NetworkEndpoint endpoint:person.knownEndpoints())
+                FormFields.append(card,addressRow(title,endpoint));
+        }
+        Label explanation=label("Known and advertised addresses are not evidence of the TCP links between remote nodes.");
+        explanation.addCssClass("dim-label");explanation.addCssClass("caption");
+        FormFields.append(card,explanation);
+        profile.append(card);
+    }
+
+    private static Box addressRow(String title,NetworkEndpoint endpoint){
+        Box row=new Box(Orientation.VERTICAL,5);
+        Label heading=label(title);heading.addCssClass("dim-label");row.append(heading);
+        Box line=new Box(Orientation.HORIZONTAL,8);
+        Label address=copyableLabel(endpoint.display());address.addCssClass("monospace");address.setHexpand(true);
+        Button copy=new Button();copy.setChild(SparkIcons.create(SparkIcons.Kind.COPY));
+        copy.addCssClass("spark-chat-action");copy.setTooltipText("Copy address");
+        copy.onClicked(()->copy.getClipboard().setText(endpoint.display()));
+        line.append(address);line.append(copy);row.append(line);
+        return row;
     }
 }

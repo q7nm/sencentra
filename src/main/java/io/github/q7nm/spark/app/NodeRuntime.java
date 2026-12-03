@@ -20,6 +20,7 @@ import io.github.q7nm.spark.network.discovery.LanDiscoveryService;
 import io.github.q7nm.spark.network.discovery.LanPeer;
 import io.github.q7nm.spark.network.discovery.NetworkAddresses;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import io.github.q7nm.spark.network.transport.PeerConnection;
 import io.github.q7nm.spark.network.transport.TransportDialer;
 import io.github.q7nm.spark.network.transport.ReconnectService;
@@ -70,6 +71,7 @@ import io.github.q7nm.spark.config.NetworkLimits;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -563,6 +565,39 @@ public final class NodeRuntime implements AutoCloseable {
 
     public boolean isConnected(String peerId) {
         return peerManager.isConnected(peerId);
+    }
+
+    public Optional<NetworkEndpoint> getConnectedEndpoint(String peerId) {
+        return peerManager.getConnection(peerId).flatMap(connection -> {
+            if (!(connection.remoteAddress() instanceof InetSocketAddress address)
+                    || address.getAddress() == null || address.getPort() == 0 || !connection.isOpen())
+                return Optional.empty();
+            return Optional.of(new NetworkEndpoint(address.getAddress().getHostAddress(), address.getPort()));
+        });
+    }
+
+    public List<NetworkEndpoint> getKnownEndpoints(String peerId) throws SQLException {
+        var addresses = new LinkedHashSet<NetworkEndpoint>();
+        if (getNodeId().equals(peerId)) {
+            int port = getPort();
+            if (port > 0) {
+                for (String host : getAdvertisedAddresses())
+                    addresses.add(new NetworkEndpoint(host, port));
+            }
+        } else {
+            var manual = contactStorage.find(peerId).orElse(null);
+            if (manual != null && manual.manualHost() != null && manual.manualPort() != null)
+                addresses.add(new NetworkEndpoint(manual.manualHost(), manual.manualPort()));
+            for (LanPeer peer : lanDiscovery.getPeers()) {
+                if (peer.nodeId().equals(peerId))
+                    addresses.add(new NetworkEndpoint(peer.host(), peer.port()));
+            }
+            for (PeerAddress address : peerStorage.findAddresses(peerId))
+                addresses.add(new NetworkEndpoint(address.host(), address.port()));
+            reconnectService.find(peerId).ifPresent(neighbor ->
+                    addresses.add(new NetworkEndpoint(neighbor.host(), neighbor.port())));
+        }
+        return List.copyOf(addresses);
     }
 
     public List<String> getConnectedPeerIds() {

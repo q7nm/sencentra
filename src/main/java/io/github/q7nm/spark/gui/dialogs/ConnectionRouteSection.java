@@ -2,6 +2,7 @@ package io.github.q7nm.spark.gui.dialogs;
 
 import io.github.q7nm.spark.app.NodeRuntime;
 import io.github.q7nm.spark.app.AppEvent;
+import io.github.q7nm.spark.app.NetworkEndpoint;
 import io.github.q7nm.spark.app.profile.ProfileDetails;
 import io.github.q7nm.spark.gui.widgets.AvatarView;
 import io.github.q7nm.spark.gui.widgets.ConnectionRoute;
@@ -16,6 +17,7 @@ import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -30,12 +32,15 @@ import static io.github.q7nm.spark.gui.widgets.GtkWidgets.clear;
 import static io.github.q7nm.spark.gui.widgets.GtkWidgets.label;
 
 final class ConnectionRouteSection {
-    record Participant(String id,String name,String role,byte[] avatar,ProfileDetails self) {
+    record Participant(String id,String name,String role,byte[] avatar,ProfileDetails self,
+                       NetworkEndpoint connectedEndpoint,List<NetworkEndpoint> knownEndpoints) {
         @Override public boolean equals(Object other){
             return other instanceof Participant p&&id.equals(p.id)&&name.equals(p.name)
-                    &&role.equals(p.role)&&Arrays.equals(avatar,p.avatar)&&Objects.equals(self,p.self);
+                    &&role.equals(p.role)&&Arrays.equals(avatar,p.avatar)&&Objects.equals(self,p.self)
+                    &&Objects.equals(connectedEndpoint,p.connectedEndpoint)
+                    &&Objects.equals(knownEndpoints,p.knownEndpoints);
         }
-        @Override public int hashCode(){return Objects.hash(id,name,role,Arrays.hashCode(avatar),self);}
+        @Override public int hashCode(){return Objects.hash(id,name,role,Arrays.hashCode(avatar),self,connectedEndpoint,knownEndpoints);}
     }
     private record View(ConnectionRoute route,List<Participant> people){}
 
@@ -49,6 +54,7 @@ final class ConnectionRouteSection {
     private View last;
     private final AtomicBoolean dirty=new AtomicBoolean(true);
     private final AtomicBoolean labelsDirty=new AtomicBoolean(true);
+    private final AtomicBoolean addressesDirty=new AtomicBoolean(true);
     private boolean pending;
     private final BooleanSupplier visible;
     private final Consumer<Participant> openProfile;
@@ -70,8 +76,10 @@ final class ConnectionRouteSection {
         Runnable unsubscribe=runtime.subscribe(event->{
             if(event instanceof AppEvent.ProfileChanged||event instanceof AppEvent.DirectoryChanged){
                 labelsDirty.set(true);
+                if(event instanceof AppEvent.DirectoryChanged)addressesDirty.set(true);
                 dirty.set(true);
             }else if(event instanceof AppEvent.RoutesChanged||event instanceof AppEvent.NetworkChanged){
+                if(event instanceof AppEvent.NetworkChanged)addressesDirty.set(true);
                 dirty.set(true);
             }
         });
@@ -82,15 +90,22 @@ final class ConnectionRouteSection {
         });
     }
 
+    void reopen(){
+        addressesDirty.set(true);
+        dirty.set(true);
+        refresh();
+    }
+
     void refresh(){
         if(panel.closed||!visible.getAsBoolean()||pending||panel.busy||!dirty.getAndSet(false))return;
         pending=true;
         View previous=last;
         boolean reloadLabels=labelsDirty.getAndSet(false);
+        boolean reloadAddresses=addressesDirty.getAndSet(false);
         try{
             worker.execute(()->{
                 View result;
-                try{result=read(previous,reloadLabels);}catch(Exception failure){result=null;}
+                try{result=read(previous,reloadLabels,reloadAddresses);}catch(Exception failure){result=null;}
                 View next=result;
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
                     pending=false;
@@ -107,26 +122,35 @@ final class ConnectionRouteSection {
                         }
                     }else if(!panel.closed){
                         if(reloadLabels)labelsDirty.set(true);
+                        if(reloadAddresses)addressesDirty.set(true);
                         dirty.set(true);
                     }
                     return false;
                 });
             });
-        }catch(RejectedExecutionException failure){pending=false;dirty.set(true);if(reloadLabels)labelsDirty.set(true);}
+        }catch(RejectedExecutionException failure){
+            pending=false;dirty.set(true);
+            if(reloadLabels)labelsDirty.set(true);
+            if(reloadAddresses)addressesDirty.set(true);
+        }
     }
 
-    private View read(View previous,boolean reloadLabels) throws Exception {
+    private View read(View previous,boolean reloadLabels,boolean reloadAddresses) throws Exception {
         ConnectionRoute route=ConnectionRoute.read(runtime,peer);
-        if(!reloadLabels&&previous!=null&&route.path().equals(previous.route().path()))
-            return new View(route,previous.people());
+        boolean samePath=previous!=null&&route.path().equals(previous.route().path());
         List<Participant> rows=new ArrayList<>();
         for(int i=0;i<route.path().size();i++){
             String id=route.path().get(i);
             String role=i==0?"You":i==route.path().size()-1?"Recipient":"Relay "+i;
+            Participant prior=samePath?previous.people().get(i):null;
             String name;
             ProfileDetails self=null;
             byte[] avatar;
-            if(i==0){
+            if(prior!=null&&!reloadLabels){
+                name=prior.name();
+                self=prior.self();
+                avatar=prior.avatar();
+            }else if(i==0){
                 name=runtime.getProfileName();
                 if(name==null||name.isBlank())name="Your profile";
                 self=runtime.getProfileService().get();
@@ -136,9 +160,27 @@ final class ConnectionRouteSection {
                 if(name==null||name.isBlank()||name.equals(id))name="Node "+id.substring(0,12);
                 avatar=images.peer(runtime,id,name);
             }
-            rows.add(new Participant(id,name,role,avatar,self));
+            List<NetworkEndpoint> known;
+            if(prior!=null&&!reloadAddresses)known=prior.knownEndpoints();
+            else{
+                try{known=runtime.getKnownEndpoints(id);}
+                catch(SQLException failure){known=null;}
+            }
+            NetworkEndpoint connected=i==1&&route.kind()!=ConnectionRoute.Kind.NONE
+                    ?runtime.getConnectedEndpoint(id).orElse(null):null;
+            rows.add(new Participant(id,name,role,avatar,self,connected,known));
         }
         return new View(route,List.copyOf(rows));
+    }
+
+    private static String addressPreview(Participant person){
+        if(person.connectedEndpoint()!=null)
+            return "TCP · "+person.connectedEndpoint().display();
+        List<NetworkEndpoint> known=person.knownEndpoints();
+        if(known==null)return "Address information unavailable";
+        if(known.isEmpty())return "No known address";
+        String prefix="You".equals(person.role())?"Advertised · ":"Known · ";
+        return prefix+known.getFirst().display()+(known.size()>1?" (+"+(known.size()-1)+")":"");
     }
 
     private void render(View view){
@@ -158,7 +200,10 @@ final class ConnectionRouteSection {
             Label name=label(person.name());name.addCssClass("heading");
             Label role=label(person.role()+" · "+person.id().substring(0,12));
             role.addCssClass("caption");role.addCssClass("dim-label");
-            labels.append(name);labels.append(role);row.append(labels);
+            Label address=label(addressPreview(person));
+            address.addCssClass("caption");
+            address.addCssClass("dim-label");
+            labels.append(name);labels.append(role);labels.append(address);row.append(labels);
             row.append(SparkIcons.create(SparkIcons.Kind.RIGHT));
             button.setChild(row);
             button.onClicked(()->{if(!panel.closed&&!panel.busy&&visible.getAsBoolean())openProfile.accept(person);});
