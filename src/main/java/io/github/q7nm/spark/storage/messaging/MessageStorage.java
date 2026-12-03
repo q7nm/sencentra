@@ -1584,6 +1584,29 @@ public class MessageStorage {
         }
     }
 
+    public void wakePendingRecipients(String sourceId,Set<String> recipients,long now) throws SQLException {
+        if(recipients.isEmpty())return;
+        if(now<=0)throw new IllegalArgumentException("Invalid retry time");
+        List<String> ids=List.copyOf(recipients);
+        try(Connection connection=databaseManager.getConnection()){
+            connection.setAutoCommit(false);
+            try{
+                for(int start=0;start<ids.size();start+=128){
+                    List<String> batch=ids.subList(start,Math.min(start+128,ids.size()));
+                    String sql="UPDATE messages SET next_attempt_at=? WHERE source_id=? AND local_payload IS NOT NULL"
+                            +" AND status IN ('QUEUED','SENT') AND next_attempt_at>? AND destination_id IN ("
+                            +String.join(",",Collections.nCopies(batch.size(),"?"))+")";
+                    try(PreparedStatement update=connection.prepareStatement(sql)){
+                        update.setLong(1,now);update.setString(2,sourceId);update.setLong(3,now);
+                        for(int i=0;i<batch.size();i++)update.setString(i+4,batch.get(i));
+                        update.executeUpdate();
+                    }
+                }
+                connection.commit();
+            }catch(SQLException|RuntimeException failure){connection.rollback();throw failure;}
+        }
+    }
+
     public boolean reserveAttempt(String messageId, long now, long retryAt)
             throws SQLException {
         String sql = """

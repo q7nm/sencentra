@@ -75,6 +75,10 @@ public class RouteDiscoveryService {
         return startDiscovery(destinationId, RouteRequirements.TEXT).requestId();
     }
 
+    public Set<String> connectedPeerIds(){
+        return Set.copyOf(peerManager.getConnectedPeerIds());
+    }
+
     public Optional<Route> findDirectRoute(String destinationId) {
         if (destinationId == null
                 || !NODE_ID_PATTERN.matcher(destinationId).matches()

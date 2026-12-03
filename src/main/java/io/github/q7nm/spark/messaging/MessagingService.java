@@ -632,6 +632,10 @@ public class MessagingService {
         return messageStorage.findNextPending(identity.nodeId(), now, excludedRecipients);
     }
 
+    public void wakePendingRecipients(Set<String> recipients,long now) throws SQLException {
+        messageStorage.wakePendingRecipients(identity.nodeId(),recipients,now);
+    }
+
     public boolean reserveAttempt(String messageId, long now, long retryAt)
             throws SQLException {
         return messageStorage.reserveAttempt(messageId, now, retryAt);

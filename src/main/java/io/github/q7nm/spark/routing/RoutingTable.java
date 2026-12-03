@@ -145,6 +145,16 @@ public class RoutingTable {
         else routes.put(destinationId, List.copyOf(replacement));
     }
 
+    public synchronized Set<String> reachableDestinations(Set<String> connected){
+        long now=System.currentTimeMillis();
+        Set<String> available=new HashSet<>();
+        routes.forEach((destination,candidates)->{
+            if(candidates.stream().anyMatch(route->route.expiresAt()>now
+                    &&connected.contains(route.nextHopId())&&pathAllowed.test(route.path())))available.add(destination);
+        });
+        return Set.copyOf(available);
+    }
+
     public synchronized List<Route> getAllRoutes() {
         removeExpiredRoutes();
         return routes.keySet().stream().sorted()

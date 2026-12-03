@@ -241,6 +241,9 @@ public final class ChatService implements AutoCloseable {
             } catch (Exception exception) {
                 System.err.println("[spark] Read receipt queue deferred: " + exception.getClass().getSimpleName());
             }
+            var connected=routeDiscoveryService.connectedPeerIds();
+            outboxDeliveries.refreshReachability(connected,routingTable.reachableDestinations(connected),
+                    recipients->messagingService.wakePendingRecipients(recipients,System.currentTimeMillis()));
             outboxDeliveries.dispatch(
                     excluded -> messagingService.findNextPending(System.currentTimeMillis(), excluded),
                     this::deliverPending);

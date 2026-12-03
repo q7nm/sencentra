@@ -128,7 +128,52 @@ public final class CoreConcurrencyCheck {
         System.out.println("SPARK dynamic endpoint retry isolation checks passed");
     }
 
+    private static void checkReachabilityWake() throws Exception {
+        var root=Files.createTempDirectory("spark-outbox-wake-");
+        try {
+            var database=new DatabaseManager(root.resolve("spark.db"));
+            database.initialize();
+            var storage=new MessageStorage(database);
+            String source="a".repeat(64), peer="b".repeat(64), other="c".repeat(64);
+            long now=System.currentTimeMillis();
+            for(var message:List.of(
+                    new Message("queued",source,peer,new byte[0],new byte[]{1},now-4,"QUEUED"),
+                    new Message("sent",source,peer,new byte[]{1},new byte[]{1},now-3,"SENT"),
+                    new Message("other",source,other,new byte[0],new byte[]{1},now-2,"QUEUED"),
+                    new Message("terminal",source,peer,new byte[]{1},new byte[]{1},now-1,"DELIVERED"))){
+                storage.saveMessage(message);
+            }
+            for(String id:List.of("queued","sent","other"))
+                check(storage.reserveAttempt(id,now,now+120000),"Cannot reserve "+id);
+            try(var queue=new RecipientOutbox(1)){
+                RecipientOutbox.Wake reset=recipients->storage.wakePendingRecipients(source,recipients,now);
+                queue.refreshReachability(Set.of(),Set.of(),reset);
+                check(storage.findNextPending(source,now).isEmpty(),"Offline retry was reset");
+                queue.refreshReachability(Set.of(),Set.of(peer),reset);
+                check(storage.findNextPending(source,now).orElseThrow().messageId().equals("queued"),"Route did not wake queue");
+                check(storage.reserveAttempt("queued",now,now+120000),"Cannot reserve woken message");
+                check(storage.findNextPending(source,now).orElseThrow().messageId().equals("sent"),"SENT retry not woken");
+                check(storage.reserveAttempt("sent",now,now+120000),"Cannot reserve sent");
+                queue.refreshReachability(Set.of(),Set.of(peer),reset);
+                check(storage.findNextPending(source,now).isEmpty(),"Stable route reset cooldown");
+                queue.refreshReachability(Set.of(peer),Set.of(peer),reset);
+                check(storage.findNextPending(source,now).orElseThrow().destinationId().equals(peer),"Direct connection did not wake");
+                for(String id:List.of("queued","sent"))check(storage.reserveAttempt(id,now,now+120000),"Cannot reserve direct");
+                queue.refreshReachability(Set.of(),Set.of(),reset);
+                queue.refreshReachability(Set.of(peer),Set.of(),reset);
+                check(storage.findNextPending(source,now).orElseThrow().destinationId().equals(peer),"Reconnect did not wake");
+                check(storage.findNextPending(source,now,Set.of(peer)).isEmpty(),"Other recipient cooldown reset");
+            }
+        }finally{
+            try(var paths=Files.walk(root)){
+                for(var path:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(path);
+            }
+        }
+        System.out.println("SPARK recipient reachability retry wake checks passed");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkReachabilityWake();
         checkEndpointRetries();
         checkRecipientIsolation();
         try(var tasks=new BoundedTasks("spark-test-queue",1,2)) {

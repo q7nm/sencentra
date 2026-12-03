@@ -3,6 +3,7 @@ package io.github.q7nm.spark.app;
 import io.github.q7nm.spark.messaging.model.Message;
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -22,6 +23,28 @@ final class RecipientOutbox implements AutoCloseable {
     private final ExecutorService workers;
     private final Set<String> active = ConcurrentHashMap.newKeySet();
     private boolean closed;
+    private Set<String> direct=Set.of(), reachable=Set.of();
+    private final Set<String> wakePending=new HashSet<>();
+
+    @FunctionalInterface
+    interface Wake { void reset(Set<String> recipients) throws SQLException; }
+
+    synchronized void refreshReachability(Set<String> connected,Set<String> routed,Wake wake) throws SQLException {
+        if(closed)return;
+        Set<String> available=new HashSet<>(routed);
+        available.addAll(connected);
+        wakePending.retainAll(available);
+        for(String peer:available)if(!reachable.contains(peer))wakePending.add(peer);
+        for(String peer:connected)if(!direct.contains(peer))wakePending.add(peer);
+        reachable=Set.copyOf(available);
+        direct=Set.copyOf(connected);
+        Set<String> ready=new HashSet<>(wakePending);
+        ready.removeAll(active);
+        if(!ready.isEmpty()){
+            wake.reset(Set.copyOf(ready));
+            wakePending.removeAll(ready);
+        }
+    }
 
     RecipientOutbox(int limit) {
         if (limit < 1) throw new IllegalArgumentException("Invalid outbox limit");
