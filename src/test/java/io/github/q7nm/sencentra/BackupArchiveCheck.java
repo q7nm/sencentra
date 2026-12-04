@@ -35,7 +35,7 @@ public final class BackupArchiveCheck {
             byte[] data = new byte[2 * 1024 * 1024 + 19];
             new Random(73).nextBytes(data);
             Path payload = Files.write(dir.resolve("input"), data);
-            Path archive = dir.resolve("copy.sparkbackup");
+            Path archive = dir.resolve("copy.sencentrabackup");
             BackupArchive.write(payload, archive, vault, recovery);
             byte[] encoded = Files.readAllBytes(archive);
             rejected(() -> BackupArchive.write(payload, archive, vault, recovery));
@@ -70,7 +70,7 @@ public final class BackupArchiveCheck {
                 check(!Files.exists(failure), "Invalid length left staging");
             }
             Path empty = Files.write(dir.resolve("empty"), new byte[0]);
-            Path emptyArchive = dir.resolve("empty.sparkbackup");
+            Path emptyArchive = dir.resolve("empty.sencentrabackup");
             BackupArchive.write(empty, emptyArchive, vault, null);
             Path emptyRestore = dir.resolve("empty-restored");
             BackupArchive.restore(emptyArchive, emptyRestore, changed);

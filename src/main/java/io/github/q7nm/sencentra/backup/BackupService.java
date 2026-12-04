@@ -22,7 +22,7 @@ public final class BackupService implements AutoCloseable {
     private static final String POLICY_SETTING = "backup_policy";
     private static final String STATUS_SETTING = "backup_status";
     private static final long RETRY_MILLIS = TimeUnit.MINUTES.toMillis(5);
-    private static final Pattern NAME = Pattern.compile("auto-([0-9]{19}-[0-9a-f]{32})-([0-9a-f]{32})\\.sparkbackup");
+    private static final Pattern NAME = Pattern.compile("auto-([0-9]{19}-[0-9a-f]{32})-([0-9a-f]{32})\\.sencentrabackup");
 
     public enum Error { NONE, CONFIG_INVALID, COPY_FAILED, ROTATION_FAILED, STATE_FAILED }
     public record Status(boolean running, long lastSuccessMillis, Error error) {}
@@ -35,7 +35,7 @@ public final class BackupService implements AutoCloseable {
     private final VaultManager vault;
     private final LongSupplier clock;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "spark-backup");
+        Thread thread = new Thread(task, "sencentra-backup");
         thread.setDaemon(true);
         return thread;
     });
@@ -95,7 +95,7 @@ public final class BackupService implements AutoCloseable {
         Path parent=policy.directory();
         if(parent==null) return new Usage(0,0,true);
         if(!Files.isDirectory(parent,LinkOption.NOFOLLOW_LINKS)) return new Usage(0,0,false);
-        Path directory=validateDirectory(parent).resolve("spark-auto-"+nodeId);
+        Path directory=validateDirectory(parent).resolve("sencentra-auto-"+nodeId);
         if(!Files.exists(directory,LinkOption.NOFOLLOW_LINKS)) return new Usage(0,0,true);
         if(!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS)) return new Usage(0,0,false);
         validateDirectory(directory);
@@ -142,8 +142,8 @@ public final class BackupService implements AutoCloseable {
         Path absolute = destination.toAbsolutePath().normalize();
         if (absolute.getParent() == null) throw new IOException("Invalid backup path");
         Path target = validateDirectory(absolute.getParent()).resolve(absolute.getFileName());
-        if (!target.getFileName().toString().endsWith(".sparkbackup"))
-            throw new IOException("Backup filename must end with .sparkbackup");
+        if (!target.getFileName().toString().endsWith(".sencentrabackup"))
+            throw new IOException("Backup filename must end with .sencentrabackup");
         byte[] recovered = null;
         try {
             if (useConfiguredRecovery && sealedRecovery != null) recovered = seal(sealedRecovery, false);
@@ -296,7 +296,7 @@ public final class BackupService implements AutoCloseable {
 
     private Path autoDirectory() throws IOException {
         Path parent = validateDirectory(policy.directory());
-        Path directory = parent.resolve("spark-auto-" + nodeId);
+        Path directory = parent.resolve("sencentra-auto-" + nodeId);
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             if (Files.getFileStore(parent).supportsFileAttributeView("posix"))
                 Files.createDirectory(directory, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
@@ -310,7 +310,7 @@ public final class BackupService implements AutoCloseable {
     private String newName(long now) throws GeneralSecurityException {
         String body = String.format(Locale.ROOT, "%019d-%s", now,
                 UUID.randomUUID().toString().replace("-", ""));
-        return "auto-" + body + "-" + tag(body) + ".sparkbackup";
+        return "auto-" + body + "-" + tag(body) + ".sencentrabackup";
     }
 
     private String tag(String body) throws GeneralSecurityException {
@@ -332,7 +332,7 @@ public final class BackupService implements AutoCloseable {
 
     private void rotate(Path directory, Path current) throws IOException, GeneralSecurityException {
         var older = new ArrayList<Path>();
-        try (var entries = Files.newDirectoryStream(directory, "auto-*.sparkbackup")) {
+        try (var entries = Files.newDirectoryStream(directory, "auto-*.sencentrabackup")) {
             for (Path path : entries) {
                 if (path.equals(current) || !owned(path)) continue;
                 if (older.size() >= 4096) throw new IOException("Too many automatic backup versions");

@@ -23,7 +23,7 @@ public final class CoreConcurrencyCheck {
     private static void checkRecipientIsolation() throws Exception {
         var root=Files.createTempDirectory("spark-recipient-outbox-");
         try {
-            var database=new DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
             var storage=new MessageStorage(database);
             String source="a".repeat(64), slow="b".repeat(64), fast="c".repeat(64);
@@ -131,7 +131,7 @@ public final class CoreConcurrencyCheck {
     private static void checkReachabilityWake() throws Exception {
         var root=Files.createTempDirectory("spark-outbox-wake-");
         try {
-            var database=new DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
             var storage=new MessageStorage(database);
             String source="a".repeat(64), peer="b".repeat(64), other="c".repeat(64);

@@ -51,7 +51,7 @@ public final class BackupSettingsPage {
         form.button("Create backup",this::manual);
         form.button("Automatic backups",this::automatic);
         form.button("Generate recovery key file",() -> choose("Save private recovery key",GtkFileChoice.Mode.SAVE,
-                "spark-recovery.key",path -> panel.run(() -> {
+                "sencentra-recovery.key",path -> panel.run(() -> {
                     BackupRecoveryKeyFile.generate(path);
                     return path;
                 },saved -> { panel.toast("Recovery key saved."); panel.status.setText("Keep the recovery key separate from backups."); })));
@@ -158,7 +158,7 @@ public final class BackupSettingsPage {
             }
             BackupSelection flags=selection.value();
             Path keyPath=mode==2 ? key[0] : null;
-            choose("Save encrypted backup",GtkFileChoice.Mode.SAVE,"spark-"+LocalDate.now()+".sparkbackup",path ->
+            choose("Save encrypted backup",GtkFileChoice.Mode.SAVE,"sencentra-"+LocalDate.now()+".sencentrabackup",path ->
                     panel.stage(() -> {
                         byte[] secret=null;
                         try {

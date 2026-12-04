@@ -47,7 +47,7 @@ public final class TextRelayCheck {
         check(policy.withAvoided(RouteRequirements.TEXT,A,R).excludedNodes().isEmpty(),"Excluded endpoint in discovery");
         Path root=Files.createTempDirectory("spark-text-relay-");
         try {
-            var database=new DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
             var relay=new RelayStorage(database,new SettingsStorage(database));
             relay.setLimits(16*1024*1024,8*1024*1024);

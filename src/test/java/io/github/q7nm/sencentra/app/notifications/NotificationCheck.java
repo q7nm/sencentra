@@ -19,7 +19,7 @@ public final class NotificationCheck {
     public static void main(String[] args) throws Exception {
         Path root=Files.createTempDirectory("spark-notification-check-");
         try {
-            var database=new DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
             var settings=new SettingsStorage(database);
             var clock=new AtomicLong();

@@ -61,7 +61,7 @@ public final class BackupRestoreCheck {
             byte[] file=new byte[500000];
             new Random(7).nextBytes(file);
             Path sourceFile=Files.write(root.resolve("original.bin"),file);
-            var source=new DatabaseManager(root.resolve("source/spark.db"));
+            var source=new DatabaseManager(root.resolve("source/sencentra.db"));
             source.initialize();
             var profileService=new ProfileService(local,
                     new SettingsStorage(source),vault,()->{});
@@ -99,7 +99,7 @@ public final class BackupRestoreCheck {
                     p.setInt(4,manifest.chunkCount());p.executeUpdate();
                 }
             }
-            Path archive=root.resolve("copy.sparkbackup");
+            Path archive=root.resolve("copy.sencentrabackup");
             BackupSnapshot.create(source,identityPath,vault,new BackupSelection(true,true,true,true,true,true),
                     root,archive,recovery);
             Path profile=root.resolve("target");
@@ -114,11 +114,11 @@ public final class BackupRestoreCheck {
             check(Files.readString(sentinel).equals("old profile"),"Existing profile changed on error");
             byte[] damaged=Files.readAllBytes(archive);
             damaged[damaged.length-1]^=1;
-            Path invalid=Files.write(root.resolve("invalid.sparkbackup"),damaged);
+            Path invalid=Files.write(root.resolve("invalid.sencentrabackup"),damaged);
             rejected(()->BackupRestore.restore(invalid,profile,password,true));
             check(Files.exists(sentinel),"Existing profile lost on tamper");
             Path malformed=Files.write(root.resolve("malformed"),new byte[20]);
-            Path malformedArchive=root.resolve("malformed.sparkbackup");
+            Path malformedArchive=root.resolve("malformed.sencentrabackup");
             BackupArchive.write(malformed,malformedArchive,vault,null);
             rejected(()->BackupRestore.restore(malformedArchive,profile,password,true));
             check(Files.exists(sentinel),"Existing profile lost on invalid snapshot");
@@ -148,7 +148,7 @@ public final class BackupRestoreCheck {
                 check(Files.exists(interrupted.resolve("marker")),"Interrupted replacement not recovered");
             }
             try (var paths=Files.list(root)) {
-                check(paths.noneMatch(p->p.getFileName().toString().startsWith(".spark-restore-")),"Restore staging leaked");
+                check(paths.noneMatch(p->p.getFileName().toString().startsWith(".sencentra-restore-")),"Restore staging leaked");
             }
             System.out.println("SPARK verified offline profile restore, file continuity and replacement checks passed");
         } finally {
@@ -167,7 +167,7 @@ public final class BackupRestoreCheck {
             var identity=new IdentityStorage(vault,profile.resolve("keys/identity.bin")).load();
             check(identity.nodeId().equals(local),"Identity changed");
             check(Arrays.equals(offline,new OfflineEncryptionService(identity,vault).publicBundle().encryptionKey()),"Offline key changed");
-            var database=new DatabaseManager(profile.resolve("spark.db"));
+            var database=new DatabaseManager(profile.resolve("sencentra.db"));
             try(var history=new HistoryEncryptionService(vault.deriveKey("history"));
                 var c=database.getConnection();
                 var p=c.prepareStatement("SELECT local_payload FROM messages WHERE message_id=?")) {

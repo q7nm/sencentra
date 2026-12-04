@@ -26,9 +26,9 @@ public final class BackupScheduleCheck {
             vault.create(password);
             var identity=new IdentityManager(new IdentityStorage(vault,identityFile)).createIdentity();
             String id=identity.nodeId();
-            var db=new DatabaseManager(profile.resolve("spark.db"));
+            var db=new DatabaseManager(profile.resolve("sencentra.db"));
             db.initialize();
-            Path automatic=output.resolve("spark-auto-"+id);
+            Path automatic=output.resolve("sencentra-auto-"+id);
             Path first;
             try(var service=new BackupService(db,identityFile,profile,id,vault,now::get)) {
                 check(!service.policy().enabled() && service.policy().retention()==5
@@ -53,8 +53,8 @@ public final class BackupScheduleCheck {
                 check(service.policy().enabled() && service.policy().recoveryEnabled(),"Policy not persisted");
                 service.runDue();
                 check(archives(automatic).size()==1,"Restart ignored last success");
-                Path manual=Files.writeString(automatic.resolve("manual.sparkbackup"),"manual");
-                Path fake=Files.writeString(automatic.resolve("auto-0000000000000000000-"+"0".repeat(32)+"-"+"0".repeat(32)+".sparkbackup"),"foreign");
+                Path manual=Files.writeString(automatic.resolve("manual.sencentrabackup"),"manual");
+                Path fake=Files.writeString(automatic.resolve("auto-0000000000000000000-"+"0".repeat(32)+"-"+"0".repeat(32)+".sencentrabackup"),"foreign");
                 now.addAndGet(TimeUnit.HOURS.toMillis(24));
                 service.runDue();
                 check(archives(automatic).size()==2,"Second backup missing");
@@ -82,7 +82,7 @@ public final class BackupScheduleCheck {
                 Path restored=root.resolve("restored");
                 var result=BackupRestore.restoreWithRecovery(latest,restored,recovery,changed,false);
                 check(result.nodeId().equals(id),"Recovery identity mismatch");
-                var restoredSettings=new SettingsStorage(new DatabaseManager(restored.resolve("spark.db")));
+                var restoredSettings=new SettingsStorage(new DatabaseManager(restored.resolve("sencentra.db")));
                 check(restoredSettings.findSetting("backup_policy").isEmpty()
                         && restoredSettings.findSetting("backup_status").isEmpty(),"Scheduler state restored");
                 service.configure(new BackupPolicy(false,output,24,2,BackupSelection.defaults(),true),null);

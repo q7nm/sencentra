@@ -33,7 +33,7 @@ public final class HistoryExportCheck {
         char[] password="export-password".toCharArray();
         try(var vault=new VaultManager(root.resolve("vault.bin"))) {
             vault.create(password);
-            var database=new DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
             var storage=new MessageStorage(database);
             try(var crypto=new HistoryEncryptionService(vault.deriveKey("history"));

@@ -18,7 +18,7 @@ public final class DirectoryCheck {
     public static void main(String[] args) throws Exception {
         Path root=Files.createTempDirectory("spark-directory-check-");
         try {
-            var database=new DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
             var peers=new PeerStorage(database);
             var contacts=new ContactStorage(database);

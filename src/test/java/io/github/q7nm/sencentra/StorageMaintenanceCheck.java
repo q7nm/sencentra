@@ -55,7 +55,7 @@ public final class StorageMaintenanceCheck {
             Path identityFile=keys.resolve("identity.bin");
             var identity=new IdentityManager(new IdentityStorage(vault,identityFile)).createIdentity();
             String local=identity.nodeId(),peer="b".repeat(64),owner="c".repeat(64);
-            var db=new DatabaseManager(profile.resolve("spark.db"));db.initialize();
+            var db=new DatabaseManager(profile.resolve("sencentra.db"));db.initialize();
             var relay=new RelayStorage(db,new SettingsStorage(db));
             var messages=new MessageStorage(db);
             try(var spool=FileSpool.open(db,local,vault);

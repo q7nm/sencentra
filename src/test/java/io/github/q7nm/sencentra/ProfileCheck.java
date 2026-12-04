@@ -60,7 +60,7 @@ public final class ProfileCheck {
         String id="a".repeat(64);
         try(var vault=new VaultManager(root.resolve("vault.bin"))) {
             vault.create(password);
-            var database=new DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
             var settings=new SettingsStorage(database);
             settings.saveSetting("profile_name","Existing name");

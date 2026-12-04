@@ -1283,7 +1283,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("help", "Show this help");
         printCommand("status", "Show node status");
         printCommand("password", "Change master password using interactive prompts");
-        printCommand("backup <path>", "Create a manual encrypted .sparkbackup archive");
+        printCommand("backup <path>", "Create a manual encrypted .sencentrabackup archive");
         printCommand("backup-key <path>", "Generate a separate private recovery key file");
         printCommand("backup-auto-key <path|->", "Configure or disable recovery key for backups");
         printCommand("backup-auto <hours> <versions> <directory> | off", "Configure automatic backups");

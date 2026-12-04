@@ -113,7 +113,7 @@ public final class TransportHardeningCheck {
         }
         var settingsRoot = Files.createTempDirectory("spark-network-settings-");
         try {
-            var database = new DatabaseManager(settingsRoot.resolve("spark.db"));
+            var database = new DatabaseManager(settingsRoot.resolve("sencentra.db"));
             database.initialize();
             var settings = new SettingsStorage(database);
             var defaults = NetworkPreferences.defaults();

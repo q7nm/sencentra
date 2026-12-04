@@ -6,7 +6,7 @@ import java.nio.file.Path;
 
 public final class AppPaths {
 
-    private static final String APP_NAME = "spark";
+    private static final String APP_NAME = "sencentra";
 
     private static final boolean WINDOWS = System.getProperty("os.name")
             .toLowerCase()
@@ -29,14 +29,14 @@ public final class AppPaths {
             String localAppData = System.getenv("LOCALAPPDATA");
 
             if (localAppData != null && !localAppData.isBlank()) {
-                return Path.of(localAppData, "SPARK");
+                return Path.of(localAppData, "Sencentra");
             }
 
-            return Path.of(home, "AppData", "Local", "SPARK");
+            return Path.of(home, "AppData", "Local", "Sencentra");
         }
 
         if (MACOS) {
-            return Path.of(home, "Library", "Application Support", "SPARK");
+            return Path.of(home, "Library", "Application Support", "Sencentra");
         }
 
         String xdgDataHome = System.getenv("XDG_DATA_HOME");
@@ -55,14 +55,14 @@ public final class AppPaths {
             String appData = System.getenv("APPDATA");
 
             if (appData != null && !appData.isBlank()) {
-                return Path.of(appData, "SPARK");
+                return Path.of(appData, "Sencentra");
             }
 
-            return Path.of(home, "AppData", "Roaming", "SPARK");
+            return Path.of(home, "AppData", "Roaming", "Sencentra");
         }
 
         if (MACOS) {
-            return Path.of(home, "Library", "Preferences", "SPARK");
+            return Path.of(home, "Library", "Preferences", "Sencentra");
         }
 
         String xdgConfigHome = System.getenv("XDG_CONFIG_HOME");
@@ -83,7 +83,7 @@ public final class AppPaths {
     }
 
     public static Path getDatabasePath() {
-        return DATA_DIRECTORY.resolve("spark.db");
+        return DATA_DIRECTORY.resolve("sencentra.db");
     }
 
     public static Path getKeysDirectory() {

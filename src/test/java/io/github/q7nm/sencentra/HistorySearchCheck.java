@@ -33,7 +33,7 @@ public final class HistorySearchCheck {
         char[] password="history-search-password".toCharArray();
         try(var vault=new VaultManager(root.resolve("vault.bin"))) {
             vault.create(password);
-            var db=new DatabaseManager(root.resolve("spark.db"));
+            var db=new DatabaseManager(root.resolve("sencentra.db"));
             db.initialize();
             var storage=new MessageStorage(db);
             try(var crypto=new HistoryEncryptionService(vault.deriveKey("history"));

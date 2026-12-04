@@ -117,7 +117,7 @@ public final class BackupSnapshotCheck {
                 eq(c,"SELECT count(*) FROM messages WHERE status='QUEUED'",1);
             }
             try (var paths = Files.list(root)) {
-                check(paths.noneMatch(p -> p.getFileName().toString().startsWith(".spark-snapshot-")), "Snapshot staging leaked");
+                check(paths.noneMatch(p -> p.getFileName().toString().startsWith(".sencentra-snapshot-")), "Snapshot staging leaked");
             }
             System.out.println("SPARK selected consistent backup snapshot and inactive history checks passed");
         } finally {
@@ -131,11 +131,11 @@ public final class BackupSnapshotCheck {
     private static Path snapshot(Path root, DatabaseManager source, Path identity, VaultManager vault,
                                  BackupSelection selection, String name, char[] password, String nodeId)
             throws Exception {
-        Path archive = root.resolve(name+".sparkbackup");
+        Path archive = root.resolve(name+".sencentrabackup");
         BackupSnapshot.create(source,identity,vault,selection,root,archive,null);
         Path stage = root.resolve(name);
         BackupArchive.restore(archive,stage,password);
-        Path db = stage.resolve("spark.db");
+        Path db = stage.resolve("sencentra.db");
         try (var in = new DataInputStream(Files.newInputStream(stage.resolve("payload.bin")))) {
             check(in.readInt()==0x5350534E && in.readInt()==1,"Invalid snapshot header");
             int size = in.readInt();

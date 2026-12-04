@@ -33,7 +33,7 @@ public final class PrivacyCheck {
             var identity=new IdentityManager(new IdentityStorage(vault,root.resolve("local/identity.bin"))).createIdentity();
             var sender=new IdentityManager(new IdentityStorage(senderVault,root.resolve("sender/identity.bin"))).createIdentity();
             String local=identity.nodeId(),peer=sender.nodeId();
-            var database=new DatabaseManager(root.resolve("local/spark.db"));
+            var database=new DatabaseManager(root.resolve("local/sencentra.db"));
             database.initialize();
             var settings=new SettingsStorage(database);
             var contacts=new ContactStorage(database);

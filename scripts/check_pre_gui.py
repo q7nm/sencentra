@@ -51,7 +51,7 @@ class Node:
         self.port = port
         self.classpath = classpath
         self.advertised_host = advertised_host
-        self.db = self.directory / "data" / "spark" / "spark.db"
+        self.db = self.directory / "data" / "sencentra" / "sencentra.db"
         self.log = self.directory / "console.log"
         self.process = None
         self.node_id = None
@@ -155,7 +155,7 @@ def run_vault_password(classpath):
             message=wait("password test history queued",lambda: a.scalar(
                 "SELECT message_id FROM messages WHERE control=0"))
             wait("password test history received",lambda: message_status(b,message)=="RECEIVED")
-            vault=a.directory/"data"/"spark"/"keys"/"vault.bin"
+            vault=a.directory/"data"/"sencentra"/"keys"/"vault.bin"
             identity=vault.with_name("identity.bin")
             before=vault.read_bytes()
             identity_before=identity.read_bytes()
@@ -205,7 +205,7 @@ def run_backup_cli(classpath):
     with tempfile.TemporaryDirectory(prefix="spark-backup-cli-audit-") as path:
         root=pathlib.Path(path)
         a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
-        archive=root/"manual backup.sparkbackup"
+        archive=root/"manual backup.sencentrabackup"
         key=root/"private recovery.key"
         recovered_password="spark-backup-recovered-password"
 
@@ -261,7 +261,7 @@ def run_backup_cli(classpath):
                        recovered_password+"\n"+recovered_password+"\n")
             assert ok.returncode==0 and "Profile restored. Node ID: "+a.node_id in ok.stdout,ok.stdout
             assert "Sencentra is running." not in ok.stdout
-            assert a.db.parent.with_name(".spark.restore-previous").is_dir()
+            assert a.db.parent.with_name(".sencentra.restore-previous").is_dir()
             assert a.scalar("SELECT COUNT(*) FROM settings WHERE setting_key LIKE 'backup_%'")==0
             a.password=recovered_password
             a.start()
@@ -1893,11 +1893,11 @@ def run_suites(suites, classpath):
             env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                        LOCALAPPDATA=str(root / "data"), APPDATA=str(root / "config"))
             if sys.platform == "win32":
-                profile_path = root / "data" / "SPARK"
+                profile_path = root / "data" / "Sencentra"
             elif sys.platform == "darwin":
-                profile_path = root / "Library" / "Application Support" / "SPARK"
+                profile_path = root / "Library" / "Application Support" / "Sencentra"
             else:
-                profile_path = root / "data" / "spark"
+                profile_path = root / "data" / "sencentra"
             subprocess.run(["java", "-Duser.home=" + str(root), "-cp", classpath,
                             "io.github.q7nm.sencentra.app.ProfileAccessCheck", str(profile_path)],
                            cwd=ROOT, env=env, check=True)

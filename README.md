@@ -2,7 +2,7 @@
 
 Sencentra (formerly SPARK) is a peer-to-peer messaging project with authenticated nodes, route discovery and end-to-end encryption.
 
-The application has a new display name and Maven artifact ID (`sencentra`). The Java package namespace is `io.github.q7nm.sencentra`; native distributions use the Sencentra name. The desktop application ID is `io.github.q7nm.sencentra` and the Linux desktop entry expects `sencentra` on PATH; profile paths remain unchanged at this stage.
+The application has a new display name and Maven artifact ID (`sencentra`). The Java package namespace is `io.github.q7nm.sencentra`; native distributions use the Sencentra name. The desktop application ID is `io.github.q7nm.sencentra` and the Linux desktop entry expects `sencentra` on PATH; profile paths now use `sencentra` on Linux and `Sencentra` on Windows/macOS. The database is `sencentra.db`. There is no lookup or automatic migration of old SPARK profile paths. Existing files are left untouched; keep a separate backup before updating.
 
 The current development version is controlled through an interactive console; an experimental GTK 4 window is also available. Console colors are enabled automatically in terminals that advertise color support. Set `NO_COLOR=1` to disable them or `FORCE_COLOR=1` to force them.
 
@@ -71,13 +71,13 @@ Each node must have its own identity and database. Open two terminals in the pro
 Terminal A:
 
 ```bash
-XDG_DATA_HOME=/tmp/spark-node-a XDG_CONFIG_HOME=/tmp/spark-config-a mvn exec:java -Dexec.args="--port 5000 --host 127.0.0.1"
+XDG_DATA_HOME=/tmp/sencentra-node-a XDG_CONFIG_HOME=/tmp/sencentra-config-a mvn exec:java -Dexec.args="--port 5000 --host 127.0.0.1"
 ```
 
 Terminal B:
 
 ```bash
-XDG_DATA_HOME=/tmp/spark-node-b XDG_CONFIG_HOME=/tmp/spark-config-b mvn exec:java -Dexec.args="--port 5001 --host 127.0.0.1"
+XDG_DATA_HOME=/tmp/sencentra-node-b XDG_CONFIG_HOME=/tmp/sencentra-config-b mvn exec:java -Dexec.args="--port 5001 --host 127.0.0.1"
 ```
 
 Create a separate identity in each terminal. Then, in terminal A, connect to B:
@@ -355,7 +355,7 @@ Opening a history page or using `read <nodeId>` marks the displayed messages (or
 
 ### Development format policy
 
-Only the current schema and packet formats are supported. SQLite initialization creates the full schema in one transaction and records its version using PRAGMA user_version. Unversioned nonempty databases and mismatched versions are rejected without migration or deletion. For a development format change, stop SPARK, move spark.db (and any journal/WAL sidecars) aside as a backup and restart. Keep the keys directory and vault if you want to retain the same identity. All nodes must run the same development version. No untagged UTF-8 message format or missing route requirements are accepted.
+Only the current schema and packet formats are supported. SQLite initialization creates the full schema in one transaction and records its version using PRAGMA user_version. Unversioned nonempty databases and mismatched versions are rejected without migration or deletion. For a development format change, stop Sencentra, move sencentra.db (and any journal/WAL sidecars) aside as a backup and restart. Keep the keys directory and vault if you want to retain the same identity. All nodes must run the same development version. No untagged UTF-8 message format or missing route requirements are accepted.
 
 ### Message editing
 
@@ -405,7 +405,7 @@ Change the master password using the interactive `password` command (current pas
 
 ## Backups and offline restoration
 
-SPARK can create a password-protected `.sparkbackup` containing the same identity and master key, selected contacts, directory, settings, profile, encrypted history and optionally completed local file attachments. Active transfers are not resumed from a backup; pending outgoing messages are restored as expired. Relay data and automatic backup configuration are excluded. Metadata-only replay markers remain even when history is excluded.
+Sencentra can create a password-protected `.sencentrabackup` containing the same identity and master key, selected contacts, directory, settings, profile, encrypted history and optionally completed local file attachments. Active transfers are not resumed from a backup; pending outgoing messages are restored as expired. Relay data and automatic backup configuration are excluded. Metadata-only replay markers remain even when history is excluded.
 
 In the running console:
 
@@ -413,27 +413,27 @@ In the running console:
 backup-key /path/to/private-recovery.key
 backup-auto-key /path/to/private-recovery.key
 backup-categories contacts,settings,profile,directory,history
-backup /path/to/manual.sparkbackup
+backup /path/to/manual.sencentrabackup
 backup-auto 24 5 /path/to/existing-backup-directory
 backup-status
 backup-auto off
 ```
 
-The independent recovery key is optional. Its file contains 32 secret bytes and is never printed. Store it separately from archives, do not share it. `backup-auto-key -` stops adding recovery envelopes to new archives; old copies are unaffected. The configured key applies to manual and automatic backups. Use `backup-categories default` for standard categories, `none` for identity and replay markers only, or include `attachments` together with `history`. Backups never overwrite a file and require a hard-link capable destination filesystem outside the live/retained profile. Automatic backups run only while SPARK is open; interval 6, 12, 24 or 168 hours, retention 1–30 versions. Automatic rotation affects owned automatic filenames only.
+The independent recovery key is optional. Its file contains 32 secret bytes and is never printed. Store it separately from archives, do not share it. `backup-auto-key -` stops adding recovery envelopes to new archives; old copies are unaffected. The configured key applies to manual and automatic backups. Use `backup-categories default` for standard categories, `none` for identity and replay markers only, or include `attachments` together with `history`. Backups never overwrite a file and require a hard-link capable destination filesystem outside the live/retained profile. Automatic backups run only while Sencentra is open; interval 6, 12, 24 or 168 hours, retention 1–30 versions. Automatic rotation affects owned automatic filenames only.
 
 Stop the original instance before restoring. Restore with the password used when the archive was created:
 
 ```bash
-mvn exec:java -Dexec.args="--restore /path/to/manual.sparkbackup"
+mvn exec:java -Dexec.args="--restore /path/to/manual.sencentrabackup"
 ```
 
 For recovery using the separate key file and a new password:
 
 ```bash
-mvn exec:java -Dexec.args="--restore /path/to/manual.sparkbackup --recovery-key /path/to/private-recovery.key"
+mvn exec:java -Dexec.args="--restore /path/to/manual.sencentrabackup --recovery-key /path/to/private-recovery.key"
 ```
 
-Add `--replace` only if deliberately replacing an existing profile. The previous profile is retained as a sibling directory and must be moved aside before another replacement. Restoration validates the archive, identity, database, history and stored files before publishing, then exits without starting networking. Run SPARK normally afterwards. Do not run clones with the same identity on separate machines. No password is passed as a command argument. Backups cannot recover data without the applicable password or recovery key, or prevent replay of events occurring after the snapshot.
+Add `--replace` only if deliberately replacing an existing profile. The previous profile is retained as a sibling directory and must be moved aside before another replacement. Restoration validates the archive, identity, database, history and stored files before publishing, then exits without starting networking. Run Sencentra normally afterwards. Do not run clones with the same identity on separate machines. No password is passed as a command argument. Backups cannot recover data without the applicable password or recovery key, or prevent replay of events occurring after the snapshot.
 
 
 ## Search local history
@@ -498,11 +498,11 @@ This is a development build, not an independently audited security product. Stat
 Compile once and start the following in two terminals from the project directory. Keep both windows open. These paths are separate from the primary profile and persist across launches.
 
 ```bash
-XDG_DATA_HOME="$HOME/.local/share/spark-test-a" XDG_CONFIG_HOME="$HOME/.config/spark-test-a" mvn compile exec:exec@gtk -Dsencentra.gtk.args="--port 57725 --bind 127.0.0.1 --host 127.0.0.1"
+XDG_DATA_HOME="$HOME/.local/share/sencentra-test-a" XDG_CONFIG_HOME="$HOME/.config/sencentra-test-a" mvn compile exec:exec@gtk -Dsencentra.gtk.args="--port 57725 --bind 127.0.0.1 --host 127.0.0.1"
 ```
 
 ```bash
-XDG_DATA_HOME="$HOME/.local/share/spark-test-b" XDG_CONFIG_HOME="$HOME/.config/spark-test-b" mvn exec:exec@gtk -Dsencentra.gtk.args="--port 57726 --bind 127.0.0.1 --host 127.0.0.1"
+XDG_DATA_HOME="$HOME/.local/share/sencentra-test-b" XDG_CONFIG_HOME="$HOME/.config/sencentra-test-b" mvn exec:exec@gtk -Dsencentra.gtk.args="--port 57726 --bind 127.0.0.1 --host 127.0.0.1"
 ```
 
 Copy B's Node ID from its sidebar. In A, choose Add contact, enter B's ID, host 127.0.0.1, peer port 57726 and save. In B, add A using A's ID and peer port 57725. Select the contact and send a message. The manually specified address is the recipient's endpoint, not the local listening port. LAN multicast discovery is not required for this test. If the primary profile already occupies either port, stop it or choose distinct free ports.
@@ -546,7 +546,7 @@ The main sidebar no longer displays the Node ID. Find the full selectable ID und
 
 ### GTK backups and restore
 
-Open **Settings → Backups** to create a manual encrypted `.sparkbackup` archive, choose included data, generate a separate recovery key file, or configure scheduled backups (6/12/24/168 hours, 1–30 versions). History is required for completed attachments. Automatic backup status is refreshed while the page is open; automatic backups run only while SPARK is running. Recovery keys are optional and should be stored separately. Existing destinations are not overwritten. To restore, close SPARK, reopen and choose **Restore from backup** before unlocking. Select archive and either its original password or its recovery key plus a new password. Replacement requires explicit confirmation, retains the previous profile and does not merge histories. The graphical restore reuses the already-held profile lock, with no running node or unlocked vault, then returns to the unlock screen. Move an already-retained previous profile aside before replacing again. Never run two copies of the same identity simultaneously. The CLI restore remains available.
+Open **Settings → Backups** to create a manual encrypted `.sencentrabackup` archive, choose included data, generate a separate recovery key file, or configure scheduled backups (6/12/24/168 hours, 1–30 versions). History is required for completed attachments. Automatic backup status is refreshed while the page is open; automatic backups run only while Sencentra is running. Recovery keys are optional and should be stored separately. Existing destinations are not overwritten. To restore, close Sencentra, reopen and choose **Restore from backup** before unlocking. Select archive and either its original password or its recovery key plus a new password. Replacement requires explicit confirmation, retains the previous profile and does not merge histories. The graphical restore reuses the already-held profile lock, with no running node or unlocked vault, then returns to the unlock screen. Move an already-retained previous profile aside before replacing again. Never run two copies of the same identity simultaneously. The CLI restore remains available.
 
 
 ### Desktop notifications and GTK structure

@@ -57,9 +57,9 @@ public final class BackupRestore {
                 throw new IOException("Retained previous profile must be moved aside before another restore: " + previous);
             Path parent = profile.getParent();
             Path work = Files.getFileStore(parent).supportsFileAttributeView("posix")
-                    ? Files.createTempDirectory(parent, ".spark-restore-",
+                    ? Files.createTempDirectory(parent, ".sencentra-restore-",
                         PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
-                    : Files.createTempDirectory(parent, ".spark-restore-");
+                    : Files.createTempDirectory(parent, ".sencentra-restore-");
             try {
                 Path stage = work.resolve("archive");
                 if (recoveryKey == null) BackupArchive.restore(archive, stage, password);
@@ -69,7 +69,7 @@ public final class BackupRestore {
                 Path keys = prepared.resolve("keys");
                 privateDirectory(keys);
                 Files.move(stage.resolve("vault.bin"), keys.resolve("vault.bin"));
-                Path database = prepared.resolve("spark.db");
+                Path database = prepared.resolve("sencentra.db");
                 unpack(stage.resolve("payload.bin"), keys.resolve("identity.bin"), database);
                 String nodeId;
                 try (var vault = new VaultManager(keys.resolve("vault.bin"))) {

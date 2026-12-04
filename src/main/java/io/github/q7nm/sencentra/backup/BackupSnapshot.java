@@ -29,9 +29,9 @@ public final class BackupSnapshot {
                 || !Files.isRegularFile(identityFile, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Backup requires existing database and identity");
         Path work = Files.getFileStore(workParent).supportsFileAttributeView("posix")
-                ? Files.createTempDirectory(workParent, ".spark-snapshot-",
+                ? Files.createTempDirectory(workParent, ".sencentra-snapshot-",
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
-                : Files.createTempDirectory(workParent, ".spark-snapshot-");
+                : Files.createTempDirectory(workParent, ".sencentra-snapshot-");
         try {
             Path identity = work.resolve("identity.bin");
             byte[] identityBytes;
@@ -42,7 +42,7 @@ public final class BackupSnapshot {
                 throw new IOException("Invalid backup identity size");
             Files.write(identity, identityBytes, StandardOpenOption.CREATE_NEW);
             String nodeId = new IdentityStorage(vault, identity).load().nodeId();
-            Path database = work.resolve("spark.db");
+            Path database = work.resolve("sencentra.db");
             Files.createFile(database);
             DatabaseManager target = new DatabaseManager(database);
             target.initialize();

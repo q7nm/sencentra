@@ -1,6 +1,6 @@
 # Linux desktop metadata
 
-The canonical application ID is `io.github.q7nm.sencentra`. The Maven artifact ID is `sencentra` and the Java package namespace is `io.github.q7nm.sencentra`; profile paths remain unchanged at this stage.
+The canonical application ID is `io.github.q7nm.sencentra`. The Maven artifact ID is `sencentra` and the Java package namespace is `io.github.q7nm.sencentra`; profile directories now use `sencentra`, without automatic migration from the old name.
 
 The canonical desktop integration sources are in `data/`, following the layout used by GNOME applications. Maven includes the icon SVGs at their original classpath locations; the MetaInfo and Desktop Entry are distribution files, not JAR resources. For a future Linux package, install from the repository into the package's share directory as follows:
 

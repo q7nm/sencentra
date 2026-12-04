@@ -187,9 +187,9 @@ public final class BackupArchive {
 
     private static Path privateTemp(Path parent) throws IOException {
         return posix(parent)
-                ? Files.createTempFile(parent, ".spark-backup-", ".tmp",
+                ? Files.createTempFile(parent, ".sencentra-backup-", ".tmp",
                         PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-                : Files.createTempFile(parent, ".spark-backup-", ".tmp");
+                : Files.createTempFile(parent, ".sencentra-backup-", ".tmp");
     }
 
     private static void createPrivateFile(Path path) throws IOException {

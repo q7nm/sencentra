@@ -39,9 +39,9 @@ public final class ProfileLock implements AutoCloseable {
             try {
                 lock = channel.tryLock();
             } catch (OverlappingFileLockException e) {
-                throw new IOException("SPARK profile is already in use", e);
+                throw new IOException("Sencentra profile is already in use", e);
             }
-            if (lock == null) throw new IOException("SPARK profile is already in use");
+            if (lock == null) throw new IOException("Sencentra profile is already in use");
             return new ProfileLock(profile, channel, lock);
         } catch (IOException | RuntimeException e) {
             channel.close();

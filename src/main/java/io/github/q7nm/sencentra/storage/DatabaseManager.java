@@ -62,7 +62,7 @@ public class DatabaseManager {
                     existing = result.next();
                 }
                 if (version != 0 || existing) {
-                    throw new SQLException("Unsupported SPARK database schema. Move the database aside and restart; no migration is supported.");
+                    throw new SQLException("Unsupported Sencentra database schema. Move the database aside and restart; no migration is supported.");
                 }
 
                 statement.execute("""

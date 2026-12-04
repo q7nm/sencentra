@@ -32,7 +32,7 @@ public final class VaultPasswordCheck {
             historyKey=vault.deriveKey("history");
             byte[] plaintext=new byte[]{1,2,3,4};
             String messageId=UUID.randomUUID().toString(), peer="b".repeat(64);
-            var database=new DatabaseManager(root.resolve("spark.db"));
+            var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
             Path source=root.resolve("original.bin");
             Files.write(source,plaintext);
