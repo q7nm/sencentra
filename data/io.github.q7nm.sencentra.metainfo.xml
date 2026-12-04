@@ -21,9 +21,9 @@
     <p>Sencentra is under active development and has not undergone an independent security audit.</p>
   </description>
   <launchable type="desktop-id">io.github.q7nm.sencentra.desktop</launchable>
-  <url type="homepage">https://github.com/q7nm/spark-p2p</url>
-  <url type="bugtracker">https://github.com/q7nm/spark-p2p/issues</url>
-  <url type="vcs-browser">https://github.com/q7nm/spark-p2p</url>
+  <url type="homepage">https://github.com/q7nm/sencentra</url>
+  <url type="bugtracker">https://github.com/q7nm/sencentra/issues</url>
+  <url type="vcs-browser">https://github.com/q7nm/sencentra</url>
   <branding>
     <color type="primary" scheme_preference="light">#332280</color>
     <color type="primary" scheme_preference="dark">#24144f</color>
