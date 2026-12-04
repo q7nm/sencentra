@@ -8,10 +8,12 @@ import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -80,6 +82,8 @@ public final class FileSpoolConcurrencyCheck {
             try (var spool = new FileSpool(database, LOCAL, key)) {
                 Arrays.fill(key, (byte) 0);
                 checkIndependentOperations(spool, database, data);
+                checkAppendDuringExport(spool, database, data, directory);
+                checkBatchBoundaryIntegrity(spool, database, data, directory);
                 checkConcurrentDuplicate(spool, database, data);
                 checkReentrantCallback(spool, database, data);
                 checkQuota(spool, database, data);
@@ -132,6 +136,92 @@ public final class FileSpoolConcurrencyCheck {
             require(spool.discard(fixture.transferId()) && spool.discard(result.transferId())
                     && spool.discard(independent.transferId()), "Independent fixtures not removed");
         }
+        checkEmpty(spool, database);
+    }
+
+    private static void checkAppendDuringExport(FileSpool spool, DatabaseManager database, byte[] data,
+            Path directory) throws Exception {
+        byte[] source = Arrays.copyOf(data, 17 * FileManifest.CHUNK_BYTES + 31);
+        FileManifest exported = prepare(spool, source);
+        byte[] plain = Arrays.copyOf(data, FileManifest.CHUNK_BYTES);
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(plain));
+        var incoming = new FileManifest(UUID.randomUUID().toString(), REMOTE, LOCAL, System.currentTimeMillis(),
+                "export-probe.bin", MEDIA, plain.length, digest);
+        byte[] key = FileChunkCipher.generateKey();
+        byte[] encrypted;
+        try (var cipher = new FileChunkCipher(incoming, key)) {
+            spool.acceptIncoming(incoming, key);
+            encrypted = cipher.encrypt(0, plain);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+            Arrays.fill(plain, (byte) 0);
+        }
+
+        Path output = directory.resolve("concurrent-export.bin");
+        var gate = new Gate(Phase.EXPORTING, false);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Void> export = executor.submit(() -> {
+                spool.export(exported.transferId(), output, gate);
+                return null;
+            });
+            try {
+                gate.awaitReached();
+                require(executor.submit(() -> spool.append(incoming.transferId(), 0, encrypted))
+                        .get(3, TimeUnit.SECONDS), "Independent append did not commit during export");
+                require(!export.isDone(), "Export escaped its gate");
+            } finally {
+                gate.release();
+            }
+            export.get(TIMEOUT, TimeUnit.SECONDS);
+        }
+        require(Arrays.equals(source, Files.readAllBytes(output)), "Batched export changed bytes");
+        spool.complete(incoming.transferId());
+        spool.verifyComplete(incoming.transferId());
+        require(spool.discard(exported.transferId()) && spool.discard(incoming.transferId()),
+                "Concurrent export fixtures not removed");
+        checkEmpty(spool, database);
+    }
+
+    private static void checkBatchBoundaryIntegrity(FileSpool spool, DatabaseManager database, byte[] data,
+            Path directory) throws Exception {
+        byte[] source = Arrays.copyOf(data, 16 * FileManifest.CHUNK_BYTES);
+        FileManifest manifest = prepare(spool, source);
+        String id = manifest.transferId();
+        Path valid = directory.resolve("boundary-valid.bin");
+        spool.export(id, valid);
+        require(Arrays.equals(source, Files.readAllBytes(valid)), "Exact batch export changed bytes");
+
+        try (var connection = database.getConnection();
+                var insert = connection.prepareStatement("""
+                        INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext)
+                        SELECT transfer_id,16,ciphertext FROM file_spool_chunks
+                        WHERE transfer_id=? AND chunk_index=0
+                        """)) {
+            insert.setString(1, id);
+            require(insert.executeUpdate() == 1, "Extra chunk fixture not inserted");
+        }
+        Path extra = directory.resolve("boundary-extra.bin");
+        try {
+            spool.export(id, extra);
+            throw new AssertionError("Extra chunk after full batch was accepted");
+        } catch (GeneralSecurityException expected) {
+            require(!Files.exists(extra), "Failed export left output");
+        }
+        try (var connection = database.getConnection();
+                var delete = connection.prepareStatement("""
+                        DELETE FROM file_spool_chunks WHERE transfer_id=? AND chunk_index IN (15,16)
+                        """)) {
+            delete.setString(1, id);
+            require(delete.executeUpdate() == 2, "Missing chunk fixture not created");
+        }
+        Path missing = directory.resolve("boundary-missing.bin");
+        try {
+            spool.export(id, missing);
+            throw new AssertionError("Missing chunk at batch boundary was accepted");
+        } catch (EOFException expected) {
+            require(!Files.exists(missing), "Failed export left output");
+        }
+        require(spool.discard(id), "Batch boundary fixture not removed");
         checkEmpty(spool, database);
     }
 

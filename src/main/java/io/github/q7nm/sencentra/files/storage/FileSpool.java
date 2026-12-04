@@ -48,6 +48,7 @@ public final class FileSpool implements AutoCloseable {
     private static final int KEY_BYTES = 32;
     private static final int MAX_TRANSFERS = 1024;
     private static final int PREPARATION_BATCH = 16;
+    private static final int VERIFICATION_BATCH = 16;
     private final DatabaseManager database;
     private final SettingsStorage settings;
     private final String localId;
@@ -1083,18 +1084,35 @@ public final class FileSpool implements AutoCloseable {
     private void streamVerified(String transferId, Secret secret, OutputStream output,
             FileWorkProgress progress, Phase phase) throws SQLException, IOException, GeneralSecurityException {
         long size = secret.manifest().size(), done = 0;
+        int chunkCount = secret.manifest().chunkCount();
+        int index = 0;
         FileWorkProgress.report(progress, phase, 0, size);
         var hash = MessageDigest.getInstance("SHA-256");
         try (var connection = database.getConnection();
                 var cipher = new FileChunkCipher(secret.manifest(), secret.key());
-                var query = connection.prepareStatement(
-                        "SELECT chunk_index,ciphertext FROM file_spool_chunks WHERE transfer_id=? ORDER BY chunk_index")) {
+                var query = connection.prepareStatement("""
+                        SELECT chunk_index,ciphertext FROM file_spool_chunks
+                        WHERE transfer_id=? AND chunk_index>=?
+                        ORDER BY chunk_index LIMIT ?
+                        """)) {
             query.setString(1, transferId);
-            try (var rows = query.executeQuery()) {
-                for (int index = 0; index < secret.manifest().chunkCount(); index++) {
-                    if (!rows.next() || rows.getInt(1) != index)
-                        throw new EOFException("Missing file chunk");
-                    byte[] ciphertext = rows.getBytes(2);
+            query.setInt(3, VERIFICATION_BATCH);
+            while (true) {
+                var batch = new ArrayList<byte[]>(VERIFICATION_BATCH);
+                query.setInt(2, index);
+                // Close the read cursor before decrypting, writing or reporting progress.
+                // The caller holds the transfer lock; SQLite can commit unrelated writes between batches.
+                try (var rows = query.executeQuery()) {
+                    while (rows.next()) {
+                        int expected = index + batch.size();
+                        if (expected >= chunkCount)
+                            throw new GeneralSecurityException("Unexpected file chunk");
+                        if (rows.getInt(1) != expected)
+                            throw new EOFException("Missing file chunk");
+                        batch.add(rows.getBytes(2));
+                    }
+                }
+                for (byte[] ciphertext : batch) {
                     byte[] plain = cipher.decrypt(index, ciphertext);
                     try {
                         hash.update(plain);
@@ -1104,11 +1122,14 @@ public final class FileSpool implements AutoCloseable {
                     } finally {
                         Arrays.fill(plain, (byte) 0);
                     }
+                    index++;
                 }
-                if (rows.next())
-                    throw new GeneralSecurityException("Unexpected file chunk");
+                if (batch.size() < VERIFICATION_BATCH)
+                    break;
             }
         }
+        if (index != chunkCount)
+            throw new EOFException("Missing file chunk");
         if (!MessageDigest.isEqual(hash.digest(), HexFormat.of().parseHex(secret.manifest().sha256()))) {
             throw new GeneralSecurityException("File hash mismatch");
         }
