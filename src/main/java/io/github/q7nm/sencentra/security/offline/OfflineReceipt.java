@@ -61,7 +61,7 @@ public record OfflineReceipt(String relayId, String reservationId, String messag
     public byte[] signedData() throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF("SPARK-OFFLINE-RECEIPT-V1");
+            out.writeUTF("SENCENTRA-OFFLINE-RECEIPT-V1");
             out.writeUTF(relayId);
             out.writeUTF(reservationId);
             out.writeUTF(messageId);

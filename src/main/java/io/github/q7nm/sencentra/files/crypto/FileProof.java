@@ -8,7 +8,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 public final class FileProof {
 
-    private static final byte[] DOMAIN = "SPARK-FILE-PROOF-V1".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] DOMAIN = "SENCENTRA-FILE-PROOF-V1".getBytes(StandardCharsets.US_ASCII);
 
     private FileProof() {}
 

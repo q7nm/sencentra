@@ -71,11 +71,11 @@ public class KeyAgreementService {
 
             firstToSecond = hkdfExpand(
                     pseudoRandomKey,
-                    "SPARK-AES-256-GCM-V1|" + firstId + "|" + secondId);
+                    "SENCENTRA-AES-256-GCM-V1|" + firstId + "|" + secondId);
 
             secondToFirst = hkdfExpand(
                     pseudoRandomKey,
-                    "SPARK-AES-256-GCM-V1|" + secondId + "|" + firstId);
+                    "SENCENTRA-AES-256-GCM-V1|" + secondId + "|" + firstId);
 
             if (localId.equals(firstId)) {
                 return new SessionKeys(firstToSecond, secondToFirst);

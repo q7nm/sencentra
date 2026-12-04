@@ -14,14 +14,14 @@ import java.util.Arrays;
 
 public final class HistoryEncryptionService implements AutoCloseable {
 
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private static final int NONCE_SIZE = 12;
     private static final int TAG_SIZE_BITS = 128;
     private static final int TAG_SIZE_BYTES = TAG_SIZE_BITS / 8;
     private static final int HEADER_SIZE = 1 + NONCE_SIZE;
     private static final int MAX_TEXT_SIZE = 512 * 1024;
     private static final byte[] AAD_DOMAIN =
-            "SPARK-LOCAL-HISTORY-V1".getBytes(StandardCharsets.UTF_8);
+            "SENCENTRA-LOCAL-HISTORY-V1".getBytes(StandardCharsets.UTF_8);
 
     private final SecureRandom random = new SecureRandom();
     private byte[] historyKey;

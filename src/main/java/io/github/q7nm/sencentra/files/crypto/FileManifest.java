@@ -21,7 +21,7 @@ public record FileManifest(String transferId, String sourceId, String destinatio
     public static final int CHUNK_BYTES = 240 * 1024;
     public static final int CHUNK_OVERHEAD = 29;
     public static final int MAX_MANIFEST_BYTES = 1024;
-    private static final int MAGIC = 0x53504631;
+    private static final int MAGIC = 0x534E4631;
     private static final String EMPTY_SHA256 =
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 

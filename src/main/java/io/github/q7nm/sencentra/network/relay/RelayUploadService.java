@@ -241,7 +241,7 @@ public final class RelayUploadService {
             Command command) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF("SPARK-RELAY-UPLOAD-V1");
+            out.writeUTF("SENCENTRA-RELAY-UPLOAD-V1");
             out.writeUTF(source);
             out.writeUTF(destination);
             out.writeUTF(requestId);
@@ -264,7 +264,7 @@ public final class RelayUploadService {
             Result result) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF("SPARK-RELAY-UPLOAD-RESULT-V1");
+            out.writeUTF("SENCENTRA-RELAY-UPLOAD-RESULT-V1");
             out.writeUTF(source);
             out.writeUTF(destination);
             out.writeUTF(requestId);

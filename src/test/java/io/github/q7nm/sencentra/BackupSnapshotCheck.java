@@ -137,7 +137,7 @@ public final class BackupSnapshotCheck {
         BackupArchive.restore(archive,stage,password);
         Path db = stage.resolve("sencentra.db");
         try (var in = new DataInputStream(Files.newInputStream(stage.resolve("payload.bin")))) {
-            check(in.readInt()==0x5350534E && in.readInt()==1,"Invalid snapshot header");
+            check(in.readInt()==0x534E534E && in.readInt()==1,"Invalid snapshot header");
             int size = in.readInt();
             check(size>0 && size<=16384,"Identity size");
             Path restoredIdentity = Files.write(stage.resolve("identity.bin"),in.readNBytes(size));

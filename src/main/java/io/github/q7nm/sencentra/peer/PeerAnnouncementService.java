@@ -25,7 +25,7 @@ public class PeerAnnouncementService {
     public static final long ADDRESS_TTL_MILLIS = PeerAddress.ADDRESS_TTL_MILLIS;
 
     private static final long MAX_CLOCK_SKEW_MILLIS = 5L * 60 * 1000;
-    private static final String SIGNATURE_DOMAIN = "SPARK-PEER-ANNOUNCEMENT-V1";
+    private static final String SIGNATURE_DOMAIN = "SENCENTRA-PEER-ANNOUNCEMENT-V1";
 
     private final NodeIdentity localIdentity;
     private final PeerStorage peerStorage;

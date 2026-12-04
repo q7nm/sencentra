@@ -30,7 +30,7 @@ import java.util.EnumSet;
 
 public final class VaultManager implements AutoCloseable {
 
-    private static final int MAGIC = 0x5350564C;
+    private static final int MAGIC = 0x534E564C;
     private static final int VERSION = 1;
 
     private static final int KEY_SIZE = 32;
@@ -222,7 +222,7 @@ public final class VaultManager implements AutoCloseable {
 
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(masterKey, "HmacSHA256"));
-        mac.update(("SPARK-VAULT-KEY-V1|" + purpose)
+        mac.update(("SENCENTRA-VAULT-KEY-V1|" + purpose)
                 .getBytes(StandardCharsets.UTF_8));
         mac.update((byte) 1);
 
@@ -348,7 +348,7 @@ public final class VaultManager implements AutoCloseable {
     }
 
     private static byte[] recoveryAad(byte[] archiveId) {
-        byte[] domain = "SPARK-BACKUP-RECOVERY-V1".getBytes(StandardCharsets.US_ASCII);
+        byte[] domain = "SENCENTRA-BACKUP-RECOVERY-V1".getBytes(StandardCharsets.US_ASCII);
         byte[] aad = Arrays.copyOf(domain, domain.length + archiveId.length);
         System.arraycopy(archiveId, 0, aad, domain.length, archiveId.length);
         return aad;

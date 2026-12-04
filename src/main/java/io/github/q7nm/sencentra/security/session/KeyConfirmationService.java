@@ -10,7 +10,7 @@ import java.security.MessageDigest;
 public class KeyConfirmationService {
 
     private static final String ALGORITHM = "HmacSHA256";
-    private static final String DOMAIN = "SPARK-KEY-CONFIRMATION-V1";
+    private static final String DOMAIN = "SENCENTRA-KEY-CONFIRMATION-V1";
 
     public enum Phase {
         INITIATOR,

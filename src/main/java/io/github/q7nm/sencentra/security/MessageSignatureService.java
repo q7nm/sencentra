@@ -10,7 +10,7 @@ import java.security.Signature;
 
 public class MessageSignatureService {
 
-    private static final byte[] DOMAIN = "SPARK-MESSAGE-SIGNATURE-V1".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] DOMAIN = "SENCENTRA-MESSAGE-SIGNATURE-V1".getBytes(StandardCharsets.UTF_8);
 
     public byte[] sign(
             PrivateKey privateKey,

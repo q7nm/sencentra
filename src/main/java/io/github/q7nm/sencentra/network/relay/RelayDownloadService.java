@@ -214,7 +214,7 @@ public final class RelayDownloadService {
             Request request) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            writeHeader(out, "SPARK-RELAY-DOWNLOAD-V1", source, destination, requestId,
+            writeHeader(out, "SENCENTRA-RELAY-DOWNLOAD-V1", source, destination, requestId,
                     request.operation(), request.objectId(), request.index());
             out.writeLong(request.expiresAt());
         }
@@ -225,7 +225,7 @@ public final class RelayDownloadService {
             Reply reply) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            writeHeader(out, "SPARK-RELAY-DOWNLOAD-RESULT-V1", source, destination, requestId,
+            writeHeader(out, "SENCENTRA-RELAY-DOWNLOAD-RESULT-V1", source, destination, requestId,
                     reply.operation(), reply.objectId(), reply.index());
             out.writeInt(reply.objects().size());
             for (var object : reply.objects()) {

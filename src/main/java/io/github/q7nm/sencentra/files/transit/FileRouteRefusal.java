@@ -140,7 +140,7 @@ public final class FileRouteRefusal {
     private static byte[] canonical(Attempt attempt, String relay, Reason reason) throws Exception {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF("SPARK-FILE-REJECT-V1");
+            out.writeUTF("SENCENTRA-FILE-REJECT-V1");
             out.writeUTF(attempt.requestId());
             out.writeUTF(attempt.type().name());
             out.writeUTF(attempt.transferId());

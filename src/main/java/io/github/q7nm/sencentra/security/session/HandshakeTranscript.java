@@ -12,7 +12,7 @@ import java.util.Objects;
 
 public final class HandshakeTranscript {
 
-    private static final byte[] DOMAIN = "SPARK-HANDSHAKE-V1".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] DOMAIN = "SENCENTRA-HANDSHAKE-V1".getBytes(StandardCharsets.UTF_8);
 
     private HandshakeTranscript() {
     }

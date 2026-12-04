@@ -16,7 +16,7 @@ import java.util.HexFormat;
 
 final class LanBeacon {
 
-    private static final String MAGIC = "SPARK-LAN-V1";
+    private static final String MAGIC = "SENCENTRA-LAN-V1";
     static final int MAX_BYTES = 512;
     static final long MAX_AGE_MILLIS = 90_000;
 

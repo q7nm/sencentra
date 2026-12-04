@@ -244,7 +244,7 @@ public class MessagingService {
             byte[] proof = null;
             try {
                 proof = io.github.q7nm.sencentra.files.crypto.FileProof.create(offer.manifest(), key, true, -1);
-                String id = UUID.nameUUIDFromBytes(("SPARK-FILE-COMPLETE-V1:" + transferId + ":" + identity.nodeId())
+                String id = UUID.nameUUIDFromBytes(("SENCENTRA-FILE-COMPLETE-V1:" + transferId + ":" + identity.nodeId())
                         .getBytes(java.nio.charset.StandardCharsets.US_ASCII)).toString();
                 try (var control = FileControl.completion(transferId, proof)) {
                     return queueFileControl(row.sourceId(), id, control);

@@ -136,7 +136,7 @@ public final class StorageCapacityService {
             long bytes, long fileBytes, int slots, long retention) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF("SPARK-STORAGE-CAPACITY-V1");
+            out.writeUTF("SENCENTRA-STORAGE-CAPACITY-V1");
             out.writeUTF(source);
             out.writeUTF(destination);
             out.writeUTF(id);

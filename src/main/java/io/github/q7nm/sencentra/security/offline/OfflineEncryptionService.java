@@ -27,7 +27,7 @@ public final class OfflineEncryptionService {
     public static final int MAX_PLAINTEXT_BYTES = 512 * 1024;
     private static final int KEY_BYTES = 32;
     private static final int TAG_BYTES = 16;
-    private static final byte[] INFO = "SPARK-OFFLINE-HPKE-V1".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] INFO = "SENCENTRA-OFFLINE-HPKE-V1".getBytes(StandardCharsets.UTF_8);
 
     public record PublicBundle(String nodeId, byte[] identityKey, byte[] encryptionKey,
             byte[] signature) {
@@ -198,7 +198,7 @@ public final class OfflineEncryptionService {
             throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF("SPARK-OFFLINE-KEY-V1");
+            out.writeUTF("SENCENTRA-OFFLINE-KEY-V1");
             out.writeUTF(nodeId);
             writeBytes(out, identityKey);
             writeBytes(out, encryptionKey);
@@ -210,7 +210,7 @@ public final class OfflineEncryptionService {
             long createdAt, byte[] senderKey, byte[] recipientKeyId) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF("SPARK-OFFLINE-METADATA-V1");
+            out.writeUTF("SENCENTRA-OFFLINE-METADATA-V1");
             out.writeUTF(messageId);
             out.writeUTF(sourceId);
             out.writeUTF(destinationId);
@@ -225,7 +225,7 @@ public final class OfflineEncryptionService {
             throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF("SPARK-OFFLINE-ENVELOPE-V1");
+            out.writeUTF("SENCENTRA-OFFLINE-ENVELOPE-V1");
             writeBytes(out, aad);
             writeBytes(out, encapsulation);
             writeBytes(out, ciphertext);

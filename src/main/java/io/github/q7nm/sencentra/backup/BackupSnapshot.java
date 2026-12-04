@@ -13,7 +13,7 @@ import java.util.Comparator;
 import java.util.Objects;
 
 public final class BackupSnapshot {
-    static final int MAGIC = 0x5350534E;
+    static final int MAGIC = 0x534E534E;
     static final int VERSION = 1;
     static final int MAX_IDENTITY_BYTES = 16 * 1024;
 

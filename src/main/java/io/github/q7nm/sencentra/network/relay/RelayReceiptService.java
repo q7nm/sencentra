@@ -275,7 +275,7 @@ public final class RelayReceiptService {
             Request request) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            header(out, "SPARK-RELAY-RECEIPT-REQUEST-V1", source, destination, requestId, request.operation());
+            header(out, "SENCENTRA-RELAY-RECEIPT-REQUEST-V1", source, destination, requestId, request.operation());
             out.writeLong(request.expiresAt());
             out.writeUTF(request.cursor() == null ? "" : request.cursor());
             out.writeBoolean(request.receipt() != null);
@@ -289,7 +289,7 @@ public final class RelayReceiptService {
             Reply reply) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            header(out, "SPARK-RELAY-RECEIPT-RESULT-V1", source, destination, requestId, reply.operation());
+            header(out, "SENCENTRA-RELAY-RECEIPT-RESULT-V1", source, destination, requestId, reply.operation());
             out.writeBoolean(reply.accepted());
             out.writeInt(reply.receipts().size());
             for (var receipt : reply.receipts()) writeReceipt(out, receipt);

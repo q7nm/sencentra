@@ -15,7 +15,7 @@ import java.security.*;
 import java.util.Arrays;
 
 public final class BackupArchive {
-    private static final int MAGIC = 0x5350424B;
+    private static final int MAGIC = 0x534E424B;
     private static final int VERSION = 1;
     private static final int ID_BYTES = 16;
     private static final int VAULT_BYTES = 108;
