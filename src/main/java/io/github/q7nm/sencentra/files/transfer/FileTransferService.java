@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.transfer;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
@@ -321,9 +322,16 @@ public final class FileTransferService implements AutoCloseable {
         if (closed) throw new IllegalStateException("File transfer service is closed");
     }
 
-    @Override public synchronized void close() {
+    public void stop() {
         closed = true;
         worker.shutdownNow();
-        spool.close();
+    }
+
+    @Override public void close() {
+        stop();
+        ShutdownWait.finish("file offer worker", ShutdownWait.executor(worker));
+        synchronized (this) {
+            spool.close();
+        }
     }
 }

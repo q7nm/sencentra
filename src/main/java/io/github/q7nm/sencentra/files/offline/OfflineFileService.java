@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.offline;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.transfer.LiveFileTransferService;
@@ -181,8 +182,7 @@ public final class OfflineFileService implements AutoCloseable {
     @Override public void close() {
         closed = true;
         workers.shutdownNow();
-        try { workers.awaitTermination(2, TimeUnit.SECONDS); }
-        catch (InterruptedException exception) { Thread.currentThread().interrupt(); }
+        ShutdownWait.finish("offline file workers", ShutdownWait.executor(workers));
     }
 
     @FunctionalInterface private interface Action { void run() throws Exception; }

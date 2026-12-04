@@ -1138,13 +1138,14 @@ public final class NodeRuntime implements AutoCloseable {
         profileRefresh.close();
         profileExchange.close();
         offlineInbox.close();
+        fileTransfers.stop();
         offlineFiles.close();
         liveFiles.close();
-        fileTransfers.close();
         ShutdownWait.finish("background operations",
                 chatService::awaitTermination, connectionTasks::awaitTermination,
                 ShutdownWait.executor(heartbeat), offlineInbox::awaitTermination,
                 profileExchange::awaitTermination);
+        fileTransfers.close();
         historyEncryptionService.close();
     }
 }

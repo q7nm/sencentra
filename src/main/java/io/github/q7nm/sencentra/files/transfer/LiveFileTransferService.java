@@ -4,6 +4,7 @@ import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 import java.util.LinkedHashMap;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -483,11 +484,6 @@ public final class LiveFileTransferService implements AutoCloseable {
         closed = true;
         sender.shutdownNow();
         receiver.shutdownNow();
-        try {
-            sender.awaitTermination(2, TimeUnit.SECONDS);
-            receiver.awaitTermination(2, TimeUnit.SECONDS);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-        }
+        ShutdownWait.finish("live file workers", ShutdownWait.executor(sender), ShutdownWait.executor(receiver));
     }
 }
