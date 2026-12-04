@@ -125,6 +125,10 @@ public final class ReconnectService implements AutoCloseable {
         worker.shutdownNow();
     }
 
+    public boolean awaitTermination(long millis) throws InterruptedException {
+        return worker.awaitTermination(millis, TimeUnit.MILLISECONDS);
+    }
+
     private record Retry(int failures, long nextAttempt) {
     }
 }

@@ -168,4 +168,8 @@ public final class TypingService implements AutoCloseable {
         state.clear();
         sender.shutdown();
     }
+
+    public boolean awaitTermination(long millis) throws InterruptedException {
+        return sender.awaitTermination(millis, TimeUnit.MILLISECONDS);
+    }
 }

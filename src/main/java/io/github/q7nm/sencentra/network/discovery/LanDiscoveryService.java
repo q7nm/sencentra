@@ -3,11 +3,27 @@ package io.github.q7nm.sencentra.network.discovery;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 import java.io.IOException;
-import java.net.*;
-import java.util.*;
+import java.net.DatagramPacket;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
+import java.net.MulticastSocket;
+import java.net.NetworkInterface;
+import java.net.UnknownHostException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -30,6 +46,7 @@ public final class LanDiscoveryService implements AutoCloseable {
     private final BiPredicate<LanPeer, BooleanSupplier> connect;
     private final Runnable changed;
     private volatile Run active;
+    private final List<Run> retired = new ArrayList<>();
     private boolean closed;
 
     public LanDiscoveryService(NodeIdentity identity, int tcpPort, InetAddress bindAddress,
@@ -46,6 +63,7 @@ public final class LanDiscoveryService implements AutoCloseable {
     public synchronized void start() throws IOException {
         if (closed) throw new IllegalStateException("LAN discovery is closed");
         if (active != null) return;
+        retired.removeIf(Run::terminated);
 
         InetAddress ipv4Group = InetAddress.getByName(GROUP_IPV4);
         InetAddress ipv6Group = InetAddress.getByName(GROUP_IPV6);
@@ -79,10 +97,10 @@ public final class LanDiscoveryService implements AutoCloseable {
 
             if (memberships.isEmpty()) throw new IOException("No multicast interface available");
             Run run = new Run(socket, List.copyOf(memberships));
+            run.reader = new Thread(() -> receive(run), "sencentra-lan-reader");
+            run.reader.setDaemon(true);
             active = run;
-            Thread reader = new Thread(() -> receive(run), "sencentra-lan-reader");
-            reader.setDaemon(true);
-            reader.start();
+            run.reader.start();
             run.worker.scheduleWithFixedDelay(() -> announce(run), 0, 10, TimeUnit.SECONDS);
             run.worker.scheduleWithFixedDelay(() -> connectNext(run), 1, 2, TimeUnit.SECONDS);
         } catch (IOException | RuntimeException exception) {
@@ -126,6 +144,8 @@ public final class LanDiscoveryService implements AutoCloseable {
         if (run != null) {
             run.socket.close();
             run.worker.shutdownNow();
+            retired.add(run);
+            retired.removeIf(Run::terminated);
             changed.run();
         }
     }
@@ -134,6 +154,21 @@ public final class LanDiscoveryService implements AutoCloseable {
     public synchronized void close() {
         closed = true;
         stop();
+    }
+
+    public boolean awaitTermination(long millis) throws InterruptedException {
+        List<Run> runs;
+        synchronized (this) {
+            if (!closed) return false;
+            retired.removeIf(Run::terminated);
+            runs = List.copyOf(retired);
+        }
+        List<ShutdownWait.Awaiter> workers = new ArrayList<>();
+        for (Run run : runs) {
+            workers.add(ShutdownWait.executor(run.worker));
+            workers.add(run::awaitReader);
+        }
+        return ShutdownWait.awaitAll(millis, workers.toArray(ShutdownWait.Awaiter[]::new));
     }
 
     private void announce(Run run) {
@@ -327,6 +362,7 @@ public final class LanDiscoveryService implements AutoCloseable {
     private static final class Run {
         final MulticastSocket socket;
         final List<Membership> memberships;
+        Thread reader;
         final ScheduledExecutorService worker = Executors.newScheduledThreadPool(2, task -> {
             Thread thread = new Thread(task, "sencentra-lan-worker");
             thread.setDaemon(true);
@@ -342,6 +378,15 @@ public final class LanDiscoveryService implements AutoCloseable {
         Run(MulticastSocket socket, List<Membership> memberships) {
             this.socket = socket;
             this.memberships = memberships;
+        }
+
+        boolean terminated() {
+            return worker.isTerminated() && !reader.isAlive();
+        }
+
+        boolean awaitReader(long millis) throws InterruptedException {
+            if (millis > 0) reader.join(millis);
+            return !reader.isAlive();
         }
     }
 

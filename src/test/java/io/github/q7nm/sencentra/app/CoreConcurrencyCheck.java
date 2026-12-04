@@ -9,7 +9,9 @@ import java.nio.file.Files;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.*;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -200,7 +202,45 @@ public final class CoreConcurrencyCheck {
         System.out.println("Sencentra recipient reachability retry wake checks passed");
     }
 
+    private static void checkEventShutdown() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var delivered = new AtomicInteger();
+        try (var events = new AppEventBus()) {
+            events.subscribe(event -> {
+                delivered.incrementAndGet();
+                entered.countDown();
+                boolean interrupted = false;
+                try {
+                    for (;;) {
+                        try {
+                            release.await();
+                            return;
+                        } catch (InterruptedException error) {
+                            interrupted = true;
+                        }
+                    }
+                } finally {
+                    if (interrupted) Thread.currentThread().interrupt();
+                }
+            });
+            try {
+                events.publish(new AppEvent.MessageDelivered("active"));
+                check(entered.await(2, TimeUnit.SECONDS), "Event listener not started");
+                events.publish(new AppEvent.MessageDelivered("queued"));
+                events.close();
+                check(!events.awaitTermination(50), "Active listener was not awaited");
+                events.publish(new AppEvent.MessageDelivered("after-close"));
+            } finally {
+                release.countDown();
+            }
+            check(events.awaitTermination(2000), "Event listener did not terminate");
+            check(delivered.get() == 1, "Closed event bus dispatched more events");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkEventShutdown();
         checkReachabilityWake();
         checkEndpointRetries();
         checkRecipientIsolation();

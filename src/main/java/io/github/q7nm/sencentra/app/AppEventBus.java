@@ -88,6 +88,10 @@ final class AppEventBus implements AutoCloseable {
         dispatcher.shutdownNow();
     }
 
+    boolean awaitTermination(long millis) throws InterruptedException {
+        return dispatcher.awaitTermination(millis, TimeUnit.MILLISECONDS);
+    }
+
     private static final class Subscription {
         private final Consumer<AppEvent> listener;
 

@@ -1124,15 +1124,15 @@ public final class NodeRuntime implements AutoCloseable {
             closed=true;
         }
         heartbeat.shutdownNow();
+        lanDiscovery.close();
+        reconnectService.close();
+        connectionTasks.close();
         tcpServer.close();
         connectionManager.closeAll();
         peerManager.closeAll();
-        connectionTasks.close();
         chatService.close();
         backupService.close();
-        lanDiscovery.close();
         events.close();
-        reconnectService.close();
         fileOperations.close();
         typingService.close();
         profileRefresh.close();
@@ -1144,7 +1144,8 @@ public final class NodeRuntime implements AutoCloseable {
         ShutdownWait.finish("background operations",
                 chatService::awaitTermination, connectionTasks::awaitTermination,
                 ShutdownWait.executor(heartbeat), offlineInbox::awaitTermination,
-                profileExchange::awaitTermination);
+                profileExchange::awaitTermination, reconnectService::awaitTermination,
+                lanDiscovery::awaitTermination, typingService::awaitTermination, events::awaitTermination);
         fileTransfers.close();
         historyEncryptionService.close();
     }
