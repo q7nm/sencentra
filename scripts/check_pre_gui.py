@@ -1703,6 +1703,7 @@ def select_suites(base):
         "src/main/java/io/github/q7nm/sencentra/files/storage/FileSpool.java",
         "src/main/java/io/github/q7nm/sencentra/files/storage/FileStoragePolicy.java",
         "src/test/java/io/github/q7nm/sencentra/FileSpoolCheck.java",
+        "src/test/java/io/github/q7nm/sencentra/FileSpoolConcurrencyCheck.java",
     }
     file_offer_only = {
         "src/main/java/io/github/q7nm/sencentra/files/model/FileOffer.java",
@@ -1923,6 +1924,8 @@ def run_suites(suites, classpath):
     if "file-spool" in suites:
         subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileSpoolCheck"],
                        cwd=ROOT, check=True)
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileSpoolConcurrencyCheck"],
+                       cwd=ROOT, check=True, timeout=180)
         subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.app.FileOperationQueueCheck"],
                        cwd=ROOT, check=True)
 

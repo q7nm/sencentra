@@ -1,0 +1,303 @@
+package io.github.q7nm.sencentra;
+
+import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress.Phase;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class FileSpoolConcurrencyCheck {
+
+    private static final String LOCAL = "a".repeat(64);
+    private static final String REMOTE = "b".repeat(64);
+    private static final String MEDIA = "application/octet-stream";
+    private static final long TIMEOUT = 15;
+
+    private static final class Gate implements FileWorkProgress {
+        private final Phase target;
+        private final boolean cancel;
+        private final AtomicBoolean entered = new AtomicBoolean();
+        private final CountDownLatch reached = new CountDownLatch(1);
+        private final CountDownLatch released = new CountDownLatch(1);
+
+        Gate(Phase target, boolean cancel) {
+            this.target = target;
+            this.cancel = cancel;
+        }
+
+        @Override
+        public void update(Phase phase, long done, long total) {
+            if (phase != target || done <= 0 || !entered.compareAndSet(false, true))
+                return;
+            reached.countDown();
+            try {
+                await(released);
+                if (cancel)
+                    Thread.currentThread().interrupt();
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Gate interrupted", exception);
+            }
+        }
+
+        void awaitReached() throws InterruptedException {
+            await(reached);
+        }
+
+        void release() {
+            released.countDown();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path directory = Files.createTempDirectory("sencentra-spool-concurrency-");
+        try {
+            var database = new DatabaseManager(directory.resolve("spool.db"));
+            database.initialize();
+            byte[] data = new byte[FileManifest.CHUNK_BYTES + 31];
+            new Random(17L).nextBytes(data);
+            byte[] key = FileChunkCipher.generateKey();
+            try (var spool = new FileSpool(database, LOCAL, key)) {
+                Arrays.fill(key, (byte) 0);
+                checkQuota(spool, database, data);
+                checkCancelledPreparation(spool, database, data);
+                checkDiscardDuringExport(spool, database, data, directory);
+                checkCleanupDuringCopy(spool, database, data);
+                checkCloseDuringExport(spool, data, directory);
+            } finally {
+                Arrays.fill(key, (byte) 0);
+                Arrays.fill(data, (byte) 0);
+            }
+        } finally {
+            List<Path> paths;
+            try (var stream = Files.walk(directory)) {
+                paths = stream.sorted(Comparator.reverseOrder()).toList();
+            }
+            for (Path path : paths)
+                Files.delete(path);
+        }
+        System.out.println("Sencentra FileSpool concurrency safety checks passed");
+    }
+
+    private static FileManifest prepare(FileSpool spool, byte[] data) throws Exception {
+        return spool.prepareOutgoing(data, "fixture.bin", REMOTE, MEDIA);
+    }
+
+    private static void checkQuota(FileSpool spool, DatabaseManager database, byte[] data) throws Exception {
+        FileManifest fixture = prepare(spool, data);
+        long capacity = spool.usage().reservedBytes();
+        require(spool.discard(fixture.transferId()), "Quota fixture not removed");
+        var defaults = spool.policy();
+        spool.setPolicy(new FileStoragePolicy(defaults.autoAcceptBytes(), capacity, defaults.retentionMillis()));
+        var start = new CountDownLatch(1);
+        var ready = new CountDownLatch(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> first = executor.submit(() -> prepareWithinQuota(spool, data, ready, start));
+            Future<Boolean> second = executor.submit(() -> prepareWithinQuota(spool, data, ready, start));
+            try {
+                await(ready);
+            } finally {
+                start.countDown();
+            }
+            require(first.get(TIMEOUT, TimeUnit.SECONDS) != second.get(TIMEOUT, TimeUnit.SECONDS),
+                    "Exactly one preparation must reserve the available quota");
+        }
+        require(spool.usage().transfers() == 1 && spool.usage().reservedBytes() == capacity,
+                "Concurrent quota reservation changed accounting");
+        require(spool.discardUnpublishedOutgoing() == 1, "Quota winner not removed");
+        spool.setPolicy(defaults);
+        checkEmpty(spool, database);
+    }
+
+    private static boolean prepareWithinQuota(FileSpool spool, byte[] data, CountDownLatch ready,
+            CountDownLatch start) throws Exception {
+        ready.countDown();
+        await(start);
+        try {
+            spool.verifyComplete(prepare(spool, data).transferId());
+            return true;
+        } catch (IOException exception) {
+            if (!"Insufficient local file storage capacity".equals(exception.getMessage()))
+                throw exception;
+            return false;
+        }
+    }
+
+    private static void checkCancelledPreparation(FileSpool spool, DatabaseManager database, byte[] data)
+            throws Exception {
+        var gate = new Gate(Phase.VERIFYING, true);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> cancelled = executor.submit(() -> {
+                try {
+                    spool.prepareOutgoing(data, "cancel.bin", REMOTE, MEDIA, gate);
+                    return false;
+                } catch (InterruptedIOException expected) {
+                    return true;
+                } finally {
+                    Thread.interrupted();
+                }
+            });
+            Future<FileManifest> survivor;
+            try {
+                gate.awaitReached();
+                var started = new CountDownLatch(1);
+                survivor = executor.submit(() -> {
+                    started.countDown();
+                    return prepare(spool, data);
+                });
+                await(started);
+            } finally {
+                gate.release();
+            }
+            require(cancelled.get(TIMEOUT, TimeUnit.SECONDS), "Interrupted preparation succeeded");
+            FileManifest manifest = survivor.get(TIMEOUT, TimeUnit.SECONDS);
+            spool.verifyComplete(manifest.transferId());
+            var snapshot = spool.snapshot(manifest.transferId()).orElseThrow();
+            var usage = spool.usage();
+            require(usage.transfers() == 1 && usage.reservedBytes() == snapshot.reservedBytes()
+                    && usage.storedBytes() == snapshot.storedBytes(), "Cancellation leaked or removed reservation");
+            require(spool.discard(manifest.transferId()), "Surviving preparation not removed");
+        }
+        checkEmpty(spool, database);
+    }
+
+    private static void checkDiscardDuringExport(FileSpool spool, DatabaseManager database, byte[] data,
+            Path directory) throws Exception {
+        FileManifest manifest = prepare(spool, data);
+        Path output = directory.resolve("discard-export.bin");
+        var gate = new Gate(Phase.EXPORTING, false);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Void> export = executor.submit(() -> {
+                spool.export(manifest.transferId(), output, gate);
+                return null;
+            });
+            Future<Boolean> discard;
+            try {
+                gate.awaitReached();
+                var started = new CountDownLatch(1);
+                discard = executor.submit(() -> {
+                    started.countDown();
+                    return spool.discard(manifest.transferId());
+                });
+                await(started);
+                requirePending(discard, "Discard crossed active export");
+            } finally {
+                gate.release();
+            }
+            export.get(TIMEOUT, TimeUnit.SECONDS);
+            require(discard.get(TIMEOUT, TimeUnit.SECONDS), "Discard did not remove exported file");
+        }
+        require(Arrays.equals(data, Files.readAllBytes(output)), "Export corrupted by discard");
+        checkEmpty(spool, database);
+    }
+
+    private static void checkCleanupDuringCopy(FileSpool spool, DatabaseManager database, byte[] data)
+            throws Exception {
+        FileManifest original = prepare(spool, data);
+        var gate = new Gate(Phase.ENCRYPTING, false);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<FileManifest> copy = executor.submit(() -> spool.copyOutgoing(original.transferId(), REMOTE, gate));
+            Future<Integer> cleanup;
+            try {
+                gate.awaitReached();
+                var started = new CountDownLatch(1);
+                cleanup = executor.submit(() -> {
+                    started.countDown();
+                    return spool.discardInterruptedPreparations();
+                });
+                await(started);
+                requirePending(cleanup, "Recovery cleanup crossed active preparation");
+            } finally {
+                gate.release();
+            }
+            FileManifest result = copy.get(TIMEOUT, TimeUnit.SECONDS);
+            require(cleanup.get(TIMEOUT, TimeUnit.SECONDS) == 0, "Recovery removed live copy");
+            require(result.sha256().equals(original.sha256()), "Copy changed digest");
+            spool.verifyComplete(result.transferId());
+            require(spool.discard(original.transferId()) && spool.discard(result.transferId()),
+                    "Copy fixtures not removed");
+        }
+        checkEmpty(spool, database);
+    }
+
+    private static void checkCloseDuringExport(FileSpool spool, byte[] data, Path directory) throws Exception {
+        FileManifest manifest = prepare(spool, data);
+        Path output = directory.resolve("close-export.bin");
+        var gate = new Gate(Phase.EXPORTING, false);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Void> export = executor.submit(() -> {
+                spool.export(manifest.transferId(), output, gate);
+                return null;
+            });
+            Future<Void> close;
+            try {
+                gate.awaitReached();
+                var started = new CountDownLatch(1);
+                close = executor.submit(() -> {
+                    started.countDown();
+                    spool.close();
+                    return null;
+                });
+                await(started);
+                requirePending(close, "Close crossed active export");
+            } finally {
+                gate.release();
+            }
+            export.get(TIMEOUT, TimeUnit.SECONDS);
+            close.get(TIMEOUT, TimeUnit.SECONDS);
+        }
+        require(Arrays.equals(data, Files.readAllBytes(output)), "Export corrupted by close");
+        try {
+            spool.copyFileKey(manifest.transferId());
+            throw new AssertionError("Closed spool exposed key");
+        } catch (IllegalStateException expected) {
+            // Expected: the key must not be accessible after close.
+        }
+    }
+
+    private static void checkEmpty(FileSpool spool, DatabaseManager database) throws Exception {
+        var usage = spool.usage();
+        require(usage.transfers() == 0 && usage.reservedBytes() == 0 && usage.storedBytes() == 0,
+                "Spool accounting did not return to zero");
+        try (var connection = database.getConnection();
+                var statement = connection.createStatement();
+                var rows = statement.executeQuery("SELECT COUNT(*) FROM file_spool_chunks")) {
+            require(rows.next() && rows.getLong(1) == 0, "Orphan file chunks");
+        }
+    }
+
+    private static void requirePending(Future<?> operation, String message) throws Exception {
+        try {
+            operation.get(100, TimeUnit.MILLISECONDS);
+            throw new AssertionError(message);
+        } catch (TimeoutException expected) {
+            // A held gate must prevent completion of the competing operation.
+        }
+    }
+
+    private static void await(CountDownLatch latch) throws InterruptedException {
+        require(latch.await(TIMEOUT, TimeUnit.SECONDS), "Concurrency gate timed out");
+    }
+
+    private static void require(boolean valid, String message) {
+        if (!valid)
+            throw new AssertionError(message);
+    }
+}
