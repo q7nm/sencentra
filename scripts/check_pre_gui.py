@@ -1848,7 +1848,8 @@ def run_suites(suites, classpath):
                       "io.github.q7nm.sencentra.network.transport.netty.NettyEdgeCheck",
                       "io.github.q7nm.sencentra.app.CoreConcurrencyCheck",
                       "io.github.q7nm.sencentra.concurrent.ShutdownWaitCheck",
-                      "io.github.q7nm.sencentra.CryptoAdversarialCheck"):
+                      "io.github.q7nm.sencentra.CryptoAdversarialCheck",
+                      "io.github.q7nm.sencentra.PeerExchangeSnapshotCheck"):
             subprocess.run([*JAVA,"-cp",classpath,check],cwd=ROOT,check=True)
     if "storage-maintenance" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.StorageMaintenanceCheck"],cwd=ROOT,check=True)

@@ -13,6 +13,7 @@ import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import java.util.concurrent.atomic.AtomicBoolean;
 import io.github.q7nm.sencentra.peer.PeerExchangeService;
+import io.github.q7nm.sencentra.peer.PeerExchangeService.PeerListSnapshot;
 import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.routing.RouteDiscoveryService;
@@ -411,6 +412,7 @@ public class PacketDispatcher {
     }
 
     private void broadcastPeerList(String excludedPeerId) throws Exception {
+        PeerListSnapshot snapshot = null;
         for (String peerId : peerManager.getConnectedPeerIds()) {
             if (peerId.equals(excludedPeerId)) {
                 continue;
@@ -422,8 +424,13 @@ public class PacketDispatcher {
                 continue;
             }
 
+            if (snapshot == null)
+                snapshot = peerExchangeService.createPeerListSnapshot();
+
             try {
-                sendPeerLists(connection, peerId);
+                for (Packet packet : snapshot.packetsFor(peerId)) {
+                    connection.send(packet);
+                }
             } catch (IOException exception) {
                 connection.close();
             }

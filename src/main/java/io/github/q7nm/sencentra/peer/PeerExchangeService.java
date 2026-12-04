@@ -60,26 +60,46 @@ public class PeerExchangeService {
                 objectMapper.valueToTree(announcement));
     }
 
-    public List<Packet> createPeerListPackets(String destinationId) throws Exception {
+    public PeerListSnapshot createPeerListSnapshot() throws Exception {
         List<PeerAnnouncePayload> announcements = announcementService.createKnownAnnouncements();
-        List<Packet> packets = new ArrayList<>();
-        packets.add(createPeerListPacket(destinationId,
-                new PeerListPayload(List.of(), List.of(localOfflineKey))));
-        for (int start = 0; start < announcements.size(); start += PeerListPayload.MAX_PEERS) {
-            int end = Math.min(start + PeerListPayload.MAX_PEERS, announcements.size());
-            PeerListPayload payload = new PeerListPayload(announcements.subList(start, end));
-            packets.add(createPeerListPacket(destinationId, payload));
-        }
         List<PublicBundle> bundles = offlineKeys.list().stream()
-                .filter(bundle -> !bundle.nodeId().equals(localIdentity.nodeId())
-                        && !bundle.nodeId().equals(destinationId))
+                .filter(bundle -> !bundle.nodeId().equals(localIdentity.nodeId()))
                 .toList();
-        for (int start = 0; start < bundles.size(); start += PeerListPayload.MAX_PEERS) {
-            int end = Math.min(start + PeerListPayload.MAX_PEERS, bundles.size());
-            packets.add(createPeerListPacket(destinationId,
-                    new PeerListPayload(List.of(), bundles.subList(start, end))));
+        return new PeerListSnapshot(announcements, bundles);
+    }
+
+    public List<Packet> createPeerListPackets(String destinationId) throws Exception {
+        return createPeerListSnapshot().packetsFor(destinationId);
+    }
+
+    public final class PeerListSnapshot {
+        private final List<PeerAnnouncePayload> announcements;
+        private final List<PublicBundle> bundles;
+
+        private PeerListSnapshot(List<PeerAnnouncePayload> announcements, List<PublicBundle> bundles) {
+            this.announcements = List.copyOf(announcements);
+            this.bundles = List.copyOf(bundles);
         }
-        return List.copyOf(packets);
+
+        public List<Packet> packetsFor(String destinationId) {
+            List<Packet> packets = new ArrayList<>();
+            packets.add(createPeerListPacket(destinationId,
+                    new PeerListPayload(List.of(), List.of(localOfflineKey))));
+            for (int start = 0; start < announcements.size(); start += PeerListPayload.MAX_PEERS) {
+                int end = Math.min(start + PeerListPayload.MAX_PEERS, announcements.size());
+                PeerListPayload payload = new PeerListPayload(announcements.subList(start, end));
+                packets.add(createPeerListPacket(destinationId, payload));
+            }
+            List<PublicBundle> recipientBundles = bundles.stream()
+                    .filter(bundle -> !bundle.nodeId().equals(destinationId))
+                    .toList();
+            for (int start = 0; start < recipientBundles.size(); start += PeerListPayload.MAX_PEERS) {
+                int end = Math.min(start + PeerListPayload.MAX_PEERS, recipientBundles.size());
+                packets.add(createPeerListPacket(destinationId,
+                        new PeerListPayload(List.of(), recipientBundles.subList(start, end))));
+            }
+            return List.copyOf(packets);
+        }
     }
 
     private Packet createPeerListPacket(String destinationId, PeerListPayload payload) {
