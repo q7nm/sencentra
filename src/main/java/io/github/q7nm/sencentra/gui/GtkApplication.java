@@ -85,7 +85,8 @@ public final class GtkApplication {
         Application application = new Application(APPLICATION_ID, ApplicationFlags.NON_UNIQUE);
         ApplicationWindow[] active = new ApplicationWindow[1];
 
-        try (GuiWorkers workers = new GuiWorkers()) {
+        GuiWorkers workers = new GuiWorkers();
+        try (workers) {
             application.onActivate(() -> {
                 if (active[0] != null) {
                     active[0].present();
@@ -112,6 +113,10 @@ public final class GtkApplication {
             if (result != 0) {
                 throw new IllegalStateException("GTK application exited with status " + result);
             }
+        } catch (RuntimeException | Error failure) {
+            if (!workers.isTerminated())
+                profile.retainAfterShutdownFailure(failure);
+            throw failure;
         }
     }
 

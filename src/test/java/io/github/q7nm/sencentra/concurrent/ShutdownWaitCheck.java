@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.concurrent;
 
+import io.github.q7nm.sencentra.gui.GuiWorkers;
+
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -115,7 +117,24 @@ public final class ShutdownWaitCheck {
         check(calls.get() == 4, "Successful shutdown actions were skipped");
     }
 
+    private static void checkGuiSelfClose() throws Exception {
+        try (var workers = new GuiWorkers()) {
+            var rejected = workers.commands().submit(() -> {
+                try {
+                    workers.close();
+                    return false;
+                } catch (IllegalStateException expected) {
+                    return true;
+                }
+            });
+            check(Boolean.TRUE.equals(rejected.get(5, TimeUnit.SECONDS)), "GUI worker accepted self-close");
+            var next = workers.commands().submit(() -> 42);
+            check(Integer.valueOf(42).equals(next.get(5, TimeUnit.SECONDS)), "Rejected self-close stopped GUI lane");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkGuiSelfClose();
         checkStopAll();
         checkOnce();
         var calls = new AtomicInteger();

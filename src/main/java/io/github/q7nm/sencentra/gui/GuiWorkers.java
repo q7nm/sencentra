@@ -10,6 +10,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 public final class GuiWorkers implements AutoCloseable {
+    private final ThreadLocal<Boolean> workerThread = new ThreadLocal<>();
     private final ExecutorService commands = lane("commands", 128);
     private final ExecutorService queries = lane("queries", 8);
     private final ExecutorService observations = lane("observations", 8);
@@ -48,15 +49,29 @@ public final class GuiWorkers implements AutoCloseable {
         cleanup = Objects.requireNonNull(action);
     }
 
-    private static ExecutorService lane(String name, int capacity) {
+    private ExecutorService lane(String name, int capacity) {
         return new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(capacity),
-                Thread.ofPlatform().name("sencentra-gui-" + name).factory(),
+                task -> Thread.ofPlatform().name("sencentra-gui-" + name).unstarted(() -> {
+                    workerThread.set(true);
+                    try {
+                        task.run();
+                    } finally {
+                        workerThread.remove();
+                    }
+                }),
                 new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    public boolean isTerminated() {
+        return commands.isTerminated() && queries.isTerminated() && observations.isTerminated()
+                && search.isTerminated() && media.isTerminated() && dialogs.isTerminated();
     }
 
     @Override
     public void close() {
+        if (Boolean.TRUE.equals(workerThread.get()))
+            throw new IllegalStateException("GUI worker cannot close its own executors");
         shutdown.run(this::closeResources);
     }
 

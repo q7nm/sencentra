@@ -42,6 +42,29 @@ public final class ProfileAccessCheck {
         throw new AssertionError("Expected " + type.getSimpleName());
     }
 
+    private static void checkRetainedProfile() throws Exception {
+        var cause = new IllegalStateException("Injected GUI shutdown failure");
+        try (ProfileAccess retained = ProfileAccess.open()) {
+            retained.retainAfterShutdownFailure(cause);
+            reject(IllegalStateException.class, retained::needsCreation);
+            reject(IllegalStateException.class, retained::closeRuntime);
+            reject(IOException.class, () -> {
+                try (ProfileAccess duplicate = ProfileAccess.open()) {
+                    duplicate.needsCreation();
+                }
+            });
+        } catch (IllegalStateException failure) {
+            check(failure.getCause() == cause, "Shutdown failure cause lost");
+            reject(IOException.class, () -> {
+                try (ProfileAccess duplicate = ProfileAccess.open()) {
+                    duplicate.needsCreation();
+                }
+            });
+            return;
+        }
+        throw new AssertionError("Profile released after failed shutdown");
+    }
+
     public static void main(String[] args) throws Exception {
         Path expected = Path.of(args[0]).toAbsolutePath().normalize();
         check(AppPaths.getDataDirectory().toAbsolutePath().normalize().equals(expected)
@@ -95,6 +118,7 @@ public final class ProfileAccessCheck {
             reopened.startRuntime();
             check(next.isRunning(), "Profile port or lock not released");
         }
+        checkRetainedProfile();
         System.out.println("Sencentra profile ownership, failed startup recovery and lifecycle checks passed");
     }
 }

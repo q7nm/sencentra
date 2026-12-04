@@ -15,6 +15,7 @@ import io.github.q7nm.sencentra.storage.SettingsStorage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -29,6 +30,7 @@ public final class ProfileAccess implements AutoCloseable {
     private NodeRuntime runtime;
     private boolean closed;
     private boolean released;
+    private Throwable shutdownFailure;
 
     private ProfileAccess(ProfileLock profileLock) {
         this.profileLock = profileLock;
@@ -122,15 +124,26 @@ public final class ProfileAccess implements AutoCloseable {
         }
     }
 
+    public synchronized void retainAfterShutdownFailure(Throwable failure) {
+        Objects.requireNonNull(failure);
+        if (released)
+            throw new IllegalStateException("Profile already released");
+        closed = true;
+        if (shutdownFailure == null)
+            shutdownFailure = failure;
+        FAILED_SHUTDOWNS.add(this);
+    }
+
     public synchronized void closeRuntime() {
+        if (shutdownFailure != null)
+            throw new IllegalStateException("Profile retained after failed shutdown", shutdownFailure);
         try {
             if (runtime != null)
                 runtime.close();
             vaultManager.lock();
             runtime = null;
         } catch (RuntimeException | Error failure) {
-            closed = true;
-            FAILED_SHUTDOWNS.add(this);
+            retainAfterShutdownFailure(failure);
             throw failure;
         }
     }
