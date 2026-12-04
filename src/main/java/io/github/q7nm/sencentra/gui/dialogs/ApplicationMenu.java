@@ -14,7 +14,7 @@ import java.util.Properties;
 import java.util.function.BooleanSupplier;
 
 public final class ApplicationMenu {
-    private static final String PROJECT_URL = "https://github.com/q7nm/spark-p2p";
+    private static final String PROJECT_URL = "https://github.com/q7nm/sencentra";
 
     private ApplicationMenu() {}
 

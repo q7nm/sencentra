@@ -2,7 +2,7 @@
 
 Sencentra (formerly SPARK) is a peer-to-peer messaging project with authenticated nodes, route discovery and end-to-end encryption.
 
-The application has a new display name and Maven artifact ID (`sencentra`). The Java package namespace is `io.github.q7nm.sencentra`; native distributions use the Sencentra name. The desktop application ID is `io.github.q7nm.sencentra` and the Linux desktop entry expects `sencentra` on PATH; profile paths now use `sencentra` on Linux and `Sencentra` on Windows/macOS. The database is `sencentra.db`. There is no lookup or automatic migration of old SPARK profile paths. Existing files are left untouched; keep a separate backup before updating. This renamed development generation changes cryptographic domains and binary format identifiers and uses database version 15. It cannot communicate securely with earlier builds or open their vaults, identity files, databases or backup archives. Use a fresh profile and update all peers and relays together. Renaming old files is not a migration; retain the old files and matching build separately if access to historical data is needed.
+The application has a new display name and Maven artifact ID (`sencentra`). The Java package namespace is `io.github.q7nm.sencentra`; native distributions use the Sencentra name. The desktop application ID is `io.github.q7nm.sencentra` and the Linux desktop entry expects `sencentra` on PATH; profile paths now use `sencentra` on Linux and `Sencentra` on Windows/macOS. The database is `sencentra.db`; application settings are stored there. A separate application config directory is not created on ordinary startup. The bundled Windows desktop launcher creates its config `logs/` directory only when redirecting output to `desktop.log`. There is no lookup or automatic migration of old SPARK profile paths. Existing files are left untouched; keep a separate backup before updating. This renamed development generation changes cryptographic domains and binary format identifiers and uses database version 15. It cannot communicate securely with earlier builds or open their vaults, identity files, databases or backup archives. Use a fresh profile and update all peers and relays together. Renaming old files is not a migration; retain the old files and matching build separately if access to historical data is needed.
 
 The current development version is controlled through an interactive console; an experimental GTK 4 window is also available. Console colors are enabled automatically in terminals that advertise color support. Set `NO_COLOR=1` to disable them or `FORCE_COLOR=1` to force them.
 
@@ -71,13 +71,13 @@ Each node must have its own identity and database. Open two terminals in the pro
 Terminal A:
 
 ```bash
-XDG_DATA_HOME=/tmp/sencentra-node-a XDG_CONFIG_HOME=/tmp/sencentra-config-a mvn exec:java -Dexec.args="--port 5000 --host 127.0.0.1"
+XDG_DATA_HOME=/tmp/sencentra-node-a mvn exec:java -Dexec.args="--port 5000 --host 127.0.0.1"
 ```
 
 Terminal B:
 
 ```bash
-XDG_DATA_HOME=/tmp/sencentra-node-b XDG_CONFIG_HOME=/tmp/sencentra-config-b mvn exec:java -Dexec.args="--port 5001 --host 127.0.0.1"
+XDG_DATA_HOME=/tmp/sencentra-node-b mvn exec:java -Dexec.args="--port 5001 --host 127.0.0.1"
 ```
 
 Create a separate identity in each terminal. Then, in terminal A, connect to B:
@@ -498,11 +498,11 @@ This is a development build, not an independently audited security product. Stat
 Compile once and start the following in two terminals from the project directory. Keep both windows open. These paths are separate from the primary profile and persist across launches.
 
 ```bash
-XDG_DATA_HOME="$HOME/.local/share/sencentra-test-a" XDG_CONFIG_HOME="$HOME/.config/sencentra-test-a" mvn compile exec:exec@gtk -Dsencentra.gtk.args="--port 57725 --bind 127.0.0.1 --host 127.0.0.1"
+XDG_DATA_HOME="$HOME/.local/share/sencentra-test-a" mvn compile exec:exec@gtk -Dsencentra.gtk.args="--port 57725 --bind 127.0.0.1 --host 127.0.0.1"
 ```
 
 ```bash
-XDG_DATA_HOME="$HOME/.local/share/sencentra-test-b" XDG_CONFIG_HOME="$HOME/.config/sencentra-test-b" mvn exec:exec@gtk -Dsencentra.gtk.args="--port 57726 --bind 127.0.0.1 --host 127.0.0.1"
+XDG_DATA_HOME="$HOME/.local/share/sencentra-test-b" mvn exec:exec@gtk -Dsencentra.gtk.args="--port 57726 --bind 127.0.0.1 --host 127.0.0.1"
 ```
 
 Copy B's Node ID from its sidebar. In A, choose Add contact, enter B's ID, host 127.0.0.1, peer port 57726 and save. In B, add A using A's ID and peer port 57725. Select the contact and send a message. The manually specified address is the recipient's endpoint, not the local listening port. LAN multicast discovery is not required for this test. If the primary profile already occupies either port, stop it or choose distinct free ports.

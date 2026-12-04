@@ -92,7 +92,6 @@ public final class AppPaths {
 
     public static void initialize() throws IOException {
         Files.createDirectories(DATA_DIRECTORY);
-        Files.createDirectories(CONFIG_DIRECTORY);
         Files.createDirectories(getKeysDirectory());
     }
 }
