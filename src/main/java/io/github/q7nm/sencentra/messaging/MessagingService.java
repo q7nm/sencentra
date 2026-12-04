@@ -1,6 +1,11 @@
 package io.github.q7nm.sencentra.messaging;
 
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
+import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
+import java.nio.file.Path;
+import java.util.OptionalInt;
 
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
@@ -42,9 +47,6 @@ import java.util.Optional;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Arrays;
@@ -63,16 +65,17 @@ public class MessagingService {
     private final HistoryEncryptionService historyEncryptionService;
     private final MessageSignatureService signatureService;
     private final ObjectMapper objectMapper;
+    private final ConversationHistory conversationHistory;
 
     private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
-    private volatile io.github.q7nm.sencentra.app.privacy.PrivacyService privacy;
+    private volatile PrivacyService privacy;
 
-    public void setPrivacy(io.github.q7nm.sencentra.app.privacy.PrivacyService value) {
+    public void setPrivacy(PrivacyService value) {
         privacy = Objects.requireNonNull(value);
     }
 
-    public synchronized void configurePrivacy(io.github.q7nm.sencentra.app.privacy.PrivacyService.Preferences next)
+    public synchronized void configurePrivacy(PrivacyService.Preferences next)
             throws Exception {
         if (!next.readReceipts() || !privacy.preferences().readReceipts())
             discardReads(null);
@@ -130,7 +133,7 @@ public class MessagingService {
 
     private volatile Runnable fileOffersChanged = () -> {
     };
-    private volatile Consumer<io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer> incomingFileHandler = file -> {
+    private volatile Consumer<ReceivedFileOffer> incomingFileHandler = file -> {
     };
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
     };
@@ -165,6 +168,7 @@ public class MessagingService {
         this.historyEncryptionService = historyEncryptionService;
         this.signatureService = signatureService;
         this.objectMapper = objectMapper;
+        this.conversationHistory = new ConversationHistory(identity, messageStorage, historyEncryptionService);
     }
 
     public Runnable subscribeConversations(Runnable listener) {
@@ -198,7 +202,7 @@ public class MessagingService {
         this.deliveryHandler = handler;
     }
 
-    public void setIncomingFileHandler(Consumer<io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer> handler) {
+    public void setIncomingFileHandler(Consumer<ReceivedFileOffer> handler) {
         incomingFileHandler = Objects.requireNonNull(handler);
     }
 
@@ -430,7 +434,7 @@ public class MessagingService {
 
     private String enqueueContent(String destinationId, MessageContent content, boolean markEarlierRead)
             throws Exception {
-        validateConversationPeer(destinationId);
+        conversationHistory.validateConversationPeer(destinationId);
         validateReplyTarget(destinationId, content.replyToMessageId());
 
         String messageId = UUID.randomUUID().toString();
@@ -457,14 +461,14 @@ public class MessagingService {
     }
 
     public synchronized ConversationMessage messageForCopy(String peer, String id) throws Exception {
-        validateConversationPeer(peer);
+        conversationHistory.validateConversationPeer(peer);
         var original = messageStorage.findMessageById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Message not found"));
         boolean belongs = identity.nodeId().equals(original.sourceId()) && peer.equals(original.destinationId())
                 || identity.nodeId().equals(original.destinationId()) && peer.equals(original.sourceId());
         if (!belongs || !original.visible() || original.deleted())
             throw new IllegalArgumentException("Message not in conversation");
-        return toConversationMessage(original, peer);
+        return conversationHistory.toConversationMessage(original, peer);
     }
 
     public synchronized String forwardText(String peer, String id, String destination) throws Exception {
@@ -626,7 +630,7 @@ public class MessagingService {
                             var row = messageStorage.findAttachment(received.messageId());
                             if (row.isPresent() && "PENDING".equals(row.get().state())) {
                                 incomingFileHandler
-                                        .accept(new io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer(
+                                        .accept(new ReceivedFileOffer(
                                                 received.messageId(), received.sourceId(), file.manifest().fileName(),
                                                 file.attachment().caption(),
                                                 file.attachment()
@@ -687,11 +691,11 @@ public class MessagingService {
         }
     }
 
-    public java.util.Optional<Message> findNextPending(long now) throws SQLException {
+    public Optional<Message> findNextPending(long now) throws SQLException {
         return messageStorage.findNextPending(identity.nodeId(), now);
     }
 
-    public java.util.Optional<Message> findNextPending(long now, java.util.Set<String> excludedRecipients)
+    public Optional<Message> findNextPending(long now, Set<String> excludedRecipients)
             throws SQLException {
         return messageStorage.findNextPending(identity.nodeId(), now, excludedRecipients);
     }
@@ -959,129 +963,83 @@ public class MessagingService {
         }
     }
 
-    public HistoryExport.Result exportHistory(String peerId, java.nio.file.Path destination,
+    public HistoryExport.Result exportHistory(String peerId, Path destination,
             HistoryExport.Format format, boolean confirmPlaintext) throws Exception {
-        return new HistoryExport(identity.nodeId(), messageStorage, historyEncryptionService)
-                .export(peerId, destination, format, confirmPlaintext);
+        return conversationHistory.exportHistory(peerId, destination, format, confirmPlaintext);
     }
 
-    public io.github.q7nm.sencentra.messaging.model.HistorySearchPage searchHistory(
+    public HistorySearchPage searchHistory(
             String peerId, String query, int limit,
-            io.github.q7nm.sencentra.messaging.model.HistorySearchPage.Cursor before) throws Exception {
-        return new HistorySearch(identity.nodeId(), messageStorage, historyEncryptionService)
-                .search(peerId, query, limit, before);
+            HistorySearchPage.Cursor before) throws Exception {
+        return conversationHistory.searchHistory(peerId, query, limit, before);
     }
 
     public List<ConversationMessage> getConversationHistory(String peerId, int limit)
             throws Exception {
-        return getConversationHistory(peerId, limit, 0);
+        return conversationHistory.getConversationHistory(peerId, limit);
     }
 
     public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
             throws Exception {
-        return toHistory(peerId, messageStorage.findHistoryRows(identity.nodeId(), peerId, limit, offset));
+        return conversationHistory.getConversationHistory(peerId, limit, offset);
     }
 
     public List<ConversationMessage> getConversationHistoryPrefix(String peerId, int limit) throws Exception {
-        return toHistory(peerId, messageStorage.findHistoryRowsPrefix(identity.nodeId(), peerId, limit));
+        return conversationHistory.getConversationHistoryPrefix(peerId, limit);
     }
 
     public Optional<ConversationMessage> latestEditableMessage(String peerId) throws Exception {
-        validateConversationPeer(peerId);
-        var row = messageStorage.findLatestEditableMessage(identity.nodeId(), peerId);
-        return row.isPresent() ? Optional.of(toConversationMessage(row.get(), peerId)) : Optional.empty();
+        return conversationHistory.latestEditableMessage(peerId);
     }
 
     public HistoryWindow getHistoryWindow(String peerId, int limit, String anchor, String fallback, int newerCount)
             throws Exception {
-        validateConversationPeer(peerId);
-        var slice = messageStorage.findHistoryWindow(identity.nodeId(), peerId, limit, anchor, fallback, newerCount);
-        List<ConversationMessage> messages = toHistory(peerId, slice.rows());
-        Set<String> missing = new HashSet<>();
-        for (var message : messages)
-            if (message.replyToMessageId() != null)
-                missing.add(message.replyToMessageId());
-        for (var message : messages)
-            missing.remove(message.messageId());
-        Map<String, ConversationMessage> references = new HashMap<>();
-        for (var row : messageStorage.findHistoryReferences(identity.nodeId(), peerId, missing)) {
-            ConversationMessage original = toConversationMessage(row, peerId);
-            references.put(original.messageId(), original);
-        }
-        return new HistoryWindow(messages, references, slice.older(), slice.newer(), slice.anchorFound());
+        return conversationHistory.getHistoryWindow(peerId, limit, anchor, fallback, newerCount);
     }
 
-    private List<ConversationMessage> toHistory(String peerId, List<MessageStorage.HistoryRow> storedMessages)
-            throws Exception {
-        List<ConversationMessage> history = new ArrayList<>();
-        for (var row : storedMessages) {
-            history.add(toConversationMessage(row, peerId));
-        }
-        Collections.reverse(history);
-        return List.copyOf(history);
-    }
-
-    public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
-        validateConversationPeer(peerId);
-        return messageStorage.historyOffset(identity.nodeId(), peerId, messageId);
+    public OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
+        return conversationHistory.historyOffset(peerId, messageId);
     }
 
     public long archivedUnreadCount() throws SQLException {
-        return messageStorage.archivedUnreadCount(identity.nodeId());
+        return conversationHistory.archivedUnreadCount();
     }
 
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
-        return getConversations(limit, offset, false);
+        return conversationHistory.getConversations(limit, offset);
     }
 
     public List<ConversationSummary> getConversations(int limit, int offset, boolean archived) throws Exception {
-        return conversationSummaries(messageStorage.findConversations(identity.nodeId(), limit, offset, archived));
+        return conversationHistory.getConversations(limit, offset, archived);
     }
 
     public List<ConversationSummary> getConversationsPrefix(int limit, boolean archived) throws Exception {
-        return conversationSummaries(messageStorage.findConversationsPrefix(identity.nodeId(), limit, archived));
+        return conversationHistory.getConversationsPrefix(limit, archived);
     }
 
     public List<ConversationSummary> getConversationsPrefix(int limit, boolean archived, Set<String> priority)
             throws Exception {
-        return conversationSummaries(
-                messageStorage.findConversationsPrefix(identity.nodeId(), limit, archived, priority));
+        return conversationHistory.getConversationsPrefix(limit, archived, priority);
     }
 
     public List<ConversationSummary> searchConversations(String query, int limit, int offset) throws Exception {
-        return conversationSummaries(messageStorage.searchConversations(identity.nodeId(), query, limit, offset));
-    }
-
-    private List<ConversationSummary> conversationSummaries(List<MessageStorage.ConversationRow> rows)
-            throws Exception {
-        List<ConversationSummary> conversations = new ArrayList<>();
-        for (var row : rows) {
-            conversations.add(new ConversationSummary(row.peerId(), row.label(),
-                    toConversationMessage(row.lastHistory(), row.peerId()), row.unreadCount(), row.pinned(),
-                    row.archived()));
-        }
-        return List.copyOf(conversations);
+        return conversationHistory.searchConversations(query, limit, offset);
     }
 
     public synchronized void setConversationState(String peerId, MessageStorage.ConversationState state)
             throws SQLException {
-        validateConversationPeer(peerId);
+        conversationHistory.validateConversationPeer(peerId);
         messageStorage.setConversationState(identity.nodeId(), peerId, state);
         notifyConversationsChanged();
     }
 
     public MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
-        validateConversationPeer(peerId);
+        conversationHistory.validateConversationPeer(peerId);
         return messageStorage.conversationState(peerId);
     }
 
-    private void validateConversationPeer(String peerId) {
-        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || identity.nodeId().equals(peerId))
-            throw new IllegalArgumentException("Invalid conversation peer");
-    }
-
     public synchronized int clearHistory(String peerId, boolean confirmed) throws Exception {
-        validateConversationPeer(peerId);
+        conversationHistory.validateConversationPeer(peerId);
         if (!confirmed)
             throw new IllegalArgumentException("History clearance requires confirmation");
         int cancelled = 0;
@@ -1137,139 +1095,8 @@ public class MessagingService {
         return changed;
     }
 
-    private ConversationMessage toConversationMessage(Message message, String peerId)
-            throws Exception {
-        return toConversationMessage(new MessageStorage.HistoryRow(message,
-                messageStorage.findEdit(message.messageId()), message.fileOffer()
-                        ? messageStorage.findAttachment(message.messageId())
-                        : Optional.empty()),
-                peerId);
-    }
-
-    private ConversationMessage toConversationMessage(MessageStorage.HistoryRow stored, String peerId)
-            throws Exception {
-        Message message = stored.message();
-        if (message.fileOffer())
-            return toAttachmentMessage(stored, peerId);
-        byte[] localPayload = message.localPayload();
-        byte[] plaintext = null;
-        try {
-            plaintext = historyEncryptionService.decrypt(localPayload,
-                    message.messageId(), message.sourceId(), message.destinationId());
-            var content = MessageContent.decode(plaintext).validateFor(message.messageId());
-            String text = content.text();
-            long revision = 0;
-            var edit = stored.edit();
-            if (edit.isPresent()) {
-                byte[] localEdit = edit.get().localPayload();
-                byte[] editPlaintext = null;
-                try {
-                    editPlaintext = historyEncryptionService.decrypt(localEdit, message.messageId(),
-                            message.sourceId(), message.destinationId());
-                    var edited = MessageContent.decode(editPlaintext);
-                    if (!edited.isEdit() || !message.messageId().equals(edited.editMessageId())
-                            || edited.revision() != edit.get().revision()) {
-                        throw new GeneralSecurityException("Invalid stored message edit");
-                    }
-                    text = edited.text();
-                    revision = edited.revision();
-                } finally {
-                    if (editPlaintext != null)
-                        Arrays.fill(editPlaintext, (byte) 0);
-                    Arrays.fill(localEdit, (byte) 0);
-                }
-            }
-            return new ConversationMessage(message.messageId(), peerId, message.sourceId(),
-                    text, message.createdAt(), message.status(),
-                    identity.nodeId().equals(message.sourceId()), message.unread(),
-                    content.replyToMessageId(), revision, null, content.forwarded());
-        } finally {
-            if (plaintext != null)
-                Arrays.fill(plaintext, (byte) 0);
-            if (localPayload != null)
-                Arrays.fill(localPayload, (byte) 0);
-        }
-    }
-
-    public java.util.Optional<FileAttachment> findFileAttachment(String transferId) throws Exception {
-        var found = messageStorage.findAttachment(transferId);
-        if (found.isEmpty())
-            return java.util.Optional.empty();
-        var row = found.get();
-        if (!(identity.nodeId().equals(row.sourceId()) || identity.nodeId().equals(row.destinationId())))
-            throw new SecurityException("Foreign attachment");
-        byte[] sealed = row.metadata();
-        byte[] plain = null;
-        try {
-            plain = historyEncryptionService.decrypt(sealed, transferId, row.sourceId(), row.destinationId());
-            var metadata = FileAttachmentMetadata.decode(plain);
-            if (!transferId.equals(metadata.manifest().transferId()))
-                throw new GeneralSecurityException("Invalid attachment context");
-            return java.util.Optional.of(attachmentView(row, metadata));
-        } finally {
-            Arrays.fill(sealed, (byte) 0);
-            if (plain != null)
-                Arrays.fill(plain, (byte) 0);
-        }
-    }
-
-    private FileAttachment attachmentView(MessageStorage.AttachmentRow row, FileAttachmentMetadata metadata)
-            throws GeneralSecurityException {
-        var manifest = metadata.manifest();
-        if (!manifest.sourceId().equals(row.sourceId()) || !manifest.destinationId().equals(row.destinationId()))
-            throw new GeneralSecurityException("Invalid attachment participants");
-        boolean outgoing = identity.nodeId().equals(manifest.sourceId());
-        return new FileAttachment(manifest.transferId(), manifest.fileName(), manifest.mediaType(), manifest.size(),
-                row.state(), row.delivered(), outgoing, outgoing ? row.sourcePaused() : row.destinationPaused(),
-                outgoing ? row.destinationPaused() : row.sourcePaused(), row.spoolState(),
-                row.confirmedBytes(manifest, outgoing), row.exported(), metadata.presentation());
-    }
-
-    private ConversationMessage toAttachmentMessage(MessageStorage.HistoryRow stored, String peerId) throws Exception {
-        Message message = stored.message();
-        var row = stored.attachment().orElseThrow();
-        byte[] local = row.metadata();
-        byte[] plain = null;
-        try {
-            plain = historyEncryptionService.decrypt(local, message.messageId(), message.sourceId(),
-                    message.destinationId());
-            var metadata = FileAttachmentMetadata.decode(plain);
-            var manifest = metadata.manifest();
-            if (!manifest.transferId().equals(message.messageId()) || !manifest.sourceId().equals(message.sourceId())
-                    || !manifest.destinationId().equals(message.destinationId()))
-                throw new GeneralSecurityException("Invalid attachment history context");
-            String caption = metadata.caption();
-            long revision = 0;
-            var edit = stored.edit();
-            if (edit.isPresent()) {
-                byte[] encrypted = edit.get().localPayload();
-                byte[] decoded = null;
-                try {
-                    decoded = historyEncryptionService.decrypt(encrypted, message.messageId(), message.sourceId(),
-                            message.destinationId());
-                    var content = MessageContent.decode(decoded);
-                    if (!content.isEdit() || !message.messageId().equals(content.editMessageId())
-                            || content.revision() != edit.get().revision())
-                        throw new GeneralSecurityException("Invalid attachment caption edit");
-                    FileAttachmentMetadata.validateCaption(content.text());
-                    caption = content.text();
-                    revision = content.revision();
-                } finally {
-                    if (decoded != null)
-                        Arrays.fill(decoded, (byte) 0);
-                    Arrays.fill(encrypted, (byte) 0);
-                }
-            }
-            var attachment = attachmentView(row, metadata);
-            return new ConversationMessage(message.messageId(), peerId, message.sourceId(), caption,
-                    message.createdAt(), message.status(), identity.nodeId().equals(message.sourceId()),
-                    message.unread(),
-                    metadata.replyToMessageId(), revision, attachment, metadata.forwarded());
-        } finally {
-            if (plain != null)
-                Arrays.fill(plain, (byte) 0);
-            Arrays.fill(local, (byte) 0);
-        }
+    public Optional<FileAttachment> findFileAttachment(String transferId) throws Exception {
+        return conversationHistory.findFileAttachment(transferId);
     }
 
     private void wakeAfterResumeReceipt(Message stored) throws Exception {
@@ -1443,6 +1270,6 @@ public class MessagingService {
 
     @FunctionalInterface
     public interface E2ESessionAccess {
-        java.util.Optional<SessionKeys> findSession(String remoteNodeId);
+        Optional<SessionKeys> findSession(String remoteNodeId);
     }
 }
