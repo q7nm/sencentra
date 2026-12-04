@@ -1176,6 +1176,8 @@ public final class NodeRuntime implements AutoCloseable {
 
     @Override
     public void close() {
+        if (tcpServer instanceof NettyTransport transport)
+            transport.requireExternalShutdownThread();
         shutdown.run(this::closeResources);
     }
 

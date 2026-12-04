@@ -93,6 +93,10 @@ public final class NettyPeerConnection implements PeerConnection {
         return worker.terminationFuture();
     }
 
+    boolean inWorkerThread() {
+        return worker.inEventLoop();
+    }
+
     @Override
     public boolean isOutbound() {
         return outbound;

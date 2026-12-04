@@ -54,6 +54,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
     private final Semaphore slots = new Semaphore(NetworkLimits.MAX_CONNECTIONS);
     private final Set<NettyPeerConnection> peers = ConcurrentHashMap.newKeySet();
     private final ExecutorService preparation = Executors.newVirtualThreadPerTaskExecutor();
+    private final ThreadLocal<Boolean> preparing = new ThreadLocal<>();
 
     private volatile Channel listener;
     private volatile boolean closed;
@@ -116,11 +117,14 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         }
         try {
             preparation.execute(() -> {
+                preparing.set(true);
                 try {
                     prepare(channel, false, connectionHandler);
                 } catch (IOException | RuntimeException failure) {
                     if (!closed)
                         errorHandler.accept(failure);
+                } finally {
+                    preparing.remove();
                 }
             });
         } catch (RejectedExecutionException failure) {
@@ -185,9 +189,13 @@ public final class NettyTransport implements TransportListener, TransportDialer 
                 throw new IOException("Transport closed");
             activeDials++;
         }
+        boolean nested = Boolean.TRUE.equals(preparing.get());
+        preparing.set(true);
         try {
             return dial(host, port, handler, timeout);
         } finally {
+            if (!nested)
+                preparing.remove();
             synchronized (this) {
                 activeDials--;
                 notifyAll();
@@ -280,8 +288,22 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         return true;
     }
 
+    public void requireExternalShutdownThread() {
+        if (Boolean.TRUE.equals(preparing.get()))
+            throw new IllegalStateException("Connection preparation cannot close its own transport");
+        for (var loop : io) {
+            if (loop.inEventLoop())
+                throw new IllegalStateException("Network event loop cannot close its own transport");
+        }
+        for (var peer : peers) {
+            if (peer.inWorkerThread())
+                throw new IllegalStateException("Peer worker cannot close its own transport");
+        }
+    }
+
     @Override
     public void close() {
+        requireExternalShutdownThread();
         shutdown.run(this::closeResources);
     }
 

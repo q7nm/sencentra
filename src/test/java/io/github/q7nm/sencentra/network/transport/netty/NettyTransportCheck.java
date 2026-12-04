@@ -17,6 +17,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.Objects;
 
 public final class NettyTransportCheck {
     private static void check(boolean value, String message) {
@@ -44,6 +46,15 @@ public final class NettyTransportCheck {
         System.out.println("Sencentra Netty listener, dialer, endpoint filtering and shutdown checks passed");
     }
 
+    private static void rejectSelfClose(Runnable close) {
+        try {
+            close.run();
+        } catch (IllegalStateException expected) {
+            return;
+        }
+        throw new AssertionError("Transport accepted shutdown from its own worker");
+    }
+
     private static void block(CountDownLatch entered, CountDownLatch release) {
         entered.countDown();
         boolean interrupted = false;
@@ -68,21 +79,29 @@ public final class NettyTransportCheck {
         var release = new CountDownLatch(1);
         var errors = new LinkedBlockingQueue<Throwable>();
         var tracked = new LinkedBlockingQueue<PeerConnection>();
+        var serverClose = new AtomicReference<Runnable>();
         try (var server = new NettyTransport(0, address, codec,
                 packet -> {
-                    if (!outboundPreparation)
+                    if (!outboundPreparation) {
+                        rejectSelfClose(Objects.requireNonNull(serverClose.get()));
                         block(entered, release);
+                    }
                 },
-                errors::add, tracked::add, 2000, endpoint -> true);
+                errors::add, connection -> {
+                    rejectSelfClose(Objects.requireNonNull(serverClose.get()));
+                    tracked.add(connection);
+                }, 2000, endpoint -> true);
                 var client = new NettyTransport(0, address, codec, p -> {
                 }, errors::add,
                         c -> {
                         }, 2000, endpoint -> true)) {
+            serverClose.set(server::close);
             server.start();
             var dial = CompletableFuture.runAsync(() -> {
                 try {
                     var peer = client.connect(address.getHostAddress(), server.getPort(), connection -> {
                         if (outboundPreparation) {
+                            rejectSelfClose(client::close);
                             tracked.add(connection);
                             block(entered, release);
                         }
