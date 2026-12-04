@@ -16,7 +16,16 @@ import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.payload.files.FileChunkPayload;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.routing.RoutingTable;
+import io.github.q7nm.sencentra.security.session.AuthService;
+import io.github.q7nm.sencentra.security.session.E2ESessionCoordinator;
+import io.github.q7nm.sencentra.security.session.EndToEndHandshakeService;
+import io.github.q7nm.sencentra.security.session.HelloService;
+import io.github.q7nm.sencentra.security.session.KeyAgreementService;
+import io.github.q7nm.sencentra.security.session.KeyConfirmationService;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
+import java.nio.file.Files;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -77,6 +86,7 @@ public final class FileRefusalCheck {
     }
 
     private static void checkRelay(NodeIdentity relay) throws Exception {
+        NodeIdentity sender = identity();
         var statistics = new NetworkStatistics();
         var codec = new FrameCodec(statistics);
         var errors = new LinkedBlockingQueue<Throwable>();
@@ -89,15 +99,15 @@ public final class FileRefusalCheck {
             a.client().setPacketHandler(atA::add);
             b.client().setPacketHandler(atB::add);
             var peers = new PeerManager(manager, relay.nodeId());
-            peers.registerAuthenticatedPeer(A, a.server());
+            peers.registerAuthenticatedPeer(sender.nodeId(), a.server());
             peers.registerAuthenticatedPeer(B, b.server());
             var routing = new DataRoutingService(relay.nodeId(), peers,
                     new RoutingTable(relay.nodeId(), statistics), p -> {
                     }, statistics);
             routing.setFileRefusalIdentity(relay);
-            List<String> path = List.of(A, relay.nodeId(), B);
+            List<String> path = List.of(sender.nodeId(), relay.nodeId(), B);
             Packet original = chunk(path);
-            routing.processRoutedPacket(original, A);
+            routing.processRoutedPacket(original, sender.nodeId());
             Packet rejection = atA.poll(2, TimeUnit.SECONDS);
             require(rejection != null && rejection.type() == PacketType.FILE_REJECT, "relay emits refusal");
             require(FileRouteRefusal.verifies(rejection, FileRouteRefusal.read(rejection, MAPPER),
@@ -106,6 +116,37 @@ public final class FileRefusalCheck {
                     && statistics.snapshot().relayedPackets() == 0, "denied forwarding counted");
             require(atB.poll(250, TimeUnit.MILLISECONDS) == null, "Denied packet reached recipient");
             require(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
+            checkLocalDelivery(sender, relay, original, rejection, manager);
+        }
+    }
+
+    private static void checkLocalDelivery(NodeIdentity sender, NodeIdentity relay, Packet original,
+            Packet rejection, ConnectionManager manager) throws Exception {
+        var directory = Files.createTempDirectory("sencentra-refusal-delivery-");
+        try {
+            var statistics = new NetworkStatistics();
+            var delivered = new LinkedBlockingQueue<Packet>();
+            var handled = new LinkedBlockingQueue<Packet>();
+            var peers = new PeerManager(manager, sender.nodeId());
+            var routing = new DataRoutingService(sender.nodeId(), peers,
+                    new RoutingTable(sender.nodeId(), statistics), delivered::add, statistics);
+            var database = new DatabaseManager(directory.resolve("unused.db"));
+            var handshake = new EndToEndHandshakeService(sender, new HelloService(), new AuthService(),
+                    new KeyAgreementService(), new KeyConfirmationService(), new PeerStorage(database));
+            var coordinator = new E2ESessionCoordinator(sender, handshake, routing, MAPPER);
+            coordinator.setDataHandler(handled::add);
+
+            routing.processRoutedPacket(rejection, relay.nodeId());
+            coordinator.handleDelivered(delivered.remove());
+            Packet received = handled.remove();
+            require(received == rejection && LiveFileTransferService.handles(received.type()),
+                    "local refusal reaches file handler");
+            var tracker = new FileAttemptTracker();
+            tracker.register(FileRouteRefusal.Attempt.from(original, original.path()), 0, 1000);
+            require(tracker.accept(received, MAPPER) != null, "routed refusal consumes active attempt");
+            require(rejected(tracker, received), "routed refusal replay rejected");
+        } finally {
+            Files.delete(directory);
         }
     }
 

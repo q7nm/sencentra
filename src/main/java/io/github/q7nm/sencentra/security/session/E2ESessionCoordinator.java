@@ -112,7 +112,8 @@ public class E2ESessionCoordinator {
                 case E2E_HELLO_REPLY -> onHelloReply(packet);
                 case E2E_AUTH -> onAuth(packet);
                 case E2E_READY -> onReady(packet);
-                case DATA, DELIVERY_ACK, TYPING, PROFILE_QUERY, PROFILE_RESULT, FILE_CHUNK, FILE_FINISH, FILE_ACK ->
+                case DATA, DELIVERY_ACK, TYPING, PROFILE_QUERY, PROFILE_RESULT, FILE_CHUNK, FILE_FINISH, FILE_ACK,
+                        FILE_REJECT ->
                     dataHandler.accept(packet);
                 default -> throw new IllegalArgumentException(
                         "Unsupported delivered packet: " + packet.type());
