@@ -68,69 +68,25 @@ public class MessagingService {
     private final ObjectMapper objectMapper;
     private final ConversationHistory conversationHistory;
     private final FileMessaging fileMessaging;
+    private final MessagingPrivacy messagingPrivacy;
 
     private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
-    private volatile PrivacyService privacy;
-
     public void setPrivacy(PrivacyService value) {
-        privacy = Objects.requireNonNull(value);
+        messagingPrivacy.setPrivacy(value);
     }
 
     public synchronized void configurePrivacy(PrivacyService.Preferences next)
             throws Exception {
-        if (!next.readReceipts() || !privacy.preferences().readReceipts())
-            discardReads(null);
-        privacy.configure(next);
+        messagingPrivacy.configurePrivacy(next);
     }
 
     public synchronized void blockPeer(String peer, boolean blocked) throws Exception {
-        if (blocked || privacy.isBlocked(peer))
-            discardReads(peer);
-        privacy.setBlocked(peer, blocked);
-    }
-
-    private boolean readAllowed(String peer) {
-        return privacy == null || privacy.readAllowed(peer);
-    }
-
-    private boolean isReadControl(Message message) throws Exception {
-        if (!message.control() || message.fileOffer() || message.localPayload() == null)
-            return false;
-        byte[] sealed = message.localPayload(), plain = null;
-        try {
-            plain = historyEncryptionService.decrypt(sealed, message.messageId(), message.sourceId(),
-                    message.destinationId());
-            return !FileControl.matches(plain) && MessageContent.decode(plain).isReadReceipt();
-        } finally {
-            Arrays.fill(sealed, (byte) 0);
-            if (plain != null)
-                Arrays.fill(plain, (byte) 0);
-        }
-    }
-
-    private void discardReads(String peer) throws Exception {
-        var ids = new ArrayList<String>();
-        for (var message : messageStorage.pendingControls(identity.nodeId(), peer))
-            if (isReadControl(message))
-                ids.add(message.messageId());
-        messageStorage.discardPendingReads(identity.nodeId(), peer, ids);
+        messagingPrivacy.blockPeer(peer, blocked);
     }
 
     public synchronized boolean allowPendingSend(Message message) throws Exception {
-        if (!readAllowed(message.destinationId()) && isReadControl(message)) {
-            messageStorage.discardPendingReads(identity.nodeId(), message.destinationId(),
-                    List.of(message.messageId()));
-            return false;
-        }
-        var current = messageStorage.findMessageById(message.messageId());
-        return current.isPresent()
-                && ("QUEUED".equals(current.get().status()) || "SENT".equals(current.get().status()));
-    }
-
-    private void requireIncoming(String peer) {
-        if (privacy != null && !privacy.incomingAllowed(peer))
-            throw new SecurityException("Incoming message not permitted");
+        return messagingPrivacy.allowPendingSend(message);
     }
 
     private volatile Runnable fileOffersChanged = () -> {
@@ -173,6 +129,8 @@ public class MessagingService {
         this.conversationHistory = new ConversationHistory(identity, messageStorage, historyEncryptionService);
         this.fileMessaging = new FileMessaging(identity, messageStorage, historyEncryptionService, conversationHistory,
                 this::notifyConversationsChanged, this::notifyFileOffersChanged);
+        this.messagingPrivacy = new MessagingPrivacy(identity, messageStorage, historyEncryptionService,
+                this::notifyConversationsChanged);
     }
 
     public Runnable subscribeConversations(Runnable listener) {
@@ -301,7 +259,7 @@ public class MessagingService {
             var message = new Message(messageId, identity.nodeId(), destinationId,
                     new byte[0], localPayload, createdAt, "QUEUED");
             if (markEarlierRead)
-                messageStorage.saveOutgoingAndMarkRead(message, readAllowed(destinationId));
+                messageStorage.saveOutgoingAndMarkRead(message, messagingPrivacy.readAllowed(destinationId));
             else
                 messageStorage.saveMessage(message);
             notifyConversationsChanged();
@@ -446,12 +404,12 @@ public class MessagingService {
     private synchronized boolean importContent(Message received, MessageContent content, byte[] plaintext)
             throws Exception {
         if (content != null && (!content.isControl() || content.isEdit()))
-            requireIncoming(received.sourceId());
+            messagingPrivacy.requireIncoming(received.sourceId());
         if (content == null) {
             try (var file = FileControl.decode(plaintext)) {
                 file.validateFor(received.messageId(), received.sourceId(), received.destinationId());
                 if (file.type() == FileControl.Type.OFFER)
-                    requireIncoming(received.sourceId());
+                    messagingPrivacy.requireIncoming(received.sourceId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
                         ? fileMessaging.recordAttachmentOffer(received, file)
                         : file.type() == FileControl.Type.COMPLETE
@@ -507,26 +465,7 @@ public class MessagingService {
     }
 
     public synchronized void queuePendingReadReceipt() throws Exception {
-        var pending = messageStorage.findPendingRead(identity.nodeId());
-        if (pending.isEmpty())
-            return;
-        var target = pending.get();
-        if (!readAllowed(target.peerId())) {
-            messageStorage.discardPendingReads(identity.nodeId(), target.peerId(), List.of());
-            return;
-        }
-        byte[] plaintext = MessageContent.readReceipt(target.messageId()).encode();
-        String id = UUID.randomUUID().toString();
-        byte[] local = null;
-        try {
-            local = historyEncryptionService.encrypt(plaintext, id, identity.nodeId(), target.peerId());
-            messageStorage.queueReadReceipt(target.messageId(), new Message(id, identity.nodeId(),
-                    target.peerId(), new byte[0], local, System.currentTimeMillis(), "QUEUED", false, true));
-        } finally {
-            Arrays.fill(plaintext, (byte) 0);
-            if (local != null)
-                Arrays.fill(local, (byte) 0);
-        }
+        messagingPrivacy.queuePendingReadReceipt();
     }
 
     public Optional<Message> findNextPending(long now) throws SQLException {
@@ -920,17 +859,11 @@ public class MessagingService {
     }
 
     public synchronized int markRead(String peerId, List<String> messageIds) throws SQLException {
-        int changed = messageStorage.markRead(identity.nodeId(), peerId, messageIds, readAllowed(peerId));
-        if (changed > 0)
-            notifyConversationsChanged();
-        return changed;
+        return messagingPrivacy.markRead(peerId, messageIds);
     }
 
     public synchronized int markConversationRead(String peerId) throws SQLException {
-        int changed = messageStorage.markConversationRead(identity.nodeId(), peerId, readAllowed(peerId));
-        if (changed > 0)
-            notifyConversationsChanged();
-        return changed;
+        return messagingPrivacy.markConversationRead(peerId);
     }
 
     public Optional<FileAttachment> findFileAttachment(String transferId) throws Exception {
