@@ -7,7 +7,20 @@ import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import java.util.function.Consumer;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
+import org.gnome.adw.StatusPage;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.ApplicationWindow;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PasswordEntry;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
+import org.gnome.gtk.Window;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
@@ -136,15 +149,8 @@ public final class GtkRestoreWindow {
                             busy=false;body.setSensitive(true);
                             if(restoredProfile==null)status.setText("Restore failed. Check credentials, archive, disk space and whether a previous profile is already retained.");
                             else {
-                                restored=true;clear(body);
-                                body.append(label("Profile restored. Unlock it using the backup password or the new password."));
-                                if(restoredProfile.previousProfile()!=null){
-                                    body.append(label("Previous profile retained at:"));
-                                    body.append(copyableLabel(restoredProfile.previousProfile().toString()));
-                                }
-                                button(body,"Return to unlock",window::close).addCssClass("suggested-action");
-                                GtkMotion.fadeIn(body,GtkMotion.SHORT);
-                                status.setText("Restore complete.");
+                                restored=true;
+                                showResult(restoredProfile.previousProfile());
                             }
                             return false;
                         });
@@ -156,6 +162,47 @@ public final class GtkRestoreWindow {
         body.append(actions);
         closeOnEscape(window);
         window.present();GtkMotion.fadeIn(body,GtkMotion.SHORT);
+    }
+
+    private void showResult(Path previousProfile) {
+        StatusPage page = new StatusPage();
+        page.setIconName("emblem-ok-symbolic");
+        page.setTitle("Restore complete");
+        page.setDescription("Profile restored. Unlock it using the backup password or the new password.");
+
+        Box details = new Box(Orientation.VERTICAL, 18);
+        if (previousProfile != null) {
+            Box retained = new Box(Orientation.VERTICAL, 6);
+            retained.addCssClass("card");
+            Label heading = label("Previous profile retained at:");
+            heading.addCssClass("heading");
+            Label path = copyableLabel(previousProfile.toString());
+            path.addCssClass("dim-label");
+            path.setXalign(0);
+            Box content = new Box(Orientation.VERTICAL, 6);
+            content.setMarginTop(12);
+            content.setMarginBottom(12);
+            content.setMarginStart(16);
+            content.setMarginEnd(16);
+            content.append(heading);
+            content.append(path);
+            retained.append(content);
+            details.append(retained);
+        }
+        Button unlock = new Button();
+        unlock.setLabel("Return to unlock");
+        unlock.addCssClass("suggested-action");
+        unlock.addCssClass("pill");
+        unlock.setHalign(Align.CENTER);
+        unlock.onClicked(window::close);
+        details.append(unlock);
+        page.setChild(details);
+
+        clear(body);
+        window.setChild(page);
+        window.setDefaultWidget(unlock);
+        unlock.grabFocus();
+        GtkMotion.fadeIn(page, GtkMotion.SHORT);
     }
 
     private void choose(String title,Consumer<Path> done){
