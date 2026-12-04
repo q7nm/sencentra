@@ -9,6 +9,14 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 
+import jdk.jfr.Category;
+import jdk.jfr.Enabled;
+import jdk.jfr.Event;
+import jdk.jfr.Label;
+import jdk.jfr.Name;
+import jdk.jfr.StackTrace;
+import jdk.jfr.Threshold;
+
 public class DatabaseManager {
 
         private static final String JDBC_PREFIX = "jdbc:sqlite:";
@@ -25,8 +33,33 @@ public class DatabaseManager {
                 this.databasePath = database;
         }
 
-        public Connection getConnection() throws SQLException {
+        @Name("sencentra.SQLiteConnection")
+        @Label("SQLite connection setup")
+        @Category({ "Sencentra", "Storage" })
+        @Enabled(false)
+        @StackTrace(false)
+        @Threshold("0 ns")
+        private static final class SQLiteConnectionEvent extends Event {
+                @Label("Successful")
+                boolean successful;
+        }
 
+        public Connection getConnection() throws SQLException {
+                var event = new SQLiteConnectionEvent();
+                if (!event.isEnabled())
+                        return openConnection();
+
+                event.begin();
+                try {
+                        Connection connection = openConnection();
+                        event.successful = true;
+                        return connection;
+                } finally {
+                        event.commit();
+                }
+        }
+
+        private Connection openConnection() throws SQLException {
                 Connection connection = DriverManager.getConnection(
                                 JDBC_PREFIX + databasePath.toAbsolutePath());
 
