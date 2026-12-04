@@ -104,7 +104,7 @@ final class MessageEditStorage {
                     }
                 }
                 if ("DELETED".equals(originalStatus)
-                        || (originalStatus == null && MessageStorage.hasPendingDeletion(connection, originalId,
+                        || (originalStatus == null && MessageDeletionStorage.hasPendingDeletion(connection, originalId,
                                 control.sourceId(), control.destinationId()))) {
                     try (var erase = connection.prepareStatement("""
                             UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL

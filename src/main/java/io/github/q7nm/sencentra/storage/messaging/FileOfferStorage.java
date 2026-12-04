@@ -93,7 +93,7 @@ final class FileOfferStorage {
         try (var connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                if ("RECEIVED".equals(message.status()) && MessageStorage.hasPendingDeletion(connection, message.messageId(),
+                if ("RECEIVED".equals(message.status()) && MessageDeletionStorage.hasPendingDeletion(connection, message.messageId(),
                         message.sourceId(), message.destinationId())) {
                     var marker = new Message(message.messageId(), message.sourceId(), message.destinationId(),
                             new byte[0], null, now, "DELETED", false, true);
