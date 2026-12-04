@@ -17,13 +17,11 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import org.sqlite.Function;
 
 public class MessageStorage {
 
@@ -31,10 +29,12 @@ public class MessageStorage {
     private static final int MAX_PENDING_DELETIONS_PER_PEER = 256;
     private final DatabaseManager databaseManager;
     private final OutboxStorage outboxStorage;
+    private final ConversationStorage conversationStorage;
 
     public MessageStorage(DatabaseManager databaseManager) {
         this.databaseManager = databaseManager;
         this.outboxStorage = new OutboxStorage(databaseManager);
+        this.conversationStorage = new ConversationStorage(databaseManager);
     }
 
     public void saveMessage(Message message) throws SQLException {
@@ -43,7 +43,7 @@ public class MessageStorage {
             try {
                 saveMessage(connection, message);
                 if (!message.control() && !message.deleted())
-                    unarchiveOnMessage(connection, message);
+                    ConversationStorage.unarchiveOnMessage(connection, message);
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
@@ -60,7 +60,7 @@ public class MessageStorage {
             connection.setAutoCommit(false);
             try {
                 saveMessage(connection, message);
-                unarchiveOnMessage(connection, message);
+                ConversationStorage.unarchiveOnMessage(connection, message);
                 try (var statement = connection.prepareStatement("""
                         UPDATE messages SET unread=0,read_receipt_pending=?
                         WHERE source_id=? AND destination_id=? AND status='RECEIVED'
@@ -259,7 +259,7 @@ public class MessageStorage {
                     mark.executeUpdate();
                 }
                 if (attachmentMetadata != null)
-                    unarchiveOnMessage(connection, message);
+                    ConversationStorage.unarchiveOnMessage(connection, message);
                 if ((expired || cancelled) && attachmentMetadata != null) {
                     try (var retire = connection.prepareStatement(
                             """
@@ -781,19 +781,19 @@ public class MessageStorage {
                 AND m.attachment_metadata IS NOT NULL
             """;
 
-    private static final String HISTORY_COLUMNS = """
+    static final String HISTORY_COLUMNS = """
             m.message_id,m.source_id,m.destination_id,m.encrypted_payload,m.local_payload,
             m.created_at,m.status,m.unread,m.control,(m.attachment_metadata IS NOT NULL) AS file_visible,
             e.revision AS edit_revision,e.local_payload AS edit_payload,
             """ + ATTACHMENT_COLUMNS;
 
-    private static final String HISTORY_JOINS = "LEFT JOIN message_edits e ON e.message_id=m.message_id\n"
+    static final String HISTORY_JOINS = "LEFT JOIN message_edits e ON e.message_id=m.message_id\n"
             + ATTACHMENT_JOINS;
 
     public record HistoryRow(Message message, Optional<Edit> edit, Optional<AttachmentRow> attachment) {
     }
 
-    private AttachmentRow mapAttachment(ResultSet row) throws SQLException {
+    private static AttachmentRow mapAttachment(ResultSet row) throws SQLException {
         return new AttachmentRow(row.getBytes("attachment_metadata"), row.getString("source_id"),
                 row.getString("destination_id"), row.getString("attachment_state"),
                 row.getInt("attachment_delivered") != 0, row.getInt("attachment_source_paused") != 0,
@@ -802,7 +802,7 @@ public class MessageStorage {
                 row.getInt("selective_count"), row.getInt("selective_last"), row.getLong("received_bytes"));
     }
 
-    private HistoryRow mapHistoryRow(ResultSet row) throws SQLException {
+    static HistoryRow mapHistoryRow(ResultSet row) throws SQLException {
         Message message = mapMessage(row);
         byte[] editPayload = row.getBytes("edit_payload");
         Optional<Edit> edit = editPayload == null ? Optional.empty()
@@ -1159,207 +1159,40 @@ public class MessageStorage {
         NORMAL, PINNED, ARCHIVED
     }
 
-    private static String conversationKey(String peer) {
-        return "conversation_state_" + peer;
-    }
-
-    private static void unarchiveOnMessage(Connection connection, Message message) throws SQLException {
-        String peer = "RECEIVED".equals(message.status()) ? message.sourceId() : message.destinationId();
-        try (var q = connection
-                .prepareStatement("DELETE FROM settings WHERE setting_key=? AND setting_value='ARCHIVED'")) {
-            q.setString(1, conversationKey(peer));
-            q.executeUpdate();
-        }
-    }
-
     public ConversationState conversationState(String peer) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var q = connection.prepareStatement("SELECT setting_value FROM settings WHERE setting_key=?")) {
-            q.setString(1, conversationKey(peer));
-            try (var rows = q.executeQuery()) {
-                if (rows.next()) {
-                    String value = rows.getString(1);
-                    if ("PINNED".equals(value))
-                        return ConversationState.PINNED;
-                    if ("ARCHIVED".equals(value))
-                        return ConversationState.ARCHIVED;
-                }
-                return ConversationState.NORMAL;
-            }
-        }
+        return conversationStorage.conversationState(peer);
     }
 
     public void setConversationState(String localId, String peer, ConversationState state) throws SQLException {
-        Objects.requireNonNull(state);
-        try (var connection = databaseManager.getConnection()) {
-            if (state == ConversationState.NORMAL) {
-                try (var q = connection.prepareStatement("DELETE FROM settings WHERE setting_key=?")) {
-                    q.setString(1, conversationKey(peer));
-                    q.executeUpdate();
-                }
-                return;
-            }
-            try (var q = connection.prepareStatement("""
-                    INSERT INTO settings(setting_key,setting_value)
-                    SELECT ?,? WHERE EXISTS (
-                        SELECT 1 FROM messages WHERE status<>'DELETED'
-                            AND (control=0 OR attachment_metadata IS NOT NULL)
-                            AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL)
-                            AND ((source_id=? AND destination_id=?) OR (source_id=? AND destination_id=?))
-                    )
-                    ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value
-                    """)) {
-                q.setString(1, conversationKey(peer));
-                q.setString(2, state.name());
-                q.setString(3, localId);
-                q.setString(4, peer);
-                q.setString(5, peer);
-                q.setString(6, localId);
-                if (q.executeUpdate() != 1)
-                    throw new IllegalArgumentException("Conversation has no visible history");
-            }
-        }
+        conversationStorage.setConversationState(localId, peer, state);
     }
 
     public long archivedUnreadCount(String localId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement("""
-                        SELECT COALESCE(SUM(m.unread),0)
-                        FROM messages m
-                        JOIN settings s ON s.setting_key='conversation_state_'||
-                            CASE WHEN m.source_id=? THEN m.destination_id ELSE m.source_id END
-                        WHERE s.setting_value='ARCHIVED'
-                          AND (m.source_id=? OR m.destination_id=?)
-                          AND (m.control=0 OR m.attachment_metadata IS NOT NULL)
-                          AND (m.local_payload IS NOT NULL OR m.attachment_metadata IS NOT NULL)
-                          AND m.status<>'DELETED'
-                        """)) {
-            for (int i = 1; i <= 3; i++)
-                query.setString(i, localId);
-            try (var result = query.executeQuery()) {
-                return result.next() ? result.getLong(1) : 0;
-            }
-        }
+        return conversationStorage.archivedUnreadCount(localId);
     }
 
     public List<ConversationRow> findConversations(String localId, int limit, int offset) throws SQLException {
-        return findConversations(localId, limit, offset, false);
+        return conversationStorage.findConversations(localId, limit, offset);
     }
 
     public List<ConversationRow> findConversations(String localId, int limit, int offset, boolean archived)
             throws SQLException {
-        validateConversationPage(limit, offset);
-        return readConversations(localId, limit, offset, archived, null);
+        return conversationStorage.findConversations(localId, limit, offset, archived);
     }
 
     public List<ConversationRow> searchConversations(String localId, String query, int limit, int offset)
             throws SQLException {
-        if (query == null || query.isBlank() || query.length() > 256)
-            throw new IllegalArgumentException("Invalid conversation search");
-        validateConversationPage(limit, offset);
-        return readConversations(localId, limit, offset, false, query.strip().toLowerCase(Locale.ROOT));
+        return conversationStorage.searchConversations(localId, query, limit, offset);
     }
 
     public List<ConversationRow> findConversationsPrefix(String localId, int limit, boolean archived)
             throws SQLException {
-        if (limit < 1)
-            throw new IllegalArgumentException("Invalid conversation prefix");
-        return findConversationsPrefix(localId, limit, archived, Set.of());
+        return conversationStorage.findConversationsPrefix(localId, limit, archived);
     }
 
     public List<ConversationRow> findConversationsPrefix(String localId, int limit, boolean archived,
             Set<String> priority) throws SQLException {
-        if (limit < 1 || priority.size() > 64)
-            throw new IllegalArgumentException("Invalid conversation prefix");
-        return readConversations(localId, limit, 0, archived, null, List.copyOf(priority));
-    }
-
-    private static void validateConversationPage(int limit, int offset) {
-        if (limit < 1 || limit > 500 || offset < 0)
-            throw new IllegalArgumentException("Invalid conversation page");
-    }
-
-    private List<ConversationRow> readConversations(String localId, int limit, int offset, boolean archived,
-            String term)
-            throws SQLException {
-        return readConversations(localId, limit, offset, archived, term, List.of());
-    }
-
-    private List<ConversationRow> readConversations(String localId, int limit, int offset, boolean archived,
-            String term, List<String> priority)
-            throws SQLException {
-        String priorityOrder = priority.isEmpty() ? ""
-                : "(r.peer_id IN (" + String.join(",", Collections.nCopies(priority.size(), "?")) + ")) DESC,";
-        String sql = """
-                WITH ranked AS (
-                    SELECT m.created_at,
-                           CASE WHEN source_id = ? THEN destination_id ELSE source_id END AS peer_id,
-                           ROW_NUMBER() OVER (
-                               PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
-                               ORDER BY created_at DESC, m.rowid DESC
-                           ) AS position,
-                           SUM(unread) OVER (
-                               PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
-                           ) AS unread_count,
-                           m.rowid AS sequence
-                    FROM messages m
-                    WHERE (control=0 OR attachment_metadata IS NOT NULL) AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
-                      AND (source_id = ? OR destination_id = ?)
-                )
-                SELECT %s,
-                       r.peer_id, r.unread_count,
-                       COALESCE(NULLIF(c.nickname, ''),
-                       NULLIF(p.display_name, ''), r.peer_id) AS label,
-                       COALESCE(settings_state.setting_value,'NORMAL') AS conversation_state
-                FROM ranked r
-                JOIN messages m ON m.rowid = r.sequence
-                LEFT JOIN contacts c ON c.node_id = r.peer_id
-                LEFT JOIN peers p ON p.node_id = r.peer_id
-                LEFT JOIN settings settings_state ON settings_state.setting_key='conversation_state_'||r.peer_id
-                %s
-                WHERE r.position = 1 AND %s
-                ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,%s r.created_at DESC, r.sequence DESC
-                LIMIT ? OFFSET ?
-                """
-                .formatted(HISTORY_COLUMNS, HISTORY_JOINS, term == null
-                        ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
-                        : "(instr(r.peer_id,?)>0 OR instr(sencentra_fold(p.display_name),?)>0 OR instr(sencentra_fold(c.nickname),?)>0)",
-                        priorityOrder);
-
-        List<ConversationRow> conversations = new ArrayList<>();
-        try (Connection connection = databaseManager.getConnection()) {
-            if (term != null)
-                Function.create(connection, "sencentra_fold", new Function() {
-                    @Override
-                    protected void xFunc() throws SQLException {
-                        String value = value_text(0);
-                        result(value == null ? "" : value.toLowerCase(Locale.ROOT));
-                    }
-                });
-            try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                for (int parameter = 1; parameter <= 5; parameter++)
-                    statement.setString(parameter, localId);
-                int parameter = 6;
-                if (term == null)
-                    statement.setInt(parameter++, archived ? 1 : 0);
-                else
-                    for (int i = 0; i < 3; i++)
-                        statement.setString(parameter++, term);
-                for (String peer : priority)
-                    statement.setString(parameter++, peer);
-                statement.setInt(parameter++, limit);
-                statement.setInt(parameter, offset);
-                try (ResultSet result = statement.executeQuery()) {
-                    while (result.next()) {
-                        String state = result.getString("conversation_state");
-                        conversations.add(new ConversationRow(result.getString("peer_id"),
-                                result.getString("label"), mapHistoryRow(result),
-                                result.getLong("unread_count"), "PINNED".equals(state), "ARCHIVED".equals(state)));
-                    }
-                }
-            }
-        }
-        return List.copyOf(conversations);
+        return conversationStorage.findConversationsPrefix(localId, limit, archived, priority);
     }
 
     public int markRead(String localId, String peerId, List<String> messageIds) throws SQLException {
@@ -1909,7 +1742,7 @@ public class MessageStorage {
                     q.executeBatch();
                 }
                 try (var q = c.prepareStatement("DELETE FROM settings WHERE setting_key=?")) {
-                    q.setString(1, conversationKey(peer));
+                    q.setString(1, ConversationStorage.conversationKey(peer));
                     q.executeUpdate();
                 }
                 c.commit();
@@ -2023,7 +1856,7 @@ public class MessageStorage {
                     }
                 }
                 if (inserted && !deleted)
-                    unarchiveOnMessage(connection, incoming);
+                    ConversationStorage.unarchiveOnMessage(connection, incoming);
                 connection.commit();
                 return inserted && !deleted;
             } catch (SQLException | RuntimeException exception) {
