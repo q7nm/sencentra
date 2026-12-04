@@ -1,0 +1,68 @@
+package io.github.q7nm.sencentra.files.transfer;
+
+import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.routing.Route;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+public final class FileFailoverCheck {
+
+    private static final String A = "a".repeat(64), B = "b".repeat(64),
+            R = "c".repeat(64), S = "d".repeat(64), T = "e".repeat(64);
+
+    public static void main(String[] args) {
+        AtomicLong clock = new AtomicLong();
+        var planner = new FileRoutePlanner(clock::get);
+        String id = UUID.randomUUID().toString(), other = UUID.randomUUID().toString();
+        Route first = route(A, R, B), shared = route(A, T, R, B), alternate = route(A, S, B);
+        planner.update(id, List.of(first, shared, alternate));
+        planner.update(other, List.of(first));
+        require(planner.select(id).equals(first), "first ranked route");
+        planner.failed(id, first.path());
+        require(planner.select(id).equals(shared), "timeout cools only exact path");
+        require(planner.exclusions(id).nodes().isEmpty(), "timeout does not accuse relay");
+        require(planner.exclusions(id).paths().equals(List.of(first.path())), "cooled path exported");
+
+        planner.refused(id, R, FileRouteRefusal.Reason.POLICY, shared.path());
+        require(planner.select(id).equals(alternate), "signed refusal excludes relay across paths");
+        require(planner.exclusions(id).nodes().equals(List.of(R)), "relay exclusion");
+        require(planner.select(other).equals(first), "unrelated transfer unaffected");
+        clock.addAndGet(TimeUnit.SECONDS.toNanos(11));
+        require(planner.select(id) == null, "cached route must be reverified");
+        planner.update(id, List.of(first, shared, alternate));
+        require(planner.select(id).equals(alternate), "refusal survives cache refresh");
+        clock.addAndGet(TimeUnit.SECONDS.toNanos(20));
+        planner.update(id, List.of(first, alternate));
+        require(planner.select(id).equals(first), "recovered relay eligible after cooldown");
+        planner.refused(id, R, FileRouteRefusal.Reason.RATE, first.path());
+        require(planner.select(id).equals(alternate), "rate refusal switches path");
+        clock.addAndGet(TimeUnit.SECONDS.toNanos(6));
+        require(planner.select(id).equals(first), "short rate cooldown expires");
+        planner.complete(id);
+        require(planner.select(id) == null && planner.exclusions(id).nodes().isEmpty(), "terminal state released");
+
+        var tracker = new FileAttemptTracker(clock::get);
+        var attempt = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(),
+                PacketType.FILE_CHUNK, id, 1, 0, first.path());
+        var pending = tracker.register(attempt, 0, 1000);
+        require(tracker.takeDue(id, 0, 999) == null, "not yet timed out");
+        require(tracker.takeDue(id, 1, 1000) == null, "wrong progress cannot take attempt");
+        require(tracker.takeDue(id, 0, 1000).equals(pending), "due attempt retains failed path");
+        require(tracker.takeDue(id, 0, 1000) == null, "timeout consumed once");
+        System.out.println("SPARK file route failover and cooldown checks passed");
+    }
+
+    private static Route route(String... nodes) {
+        long now = System.currentTimeMillis();
+        List<String> path = List.of(nodes);
+        return new Route(path.getLast(), path.get(1), path, path.size() - 1, now, now + 60_000);
+    }
+
+    private static void require(boolean value, String reason) {
+        if (!value) throw new AssertionError(reason);
+    }
+}

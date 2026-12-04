@@ -1,0 +1,978 @@
+package io.github.q7nm.sencentra.gui.chat;
+
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
+import io.github.q7nm.sencentra.gui.GtkApplication;
+import io.github.q7nm.sencentra.gui.GuiWorkers;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import io.github.q7nm.sencentra.gui.notifications.DesktopNotifications;
+
+import io.github.q7nm.sencentra.app.AppEvent;
+import io.github.q7nm.sencentra.app.FileOperations;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
+import org.gnome.glib.GLib;
+import org.gnome.gdk.ModifierType;
+import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.TextView;
+import org.gnome.gtk.TextIter;
+import java.lang.foreign.Arena;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
+import org.gnome.adw.ToolbarView;
+import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
+import org.gnome.adw.ApplicationWindow;
+import org.gnome.adw.HeaderBar;
+import io.github.q7nm.sencentra.gui.dialogs.ApplicationMenu;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Paned;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Spinner;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
+import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Mode;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SidebarRequest;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HistoryRequest;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Request;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SidebarSnapshot;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.ProfileSnapshot;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Snapshot;
+import io.github.q7nm.sencentra.gui.chat.ChatDrafts.Draft;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HISTORY_WINDOW;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SIDEBAR;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HISTORY;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.PROFILE;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.NETWORK;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.OPERATIONS;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.ALL;
+import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.mouseBack;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class GtkMainWindow {
+    private static final int PAGE_SIZE = 50;
+    private static final int HISTORY_STEP=50;
+
+    private final ApplicationWindow window;
+    private final ToolbarView toolbar;
+    private final HeaderBar header;
+    private final GtkApplication.Session session;
+    private final NodeRuntime runtime;
+    private final ExecutorService commands,queries;
+    private final GtkPanels panels;
+    private final DesktopNotifications notifications;
+    private final ConversationActivity activity;
+    private final ChatSidebar sidebar = new ChatSidebar();
+    private final ChatRefresh refreshCoordinator;
+    private final GlobalSearchPage globalSearch,localSearch;
+    private final Stack chatHeaders=new Stack(),chatPages=new Stack();
+    private final Stack chatSurface=new Stack();
+    private final Spinner chatLoading=new Spinner();
+    private final ChatHeader chatHeader=new ChatHeader();
+    private final ChatRouteIndicator chatRoute;
+    private final Button peerDetails=chatHeader.profile;
+    private final Button searchChat=chatHeader.search;
+    private String highlightedMessage;
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final ChatHistory historyView;
+    private final ToastFeedback toasts = new ToastFeedback();
+    private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
+        public void restoreFocus(){restoreComposerFocus();}
+        public boolean available(ConversationMessage message) { return current(message) && !attachments.busy() && !confirmationOpen && !panels.isOpen() && !closed.get(); }
+        public void reply(ConversationMessage message) { chooseReply(message); }
+        public void edit(ConversationMessage message) { chooseEdit(message); }
+        public void forward(ConversationMessage message) { panels.forward(message); }
+        public void preview(ConversationMessage message) { panels.preview(message,()->attachments.chooseExport(message)); }
+        public void export(ConversationMessage message) { attachments.chooseExport(message); }
+        public void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.fileAction(operation,text); }
+        public void confirmFile(String prompt,Supplier<? extends FileOperations.Operation<?>> operation,String text) { GtkMainWindow.this.confirmFile(prompt,operation,text); }
+        public void delete(ConversationMessage message) { chooseDelete(message); }
+        public void jumpToReply(ConversationMessage message) {
+            if(available(message)&&message.replyToMessageId()!=null)
+                jumpTo(new GtkPanels.Jump(message.peerId(),selectedLabel,0,message.replyToMessageId()));
+        }
+        public void retry(ConversationMessage message) {
+            perform(() -> runtime.getChatService().retryText(message.peerId(),message.messageId()),"Message queued for retry.",() -> {});
+        }
+    };
+    private final Label status = new Label("");
+    private final Entry search = sidebar.search;
+    private final Button chats = sidebar.chats;
+    private final Button contacts = sidebar.contacts;
+    private final Button archive = sidebar.archive;
+    private final ChatComposer chatComposer=new ChatComposer();
+    private final TextView composer=chatComposer.field;
+    private final Button send=chatComposer.send,sendFile=chatComposer.attach,cancelContext=chatComposer.cancel;
+    private final ChatAttachments attachments;
+    private final Label peerProfileStatus=chatHeader.status;
+    private final Label typing=chatHeader.typing;
+    private final Label actionStatus = new Label("");
+    private final ChatDrafts drafts=new ChatDrafts();
+    private String replyId, editId, originalDraft, description = "";
+    private boolean confirmationOpen;
+    private boolean actionPending, textSubmissionPending, programmaticChange;
+    private long lastInput,composerRevision;
+    private boolean latestEditPending;
+    private Mode mode = Mode.CHATS;
+    private int sidebarLimit=PAGE_SIZE;
+    private long sidebarGeneration;
+    private boolean sidebarPrefetchFailed;
+    private String historyAnchor,historyFallback;
+    private int historyNewerCount;
+    private boolean historyPrefetchFailed;
+    private String selected;
+    private String selectedLabel;
+    private int failedAreas;
+    private long selectionGeneration;
+    private Runnable unsubscribe = () -> {};
+    private SidebarSnapshot lastSidebar;
+    private SidebarRequest lastSidebarRequest;
+    private HistoryWindow lastHistory;
+    private HistoryRequest lastHistoryRequest;
+    private List<FileOperations.Snapshot> lastOperations=List.of();
+
+    public GtkMainWindow(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, GtkApplication.Session session, GuiWorkers workers) {
+        this.window = window;
+        this.toolbar = toolbar;
+        this.header = header;
+        this.session = session;
+        this.runtime = session.runtime();
+        this.commands=workers.commands();
+        this.queries=workers.queries();
+        this.refreshCoordinator=new ChatRefresh(closed,queries,new ChatSnapshotLoader(runtime,session.nodeId()),
+                batch->{if((batch&HISTORY)!=0)pinReadingWindow();return request();},
+                this::request,this::completeRefresh);
+        this.attachments=new ChatAttachments(window,runtime,workers.media(),closed,composer,new ChatAttachments.Host(){
+            public boolean canAttach(){return GtkMainWindow.this.canAttach();}
+            public String peer(){return selected;}
+            public String replyId(){return replyId;}
+            public String caption(){return composeText();}
+            public boolean current(ConversationMessage message){return GtkMainWindow.this.current(message);}
+            public boolean actionPending(){return actionPending;}
+            public void changed(){updateComposer();}
+            public void error(String message){showActionError(message);}
+            public void restoreFocus(){restoreComposerFocus();}
+            public void queue(String peer,Supplier<? extends CompletionStage<?>> enqueue){queueAttachment(peer,enqueue);}
+            public void fileAction(Supplier<? extends FileOperations.Operation<?>> operation,String message){
+                GtkMainWindow.this.fileAction(operation,message);
+            }
+        });
+        this.chatRoute = new ChatRouteIndicator(runtime, workers.observations(), closed, chatHeader.connection, sidebar);
+        this.panels = new GtkPanels(window, runtime, commands, workers.dialogs(), this::refresh);
+        this.globalSearch = new GlobalSearchPage(window,runtime,workers.search(),closed,this::closeGlobalSearch,
+                this::jumpTo,row->select(row),()->!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen());
+        this.localSearch=new GlobalSearchPage(window,runtime,workers.search(),closed,this::closeLocalSearch,
+                target->{closeLocalSearch();jumpTo(target);},row->{},
+                ()->!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen(),true);
+        this.notifications = new DesktopNotifications(runtime);
+        this.activity = new ConversationActivity(runtime,commands,closed,() -> selected,typing,sidebar::updateTyping);
+        workers.afterCommands(activity::stopTypingOnWorker);
+        this.historyView = new ChatHistory(closed,attachmentActions,runtime.getFileOperations());
+    }
+
+    public void show() {
+        window.setDefaultSize(1080, 720);
+        Paned root = new Paned(Orientation.HORIZONTAL);
+
+        var menu=ApplicationMenu.install(window,header,panels::settings,
+                ()->!closed.get()&&!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen());
+        sidebar.build(window,session.profileName(),
+                ()->{if(!actionPending&&!attachments.busy()&&!confirmationOpen)panels.profile();},
+                this::openGlobalSearch,window::close,()->switchMode(Mode.CHATS),globalSearch);
+        root.setStartChild(sidebar.widget());
+
+        ChatStyle.install(window);
+        Box chat = new Box(Orientation.VERTICAL, 6);
+        chat.setHexpand(true);
+        chatHeaders.setTransitionType(StackTransitionType.CROSSFADE);
+        chatHeaders.setVhomogeneous(false);
+        chatHeaders.addNamed(chatHeader.widget(),"chat");
+        chatHeaders.addNamed(localSearch.header(),"search");
+        chatHeaders.setVisibleChildName("chat");
+        chatHeaders.setVisible(false);
+        chat.append(chatHeaders);
+        Box conversation=new Box(Orientation.VERTICAL,6);
+        conversation.setVexpand(true);
+        conversation.addCssClass("spark-chat-drop");
+        attachments.installFileDrop(conversation);
+        chatPages.setVexpand(true);chatPages.setHexpand(true);
+        chatPages.addNamed(conversation,"chat");
+        chatPages.addNamed(localSearch.widget(),"search");
+        chatPages.setVisibleChildName("chat");
+        typing.onNotify("visible",ignored->UiUpdates.visible(peerProfileStatus,
+                !typing.getVisible()&&!peerProfileStatus.getText().isBlank()));
+        peerDetails.onClicked(() -> { if (selected != null && !actionPending && !attachments.busy()) panels.contact(selected); });
+        searchChat.onClicked(this::openLocalSearch);
+        conversation.append(toasts.wrap(historyView.panel()));
+        historyView.latestAction(()->{
+            if(selected==null||actionPending||attachments.busy()||confirmationOpen)return;
+            latestHistory(selected);
+            refresh(HISTORY);
+        });
+        historyView.widget().getVadjustment().onNotify("value",ignored->{
+            if(!refreshCoordinator.loading()&&!historyView.scrollPending())historyPrefetchFailed=false;
+        });
+        status.setWrap(true);
+        UiUpdates.visible(status,false);
+        conversation.append(status);
+        actionStatus.setWrap(true);
+        UiUpdates.visible(actionStatus,false);
+        actionStatus.addCssClass("error");
+        conversation.append(actionStatus);
+        conversation.append(chatComposer.widget());
+        peerDetails.setFocusOnClick(false);searchChat.setFocusOnClick(false);
+        send.onClicked(this::submit);
+        sendFile.onClicked(attachments::chooseFile);
+        cancelContext.onClicked(() -> {
+            cancelAction();
+            focusComposer();
+        });
+        composer.getBuffer().onChanged(() -> {
+            composerRevision++;
+            if (!programmaticChange) {
+                if(selected!=null&&editId==null&&composeText().isBlank()&&drafts.remove(selected))refresh(SIDEBAR);
+                lastInput = System.nanoTime();
+                updateTyping();
+            }
+            updateComposer();
+        });
+        EventControllerKey keys = new EventControllerKey();
+        keys.setPropagationPhase(PropagationPhase.CAPTURE);
+        keys.onKeyPressed((key, code, modifiers) -> {
+            if((key==0x76||key==0x56)&&modifiers.contains(ModifierType.CONTROL_MASK)
+                    &&!modifiers.contains(ModifierType.SHIFT_MASK)&&!modifiers.contains(ModifierType.ALT_MASK)
+                    &&attachments.pasteImage())return true;
+            if(key==0xff1b&&(replyId!=null||editId!=null)&&!actionPending&&!attachments.busy()&&!confirmationOpen){
+                cancelAction();return true;
+            }
+            if(key==0xff52&&!modifiers.contains(ModifierType.SHIFT_MASK)
+                    &&!modifiers.contains(ModifierType.CONTROL_MASK)&&!modifiers.contains(ModifierType.ALT_MASK)
+                    &&!modifiers.contains(ModifierType.SUPER_MASK)&&editLatest())return true;
+            if ((key == 0xff0d || key == 0xff8d)
+                    && !modifiers.contains(ModifierType.SHIFT_MASK)
+                    && !modifiers.contains(ModifierType.CONTROL_MASK)
+                    && !modifiers.contains(ModifierType.ALT_MASK)) {
+                submit();
+                return true;
+            }
+            return false;
+        });
+        composer.addController(keys);
+        refreshCoordinator.startFilePolling();
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 500, () -> {
+            if (closed.get()) return false;
+            updateTyping();
+            updateConversationActivity();
+            chatRoute.tick();
+            prefetchSidebar();
+            return true;
+        });
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE,10000,()->{
+            if(closed.get())return false;
+            prioritizeProfiles();
+            return true;
+        });
+        updateComposer();
+        chatSurface.setVexpand(true);
+        chatSurface.setHexpand(true);
+        chatSurface.setHhomogeneous(false);
+        chatSurface.setVhomogeneous(false);
+        chatSurface.setTransitionType(StackTransitionType.CROSSFADE);
+        chatSurface.addNamed(chatPages,"chat");
+        chatLoading.setHalign(Align.CENTER);
+        chatLoading.setValign(Align.CENTER);
+        chatSurface.addNamed(chatLoading,"loading");
+        chatSurface.setVisibleChildName("chat");
+        chat.append(chatSurface);
+        root.setEndChild(chat);
+        root.setResizeStartChild(false);
+        root.setResizeEndChild(true);
+        root.setShrinkStartChild(false);
+        root.setShrinkEndChild(false);
+        root.setWideHandle(true);
+        root.setPosition(320);
+        toolbar.setContent(root);
+        EventControllerKey searchKeys=new EventControllerKey();
+        searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
+        searchKeys.onKeyPressed((key,code,modifiers)->{
+            if(window.getVisibleDialog()!=null
+                    || (menu.getPopover()!=null&&menu.getPopover().getVisible()))return false;
+            if(key==0xff1b&&historyView.dismissMenu())return true;
+            if(key==0xff1b&&(localSearch.isOpen()||"search".equals(chatHeaders.getVisibleChildName())
+                    ||"search".equals(chatPages.getVisibleChildName()))&&!panels.isOpen()&&!confirmationOpen&&!attachments.busy()){
+                closeLocalSearch();return true;
+            }
+            if(key==0xff1b&&globalSearch.isOpen()&&!panels.isOpen()&&!confirmationOpen&&!attachments.busy()){
+                closeGlobalSearch();return true;
+            }
+            if(key==0xff1b&&sidebar.canReturnFromArchive()&&!actionPending
+                    &&!attachments.busy()&&!confirmationOpen&&!panels.isOpen()){
+                switchMode(Mode.CHATS);return true;
+            }
+            if((key==0x66||key==0x46)&&modifiers.contains(ModifierType.CONTROL_MASK)
+                    &&!modifiers.contains(ModifierType.ALT_MASK)
+                    &&!actionPending&&!attachments.busy()&&!confirmationOpen&&!panels.isOpen()){
+                if(modifiers.contains(ModifierType.SHIFT_MASK)){if(selected!=null)openLocalSearch();else return false;}
+                else openGlobalSearch();
+                return true;
+            }
+            return false;
+        });
+        window.addController(searchKeys);
+        mouseBack(window,this::navigateBack);
+
+        chats.onClicked(() -> switchMode(Mode.CHATS));
+        contacts.onClicked(() -> switchMode(Mode.CONTACTS));
+        archive.onClicked(() -> switchMode(Mode.ARCHIVE));
+        sidebar.addContact.onClicked(this::openAddContact);
+        search.onChanged(()->{
+            if(mode==Mode.CONTACTS){
+                resetSidebarWindow();
+                refresh(SIDEBAR);
+            }
+        });
+        sidebar.onScroll(()->{if(!refreshCoordinator.loading())sidebarPrefetchFailed=false;});
+        window.onNotify("is-active",ignored->{
+            if(!window.isActive()&&!historyView.menuOpen())historyView.clearSelections();
+        });
+        window.onCloseRequest(() -> {
+            globalSearch.close();localSearch.close();
+            stopTyping();
+            activity.clearFocus();
+            closed.set(true);
+            historyView.clearPhotos();
+            unsubscribe.run();
+            notifications.close();
+            return false;
+        });
+        unsubscribe = runtime.subscribe(event -> {
+            if (event instanceof AppEvent.NotificationRequested notice) notifications.offer(notice.notice());
+            if (event instanceof AppEvent.TypingChanged) {
+                activity.requestTypingWork();
+            }
+            if (event instanceof AppEvent.RoutesChanged || event instanceof AppEvent.NetworkChanged) {
+                chatRoute.invalidate();
+            }
+            if(event instanceof AppEvent.ConversationsChanged)invalidate(SIDEBAR|HISTORY);
+            if(event instanceof AppEvent.DirectoryChanged || event instanceof AppEvent.ProfileChanged)
+                invalidate(SIDEBAR|PROFILE);
+            if(event instanceof AppEvent.NetworkChanged)invalidate(NETWORK);
+            if(event instanceof AppEvent.FileTransfersChanged)
+                refreshCoordinator.invalidateFiles(SIDEBAR|HISTORY|OPERATIONS);
+            if(event instanceof AppEvent.FileOperationsChanged)
+                refreshCoordinator.invalidateFiles(OPERATIONS);
+        });
+        switchMode(Mode.CHATS);
+    }
+
+    private boolean navigateBack(){
+        if(closed.get()||actionPending||attachments.busy()||confirmationOpen||panels.isOpen()
+                ||window.getVisibleDialog()!=null||historyView.menuOpen())return false;
+        if(localSearch.isOpen()&&"search".equals(chatHeaders.getVisibleChildName())){
+            closeLocalSearch();return true;
+        }
+        if(globalSearch.isOpen()){
+            closeGlobalSearch();return true;
+        }
+        if(sidebar.canReturnFromArchive()){
+            switchMode(Mode.CHATS);return true;
+        }
+        return false;
+    }
+
+    private void openGlobalSearch(){
+        if(closed.get()||actionPending||attachments.busy()||confirmationOpen||panels.isOpen())return;
+        if(localSearch.isOpen())closeLocalSearch();
+        sidebar.showSearch(true);
+        globalSearch.open();
+    }
+
+    private void closeGlobalSearch(){
+        globalSearch.close();
+        sidebar.showSearch(false);
+    }
+
+    private void openLocalSearch(){
+        if(closed.get()||selected==null||actionPending||attachments.busy()||confirmationOpen||panels.isOpen())return;
+        if(globalSearch.isOpen())closeGlobalSearch();
+        stopTyping();historyView.dismissMenu();
+        localSearch.open(selected);
+        syncLocalSearchView();
+        localSearch.focus();
+    }
+
+    private void closeLocalSearch(){
+        boolean restoreFocus=localSearch.isOpen()
+                ||"search".equals(chatHeaders.getVisibleChildName())
+                ||"search".equals(chatPages.getVisibleChildName());
+        localSearch.close();
+        syncLocalSearchView();
+        if(restoreFocus)focusComposer();
+    }
+
+    private void syncLocalSearchView(){
+        if(selected==null&&localSearch.isOpen())localSearch.close();
+        boolean searching=selected!=null&&localSearch.isOpen();
+        String page=searching?"search":"chat";
+        if(!page.equals(chatHeaders.getVisibleChildName()))chatHeaders.setVisibleChildName(page);
+        GtkMotion.slide(chatPages,page,searching);
+        UiUpdates.visible(chatHeaders,selected!=null);
+    }
+
+    private void switchMode(Mode nextMode) {
+        if(actionPending||attachments.busy()||confirmationOpen)return;
+        boolean changed=mode!=nextMode;
+        mode = nextMode;
+        if(changed)resetSidebarWindow();
+        sidebar.mode(mode.name(),changed);
+        if(changed){
+            chatRoute.visiblePeers(List.of());
+            sidebar.select(selected);
+        }
+        refresh(lastSidebar==null?ALL:SIDEBAR);
+    }
+
+    private void resetSidebarWindow(){
+        sidebarLimit=PAGE_SIZE;
+        sidebarGeneration++;
+        sidebarPrefetchFailed=false;
+    }
+
+    private void prefetchSidebar(){
+        if(closed.get()||refreshCoordinator.loading()||sidebarPrefetchFailed||lastSidebar==null||!lastSidebar.more()
+                ||!request().sidebar().equals(lastSidebarRequest)||globalSearch.isOpen()
+                ||!sidebar.nearBottom()||sidebarLimit>Integer.MAX_VALUE-PAGE_SIZE-1)return;
+        sidebarLimit+=PAGE_SIZE;
+        refresh(SIDEBAR);
+    }
+
+    private void openAddContact() {
+        if(closed.get()||actionPending||attachments.busy()||confirmationOpen||panels.isOpen()
+                ||window.getVisibleDialog()!=null)return;
+        panels.addContact(entry->{
+            if(closed.get())return;
+            if(globalSearch.isOpen())closeGlobalSearch();
+            search.setText("");
+            switchMode(Mode.CONTACTS);
+            select(new Row(entry.nodeId(),entry.label(),"Contact"));
+        },this::restoreComposerFocus);
+    }
+
+    private void select(Row row) {
+        if (actionPending || attachments.busy() || confirmationOpen) return;
+        closeLocalSearch();
+        if (Objects.equals(selected, row.peerId())) {
+            focusComposer();
+            return;
+        }
+        var previousDrafts=drafts.previews();
+        if (!Objects.equals(selected, row.peerId())) {
+            if (!saveDraft()) return;
+            stopTyping();
+            chatSurface.setVisibleChildFull("loading",StackTransitionType.NONE);
+            chatLoading.setSpinning(true);
+            toasts.dismiss();
+            Draft draft = drafts.restore(row.peerId());
+            replyId = draft == null ? null : draft.reply();
+            editId = draft == null ? null : draft.edit();
+            originalDraft = draft == null ? null : draft.original();
+            description = draft == null ? "" : draft.description();
+            setComposer(draft == null ? "" : draft.text());
+        }
+        highlightedMessage = null;
+        selected = row.peerId();
+        selectionGeneration++;
+        chatRoute.select(selected);
+        sidebar.select(selected);
+        UiUpdates.text(peerProfileStatus,"");
+        UiUpdates.visible(peerProfileStatus,false);
+        activity.select(selected,window.isActive() && !panels.isOpen());
+        lastInput = 0;
+        showActionError("");
+        updateComposer();
+        selectedLabel = row.label();
+        historyAnchor=historyFallback=null;
+        historyNewerCount=0;
+        historyPrefetchFailed=false;
+        chatHeader.select(selectedLabel,row.avatar());
+        UiUpdates.visible(typing,false);
+        activity.requestTypingWork();
+        historyView.reset();
+        historyView.renderOperations(selected,List.of(),List.of());
+        refresh(HISTORY|PROFILE|OPERATIONS|(previousDrafts.equals(drafts.previews())?0:SIDEBAR));
+    }
+
+    private void showLoadedChat(){
+        if(!"loading".equals(chatSurface.getVisibleChildName()))return;
+        chatSurface.setVisibleChildFull("chat",StackTransitionType.CROSSFADE);
+        chatLoading.setSpinning(false);
+        if(!globalSearch.isOpen())restoreComposerFocus();
+    }
+
+    private void jumpTo(GtkPanels.Jump target) {
+        if (closed.get() || actionPending || attachments.busy() || confirmationOpen) return;
+        select(new Row(target.peer(), target.label(), ""));
+        if (!Objects.equals(selected, target.peer())) return;
+        highlightedMessage = target.messageId();
+        historyAnchor=target.messageId();
+        historyFallback=null;
+        historyNewerCount=HISTORY_STEP;
+        historyView.jumpOnNextRender(target.messageId());
+        historyPrefetchFailed=false;
+        refresh(HISTORY);
+    }
+
+    private void latestHistory(String peer){
+        historyAnchor=historyFallback=null;
+        historyNewerCount=0;
+        highlightedMessage=null;
+        historyPrefetchFailed=false;
+        historyView.followNextRender(peer);
+    }
+
+    private void invalidate(int areas){refreshCoordinator.invalidate(areas);}
+
+    private Request request(){
+        return new Request(new SidebarRequest(mode,mode==Mode.CONTACTS?search.getText():"",sidebarLimit,sidebarGeneration,
+                        mode==Mode.CONTACTS?Map.of():drafts.previews()),
+                new HistoryRequest(selected,selectionGeneration,historyAnchor,historyFallback,historyNewerCount,highlightedMessage));
+    }
+
+    private void refresh(){refresh(ALL);}
+
+    private void refresh(int areas){refreshCoordinator.refresh(areas);}
+
+    private void pinReadingWindow(){
+        HistoryRequest current=request().history();
+        if(historyAnchor!=null||!currentHistory(current)||lastHistory.newer()
+                ||!current.equals(lastHistoryRequest)||lastHistory.messages().size()<HISTORY_WINDOW
+                ||!historyView.ready(selected)||historyView.scrollPending()
+                ||historyView.followingLatest(selected)||historyView.nearBottom())return;
+        List<ConversationMessage> items=lastHistory.messages();
+        historyAnchor=items.getLast().messageId();
+        historyFallback=items.get(items.size()-2).messageId();
+        historyNewerCount=0;
+    }
+
+    private boolean currentHistory(HistoryRequest requested){
+        return lastHistory!=null&&lastHistoryRequest!=null
+                &&lastHistoryRequest.generation()==requested.generation()
+                &&Objects.equals(lastHistoryRequest.peerId(),requested.peerId());
+    }
+
+    private void completeRefresh(Request requested,Request current,Snapshot result,int accepted){
+        int failed=result.failed()&accepted;
+        int ready=accepted&~failed;
+        failedAreas=(failedAreas&~accepted)|failed;
+        if((failed&SIDEBAR)!=0){
+            sidebarPrefetchFailed=true;
+            if(lastSidebarRequest!=null&&requested.sidebar().generation()==lastSidebarRequest.generation())
+                sidebarLimit=lastSidebarRequest.limit();
+        }
+        if((failed&HISTORY)!=0){
+            historyPrefetchFailed=true;
+            if(currentHistory(current.history())){
+                historyAnchor=lastHistoryRequest.anchor();
+                historyFallback=lastHistoryRequest.fallback();
+                historyNewerCount=lastHistoryRequest.newerCount();
+                highlightedMessage=lastHistoryRequest.target();
+            }
+            showLoadedChat();
+        }
+        UiUpdates.text(status,failedAreas==0?"":"Could not load local data.");
+        UiUpdates.visible(status,failedAreas!=0);
+        if(ready!=0)render(requested,result,ready);
+    }
+
+    private void render(Request request,Snapshot snapshot,int areas){
+        if((areas&NETWORK)!=0)sidebar.connection(snapshot.network().connected(),snapshot.network().port());
+        if((areas&PROFILE)!=0){
+            ProfileSnapshot profile=snapshot.profile();
+            sidebar.profile(profile.name(),profile.selfAvatar());
+            if(selected!=null&&profile.peerLabel()!=null){
+                selectedLabel=profile.peerLabel();
+                chatHeader.update(selectedLabel,profile.peerAvatar(),profile.peerStatus());
+            }
+        }
+        if((areas&SIDEBAR)!=0)renderSidebar(request.sidebar(),snapshot.sidebar());
+        boolean operationsChanged=(areas&OPERATIONS)!=0&&!lastOperations.equals(snapshot.operations());
+        if((areas&OPERATIONS)!=0)lastOperations=snapshot.operations();
+        if((areas&HISTORY)!=0){
+            HistoryWindow history=snapshot.history();
+            if(!currentHistory(request.history())||!lastHistory.messages().equals(history.messages())||operationsChanged)
+                historyView.renderOperations(selected,history.messages(),lastOperations);
+            boolean preserve=currentHistory(request.history())&&(lastHistory.newer()||history.newer());
+            historyView.render(selected,history.messages(),history.references(),highlightedMessage,preserve);
+            if(highlightedMessage!=null&&history.messages().stream().noneMatch(item->highlightedMessage.equals(item.messageId()))){
+                highlightedMessage=null;
+                if(!history.anchorFound())showActionError("Original message unavailable.");
+            }
+            List<ConversationMessage> items=history.messages();
+            historyAnchor=history.newer()&&!items.isEmpty()?items.getLast().messageId():null;
+            historyFallback=historyAnchor!=null&&items.size()>1?items.get(items.size()-2).messageId():null;
+            historyNewerCount=0;
+            historyPrefetchFailed=false;
+            lastHistory=history;
+            lastHistoryRequest=request().history();
+        }else if(operationsChanged){
+            List<ConversationMessage> messages=currentHistory(request().history())?lastHistory.messages():List.of();
+            historyView.renderOperations(selected,messages,lastOperations);
+        }
+        if((areas&(SIDEBAR|PROFILE))!=0)prioritizeProfiles();
+        if((areas&(SIDEBAR|HISTORY))!=0)updateComposer();
+        if((areas&HISTORY)!=0)showLoadedChat();
+    }
+
+    private void renderSidebar(SidebarRequest request,SidebarSnapshot snapshot){
+        sidebar.archiveUnread(snapshot.archiveUnread());
+        boolean reset=lastSidebarRequest==null||lastSidebarRequest.generation()!=request.generation();
+        sidebarPrefetchFailed=false;
+        if(lastSidebar==null||!request.equals(lastSidebarRequest)||!lastSidebar.rows().equals(snapshot.rows()))
+            sidebar.render(snapshot.rows(),request.mode().name(),selected,reset,row->{
+                if(actionPending||attachments.busy()||confirmationOpen||mode!=request.mode()||sidebarGeneration!=request.generation())return;
+                select(row);
+            });
+        chatRoute.visiblePeers(snapshot.rows().stream().map(Row::peerId).toList());
+        lastSidebar=snapshot;
+        lastSidebarRequest=request;
+    }
+
+    private void prioritizeProfiles(){
+        var peers=new ArrayList<String>();
+        if(selected!=null)peers.add(selected);
+        if(lastSidebar!=null)for(Row row:lastSidebar.rows())peers.add(row.peerId());
+        runtime.prioritizePeerProfiles(peers);
+    }
+
+    private void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String message) {
+        perform(() -> Objects.requireNonNull(operation.get()).completion(), message, () -> {}, true);
+    }
+
+    private void confirmFile(String prompt, Supplier<? extends FileOperations.Operation<?>> operation, String message) {
+        confirmAction(prompt,"Confirm",()->fileAction(operation,message));
+    }
+
+    private void confirmAction(String prompt,String accept,Runnable action) {
+        if(closed.get()||selected==null||actionPending||attachments.busy()||confirmationOpen)return;
+        String peer=selected;
+        confirmationOpen=true;
+        updateComposer();
+        try {
+            io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm(window,prompt,accept,()->{
+                confirmationOpen=false;
+                updateComposer();
+                if(!closed.get()&&Objects.equals(selected,peer)&&!actionPending) {
+                    cancelAction();
+                    action.run();
+                }
+            },()->{
+                confirmationOpen=false;
+                updateComposer();
+                restoreComposerFocus();
+            });
+        } catch(RuntimeException error) {
+            confirmationOpen=false;
+            updateComposer();
+            showActionError("Could not display confirmation.");
+        }
+    }
+
+    private boolean canAttach(){
+        return !closed.get()&&selected!=null&&!actionPending&&!attachments.busy()&&editId==null
+                &&!confirmationOpen&&!panels.isOpen()&&!localSearch.isOpen();
+    }
+
+    private void queueAttachment(String peer,Supplier<? extends CompletionStage<?>> enqueue){
+        stopTyping();actionPending=true;updateComposer();showActionError("");
+        try{
+            enqueue.get().whenComplete((value,error)->finishAction(error==null,
+                    "File offer queued.",()->{
+                        drafts.remove(peer);
+                        setComposer("");replyId=editId=originalDraft=null;description="";
+                        latestHistory(peer);
+                    },true));
+        }catch(RuntimeException error){finishAction(false,"File offer queued.",()->{},true);}
+    }
+
+    private String composeText() {
+        try (Arena arena = Arena.ofConfined()) {
+            TextIter start = new TextIter(arena);
+            TextIter end = new TextIter(arena);
+            var buffer = composer.getBuffer();
+            buffer.getStartIter(start);
+            buffer.getEndIter(end);
+            return buffer.getText(start, end, true);
+        }
+    }
+
+    private void setComposer(String text) {
+        programmaticChange = true;
+        try {
+            composer.getBuffer().setText(text, -1);
+        } finally {
+            programmaticChange = false;
+        }
+    }
+
+    private boolean saveDraft() {
+        if(selected==null)return true;
+        if(drafts.save(selected,new Draft(composeText(),replyId,editId,originalDraft,description)))return true;
+        showActionError("Too many open drafts. Send or clear this draft before switching.");
+        return false;
+    }
+
+    private void updateComposer() {
+        syncLocalSearchView();
+        boolean available = (!actionPending||textSubmissionPending)&&!attachments.busy()&&!confirmationOpen;
+        boolean enabled = selected != null && available;
+        UiUpdates.sensitive(peerDetails,enabled);
+        UiUpdates.sensitive(searchChat,enabled);
+        sidebar.setActionsEnabled(available,mode.name());
+        chatComposer.update(selected!=null,enabled,actionPending,editId!=null,replyId!=null,description,composeText());
+
+    }
+
+    private void focusComposer() {
+        if (!closed.get() && selected != null && !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen()
+                && !localSearch.isOpen() && window.getVisibleDialog()==null
+                && "chat".equals(chatSurface.getVisibleChildName())) {
+            composer.grabFocus();
+        }
+    }
+
+    private void restoreComposerFocus() {
+        var focus = window.getFocus();
+        if (globalSearch.isOpen() || localSearch.isOpen() || focus != null && (focus.equals(search) || focus.isAncestor(search))) return;
+        focusComposer();
+    }
+
+    private boolean current(ConversationMessage message) {
+        return !actionPending && Objects.equals(selected, message.peerId());
+    }
+
+    private void chooseReply(ConversationMessage message) {
+        if (!current(message)) return;
+        cancelAction();
+        replyId = message.messageId();
+        description = "Reply: " + preview(message);
+        updateComposer();
+        composer.grabFocus();
+    }
+
+    private boolean canEditLatest(){
+        return !closed.get()&&selected!=null&&!actionPending&&!attachments.busy()&&!confirmationOpen
+                &&replyId==null&&editId==null&&!panels.isOpen()&&!globalSearch.isOpen()&&!localSearch.isOpen()
+                &&window.getVisibleDialog()==null&&"chat".equals(chatSurface.getVisibleChildName())
+                &&composer.hasFocus()&&composeText().isEmpty();
+    }
+
+    private boolean editLatest(){
+        if(!canEditLatest())return false;
+        if(latestEditPending)return true;
+        latestEditPending=true;
+        String peer=selected;
+        long generation=selectionGeneration,revision=composerRevision;
+        try{
+            queries.execute(()->{
+                ConversationMessage message=null;
+                boolean failed=false;
+                try{message=runtime.getChatService().latestEditableMessage(peer).orElse(null);}
+                catch(Exception failure){failed=true;}
+                ConversationMessage result=message;
+                boolean error=failed;
+                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE,()->{
+                    latestEditPending=false;
+                    if(generation!=selectionGeneration||revision!=composerRevision||!canEditLatest())return false;
+                    if(error)showActionError("Could not load the last sent message.");
+                    else if(result!=null)chooseEdit(result);
+                    return false;
+                });
+            });
+        }catch(RejectedExecutionException failure){
+            latestEditPending=false;
+        }
+        return true;
+    }
+
+    private void chooseEdit(ConversationMessage message) {
+        if (!current(message) || !message.outgoing()) return;
+        cancelAction();
+        originalDraft = composeText();
+        editId = message.messageId();
+        description = "Editing: " + preview(message);
+        setComposer(message.text() == null ? "" : message.text());
+        try(var arena=Arena.ofConfined()){
+            var end=new TextIter(arena);
+            composer.getBuffer().getEndIter(end);
+            composer.getBuffer().placeCursor(end);
+        }
+        updateComposer();
+        composer.grabFocus();
+    }
+
+    private void cancelAction() {
+        if (actionPending) return;
+        composerRevision++;
+        if (editId != null) setComposer(originalDraft == null ? "" : originalDraft);
+        replyId = editId = originalDraft = null;
+        description = "";
+        updateComposer();
+    }
+
+    private void chooseDelete(ConversationMessage message) {
+        if(closed.get()||!current(message)||attachments.busy()||confirmationOpen||panels.isOpen())return;
+        confirmationOpen=true;
+        updateComposer();
+        Runnable dismissed=()->{
+            confirmationOpen=false;updateComposer();restoreComposerFocus();
+        };
+        try{
+            DeleteDialog.show(window,message.outgoing(),message.attachment()!=null&&message.attachment().canCancel(),everyone->{
+                confirmationOpen=false;updateComposer();
+                if(!closed.get()&&current(message))
+                    perform(()->runtime.getChatService().deleteMessage(message.peerId(),message.messageId(),everyone),
+                            "Deletion requested.",()->{
+                                if(message.messageId().equals(replyId)||message.messageId().equals(editId))cancelAction();
+                            },true);
+            },dismissed);
+        }catch(RuntimeException error){
+            dismissed.run();showActionError("Could not display confirmation.");
+        }
+    }
+
+    private void showActionError(String message) {
+        UiUpdates.text(actionStatus,message);
+        UiUpdates.visible(actionStatus,!message.isBlank());
+    }
+
+    private void submit() {
+        if (selected == null || actionPending || attachments.busy() || confirmationOpen) return;
+        String text = composeText();
+        if (text.isBlank()) return;
+        if (text.length() > 262144) {
+            showActionError("Message is too long.");
+            focusComposer();
+            return;
+        }
+        String peer = selected, reply = replyId, edit = editId;
+        stopTyping();
+        perform(() -> edit == null ? runtime.getChatService().sendMessage(peer, text, reply, true)
+                        : runtime.getChatService().editMessage(peer, edit, text),
+                edit == null ? null : "Edit queued.", () -> {
+                    setComposer(edit == null ? "" : originalDraft == null ? "" : originalDraft);
+                    replyId = editId = originalDraft = null;
+                    description = "";
+                    if(edit==null) {
+                        drafts.remove(peer);
+                        latestHistory(peer);
+                    }
+                    lastInput = 0;
+                }, true, true);
+    }
+
+    private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after) {
+        perform(action, success, after, false);
+    }
+
+    private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after, boolean restoreFocus) {
+        perform(action,success,after,restoreFocus,false);
+    }
+
+    private void perform(Supplier<? extends CompletionStage<?>> action, String success, Runnable after,
+                         boolean restoreFocus, boolean textSubmission) {
+        if (actionPending || attachments.busy() || closed.get()) return;
+        actionPending = true;
+        textSubmissionPending = textSubmission;
+        updateComposer();
+        showActionError("");
+        try {
+            commands.execute(() -> {
+                try {
+                    Objects.requireNonNull(action.get()).whenComplete((value, error) -> finishAction(
+                            error == null && !Boolean.FALSE.equals(value), success, after, restoreFocus));
+                } catch (Exception exception) {
+                    finishAction(false, success, after, restoreFocus);
+                }
+            });
+        } catch (RejectedExecutionException failure) {
+            finishAction(false,success,after,restoreFocus);
+        }
+    }
+
+    private void finishAction(boolean success, String message, Runnable after, boolean restoreFocus) {
+        if (closed.get()) return;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+            if (closed.get()) return false;
+            actionPending = false;
+            textSubmissionPending = false;
+            if (success) {
+                after.run();
+                toasts.show(message);
+            }
+            showActionError(success ? "" : "Operation failed. Check message state and settings; retry if appropriate.");
+            updateComposer();
+            refresh(SIDEBAR|HISTORY|OPERATIONS);
+            if (restoreFocus) restoreComposerFocus();
+            return false;
+        });
+    }
+
+    private void updateConversationActivity() {
+        boolean active = !closed.get() && window.isActive() && !panels.isOpen()
+                && !attachments.busy() && !confirmationOpen && selected != null && !localSearch.isOpen()
+                && window.getVisibleDialog()==null && "chat".equals(chatSurface.getVisibleChildName());
+        boolean currentHistory = active && currentHistory(request().history())
+                && historyView.ready(selected)&&!historyView.scrollPending();
+        activity.tick(selected,active,currentHistory,historyView.widget(),historyView.content(),
+                currentHistory?lastHistory.messages():List.of(),historyView.messages());
+        historyView.updateLatest(selected!=null,currentHistory(request().history())&&lastHistory.newer());
+        if(selected!=null&&historyView.ready(selected)&&!localSearch.isOpen())historyView.updatePhotos();
+        if(currentHistory&&!refreshCoordinator.loading()&&!historyPrefetchFailed&&!actionPending&&!confirmationOpen
+                &&lastHistoryRequest.equals(request().history())&&!historyView.menuOpen()
+                &&!lastHistory.messages().isEmpty()){
+            List<ConversationMessage> items=lastHistory.messages();
+            if(lastHistory.older()&&historyView.nearTop()){
+                historyAnchor=items.getFirst().messageId();
+                historyFallback=items.size()>1?items.get(1).messageId():null;
+                historyNewerCount=HISTORY_STEP;
+            }else if(lastHistory.newer()&&historyView.nearBottom()){
+                historyAnchor=items.getLast().messageId();
+                historyFallback=items.size()>1?items.get(items.size()-2).messageId():null;
+                historyNewerCount=HISTORY_STEP;
+            }else return;
+            highlightedMessage=null;
+            refresh(HISTORY);
+        }
+    }
+
+    private void updateTyping() {
+        String peer = selected;
+        boolean active = peer != null && window.isActive() && !actionPending
+                && !attachments.busy() && !confirmationOpen && !panels.isOpen() && !localSearch.isOpen()
+                && window.getVisibleDialog()==null && editId == null && lastInput != 0
+                && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
+        activity.updateTyping(active ? peer : null);
+    }
+
+    private void stopTyping() {
+        lastInput = 0;
+        activity.updateTyping(null);
+    }
+
+
+
+}

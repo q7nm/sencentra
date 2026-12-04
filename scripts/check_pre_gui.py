@@ -14,7 +14,7 @@ import zlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PASSWORD = "spark-audit-test-password"
 TIMEOUT = 180
-MAIN = "io.github.q7nm.spark.SparkApplication"
+MAIN = "io.github.q7nm.sencentra.SencentraApplication"
 
 
 def wait(description, predicate, timeout=TIMEOUT):
@@ -1688,82 +1688,82 @@ def select_suites(base):
     if not relevant:
         return set()
     typing_only = {
-        "src/main/java/io/github/q7nm/spark/messaging/typing/TypingService.java",
-        "src/main/java/io/github/q7nm/spark/messaging/typing/TypingState.java",
-        "src/main/java/io/github/q7nm/spark/protocol/payload/messaging/TypingPayload.java",
-        "src/test/java/io/github/q7nm/spark/TypingCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/messaging/typing/TypingService.java",
+        "src/main/java/io/github/q7nm/sencentra/messaging/typing/TypingState.java",
+        "src/main/java/io/github/q7nm/sencentra/protocol/payload/messaging/TypingPayload.java",
+        "src/test/java/io/github/q7nm/sencentra/TypingCheck.java",
     }
     if relevant <= typing_only:
         return {"typing"}
     file_crypto_only = {
-        "src/main/java/io/github/q7nm/spark/files/crypto/FileManifest.java",
-        "src/main/java/io/github/q7nm/spark/files/crypto/FileChunkCipher.java",
-        "src/test/java/io/github/q7nm/spark/FileCryptoCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/crypto/FileManifest.java",
+        "src/main/java/io/github/q7nm/sencentra/files/crypto/FileChunkCipher.java",
+        "src/test/java/io/github/q7nm/sencentra/FileCryptoCheck.java",
     }
     file_spool_only = {
-        "src/main/java/io/github/q7nm/spark/files/storage/FileSpool.java",
-        "src/main/java/io/github/q7nm/spark/files/storage/FileStoragePolicy.java",
-        "src/test/java/io/github/q7nm/spark/FileSpoolCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/storage/FileSpool.java",
+        "src/main/java/io/github/q7nm/sencentra/files/storage/FileStoragePolicy.java",
+        "src/test/java/io/github/q7nm/sencentra/FileSpoolCheck.java",
     }
     file_offer_only = {
-        "src/main/java/io/github/q7nm/spark/files/model/FileOffer.java",
-        "src/main/java/io/github/q7nm/spark/protocol/payload/files/FileControl.java",
-        "src/main/java/io/github/q7nm/spark/files/transfer/FileTransferService.java",
-        "src/test/java/io/github/q7nm/spark/FileOfferCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/model/FileOffer.java",
+        "src/main/java/io/github/q7nm/sencentra/protocol/payload/files/FileControl.java",
+        "src/main/java/io/github/q7nm/sencentra/files/transfer/FileTransferService.java",
+        "src/test/java/io/github/q7nm/sencentra/FileOfferCheck.java",
     }
     file_live_only = {
-        "src/main/java/io/github/q7nm/spark/files/crypto/FileProof.java",
-        "src/main/java/io/github/q7nm/spark/files/storage/FileProgressStorage.java",
-        "src/main/java/io/github/q7nm/spark/files/transfer/LiveFileTransferService.java",
-        "src/main/java/io/github/q7nm/spark/protocol/payload/files/FileChunkPayload.java",
-        "src/main/java/io/github/q7nm/spark/protocol/payload/files/FileProofPayload.java",
-        "src/test/java/io/github/q7nm/spark/FileLiveCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/crypto/FileProof.java",
+        "src/main/java/io/github/q7nm/sencentra/files/storage/FileProgressStorage.java",
+        "src/main/java/io/github/q7nm/sencentra/files/transfer/LiveFileTransferService.java",
+        "src/main/java/io/github/q7nm/sencentra/protocol/payload/files/FileChunkPayload.java",
+        "src/main/java/io/github/q7nm/sencentra/protocol/payload/files/FileProofPayload.java",
+        "src/test/java/io/github/q7nm/sencentra/FileLiveCheck.java",
     }
     file_transit_only = {
-        "src/main/java/io/github/q7nm/spark/files/transit/FileTransitGuard.java",
-        "src/test/java/io/github/q7nm/spark/files/transit/FileTransitCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/transit/FileTransitGuard.java",
+        "src/test/java/io/github/q7nm/sencentra/files/transit/FileTransitCheck.java",
     }
     file_refusal_only = {
-        "src/main/java/io/github/q7nm/spark/files/transit/FileRouteRefusal.java",
-        "src/main/java/io/github/q7nm/spark/files/transfer/FileAttemptTracker.java",
-        "src/test/java/io/github/q7nm/spark/files/transfer/FileRefusalCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/transit/FileRouteRefusal.java",
+        "src/main/java/io/github/q7nm/sencentra/files/transfer/FileAttemptTracker.java",
+        "src/test/java/io/github/q7nm/sencentra/files/transfer/FileRefusalCheck.java",
     }
     file_failover_only = {
-        "src/main/java/io/github/q7nm/spark/files/transfer/FileRoutePlanner.java",
-        "src/main/java/io/github/q7nm/spark/routing/FileRouteService.java",
-        "src/test/java/io/github/q7nm/spark/files/transfer/FileFailoverCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/transfer/FileRoutePlanner.java",
+        "src/main/java/io/github/q7nm/sencentra/routing/FileRouteService.java",
+        "src/test/java/io/github/q7nm/sencentra/files/transfer/FileFailoverCheck.java",
     }
     file_shard_only = {
-        "src/main/java/io/github/q7nm/spark/files/offline/FileShardHeader.java",
-        "src/main/java/io/github/q7nm/spark/files/offline/FileShardReceipt.java",
-        "src/test/java/io/github/q7nm/spark/FileShardCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FileShardHeader.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FileShardReceipt.java",
+        "src/test/java/io/github/q7nm/sencentra/FileShardCheck.java",
     }
     file_placement_only = {
-        "src/main/java/io/github/q7nm/spark/files/offline/FileShardPlanner.java",
-        "src/main/java/io/github/q7nm/spark/files/offline/FilePlacementRetry.java",
-        "src/test/java/io/github/q7nm/spark/files/offline/FilePlacementRetryCheck.java",
-        "src/main/java/io/github/q7nm/spark/files/offline/FileShardPlacementStorage.java",
-        "src/test/java/io/github/q7nm/spark/FileShardPlacementCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FileShardPlanner.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FilePlacementRetry.java",
+        "src/test/java/io/github/q7nm/sencentra/files/offline/FilePlacementRetryCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FileShardPlacementStorage.java",
+        "src/test/java/io/github/q7nm/sencentra/FileShardPlacementCheck.java",
     }
     file_upload_only = {
-        "src/main/java/io/github/q7nm/spark/files/offline/FileShardUploader.java",
-        "src/test/java/io/github/q7nm/spark/FileShardUploadCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FileShardUploader.java",
+        "src/test/java/io/github/q7nm/sencentra/FileShardUploadCheck.java",
     }
     file_receipt_only = {
-        "src/test/java/io/github/q7nm/spark/FileShardReceiptCheck.java",
+        "src/test/java/io/github/q7nm/sencentra/FileShardReceiptCheck.java",
     }
     file_import_only = {
-        "src/main/java/io/github/q7nm/spark/files/offline/FileShardImporter.java",
-        "src/main/java/io/github/q7nm/spark/files/offline/FileShardImportStorage.java",
-        "src/test/java/io/github/q7nm/spark/FileShardImportCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FileShardImporter.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FileShardImportStorage.java",
+        "src/test/java/io/github/q7nm/sencentra/FileShardImportCheck.java",
     }
     file_progress_only = {
-        "src/main/java/io/github/q7nm/spark/files/offline/FileShardReceiptCollector.java",
-        "src/test/java/io/github/q7nm/spark/FileShardProgressCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/offline/FileShardReceiptCollector.java",
+        "src/test/java/io/github/q7nm/sencentra/FileShardProgressCheck.java",
     }
     file_image_only = {
-        "src/main/java/io/github/q7nm/spark/files/image/ImageCompression.java",
-        "src/test/java/io/github/q7nm/spark/ImageCompressionCheck.java",
+        "src/main/java/io/github/q7nm/sencentra/files/image/ImageCompression.java",
+        "src/test/java/io/github/q7nm/sencentra/ImageCompressionCheck.java",
     }
     selected = set()
     if relevant <= file_image_only:
@@ -1842,52 +1842,52 @@ def main():
 
 def run_suites(suites, classpath):
     if "core-hardening" in suites:
-        for check in ("io.github.q7nm.spark.network.transport.TransportHardeningCheck",
-                      "io.github.q7nm.spark.network.transport.netty.NettyFrameCheck",
-                      "io.github.q7nm.spark.network.transport.netty.NettyConnectionCheck",
-                      "io.github.q7nm.spark.network.transport.netty.NettyTransportCheck",
-                      "io.github.q7nm.spark.network.transport.netty.NettyEdgeCheck",
-                      "io.github.q7nm.spark.app.CoreConcurrencyCheck",
-                      "io.github.q7nm.spark.concurrent.ShutdownWaitCheck",
-                      "io.github.q7nm.spark.CryptoAdversarialCheck"):
+        for check in ("io.github.q7nm.sencentra.network.transport.TransportHardeningCheck",
+                      "io.github.q7nm.sencentra.network.transport.netty.NettyFrameCheck",
+                      "io.github.q7nm.sencentra.network.transport.netty.NettyConnectionCheck",
+                      "io.github.q7nm.sencentra.network.transport.netty.NettyTransportCheck",
+                      "io.github.q7nm.sencentra.network.transport.netty.NettyEdgeCheck",
+                      "io.github.q7nm.sencentra.app.CoreConcurrencyCheck",
+                      "io.github.q7nm.sencentra.concurrent.ShutdownWaitCheck",
+                      "io.github.q7nm.sencentra.CryptoAdversarialCheck"):
             subprocess.run(["java","-cp",classpath,check],cwd=ROOT,check=True)
     if "storage-maintenance" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.StorageMaintenanceCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.StorageMaintenanceCheck"],cwd=ROOT,check=True)
     if "text-relay" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.TextRelayCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.TextRelayCheck"],cwd=ROOT,check=True)
         run_text_relay(classpath)
     if "message-copy" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.MessageCopyCheck"],cwd=ROOT,check=True)
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.gui.chat.MessageTextCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.MessageCopyCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.gui.chat.MessageTextCheck"],cwd=ROOT,check=True)
     if "conversations" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.ConversationManagementCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.ConversationManagementCheck"],cwd=ROOT,check=True)
     if "privacy" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.PrivacyCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.PrivacyCheck"],cwd=ROOT,check=True)
     if "directory" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.DirectoryCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.DirectoryCheck"],cwd=ROOT,check=True)
     if "profile-network" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.ProfileWireCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.ProfileWireCheck"],cwd=ROOT,check=True)
         run_profile_network(classpath)
     if "profile" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.ProfileCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.ProfileCheck"],cwd=ROOT,check=True)
     if "notifications" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.app.notifications.NotificationCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.app.notifications.NotificationCheck"],cwd=ROOT,check=True)
     if "history-export" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.HistoryExportCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.HistoryExportCheck"],cwd=ROOT,check=True)
     if "history-search" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.HistorySearchCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.HistorySearchCheck"],cwd=ROOT,check=True)
     if "backup-cli" in suites:
         run_backup_cli(classpath)
     if "backup-schedule" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.backup.BackupScheduleCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.backup.BackupScheduleCheck"],cwd=ROOT,check=True)
     if "backup-restore" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.BackupRestoreCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.BackupRestoreCheck"],cwd=ROOT,check=True)
     if "backup-snapshot" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.BackupSnapshotCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.BackupSnapshotCheck"],cwd=ROOT,check=True)
     if "backup" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.BackupArchiveCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.BackupArchiveCheck"],cwd=ROOT,check=True)
     if "vault" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.spark.VaultPasswordCheck"],cwd=ROOT,check=True)
+        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.VaultPasswordCheck"],cwd=ROOT,check=True)
         with tempfile.TemporaryDirectory(prefix="spark-profile-access-") as directory:
             root = pathlib.Path(directory).resolve()
             env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
@@ -1899,82 +1899,82 @@ def run_suites(suites, classpath):
             else:
                 profile_path = root / "data" / "spark"
             subprocess.run(["java", "-Duser.home=" + str(root), "-cp", classpath,
-                            "io.github.q7nm.spark.app.ProfileAccessCheck", str(profile_path)],
+                            "io.github.q7nm.sencentra.app.ProfileAccessCheck", str(profile_path)],
                            cwd=ROOT, env=env, check=True)
         run_vault_password(classpath)
     if "core" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.PreGuiCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.PreGuiCheck"],
                        cwd=ROOT, check=True)
         run_network(classpath)
     if "typing" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.TypingCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.TypingCheck"],
                        cwd=ROOT, check=True)
         run_typing(classpath)
     if "file-crypto" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileCryptoCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileCryptoCheck"],
                        cwd=ROOT, check=True)
 
     if "file-images" in suites:
-        subprocess.run(["java", "-Djava.awt.headless=true", "-cp", classpath, "io.github.q7nm.spark.ImageCompressionCheck"],
+        subprocess.run(["java", "-Djava.awt.headless=true", "-cp", classpath, "io.github.q7nm.sencentra.ImageCompressionCheck"],
                        cwd=ROOT, check=True)
         run_image_files(classpath)
         run_offline_image_history(classpath)
 
     if "file-spool" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileSpoolCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileSpoolCheck"],
                        cwd=ROOT, check=True)
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.app.FileOperationQueueCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.app.FileOperationQueueCheck"],
                        cwd=ROOT, check=True)
 
     if "file-offers" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileOfferCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileOfferCheck"],
                        cwd=ROOT, check=True)
         run_file_offers(classpath)
         run_attachment_history(classpath)
 
     if "file-transit" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transit.FileTransitCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.files.transit.FileTransitCheck"],
                        cwd=ROOT, check=True)
 
     if "file-refusal" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transfer.FileRefusalCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.files.transfer.FileRefusalCheck"],
                        cwd=ROOT, check=True)
 
     if "file-live" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileLiveCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileLiveCheck"],
                        cwd=ROOT, check=True)
         run_live_files(classpath)
 
     if "file-lifecycle" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileLifecycleCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileLifecycleCheck"],
                        cwd=ROOT, check=True)
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileExpiryCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileExpiryCheck"],
                        cwd=ROOT, check=True)
 
     if "file-shard" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardCheck"],
                        cwd=ROOT, check=True)
 
     if "file-placement" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardPlacementCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardPlacementCheck"],
                        cwd=ROOT, check=True)
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.offline.FilePlacementRetryCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.files.offline.FilePlacementRetryCheck"],
                        cwd=ROOT, check=True)
 
     if "file-upload" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardUploadCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardUploadCheck"],
                        cwd=ROOT, check=True)
 
     if "file-receipt" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardReceiptCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardReceiptCheck"],
                        cwd=ROOT, check=True)
 
     if "file-import" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardImportCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardImportCheck"],
                        cwd=ROOT, check=True)
 
     if "file-progress" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.FileShardProgressCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardProgressCheck"],
                        cwd=ROOT, check=True)
 
     if "file-offline" in suites:
@@ -1982,7 +1982,7 @@ def run_suites(suites, classpath):
         run_mixed_files(classpath)
 
     if "file-failover" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.spark.files.transfer.FileFailoverCheck"],
+        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.files.transfer.FileFailoverCheck"],
                        cwd=ROOT, check=True)
         run_file_failover(classpath)
 

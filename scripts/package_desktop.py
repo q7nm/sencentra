@@ -417,7 +417,7 @@ def main():
     command = [java_tool("jpackage"), "--type", "app-image", "--name", "SPARK",
         "--app-version", package_version, "--vendor", "SPARK P2P",
         "--input", INPUT, "--main-jar", "SPARK.jar",
-        "--main-class", "io.github.q7nm.spark.packaging.DistributionLauncher",
+        "--main-class", "io.github.q7nm.sencentra.packaging.DistributionLauncher",
         "--dest", image_root, "--runtime-image", runtime,
         "--icon", icon, "--java-options", "-Dspark.bundle.root=$APPDIR"]
     if args.platform == "macos":

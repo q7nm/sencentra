@@ -118,7 +118,7 @@
         <version>3.4.2</version>
         <configuration>
           <archive>
-            <manifest><mainClass>io.github.q7nm.spark.packaging.DistributionLauncher</mainClass></manifest>
+            <manifest><mainClass>io.github.q7nm.sencentra.packaging.DistributionLauncher</mainClass></manifest>
           </archive>
         </configuration>
       </plugin>
@@ -138,7 +138,7 @@
         <artifactId>exec-maven-plugin</artifactId>
         <version>3.7.0</version>
         <configuration>
-          <mainClass>io.github.q7nm.spark.SparkApplication</mainClass>
+          <mainClass>io.github.q7nm.sencentra.SencentraApplication</mainClass>
         </configuration>
         <executions>
           <execution>
@@ -149,7 +149,7 @@
             <configuration>
               <executable>${java.home}/bin/java</executable>
               <forceJava>true</forceJava>
-              <commandlineArgs>${sencentra.gtk.jvmArgs} -cp %classpath io.github.q7nm.spark.SparkApplication --gui ${sencentra.gtk.args}</commandlineArgs>
+              <commandlineArgs>${sencentra.gtk.jvmArgs} -cp %classpath io.github.q7nm.sencentra.SencentraApplication --gui ${sencentra.gtk.args}</commandlineArgs>
             </configuration>
           </execution>
         </executions>
