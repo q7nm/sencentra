@@ -12,7 +12,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 
 public final class NettyTransportCheck {
@@ -26,7 +29,10 @@ public final class NettyTransportCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        checkExchange(InetAddress.getByName("127.0.0.1"));
+        var loopback = InetAddress.getByName("127.0.0.1");
+        checkExchange(loopback);
+        checkCloseWaits(loopback, false);
+        checkCloseWaits(loopback, true);
         var ipv6 = InetAddress.getByName("::1");
         if (supportsBind(ipv6)) {
             checkExchange(ipv6);
@@ -35,6 +41,74 @@ public final class NettyTransportCheck {
             System.out.println("Sencentra Netty IPv6 check skipped: IPv6 loopback unavailable");
         }
         System.out.println("Sencentra Netty listener, dialer, endpoint filtering and shutdown checks passed");
+    }
+
+    private static void block(CountDownLatch entered, CountDownLatch release) {
+        entered.countDown();
+        boolean interrupted = false;
+        try {
+            for (;;) {
+                try {
+                    release.await();
+                    return;
+                } catch (InterruptedException error) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void checkCloseWaits(InetAddress address, boolean outboundPreparation) throws Exception {
+        var codec = new FrameCodec(new NetworkStatistics());
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var errors = new LinkedBlockingQueue<Throwable>();
+        var tracked = new LinkedBlockingQueue<PeerConnection>();
+        try (var server = new NettyTransport(0, address, codec,
+                    packet -> { if (!outboundPreparation) block(entered, release); },
+                    errors::add, tracked::add, 2000, endpoint -> true);
+             var client = new NettyTransport(0, address, codec, p -> {}, errors::add,
+                    c -> {}, 2000, endpoint -> true)) {
+            server.start();
+            var dial = CompletableFuture.runAsync(() -> {
+                try {
+                    var peer = client.connect(address.getHostAddress(), server.getPort(), connection -> {
+                        if (outboundPreparation) {
+                            tracked.add(connection);
+                            block(entered, release);
+                        }
+                    }, 2000);
+                    if (!outboundPreparation) peer.send(packet("blocked"));
+                } catch (IOException | IllegalStateException expected) {
+                    if (!outboundPreparation) throw new AssertionError(expected);
+                }
+            });
+            CompletableFuture<Void> closing = null;
+            try {
+                check(entered.await(5, TimeUnit.SECONDS), "Shutdown test worker not entered");
+                var target = outboundPreparation ? client : server;
+                PeerConnection connection;
+                do {
+                    connection = tracked.poll(5, TimeUnit.SECONDS);
+                    check(connection != null, "Shutdown test connection missing");
+                } while (connection.isOutbound() != outboundPreparation);
+                closing = CompletableFuture.runAsync(target::close);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (!connection.isClosed() && System.nanoTime() < deadline) Thread.sleep(10);
+                check(connection.isClosed(), "Shutdown did not close channel");
+                try {
+                    closing.get(5500, TimeUnit.MILLISECONDS);
+                    throw new AssertionError("Transport returned while a worker was still active");
+                } catch (TimeoutException expected) {}
+            } finally {
+                release.countDown();
+                if (closing != null) closing.get(10, TimeUnit.SECONDS);
+                dial.get(10, TimeUnit.SECONDS);
+            }
+        }
+        check(errors.isEmpty(), "Unexpected shutdown error: " + errors.peek());
     }
 
     private static boolean supportsBind(InetAddress address) {

@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.network.transport.TransportDialer;
@@ -56,6 +57,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
 
     private volatile Channel listener;
     private volatile boolean closed;
+    private int activeDials;
 
     public NettyTransport(int port, InetAddress bindAddress, FrameCodec codec,
             Consumer<Packet> packetHandler, Consumer<Throwable> errorHandler,
@@ -169,7 +171,22 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         for (var loop : io) {
             if (loop.inEventLoop()) throw new IOException("Synchronous connect on network event loop");
         }
-        if (closed) throw new IOException("Transport closed");
+        synchronized (this) {
+            if (closed) throw new IOException("Transport closed");
+            activeDials++;
+        }
+        try {
+            return dial(host, port, handler, timeout);
+        } finally {
+            synchronized (this) {
+                activeDials--;
+                notifyAll();
+            }
+        }
+    }
+
+    private PeerConnection dial(String host, int port, Consumer<PeerConnection> handler,
+            int timeout) throws IOException {
         var addresses = NetworkAddresses.resolve(host).stream()
                 .filter(address -> endpointAllowed.test(new InetSocketAddress(address, port))).toList();
         if (addresses.isEmpty()) throw new IOException("No permitted endpoint: " + host + ":" + port);
@@ -232,6 +249,16 @@ public final class NettyTransport implements TransportListener, TransportDialer 
                 ? address.getPort() : -1;
     }
 
+    private synchronized boolean awaitDials(long millis) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
+        while (activeDials != 0) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) return false;
+            TimeUnit.NANOSECONDS.timedWait(this, remaining);
+        }
+        return true;
+    }
+
     @Override
     public void close() {
         synchronized (this) {
@@ -241,24 +268,16 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         preparation.shutdownNow();
         for (var peer : peers) peer.close();
         var closing = channels.close();
-        try {
-            if (!preparation.awaitTermination(5, TimeUnit.SECONDS))
-                errorHandler.accept(new IOException("Connection preparation did not stop"));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        }
+        ShutdownWait.finish("network preparation and dials",
+                ShutdownWait.executor(preparation), this::awaitDials);
         for (var peer : peers) peer.close();
-        if (!closing.awaitUninterruptibly(5000))
-            errorHandler.accept(new IOException("Channel shutdown did not complete"));
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        for (var peer : peers) {
-            long remaining = deadline - System.nanoTime();
-            if (remaining <= 0 || !peer.terminationFuture().awaitUninterruptibly(remaining, TimeUnit.NANOSECONDS)) {
-                errorHandler.accept(new IOException("Peer worker shutdown did not complete"));
-                break;
-            }
-        }
-        if (!io.shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly(6000))
-            errorHandler.accept(new IOException("Network event loop shutdown did not complete"));
+        ShutdownWait.finish("network channels", closing::await);
+        var workers = peers.stream()
+                .map(peer -> (ShutdownWait.Awaiter) millis -> peer.terminationFuture()
+                        .await(millis, TimeUnit.MILLISECONDS))
+                .toArray(ShutdownWait.Awaiter[]::new);
+        ShutdownWait.finish("network peer workers", workers);
+        var terminated = io.shutdownGracefully(0, 5, TimeUnit.SECONDS);
+        ShutdownWait.finish("network event loops", terminated::await);
     }
 }
