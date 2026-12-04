@@ -349,7 +349,7 @@ final class FileOfferStorage {
                             throw new SQLException("File message changed");
                     }
                     eraseAttachment(connection, id);
-                    MessageStorage.eraseRelatedEdits(connection, id);
+                    MessageEditStorage.eraseRelatedEdits(connection, id);
                 }
                 connection.commit();
                 return true;

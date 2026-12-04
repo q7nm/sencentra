@@ -13,7 +13,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -29,6 +28,8 @@ public class MessageStorage {
     private final ConversationStorage conversationStorage;
     private final HistoryStorage historyStorage;
     private final FileOfferStorage fileOfferStorage;
+    private final ReadReceiptStorage readReceiptStorage;
+    private final MessageEditStorage messageEditStorage;
 
     public MessageStorage(DatabaseManager databaseManager) {
         this.databaseManager = databaseManager;
@@ -36,6 +37,8 @@ public class MessageStorage {
         this.conversationStorage = new ConversationStorage(databaseManager);
         this.historyStorage = new HistoryStorage(databaseManager);
         this.fileOfferStorage = new FileOfferStorage(databaseManager);
+        this.readReceiptStorage = new ReadReceiptStorage(databaseManager);
+        this.messageEditStorage = new MessageEditStorage(databaseManager);
     }
 
     public void saveMessage(Message message) throws SQLException {
@@ -362,199 +365,43 @@ public class MessageStorage {
     }
 
     public int markRead(String localId, String peerId, List<String> messageIds) throws SQLException {
-        return markRead(localId, peerId, messageIds, true);
+        return readReceiptStorage.markRead(localId, peerId, messageIds);
     }
 
     public int markRead(String localId, String peerId, List<String> messageIds, boolean receipt)
             throws SQLException {
-        if (messageIds.isEmpty())
-            return 0;
-
-        String sql = """
-                UPDATE messages SET unread = 0, read_receipt_pending = ?
-                WHERE source_id = ? AND destination_id = ?
-                  AND status = 'RECEIVED' AND (control=0 OR attachment_metadata IS NOT NULL) AND unread = 1 AND message_id = ?
-                """;
-
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            connection.setAutoCommit(false);
-            try {
-                statement.setInt(1, receipt ? 1 : 0);
-                statement.setString(2, peerId);
-                statement.setString(3, localId);
-                int changed = 0;
-                for (String id : messageIds) {
-                    statement.setString(4, id);
-                    changed += statement.executeUpdate();
-                }
-                connection.commit();
-                return changed;
-            } catch (SQLException | RuntimeException exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
+        return readReceiptStorage.markRead(localId, peerId, messageIds, receipt);
     }
 
     public int markConversationRead(String localId, String peerId) throws SQLException {
-        return markConversationRead(localId, peerId, true);
+        return readReceiptStorage.markConversationRead(localId, peerId);
     }
 
     public int markConversationRead(String localId, String peerId, boolean receipt) throws SQLException {
-        String sql = """
-                UPDATE messages SET unread = 0, read_receipt_pending = ?
-                WHERE source_id = ? AND destination_id = ?
-                  AND status = 'RECEIVED' AND (control=0 OR attachment_metadata IS NOT NULL) AND unread = 1
-                """;
-
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, receipt ? 1 : 0);
-            statement.setString(2, peerId);
-            statement.setString(3, localId);
-            return statement.executeUpdate();
-        }
+        return readReceiptStorage.markConversationRead(localId, peerId, receipt);
     }
 
     public List<Message> pendingControls(String localId, String peerId) throws SQLException {
-        var result = new ArrayList<Message>();
-        try (var connection = databaseManager.getConnection();
-                var q = connection.prepareStatement("""
-                        SELECT message_id,source_id,destination_id,encrypted_payload,local_payload,
-                            created_at,status,unread,control,(attachment_metadata IS NOT NULL) AS file_visible
-                        FROM messages WHERE source_id=? AND (? IS NULL OR destination_id=?)
-                            AND control=1 AND file_offer_record=0 AND local_payload IS NOT NULL
-                            AND status IN ('QUEUED','SENT')
-                        LIMIT 1001
-                        """)) {
-            q.setString(1, localId);
-            q.setString(2, peerId);
-            q.setString(3, peerId);
-            try (var rows = q.executeQuery()) {
-                while (rows.next())
-                    result.add(mapMessage(rows));
-            }
-        }
-        if (result.size() > 1000)
-            throw new SQLException("Pending control limit exceeded");
-        return result;
+        return readReceiptStorage.pendingControls(localId, peerId);
     }
 
     public void discardPendingReads(String localId, String peerId, List<String> controls) throws SQLException {
-        try (var connection = databaseManager.getConnection()) {
-            connection.setAutoCommit(false);
-            try (var flags = connection.prepareStatement("""
-                    UPDATE messages SET read_receipt_pending=0 WHERE destination_id=?
-                        AND (? IS NULL OR source_id=?) AND read_receipt_pending=1
-                    """);
-                    var erase = connection.prepareStatement("""
-                            UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL,
-                                next_attempt_at=0,unread=0,read_receipt_pending=0
-                            WHERE message_id=? AND source_id=? AND control=1 AND file_offer_record=0
-                                AND status IN ('QUEUED','SENT')
-                            """)) {
-                flags.setString(1, localId);
-                flags.setString(2, peerId);
-                flags.setString(3, peerId);
-                flags.executeUpdate();
-                for (String id : controls) {
-                    erase.setString(1, id);
-                    erase.setString(2, localId);
-                    erase.addBatch();
-                }
-                erase.executeBatch();
-                connection.commit();
-            } catch (SQLException | RuntimeException e) {
-                connection.rollback();
-                throw e;
-            }
-        }
+        readReceiptStorage.discardPendingReads(localId, peerId, controls);
     }
 
     public record PendingRead(String messageId, String peerId) {
     }
 
     public Optional<PendingRead> findPendingRead(String localId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement("""
-                        SELECT message_id, source_id FROM messages
-                        WHERE destination_id=? AND (control=0 OR attachment_metadata IS NOT NULL) AND status='RECEIVED'
-                            AND read_receipt_pending=1
-                        ORDER BY created_at, message_id LIMIT 1
-                        """)) {
-            query.setString(1, localId);
-            try (var result = query.executeQuery()) {
-                return result.next()
-                        ? Optional.<PendingRead>of(new PendingRead(result.getString(1), result.getString(2)))
-                        : Optional.empty();
-            }
-        }
+        return readReceiptStorage.findPendingRead(localId);
     }
 
     public boolean queueReadReceipt(String originalId, Message receipt) throws SQLException {
-        if (!receipt.control() || !"QUEUED".equals(receipt.status())) {
-            throw new IllegalArgumentException("Invalid queued read receipt");
-        }
-        try (var connection = databaseManager.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                try (var update = connection.prepareStatement(
-                        """
-                                UPDATE messages SET read_receipt_pending=0
-                                WHERE message_id=? AND source_id=? AND destination_id=?
-                                    AND (control=0 OR attachment_metadata IS NOT NULL) AND status='RECEIVED' AND unread=0 AND read_receipt_pending=1
-                                """)) {
-                    update.setString(1, originalId);
-                    update.setString(2, receipt.destinationId());
-                    update.setString(3, receipt.sourceId());
-                    if (update.executeUpdate() != 1) {
-                        connection.rollback();
-                        return false;
-                    }
-                }
-                saveMessage(connection, receipt);
-                connection.commit();
-                return true;
-            } catch (SQLException | RuntimeException exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
+        return readReceiptStorage.queueReadReceipt(originalId, receipt);
     }
 
     public boolean importReadReceipt(Message receipt, String originalId) throws SQLException {
-        if (!receipt.control() || !"RECEIVED".equals(receipt.status())) {
-            throw new IllegalArgumentException("Invalid received read receipt");
-        }
-        try (var connection = databaseManager.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                if (!saveMessageIfAbsent(connection, receipt)) {
-                    connection.rollback();
-                    return false;
-                }
-                try (var update = connection.prepareStatement(
-                        """
-                                UPDATE messages SET status='READ', next_attempt_at=0
-                                WHERE message_id=? AND source_id=? AND destination_id=? AND (control=0 OR attachment_metadata IS NOT NULL)
-                                    AND status IN ('QUEUED','SENT','DELIVERED')
-                                    AND (status='DELIVERED' OR length(encrypted_payload)>0
-                                        OR EXISTS (SELECT 1 FROM offline_placement_history h
-                                            WHERE h.message_id=messages.message_id))
-                                """)) {
-                    update.setString(1, originalId);
-                    update.setString(2, receipt.destinationId());
-                    update.setString(3, receipt.sourceId());
-                    update.executeUpdate();
-                }
-                connection.commit();
-                return true;
-            } catch (SQLException | RuntimeException exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
+        return readReceiptStorage.importReadReceipt(receipt, originalId);
     }
 
     public record Edit(long revision, byte[] localPayload) {
@@ -569,131 +416,21 @@ public class MessageStorage {
     }
 
     public long findEditRevision(String messageId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement("SELECT revision FROM message_edits WHERE message_id=?")) {
-            query.setString(1, messageId);
-            try (var result = query.executeQuery()) {
-                return result.next() ? result.getLong(1) : 0;
-            }
-        }
+        return messageEditStorage.findEditRevision(messageId);
     }
 
     public Optional<Edit> findEdit(String messageId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement(
-                        "SELECT revision, local_payload FROM message_edits WHERE message_id=?")) {
-            query.setString(1, messageId);
-            try (var result = query.executeQuery()) {
-                return result.next() ? Optional.<Edit>of(new Edit(result.getLong(1), result.getBytes(2)))
-                        : Optional.empty();
-            }
-        }
+        return messageEditStorage.findEdit(messageId);
     }
 
     public boolean queueEdit(String originalId, long revision, byte[] localEdit, Message control)
             throws SQLException {
-        if (!control.control() || !"QUEUED".equals(control.status()) || revision <= 0) {
-            throw new IllegalArgumentException("Invalid queued edit");
-        }
-        try (var connection = databaseManager.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                try (var update = connection.prepareStatement(
-                        """
-                                INSERT INTO message_edits(message_id,revision,local_payload)
-                                SELECT message_id,?,? FROM messages
-                                WHERE message_id=? AND source_id=? AND destination_id=? AND (control=0 OR attachment_metadata IS NOT NULL)
-                                    AND status IN ('QUEUED','SENT','DELIVERED','READ')
-                                    AND COALESCE((SELECT revision FROM message_edits WHERE message_id=?),0)=?
-                                ON CONFLICT(message_id) DO UPDATE SET revision=excluded.revision,
-                                    local_payload=excluded.local_payload
-                                """)) {
-                    update.setLong(1, revision);
-                    update.setBytes(2, localEdit);
-                    update.setString(3, originalId);
-                    update.setString(4, control.sourceId());
-                    update.setString(5, control.destinationId());
-                    update.setString(6, originalId);
-                    update.setLong(7, revision - 1);
-                    if (update.executeUpdate() != 1) {
-                        connection.rollback();
-                        return false;
-                    }
-                }
-                saveMessage(connection, control, originalId);
-                connection.commit();
-                return true;
-            } catch (SQLException | RuntimeException exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
+        return messageEditStorage.queueEdit(originalId, revision, localEdit, control);
     }
 
     public boolean importEdit(Message control, String originalId, long revision, byte[] localEdit)
             throws SQLException {
-        if (!control.control() || !"RECEIVED".equals(control.status()) || revision <= 0) {
-            throw new IllegalArgumentException("Invalid received edit");
-        }
-        try (var connection = databaseManager.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                if (!saveMessageIfAbsent(connection, control)) {
-                    connection.rollback();
-                    return false;
-                }
-                String originalStatus = null;
-                try (var original = connection.prepareStatement("""
-                        SELECT status FROM messages WHERE message_id=? AND source_id=? AND destination_id=?
-                            AND (control=0 OR file_offer_record=1) AND status IN ('RECEIVED','DELETED')
-                        """)) {
-                    original.setString(1, originalId);
-                    original.setString(2, control.sourceId());
-                    original.setString(3, control.destinationId());
-                    try (var result = original.executeQuery()) {
-                        if (result.next())
-                            originalStatus = result.getString(1);
-                    }
-                }
-                if ("DELETED".equals(originalStatus)
-                        || (originalStatus == null && hasPendingDeletion(connection, originalId,
-                                control.sourceId(), control.destinationId()))) {
-                    try (var erase = connection.prepareStatement("""
-                            UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL
-                            WHERE message_id=? AND control=1
-                            """)) {
-                        erase.setString(1, control.messageId());
-                        erase.executeUpdate();
-                    }
-                    connection.commit();
-                    return true;
-                }
-                if (originalStatus == null) {
-                    throw new SecurityException("Edit target is not an incoming message from this sender");
-                }
-                try (var link = connection.prepareStatement("UPDATE messages SET depends_on=? WHERE message_id=?")) {
-                    link.setString(1, originalId);
-                    link.setString(2, control.messageId());
-                    link.executeUpdate();
-                }
-                try (var update = connection.prepareStatement("""
-                        INSERT INTO message_edits(message_id,revision,local_payload) VALUES(?,?,?)
-                        ON CONFLICT(message_id) DO UPDATE SET revision=excluded.revision,
-                            local_payload=excluded.local_payload
-                        WHERE excluded.revision>message_edits.revision
-                        """)) {
-                    update.setString(1, originalId);
-                    update.setLong(2, revision);
-                    update.setBytes(3, localEdit);
-                    update.executeUpdate();
-                }
-                connection.commit();
-                return true;
-            } catch (SQLException | RuntimeException exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
+        return messageEditStorage.importEdit(control, originalId, revision, localEdit);
     }
 
     public record ConversationRow(String peerId, String label, HistoryRow lastHistory,
@@ -903,7 +640,7 @@ public class MessageStorage {
                     return false;
                 }
                 FileOfferStorage.eraseAttachment(connection, messageId);
-                eraseRelatedEdits(connection, messageId);
+                MessageEditStorage.eraseRelatedEdits(connection, messageId);
                 if (deletion != null)
                     saveMessage(connection, deletion);
                 connection.commit();
@@ -912,20 +649,6 @@ public class MessageStorage {
                 connection.rollback();
                 throw exception;
             }
-        }
-    }
-
-    static void eraseRelatedEdits(Connection connection, String originalId) throws SQLException {
-        try (var edits = connection.prepareStatement("DELETE FROM message_edits WHERE message_id=?");
-                var controls = connection.prepareStatement("""
-                        UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
-                            next_attempt_at=0, unread=0, read_receipt_pending=0
-                        WHERE control=1 AND depends_on=?
-                        """)) {
-            edits.setString(1, originalId);
-            edits.executeUpdate();
-            controls.setString(1, originalId);
-            controls.executeUpdate();
         }
     }
 
@@ -1022,7 +745,7 @@ public class MessageStorage {
                         erase.executeUpdate();
                     }
                     FileOfferStorage.eraseAttachment(connection, originalId);
-                    eraseRelatedEdits(connection, originalId);
+                    MessageEditStorage.eraseRelatedEdits(connection, originalId);
                 } else if (!hasPendingDeletion(connection, originalId, deletion.sourceId(),
                         deletion.destinationId())) {
                     try (var insert = connection.prepareStatement("""
