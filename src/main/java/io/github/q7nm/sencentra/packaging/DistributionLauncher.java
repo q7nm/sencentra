@@ -110,7 +110,7 @@ public final class DistributionLauncher {
             if(!check&&!guiCheck)command.addAll(options);
             process.command(command);
             if(windows&&desktop&&bundle!=null){
-                Path logDirectory=AppPaths.getConfigDirectory().resolve("logs");
+                Path logDirectory=AppPaths.getDataDirectory().resolve("logs");
                 Files.createDirectories(logDirectory);
                 process.redirectErrorStream(true);
                 process.redirectOutput(logDirectory.resolve("desktop.log").toFile());

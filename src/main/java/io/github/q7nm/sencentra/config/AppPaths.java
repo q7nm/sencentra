@@ -17,7 +17,6 @@ public final class AppPaths {
             .contains("mac");
 
     private static final Path DATA_DIRECTORY = resolveDataDirectory();
-    private static final Path CONFIG_DIRECTORY = resolveConfigDirectory();
 
     private AppPaths() {
     }
@@ -48,38 +47,8 @@ public final class AppPaths {
         return Path.of(home, ".local", "share", APP_NAME);
     }
 
-    private static Path resolveConfigDirectory() {
-        String home = System.getProperty("user.home");
-
-        if (WINDOWS) {
-            String appData = System.getenv("APPDATA");
-
-            if (appData != null && !appData.isBlank()) {
-                return Path.of(appData, "Sencentra");
-            }
-
-            return Path.of(home, "AppData", "Roaming", "Sencentra");
-        }
-
-        if (MACOS) {
-            return Path.of(home, "Library", "Preferences", "Sencentra");
-        }
-
-        String xdgConfigHome = System.getenv("XDG_CONFIG_HOME");
-
-        if (xdgConfigHome != null && !xdgConfigHome.isBlank()) {
-            return Path.of(xdgConfigHome, APP_NAME);
-        }
-
-        return Path.of(home, ".config", APP_NAME);
-    }
-
     public static Path getDataDirectory() {
         return DATA_DIRECTORY;
-    }
-
-    public static Path getConfigDirectory() {
-        return CONFIG_DIRECTORY;
     }
 
     public static Path getDatabasePath() {
