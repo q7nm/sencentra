@@ -57,6 +57,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
 
     private volatile Channel listener;
     private volatile boolean closed;
+    private final ShutdownWait.Once shutdown = new ShutdownWait.Once();
     private int activeDials;
 
     public NettyTransport(int port, InetAddress bindAddress, FrameCodec codec,
@@ -261,8 +262,11 @@ public final class NettyTransport implements TransportListener, TransportDialer 
 
     @Override
     public void close() {
+        shutdown.run(this::closeResources);
+    }
+
+    private void closeResources() {
         synchronized (this) {
-            if (closed) return;
             closed = true;
         }
         preparation.shutdownNow();

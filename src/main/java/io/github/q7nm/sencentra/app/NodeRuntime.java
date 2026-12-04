@@ -146,6 +146,7 @@ public final class NodeRuntime implements AutoCloseable {
             });
 
     private volatile boolean closed;
+    private final ShutdownWait.Once shutdown = new ShutdownWait.Once();
 
     public NodeRuntime(
             NodeIdentity identity,
@@ -1119,9 +1120,12 @@ public final class NodeRuntime implements AutoCloseable {
 
     @Override
     public void close() {
-        synchronized(this) {
-            if(closed) return;
-            closed=true;
+        shutdown.run(this::closeResources);
+    }
+
+    private void closeResources() {
+        synchronized (this) {
+            closed = true;
         }
         heartbeat.shutdownNow();
         lanDiscovery.close();

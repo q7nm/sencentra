@@ -17,6 +17,7 @@ public final class GuiWorkers implements AutoCloseable {
     private final ExecutorService media=lane("media",2);
     private final ExecutorService dialogs=lane("dialogs",16);
     private Runnable cleanup=()->{};
+    private final ShutdownWait.Once shutdown = new ShutdownWait.Once();
 
     public ExecutorService commands(){return commands;}
     public ExecutorService queries(){return queries;}
@@ -35,6 +36,10 @@ public final class GuiWorkers implements AutoCloseable {
     }
 
     @Override public void close(){
+        shutdown.run(this::closeResources);
+    }
+
+    private void closeResources(){
         List<ExecutorService> lanes=List.of(commands,queries,observations,search,media,dialogs);
         for(ExecutorService lane:lanes)lane.shutdown();
         try{

@@ -12,7 +12,85 @@ public final class ShutdownWaitCheck {
         if (!value) throw new AssertionError(message);
     }
 
+    private static void checkOnce() throws Exception {
+        var once = new ShutdownWait.Once();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var waiting = new CountDownLatch(1);
+        var returned = new CountDownLatch(1);
+        var calls = new AtomicInteger();
+        var interrupted = new AtomicBoolean();
+        var failure = new AtomicReference<Throwable>();
+        var first = Thread.ofPlatform().daemon().unstarted(() -> {
+            try {
+                once.run(() -> {
+                    calls.incrementAndGet();
+                    entered.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException error) {
+                        throw new AssertionError(error);
+                    }
+                });
+            } catch (Throwable error) {
+                failure.set(error);
+            }
+        });
+        var second = Thread.ofPlatform().daemon().unstarted(() -> {
+            try {
+                Thread.currentThread().interrupt();
+                waiting.countDown();
+                once.run(calls::incrementAndGet);
+                interrupted.set(Thread.currentThread().isInterrupted());
+            } catch (Throwable error) {
+                failure.set(error);
+            } finally {
+                returned.countDown();
+            }
+        });
+        try {
+            first.start();
+            check(entered.await(2, TimeUnit.SECONDS), "First close did not enter");
+            second.start();
+            check(waiting.await(2, TimeUnit.SECONDS), "Second close did not enter");
+            check(!returned.await(100, TimeUnit.MILLISECONDS), "Concurrent close returned early");
+        } finally {
+            release.countDown();
+            first.join(3000);
+            second.join(3000);
+        }
+        check(!first.isAlive() && !second.isAlive() && failure.get() == null, "Close failed: " + failure.get());
+        check(interrupted.get(), "Concurrent close lost interrupt");
+        once.run(calls::incrementAndGet);
+        check(calls.get() == 1, "Cleanup ran more than once");
+
+        var failed = new ShutdownWait.Once();
+        var cause = new IllegalArgumentException("cleanup failure");
+        try {
+            failed.run(() -> { throw cause; });
+            throw new AssertionError("Cleanup failure was lost");
+        } catch (IllegalArgumentException expected) {
+            check(expected == cause, "Original cleanup failure was replaced");
+        }
+        try {
+            failed.run(calls::incrementAndGet);
+            throw new AssertionError("Repeated close lost cleanup failure");
+        } catch (IllegalStateException expected) {
+            check(expected.getCause() == cause, "Repeated close lost failure cause");
+        }
+        check(calls.get() == 1, "Failed cleanup was repeated");
+
+        var recursive = new ShutdownWait.Once();
+        try {
+            recursive.run(() -> recursive.run(calls::incrementAndGet));
+            throw new AssertionError("Recursive shutdown accepted");
+        } catch (IllegalStateException expected) {
+            check(expected.getMessage().equals("Recursive shutdown"), "Unexpected recursive shutdown error");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkOnce();
         var calls = new AtomicInteger();
         check(!ShutdownWait.awaitAll(0,
                 millis -> { calls.incrementAndGet(); return false; },

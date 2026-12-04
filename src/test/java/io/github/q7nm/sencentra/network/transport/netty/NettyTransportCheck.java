@@ -84,8 +84,9 @@ public final class NettyTransportCheck {
                 } catch (IOException | IllegalStateException expected) {
                     if (!outboundPreparation) throw new AssertionError(expected);
                 }
-            });
+            }, command -> Thread.ofVirtual().start(command));
             CompletableFuture<Void> closing = null;
+            CompletableFuture<Void> repeated = null;
             try {
                 check(entered.await(5, TimeUnit.SECONDS), "Shutdown test worker not entered");
                 var target = outboundPreparation ? client : server;
@@ -94,10 +95,20 @@ public final class NettyTransportCheck {
                     connection = tracked.poll(5, TimeUnit.SECONDS);
                     check(connection != null, "Shutdown test connection missing");
                 } while (connection.isOutbound() != outboundPreparation);
-                closing = CompletableFuture.runAsync(target::close);
+                closing = CompletableFuture.runAsync(target::close, command -> Thread.ofVirtual().start(command));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                 while (!connection.isClosed() && System.nanoTime() < deadline) Thread.sleep(10);
                 check(connection.isClosed(), "Shutdown did not close channel");
+                var repeatEntered = new CountDownLatch(1);
+                repeated = CompletableFuture.runAsync(() -> {
+                    repeatEntered.countDown();
+                    target.close();
+                }, command -> Thread.ofVirtual().start(command));
+                check(repeatEntered.await(5, TimeUnit.SECONDS), "Repeated close did not enter");
+                try {
+                    repeated.get(100, TimeUnit.MILLISECONDS);
+                    throw new AssertionError("Repeated close returned before worker finished");
+                } catch (TimeoutException expected) {}
                 try {
                     closing.get(5500, TimeUnit.MILLISECONDS);
                     throw new AssertionError("Transport returned while a worker was still active");
@@ -105,6 +116,7 @@ public final class NettyTransportCheck {
             } finally {
                 release.countDown();
                 if (closing != null) closing.get(10, TimeUnit.SECONDS);
+                if (repeated != null) repeated.get(10, TimeUnit.SECONDS);
                 dial.get(10, TimeUnit.SECONDS);
             }
         }
