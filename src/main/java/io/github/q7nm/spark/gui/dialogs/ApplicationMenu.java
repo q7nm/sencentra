@@ -28,7 +28,7 @@ public final class ApplicationMenu {
         });
         var model = new Menu();
         model.append("Settings", "win.settings");
-        model.append("About Vojplekto", "win.about");
+        model.append("About Sencentra", "win.about");
         var button = new MenuButton();
         button.setIconName("open-menu-symbolic");
         button.setTooltipText("Main Menu");
@@ -46,7 +46,7 @@ public final class ApplicationMenu {
 
     private static void showAbout(ApplicationWindow window) {
         var dialog = new AboutDialog();
-        dialog.setApplicationName("Vojplekto");
+        dialog.setApplicationName("Sencentra");
         dialog.setApplicationIcon(ApplicationIcon.resolve(window));
         dialog.setDeveloperName("q7nm");
         dialog.setDevelopers(new String[]{"q7nm"});

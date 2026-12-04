@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in Linux desktop registration for running Vojplekto from a source checkout."""
+"""Opt-in Linux desktop registration for running Sencentra from a source checkout."""
 
 import argparse
 import os
@@ -54,7 +54,7 @@ def main():
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
-    print(f"Registered {APP_ID} under {data}. Restart Vojplekto.")
+    print(f"Registered {APP_ID} under {data}. Restart Sencentra.")
     print("The desktop launcher starts Maven in this checkout; keep it at the same path.")
 
 

@@ -41,7 +41,7 @@ public final class SparkApplication {
 
         } catch (Exception | LinkageError exception) {
             System.err.println(ConsoleColors.red(
-                    "Vojplekto could not start: " + exception.getMessage()));
+                    "Sencentra could not start: " + exception.getMessage()));
             exception.printStackTrace();
             System.exit(1);
         }
@@ -114,7 +114,7 @@ public final class SparkApplication {
     }
 
     private static void printUsage() {
-        System.out.println(ConsoleColors.bold(ConsoleColors.cyan("Vojplekto")));
+        System.out.println(ConsoleColors.bold(ConsoleColors.cyan("Sencentra")));
         System.out.println();
         System.out.println("Usage: mvn exec:java -Dexec.args=\"[options]\"");
         System.out.println();

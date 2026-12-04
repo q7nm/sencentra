@@ -3,14 +3,14 @@
   <id>io.github.q7nm.spark-p2p</id>
   <metadata_license>FSFAP</metadata_license>
   <project_license>GPL-3.0-only</project_license>
-  <name>Vojplekto</name>
+  <name>Sencentra</name>
   <summary>Secure peer-to-peer messaging</summary>
   <developer id="io.github.q7nm">
     <name>q7nm</name>
   </developer>
   <description>
-    <p>Vojplekto is a prototype of a secure P2P messaging system with adaptive route discovery, relay nodes and encrypted end-to-end communication.</p>
-    <p>Vojplekto lets you exchange messages and files over a peer-to-peer network without relying on a central messaging server. Messages are end-to-end encrypted and can travel through intermediate nodes when a direct connection is unavailable.</p>
+    <p>Sencentra is a prototype of a secure P2P messaging system with adaptive route discovery, relay nodes and encrypted end-to-end communication.</p>
+    <p>Sencentra lets you exchange messages and files over a peer-to-peer network without relying on a central messaging server. Messages are end-to-end encrypted and can travel through intermediate nodes when a direct connection is unavailable.</p>
     <p>Features include:</p>
     <ul>
       <li>Automatic route discovery through known peers</li>
@@ -18,7 +18,7 @@
       <li>File and photo sharing with pause and resume controls</li>
       <li>Local chat history, contact management and privacy settings</li>
     </ul>
-    <p>Vojplekto is under active development and has not undergone an independent security audit.</p>
+    <p>Sencentra is under active development and has not undergone an independent security audit.</p>
   </description>
   <launchable type="desktop-id">io.github.q7nm.spark-p2p.desktop</launchable>
   <url type="homepage">https://github.com/q7nm/spark-p2p</url>

@@ -16,7 +16,7 @@ final class WindowsNotifications implements DesktopNotifications.Backend {
             g.setColor(Color.WHITE);
             g.fillPolygon(new int[]{18,8,16,12,24,17,21},new int[]{4,19,19,28,12,12,4},7);
         } finally { g.dispose(); }
-        icon=new TrayIcon(image,"Vojplekto");
+        icon=new TrayIcon(image,"Sencentra");
         icon.setImageAutoSize(true);
         tray.add(icon);
     }

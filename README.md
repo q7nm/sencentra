@@ -1,6 +1,6 @@
-# Vojplekto
+# Sencentra
 
-Vojplekto (formerly SPARK) is a peer-to-peer messaging project with authenticated nodes, route discovery and end-to-end encryption.
+Sencentra (formerly SPARK) is a peer-to-peer messaging project with authenticated nodes, route discovery and end-to-end encryption.
 
 The application has a new display name. Existing package names, launch commands, application identifiers and profile paths remain unchanged at this stage.
 

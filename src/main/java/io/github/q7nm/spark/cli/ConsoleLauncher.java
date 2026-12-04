@@ -23,8 +23,8 @@ public final class ConsoleLauncher {
             profile.startRuntime();
 
             System.out.println();
-            System.out.println(ConsoleColors.bold(ConsoleColors.cyan("Vojplekto")));
-            System.out.println(ConsoleColors.green("Vojplekto is running."));
+            System.out.println(ConsoleColors.bold(ConsoleColors.cyan("Sencentra")));
+            System.out.println(ConsoleColors.green("Sencentra is running."));
             System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
             if (runtime.getProfileName() != null) {
                 System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
@@ -58,7 +58,7 @@ public final class ConsoleLauncher {
             }
             System.out.println("Profile restored. Node ID: " + result.nodeId());
             if (result.previousProfile()!=null) System.out.println("Previous profile retained: " + result.previousProfile());
-            System.out.println("Start Vojplekto normally to use the restored profile.");
+            System.out.println("Start Sencentra normally to use the restored profile.");
         } finally {
             if (password!=null) Arrays.fill(password,'\0');
             if (confirmation!=null) Arrays.fill(confirmation,'\0');
@@ -70,7 +70,7 @@ public final class ConsoleLauncher {
             boolean networkDefaults, Integer port, String bindHost, String advertisedHost) throws Exception {
         boolean create = profile.needsCreation();
         if (create) {
-            System.out.println(ConsoleColors.yellow("No identity found. Creating a new Vojplekto vault."));
+            System.out.println(ConsoleColors.yellow("No identity found. Creating a new Sencentra vault."));
         }
         char[] password = null;
         char[] confirmation = null;

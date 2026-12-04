@@ -66,7 +66,7 @@ public final class ConsoleApplication implements AutoCloseable {
             }
         }
 
-        System.out.println(ConsoleColors.gray("Stopping Vojplekto..."));
+        System.out.println(ConsoleColors.gray("Stopping Sencentra..."));
     }
 
     private boolean execute(String line) {
@@ -1372,7 +1372,7 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("unmute <nodeId>", "Unmute notifications for a conversation");
         printCommand("history-export <nodeId> <txt|json> <path>", "Export readable unencrypted history after confirmation");
         printCommand("read <nodeId>", "Mark the whole conversation as read");
-        printCommand("quit", "Stop Vojplekto");
+        printCommand("quit", "Stop Sencentra");
     }
 
     private void printCommand(String command, String description) {

@@ -9,7 +9,7 @@
   <version>0.1.0-SNAPSHOT</version>
   <packaging>jar</packaging>
 
-  <name>Vojplekto</name>
+  <name>Sencentra</name>
   <description>Decentralized peer-to-peer messaging</description>
 
   <properties>
