@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,11 +51,7 @@ public final class ProfileExchange implements AutoCloseable {
     private final Map<String, Long> requested = new HashMap<>();
     private final ArrayDeque<Long> replies = new ArrayDeque<>();
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(32), task -> {
-                var thread = new Thread(task, "sencentra-profile-exchange");
-                thread.setDaemon(true);
-                return thread;
-            });
+            new ArrayBlockingQueue<>(32), task -> ShutdownWait.newWorker(task, "sencentra-profile-exchange"));
     private volatile boolean closed;
     private volatile io.github.q7nm.sencentra.app.privacy.PrivacyService privacy;
 

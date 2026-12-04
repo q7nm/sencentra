@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.network.transport;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.peer.Neighbor;
 import io.github.q7nm.sencentra.storage.directory.NeighborStorage;
 
@@ -21,11 +22,8 @@ public final class ReconnectService implements AutoCloseable {
     private final Predicate<Neighbor> reconnect;
     private final ConcurrentHashMap<String, Neighbor> neighbors = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Retry> retries = new ConcurrentHashMap<>();
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "sencentra-reconnect");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
+            task -> ShutdownWait.newWorker(task, "sencentra-reconnect"));
 
     private volatile boolean closed;
 

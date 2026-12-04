@@ -138,11 +138,8 @@ public final class NodeRuntime implements AutoCloseable {
     private final Set<String> connecting = ConcurrentHashMap.newKeySet();
     private final EndpointRetryCache addressRetries = new EndpointRetryCache();
     private List<String> lastAdvertisedAddresses = List.of();
-    private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "sencentra-heartbeat");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor(
+            task -> ShutdownWait.newWorker(task, "sencentra-heartbeat"));
 
     private volatile boolean closed;
     private final ShutdownWait.Once shutdown = new ShutdownWait.Once();
@@ -1176,6 +1173,7 @@ public final class NodeRuntime implements AutoCloseable {
 
     @Override
     public void close() {
+        ShutdownWait.requireExternalThread();
         if (tcpServer instanceof NettyTransport transport)
             transport.requireExternalShutdownThread();
         shutdown.run(this::closeResources);

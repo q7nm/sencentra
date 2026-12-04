@@ -5,7 +5,27 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public final class ShutdownWait {
+    private static final ThreadLocal<Boolean> CORE_WORKER = new ThreadLocal<>();
+
     private ShutdownWait() {
+    }
+
+    public static Thread newWorker(Runnable task, String name) {
+        Thread thread = new Thread(() -> {
+            CORE_WORKER.set(true);
+            try {
+                task.run();
+            } finally {
+                CORE_WORKER.remove();
+            }
+        }, name);
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    public static void requireExternalThread() {
+        if (Boolean.TRUE.equals(CORE_WORKER.get()))
+            throw new IllegalStateException("Core worker cannot perform synchronous shutdown");
     }
 
     public static final class Once {

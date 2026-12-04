@@ -34,11 +34,8 @@ public final class OfflineFileService implements AutoCloseable {
     private final FileShardReceiptCollector collector;
     private final StorageCapacityService capacity;
     private final Runnable changed;
-    private final ScheduledExecutorService workers = Executors.newScheduledThreadPool(4, task -> {
-        Thread thread = new Thread(task, "sencentra-offline-file");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService workers = Executors.newScheduledThreadPool(4,
+            task -> ShutdownWait.newWorker(task, "sencentra-offline-file"));
     private final AtomicBoolean started = new AtomicBoolean();
     private volatile boolean closed;
     private String outgoingCursor, incomingCursor, lastObjectPeer = "", lastReceiptPeer = "";
@@ -205,6 +202,7 @@ public final class OfflineFileService implements AutoCloseable {
 
     @Override
     public void close() {
+        ShutdownWait.requireExternalThread();
         closed = true;
         workers.shutdownNow();
         ShutdownWait.finish("offline file workers", ShutdownWait.executor(workers));

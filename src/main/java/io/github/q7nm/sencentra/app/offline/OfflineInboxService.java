@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.offline;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,11 +37,8 @@ public final class OfflineInboxService implements AutoCloseable {
     private final OfflineImportStorage imports;
     private final ObjectMapper mapper;
 
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "sencentra-offline-inbox");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
+            task -> ShutdownWait.newWorker(task, "sencentra-offline-inbox"));
     private final Map<String, String> cursors = new HashMap<>();
     private final Map<String, String> receiptCursors = new HashMap<>();
     private final AtomicBoolean started = new AtomicBoolean();

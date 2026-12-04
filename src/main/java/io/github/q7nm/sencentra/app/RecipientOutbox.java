@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import java.sql.SQLException;
 import java.util.Optional;
@@ -60,11 +61,8 @@ final class RecipientOutbox implements AutoCloseable {
         if (limit < 1)
             throw new IllegalArgumentException("Invalid outbox limit");
         this.limit = limit;
-        workers = Executors.newFixedThreadPool(limit, task -> {
-            Thread thread = new Thread(task, "sencentra-outbox-delivery");
-            thread.setDaemon(true);
-            return thread;
-        });
+        workers = Executors.newFixedThreadPool(limit,
+                task -> ShutdownWait.newWorker(task, "sencentra-outbox-delivery"));
     }
 
     synchronized void dispatch(Pending pending, Consumer<Message> delivery) throws SQLException {

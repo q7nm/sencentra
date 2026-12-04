@@ -104,8 +104,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             if (memberships.isEmpty())
                 throw new IOException("No multicast interface available");
             Run run = new Run(socket, List.copyOf(memberships));
-            run.reader = new Thread(() -> receive(run), "sencentra-lan-reader");
-            run.reader.setDaemon(true);
+            run.reader = ShutdownWait.newWorker(() -> receive(run), "sencentra-lan-reader");
             active = run;
             run.reader.start();
             run.worker.scheduleWithFixedDelay(() -> announce(run), 0, 10, TimeUnit.SECONDS);
@@ -402,11 +401,8 @@ public final class LanDiscoveryService implements AutoCloseable {
         final MulticastSocket socket;
         final List<Membership> memberships;
         Thread reader;
-        final ScheduledExecutorService worker = Executors.newScheduledThreadPool(2, task -> {
-            Thread thread = new Thread(task, "sencentra-lan-worker");
-            thread.setDaemon(true);
-            return thread;
-        });
+        final ScheduledExecutorService worker = Executors.newScheduledThreadPool(2,
+                task -> ShutdownWait.newWorker(task, "sencentra-lan-worker"));
         final TokenBucket incoming = new TokenBucket(128, 32);
         final Map<InetAddress, Source> sources = new HashMap<>();
         final Map<Endpoint, LanPeer> peers = new HashMap<>();

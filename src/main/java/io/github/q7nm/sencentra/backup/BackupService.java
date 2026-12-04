@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.backup;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
@@ -39,11 +40,8 @@ public final class BackupService implements AutoCloseable {
     private final String nodeId;
     private final VaultManager vault;
     private final LongSupplier clock;
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "sencentra-backup");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
+            task -> ShutdownWait.newWorker(task, "sencentra-backup"));
 
     private volatile BackupPolicy policy = BackupPolicy.defaults();
     private volatile Status status = new Status(false, 0, Error.NONE);
@@ -444,6 +442,7 @@ public final class BackupService implements AutoCloseable {
 
     @Override
     public void close() {
+        ShutdownWait.requireExternalThread();
         synchronized (submissionLock) {
             closed = true;
             worker.shutdownNow();

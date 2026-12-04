@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -19,11 +20,7 @@ final class AppEventBus implements AutoCloseable {
     private int pendingDetails;
     private long droppedDetails;
     private final ThreadPoolExecutor dispatcher = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(DETAIL_LIMIT + 16), task -> {
-                Thread thread = new Thread(task, "sencentra-events");
-                thread.setDaemon(true);
-                return thread;
-            });
+            new ArrayBlockingQueue<>(DETAIL_LIMIT + 16), task -> ShutdownWait.newWorker(task, "sencentra-events"));
 
     private volatile boolean closed;
 

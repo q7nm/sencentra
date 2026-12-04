@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 public final class ProfileAccessCheck {
     private static void check(boolean value, String message) {
@@ -40,6 +42,27 @@ public final class ProfileAccessCheck {
             return;
         }
         throw new AssertionError("Expected " + type.getSimpleName());
+    }
+
+    private static void checkWorkerShutdown(ProfileAccess profile, NodeRuntime runtime) throws Exception {
+        var result = new CompletableFuture<Boolean>();
+        Runnable unsubscribe = runtime.subscribe(event -> {
+            try {
+                reject(IllegalStateException.class, runtime::close);
+                reject(IllegalStateException.class, profile::closeRuntime);
+                reject(IllegalStateException.class, profile::close);
+                result.complete(true);
+            } catch (Exception | AssertionError failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        try {
+            runtime.setLanDiscoveryEnabled(false);
+            check(Boolean.TRUE.equals(result.get(5, TimeUnit.SECONDS)), "Core worker shutdown guard failed");
+            check(runtime.isRunning(), "Rejected worker shutdown stopped the runtime");
+        } finally {
+            unsubscribe.run();
+        }
     }
 
     private static void checkRetainedProfile() throws Exception {
@@ -107,6 +130,7 @@ public final class ProfileAccessCheck {
             check(cleared(repeated), "Duplicate runtime password not cleared");
             profile.startRuntime();
             check(running.isRunning(), "Runtime did not start after retry");
+            checkWorkerShutdown(profile, running);
             reject(IllegalStateException.class,
                     () -> profile.restore(expected.resolve("unused"), null, null, null, false));
         }

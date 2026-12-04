@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
 import io.github.q7nm.sencentra.backup.BackupRestore;
 import io.github.q7nm.sencentra.config.AppPaths;
@@ -134,7 +135,14 @@ public final class ProfileAccess implements AutoCloseable {
         FAILED_SHUTDOWNS.add(this);
     }
 
-    public synchronized void closeRuntime() {
+    public void closeRuntime() {
+        ShutdownWait.requireExternalThread();
+        synchronized (this) {
+            closeRuntimeLocked();
+        }
+    }
+
+    private void closeRuntimeLocked() {
         if (shutdownFailure != null)
             throw new IllegalStateException("Profile retained after failed shutdown", shutdownFailure);
         try {
@@ -149,14 +157,17 @@ public final class ProfileAccess implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() throws IOException {
-        if (released)
-            return;
-        closed = true;
-        closeRuntime();
-        profileLock.close();
-        released = true;
-        FAILED_SHUTDOWNS.remove(this);
+    public void close() throws IOException {
+        ShutdownWait.requireExternalThread();
+        synchronized (this) {
+            if (released)
+                return;
+            closed = true;
+            closeRuntimeLocked();
+            profileLock.close();
+            released = true;
+            FAILED_SHUTDOWNS.remove(this);
+        }
     }
 
     private void validateIdentityFiles() throws IOException {

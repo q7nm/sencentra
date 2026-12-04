@@ -1,7 +1,17 @@
 package io.github.q7nm.sencentra.app;
 
-import java.util.*;
-import java.util.concurrent.*;
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 final class BoundedTasks implements AutoCloseable {
     private final ThreadPoolExecutor executor;
@@ -10,11 +20,7 @@ final class BoundedTasks implements AutoCloseable {
 
     BoundedTasks(String name, int workers, int capacity) {
         executor = new ThreadPoolExecutor(workers, workers, 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(capacity), task -> {
-                    Thread thread = new Thread(task, name);
-                    thread.setDaemon(true);
-                    return thread;
-                });
+                new ArrayBlockingQueue<>(capacity), task -> ShutdownWait.newWorker(task, name));
     }
 
     synchronized <T> CompletableFuture<T> submit(Callable<T> action) {

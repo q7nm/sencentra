@@ -24,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -44,20 +45,14 @@ public final class ChatService implements AutoCloseable {
     private final TypingService typingService;
     private final Function<String, CompletableFuture<Boolean>> directConnectionAttempt;
 
-    private final ScheduledExecutorService outbox = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "sencentra-outbox");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService outbox = Executors.newSingleThreadScheduledExecutor(
+            task -> ShutdownWait.newWorker(task, "sencentra-outbox"));
     private final RecipientOutbox outboxDeliveries = new RecipientOutbox(8);
     private final AtomicBoolean started = new AtomicBoolean();
     private final BoundedTasks mutations = new BoundedTasks("sencentra-chat-mutations", 1, 32);
     private volatile boolean closed;
-    private final java.util.concurrent.ExecutorService historyWorker = Executors.newSingleThreadExecutor(task -> {
-        Thread thread = new Thread(task, "sencentra-history-search");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ExecutorService historyWorker = Executors.newSingleThreadExecutor(
+            task -> ShutdownWait.newWorker(task, "sencentra-history-search"));
     private final Object historyLock = new Object();
     private CompletableFuture<?> historyPending;
 

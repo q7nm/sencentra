@@ -32,11 +32,8 @@ public final class FileTransferService implements AutoCloseable {
     private final ContactStorage contacts;
     private final MessagingService messaging;
     private final Runnable changed;
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "sencentra-file-offers");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
+            task -> ShutdownWait.newWorker(task, "sencentra-file-offers"));
     private final AtomicBoolean started = new AtomicBoolean();
     private volatile boolean closed;
     private int scanOffset;
@@ -365,6 +362,7 @@ public final class FileTransferService implements AutoCloseable {
 
     @Override
     public void close() {
+        ShutdownWait.requireExternalThread();
         stop();
         ShutdownWait.finish("file offer worker", ShutdownWait.executor(worker));
         synchronized (this) {

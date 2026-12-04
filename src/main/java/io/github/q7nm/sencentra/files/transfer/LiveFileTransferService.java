@@ -81,17 +81,11 @@ public final class LiveFileTransferService implements AutoCloseable {
     private final Map<String, Search> searches = new HashMap<>();
     private final ConcurrentHashMap<String, Long> offlineUntil = new ConcurrentHashMap<>();
     private final FileAttemptTracker attempts = new FileAttemptTracker();
-    private final ScheduledExecutorService sender = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "sencentra-file-send");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService sender = Executors.newSingleThreadScheduledExecutor(
+            task -> ShutdownWait.newWorker(task, "sencentra-file-send"));
     private final ThreadPoolExecutor receiver = new ThreadPoolExecutor(1, 1, 0,
-            TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16), task -> {
-                Thread thread = new Thread(task, "sencentra-file-receive");
-                thread.setDaemon(true);
-                return thread;
-            });
+            TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16),
+                    task -> ShutdownWait.newWorker(task, "sencentra-file-receive"));
 
     public LiveFileTransferService(String localId, FileSpool spool, FileProgressStorage progress,
             MessagingService messaging, FileRouteService routes, DataRoutingService routing,
@@ -545,6 +539,7 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     @Override
     public void close() {
+        ShutdownWait.requireExternalThread();
         closed = true;
         sender.shutdownNow();
         receiver.shutdownNow();

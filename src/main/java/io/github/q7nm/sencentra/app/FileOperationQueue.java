@@ -36,8 +36,7 @@ final class FileOperationQueue implements AutoCloseable {
         this.changed = Objects.requireNonNull(changed);
         executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(CAPACITY), task -> {
-                    Thread thread = new Thread(task, threadName);
-                    thread.setDaemon(true);
+                    Thread thread = ShutdownWait.newWorker(task, threadName);
                     workerThread = thread;
                     return thread;
                 });
