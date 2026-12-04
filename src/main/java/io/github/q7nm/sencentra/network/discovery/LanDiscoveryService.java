@@ -157,7 +157,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             run.socket.close();
             run.worker.shutdownNow();
             retired.add(run);
-            retired.removeIf(run -> Objects.requireNonNull(run).terminated());
+            retired.removeIf(previous -> Objects.requireNonNull(previous).terminated());
             changed.run();
         }
     }

@@ -98,14 +98,14 @@ public final class NettyTransportCheck {
             CompletableFuture<Void> repeated = null;
             try {
                 check(entered.await(5, TimeUnit.SECONDS), "Shutdown test worker not entered");
-                var target = outboundPreparation ? client : server;
+                Runnable closeTarget = outboundPreparation ? client::close : server::close;
                 PeerConnection connection;
                 do {
                     connection = tracked.poll(5, TimeUnit.SECONDS);
                     if (connection == null)
                         throw new AssertionError("Shutdown test connection missing");
                 } while (connection.isOutbound() != outboundPreparation);
-                closing = CompletableFuture.runAsync(target::close, command -> Thread.ofVirtual().start(command));
+                closing = CompletableFuture.runAsync(closeTarget, command -> Thread.ofVirtual().start(command));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                 while (!connection.isClosed() && System.nanoTime() < deadline)
                     Thread.sleep(10);
@@ -113,7 +113,7 @@ public final class NettyTransportCheck {
                 var repeatEntered = new CountDownLatch(1);
                 repeated = CompletableFuture.runAsync(() -> {
                     repeatEntered.countDown();
-                    target.close();
+                    closeTarget.run();
                 }, command -> Thread.ofVirtual().start(command));
                 check(repeatEntered.await(5, TimeUnit.SECONDS), "Repeated close did not enter");
                 try {
