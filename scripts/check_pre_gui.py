@@ -92,8 +92,6 @@ class Node:
         if self.node_id is not None and node_id != self.node_id:
             raise AssertionError("Identity changed after restart")
         self.node_id = node_id
-        assert "[sencentra] TCP transport: Netty" in self.log.read_text(encoding="utf-8"), (
-            self.name + " did not start with Netty")
         self.command("lan off")
         wait(self.name + " LAN disabled", lambda: self.scalar(
             "SELECT setting_value FROM settings WHERE setting_key='lan_discovery_enabled'") == "false")

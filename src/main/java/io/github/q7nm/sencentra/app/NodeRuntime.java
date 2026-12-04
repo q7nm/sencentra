@@ -428,7 +428,6 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         tcpServer.start();
-        System.out.println("[sencentra] TCP transport: Netty");
         if (lanEnabled) {
             try {
                 lanDiscovery.start();
