@@ -1,6 +1,5 @@
 package io.github.q7nm.sencentra.messaging;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
@@ -19,34 +18,22 @@ import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.peer.PeerInfo;
-import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
-import io.github.q7nm.sencentra.protocol.payload.messaging.DeliveryAckPayload;
 import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.security.session.EncryptionService;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
 import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
-import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.security.session.SessionKeys;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.MessageDigest;
-import java.security.PublicKey;
-import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Collections;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -58,17 +45,12 @@ import java.util.Objects;
 public class MessagingService {
 
     private final NodeIdentity identity;
-    private final E2ESessionAccess sessionAccess;
-    private final DataRoutingService dataRoutingService;
-    private final PeerStorage peerStorage;
     private final MessageStorage messageStorage;
-    private final EncryptionService encryptionService;
     private final HistoryEncryptionService historyEncryptionService;
-    private final MessageSignatureService signatureService;
-    private final ObjectMapper objectMapper;
     private final ConversationHistory conversationHistory;
     private final FileMessaging fileMessaging;
     private final MessagingPrivacy messagingPrivacy;
+    private final MessageTransport messageTransport;
 
     private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
@@ -93,10 +75,6 @@ public class MessagingService {
     };
     private volatile Consumer<ReceivedFileOffer> incomingFileHandler = file -> {
     };
-    private volatile Consumer<ReceivedMessage> messageHandler = message -> {
-    };
-    private volatile Consumer<String> deliveryHandler = messageId -> {
-    };
 
     public MessagingService(
             NodeIdentity identity,
@@ -118,19 +96,16 @@ public class MessagingService {
         }
 
         this.identity = identity;
-        this.sessionAccess = sessionAccess;
-        this.dataRoutingService = dataRoutingService;
-        this.peerStorage = peerStorage;
         this.messageStorage = messageStorage;
-        this.encryptionService = encryptionService;
         this.historyEncryptionService = historyEncryptionService;
-        this.signatureService = signatureService;
-        this.objectMapper = objectMapper;
         this.conversationHistory = new ConversationHistory(identity, messageStorage, historyEncryptionService);
         this.fileMessaging = new FileMessaging(identity, messageStorage, historyEncryptionService, conversationHistory,
                 this::notifyConversationsChanged, this::notifyFileOffersChanged);
         this.messagingPrivacy = new MessagingPrivacy(identity, messageStorage, historyEncryptionService,
                 this::notifyConversationsChanged);
+        this.messageTransport = new MessageTransport(identity, sessionAccess, dataRoutingService, peerStorage,
+                messageStorage, encryptionService, historyEncryptionService, signatureService, objectMapper,
+                fileMessaging, this);
     }
 
     public Runnable subscribeConversations(Runnable listener) {
@@ -149,19 +124,11 @@ public class MessagingService {
     }
 
     public void setMessageHandler(Consumer<ReceivedMessage> handler) {
-        if (handler == null) {
-            throw new IllegalArgumentException("Message handler must not be null");
-        }
-
-        this.messageHandler = handler;
+        messageTransport.setMessageHandler(handler);
     }
 
     public void setDeliveryHandler(Consumer<String> handler) {
-        if (handler == null) {
-            throw new IllegalArgumentException("Delivery handler must not be null");
-        }
-
-        this.deliveryHandler = handler;
+        messageTransport.setDeliveryHandler(handler);
     }
 
     public void setIncomingFileHandler(Consumer<ReceivedFileOffer> handler) {
@@ -401,7 +368,7 @@ public class MessagingService {
         }
     }
 
-    private synchronized boolean importContent(Message received, MessageContent content, byte[] plaintext)
+    synchronized boolean importContent(Message received, MessageContent content, byte[] plaintext)
             throws Exception {
         if (content != null && (!content.isControl() || content.isEdit()))
             messagingPrivacy.requireIncoming(received.sourceId());
@@ -491,253 +458,16 @@ public class MessagingService {
     }
 
     public void sendQueuedMessage(Message message) throws Exception {
-        if (!allowPendingSend(message))
-            return;
-        if (!identity.nodeId().equals(message.sourceId())
-                || !("QUEUED".equals(message.status()) || "SENT".equals(message.status()))) {
-            throw new IllegalArgumentException("Message is not pending");
-        }
-
-        SessionKeys keys = sessionAccess.findSession(message.destinationId())
-                .orElseThrow(() -> new IllegalStateException("No secure session"));
-        byte[] localPayload = message.localPayload();
-        byte[] plaintext = null;
-        byte[] encryptedPayload;
-
-        try {
-            plaintext = historyEncryptionService.decrypt(localPayload,
-                    message.messageId(), message.sourceId(), message.destinationId());
-            if (!message.control())
-                MessageContent.normalizeStoredForward(plaintext);
-            encryptedPayload = encryptionService.encrypt(keys,
-                    message.messageId(), message.sourceId(), message.destinationId(), plaintext);
-        } finally {
-            if (plaintext != null)
-                Arrays.fill(plaintext, (byte) 0);
-            if (localPayload != null)
-                Arrays.fill(localPayload, (byte) 0);
-        }
-
-        byte[] signature = signatureService.sign(
-                identity.keyPair().getPrivate(), message.messageId(),
-                message.sourceId(), message.destinationId(), encryptedPayload);
-
-        DataPayload payload = new DataPayload(message.messageId(), encryptedPayload, signature);
-        Packet packet = new Packet(PacketType.DATA, message.sourceId(),
-                message.destinationId(), message.messageId(), 0, List.of(), 0,
-                objectMapper.valueToTree(payload));
-
-        if (allowPendingSend(message) && messageStorage.recordTransmission(message.messageId(), encryptedPayload,
-                System.currentTimeMillis() + 30_000)) {
-            dataRoutingService.sendRoutedPacket(packet);
-            if (messageStorage.markSent(message.messageId())) {
-                notifyConversationsChanged();
-            }
-        }
+        messageTransport.sendQueuedMessage(message);
     }
 
     public void handleDelivered(Packet packet) {
-        try {
-            if (packet == null) {
-                throw new IllegalArgumentException("Packet must not be null");
-            }
-
-            switch (packet.type()) {
-                case DATA -> receiveMessage(packet);
-                case DELIVERY_ACK -> receiveDeliveryAck(packet);
-                default -> throw new IllegalArgumentException(
-                        "Unsupported messaging packet: " + packet.type());
-            }
-        } catch (Exception exception) {
-            throw new IllegalStateException("Message processing failed", exception);
-        }
-    }
-
-    private void receiveMessage(Packet packet) throws Exception {
-        validateDestination(packet);
-
-        DataPayload payload = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                DataPayload.class);
-
-        if (!packet.requestId().equals(payload.messageId())) {
-            throw new GeneralSecurityException("Message ID mismatch");
-        }
-
-        PublicKey senderPublicKey = findPeerPublicKey(packet.sourceId());
-
-        boolean validSignature = signatureService.verify(
-                senderPublicKey,
-                payload.messageId(),
-                packet.sourceId(),
-                identity.nodeId(),
-                payload.encryptedPayload(),
-                payload.signature());
-
-        if (!validSignature) {
-            throw new GeneralSecurityException("Invalid message signature");
-        }
-
-        var existing = messageStorage.findMessageById(payload.messageId());
-        if (existing.isPresent()) {
-            verifyDuplicate(existing.get(), packet);
-            sendDeliveryAck(packet, payload.messageId());
-            return;
-        }
-
-        SessionKeys keys = sessionAccess.findSession(packet.sourceId())
-                .orElseThrow(() -> new GeneralSecurityException(
-                        "No secure session for message sender"));
-
-        byte[] plaintext = encryptionService.decrypt(
-                keys,
-                payload.messageId(),
-                packet.sourceId(),
-                identity.nodeId(),
-                payload.encryptedPayload());
-
-        long receivedAt = System.currentTimeMillis();
-
-        try {
-            var content = FileControl.matches(plaintext) ? null
-                    : MessageContent.decode(plaintext).validateFor(payload.messageId());
-            boolean control = content == null || content.isControl();
-            byte[] localPayload = historyEncryptionService.encrypt(
-                    plaintext,
-                    payload.messageId(),
-                    packet.sourceId(),
-                    identity.nodeId());
-
-            boolean newMessage;
-
-            try {
-                var received = new Message(payload.messageId(), packet.sourceId(),
-                        identity.nodeId(), payload.encryptedPayload(), localPayload,
-                        receivedAt, "RECEIVED", !control, control);
-                newMessage = importContent(received, content, plaintext);
-            } finally {
-                Arrays.fill(localPayload, (byte) 0);
-            }
-
-            if (newMessage) {
-                notifyConversationsChanged();
-                if (content != null && !control)
-                    try {
-                        messageHandler.accept(new ReceivedMessage(
-                                payload.messageId(), packet.sourceId(), content.text(), receivedAt,
-                                content.replyToMessageId()));
-                    } catch (RuntimeException exception) {
-                        System.err.println("[sencentra] Message listener failed: " + exception.getMessage());
-                    }
-            } else {
-                verifyDuplicate(messageStorage.findMessageById(payload.messageId())
-                        .orElseThrow(), packet);
-            }
-        } finally {
-            Arrays.fill(plaintext, (byte) 0);
-        }
-
-        sendDeliveryAck(packet, payload.messageId());
+        messageTransport.handleDelivered(packet);
     }
 
     public void importOfflineMessage(OfflineEncryptionService.Envelope envelope,
             OfflineEncryptionService offlineEncryption) throws Exception {
-        Objects.requireNonNull(envelope);
-        byte[] plaintext = offlineEncryption.decrypt(envelope);
-        try {
-            saveOfflineMessage(envelope, plaintext);
-        } finally {
-            Arrays.fill(plaintext, (byte) 0);
-        }
-    }
-
-    private void saveOfflineMessage(OfflineEncryptionService.Envelope envelope,
-            byte[] plaintext) throws Exception {
-        if (!identity.nodeId().equals(envelope.destinationId())
-                || identity.nodeId().equals(envelope.sourceId())
-                || plaintext == null || plaintext.length == 0
-                || plaintext.length > OfflineEncryptionService.MAX_PLAINTEXT_BYTES) {
-            throw new GeneralSecurityException("Invalid offline message");
-        }
-
-        var content = FileControl.matches(plaintext) ? null
-                : MessageContent.decode(plaintext).validateFor(envelope.messageId());
-        boolean control = content == null || content.isControl();
-
-        var existing = messageStorage.findMessageById(envelope.messageId());
-        if (existing.isPresent()) {
-            verifyOfflineDuplicate(existing.get(), envelope, plaintext);
-            return;
-        }
-
-        var peer = peerStorage.findPeerById(envelope.sourceId());
-        if (peer.isPresent() && !Arrays.equals(peer.get().publicKey(), envelope.senderIdentityKey())) {
-            throw new GeneralSecurityException("Offline sender identity mismatch");
-        }
-        if (peer.isEmpty() && peerStorage.countPeers() < NetworkLimits.MAX_GOSSIP_PEERS) {
-            peerStorage.rememberAuthenticatedPeer(envelope.sourceId(), envelope.senderIdentityKey());
-        }
-
-        long receivedAt = System.currentTimeMillis();
-        byte[] localPayload = historyEncryptionService.encrypt(plaintext, envelope.messageId(),
-                envelope.sourceId(), identity.nodeId());
-        boolean inserted;
-        try {
-            var received = new Message(envelope.messageId(), envelope.sourceId(), identity.nodeId(),
-                    envelope.ciphertext(), localPayload, receivedAt, "RECEIVED",
-                    !control, control);
-            inserted = importContent(received, content, plaintext);
-        } finally {
-            Arrays.fill(localPayload, (byte) 0);
-        }
-
-        if (!inserted) {
-            verifyOfflineDuplicate(messageStorage.findMessageById(envelope.messageId())
-                    .orElseThrow(), envelope, plaintext);
-            return;
-        }
-
-        notifyConversationsChanged();
-        if (content == null || control)
-            return;
-        try {
-            messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
-                    content.text(), receivedAt, content.replyToMessageId()));
-        } catch (RuntimeException exception) {
-            System.err.println("[sencentra] Message listener failed: " + exception.getMessage());
-        }
-    }
-
-    private void verifyOfflineDuplicate(Message stored, OfflineEncryptionService.Envelope envelope,
-            byte[] plaintext) throws Exception {
-        if (!("RECEIVED".equals(stored.status()) || stored.deleted()) || !envelope.sourceId().equals(stored.sourceId())
-                || !identity.nodeId().equals(stored.destinationId())) {
-            throw new GeneralSecurityException("Offline message ID collision");
-        }
-        if (stored.deleted() || (stored.fileOffer() && stored.localPayload() == null))
-            return;
-        byte[] localPayload = stored.localPayload();
-        byte[] original = null;
-        try {
-            original = historyEncryptionService.decrypt(localPayload, stored.messageId(),
-                    stored.sourceId(), stored.destinationId());
-            if (!MessageDigest.isEqual(original, plaintext)) {
-                throw new GeneralSecurityException("Conflicting offline message content");
-            }
-        } finally {
-            if (original != null)
-                Arrays.fill(original, (byte) 0);
-            if (localPayload != null)
-                Arrays.fill(localPayload, (byte) 0);
-        }
-    }
-
-    private void verifyDuplicate(Message stored, Packet packet) throws GeneralSecurityException {
-        if (!("RECEIVED".equals(stored.status()) || stored.deleted())
-                || !packet.sourceId().equals(stored.sourceId())
-                || !identity.nodeId().equals(stored.destinationId())) {
-            throw new GeneralSecurityException("Message ID collision");
-        }
+        messageTransport.importOfflineMessage(envelope, offlineEncryption);
     }
 
     public HistoryExport.Result exportHistory(String peerId, Path destination,
@@ -872,145 +602,7 @@ public class MessagingService {
 
     public void acceptOfflineReceipt(OfflineReceipt receipt, String authenticatedRelayId)
             throws Exception {
-        if (!identity.nodeId().equals(receipt.senderId())
-                || !authenticatedRelayId.equals(receipt.relayId())) {
-            throw new GeneralSecurityException("Offline receipt identity mismatch");
-        }
-        receipt.verify();
-        var stored = messageStorage.findMessageById(receipt.messageId());
-        if (stored.isEmpty())
-            return;
-        if (!identity.nodeId().equals(stored.get().sourceId())
-                || !receipt.recipientId().equals(stored.get().destinationId())) {
-            throw new GeneralSecurityException("Receipt does not match original message");
-        }
-        if (messageStorage.markOfflineDelivered(receipt.messageId(), identity.nodeId(),
-                receipt.recipientId(), receipt.relayId(), receipt.reservationId())) {
-            fileMessaging.wakeAfterResumeReceipt(stored.get());
-            notifyConversationsChanged();
-            if (!stored.get().control())
-                try {
-                    deliveryHandler.accept(receipt.messageId());
-                } catch (RuntimeException exception) {
-                    System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
-                }
-        }
-    }
-
-    private void receiveDeliveryAck(Packet packet) throws Exception {
-        validateDestination(packet);
-
-        DeliveryAckPayload payload = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                DeliveryAckPayload.class);
-
-        if (!packet.requestId().equals(payload.messageId())) {
-            throw new GeneralSecurityException("Delivery acknowledgement ID mismatch");
-        }
-
-        PublicKey peerPublicKey = findPeerPublicKey(packet.sourceId());
-
-        boolean validSignature = signatureService.verifyDeliveryAck(
-                peerPublicKey,
-                payload.messageId(),
-                packet.sourceId(),
-                identity.nodeId(),
-                payload.signature());
-
-        if (!validSignature) {
-            throw new GeneralSecurityException(
-                    "Invalid delivery acknowledgement signature");
-        }
-
-        Message storedMessage = messageStorage.findMessageById(payload.messageId())
-                .orElseThrow(() -> new IllegalStateException(
-                        "Acknowledged message was not found"));
-
-        if (!identity.nodeId().equals(storedMessage.sourceId())
-                || !packet.sourceId().equals(storedMessage.destinationId())) {
-            throw new GeneralSecurityException(
-                    "Delivery acknowledgement does not match the message");
-        }
-
-        if (messageStorage.markDelivered(payload.messageId())) {
-            fileMessaging.wakeAfterResumeReceipt(storedMessage);
-            notifyConversationsChanged();
-            if (!storedMessage.control())
-                try {
-                    deliveryHandler.accept(payload.messageId());
-                } catch (RuntimeException exception) {
-                    System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
-                }
-        }
-    }
-
-    private void sendDeliveryAck(Packet request, String messageId) throws Exception {
-        byte[] signature = signatureService.signDeliveryAck(
-                identity.keyPair().getPrivate(),
-                messageId,
-                identity.nodeId(),
-                request.sourceId());
-
-        DeliveryAckPayload payload = new DeliveryAckPayload(
-                messageId,
-                signature);
-
-        Packet acknowledgement = new Packet(
-                PacketType.DELIVERY_ACK,
-                identity.nodeId(),
-                request.sourceId(),
-                messageId,
-                0,
-                List.of(),
-                0,
-                objectMapper.valueToTree(payload));
-
-        List<String> reversePath = new ArrayList<>(request.path());
-        Collections.reverse(reversePath);
-
-        dataRoutingService.sendAlongPath(acknowledgement, reversePath);
-    }
-
-    private PublicKey findPeerPublicKey(String peerId)
-            throws SQLException, GeneralSecurityException {
-
-        PeerInfo peer = peerStorage.findPeerById(peerId)
-                .orElseThrow(() -> new GeneralSecurityException(
-                        "Unknown message sender: " + peerId));
-
-        byte[] publicKeyBytes = peer.publicKey();
-
-        byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(publicKeyBytes);
-
-        String calculatedNodeId = HexFormat.of().formatHex(hash);
-
-        if (!calculatedNodeId.equals(peerId)) {
-            throw new GeneralSecurityException(
-                    "Stored public key does not match peer ID");
-        }
-
-        return KeyFactory.getInstance("Ed25519").generatePublic(
-                new X509EncodedKeySpec(publicKeyBytes));
-    }
-
-    private void validateDestination(Packet packet)
-            throws GeneralSecurityException {
-
-        if (!identity.nodeId().equals(packet.destinationId())) {
-            throw new GeneralSecurityException(
-                    "Packet is addressed to another node");
-        }
-
-        if (packet.sourceId() == null || packet.sourceId().isBlank()
-                || packet.requestId() == null || packet.requestId().isBlank()
-                || packet.payload() == null || packet.payload().isNull()) {
-            throw new IllegalArgumentException("Invalid messaging packet");
-        }
-
-        if (packet.sourceId().equals(identity.nodeId())) {
-            throw new GeneralSecurityException("Message source cannot be local node");
-        }
+        messageTransport.acceptOfflineReceipt(receipt, authenticatedRelayId);
     }
 
     @FunctionalInterface
