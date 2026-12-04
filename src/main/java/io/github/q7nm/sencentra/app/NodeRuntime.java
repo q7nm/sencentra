@@ -93,7 +93,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final io.github.q7nm.sencentra.backup.BackupService backupService;
     private final NetworkStatistics statistics = new NetworkStatistics();
     private final AppEventBus events = new AppEventBus();
-    private final BoundedTasks connectionTasks=new BoundedTasks("spark-direct-connect",4,32);
+    private final BoundedTasks connectionTasks=new BoundedTasks("sencentra-direct-connect",4,32);
     private final String advertisedHost;
     private final InetAddress bindAddress;
     private final PeerStorage peerStorage;
@@ -140,7 +140,7 @@ public final class NodeRuntime implements AutoCloseable {
     private List<String> lastAdvertisedAddresses = List.of();
     private final ScheduledExecutorService heartbeat =
             Executors.newSingleThreadScheduledExecutor(task -> {
-                Thread thread = new Thread(task, "spark-heartbeat");
+                Thread thread = new Thread(task, "sencentra-heartbeat");
                 thread.setDaemon(true);
                 return thread;
             });
@@ -427,12 +427,12 @@ public final class NodeRuntime implements AutoCloseable {
         }
 
         tcpServer.start();
-        System.out.println("[spark] TCP transport: Netty");
+        System.out.println("[sencentra] TCP transport: Netty");
         if (lanEnabled) {
             try {
                 lanDiscovery.start();
             } catch (IOException | RuntimeException exception) {
-                System.err.println("[spark] LAN discovery unavailable: " + exception.getMessage());
+                System.err.println("[sencentra] LAN discovery unavailable: " + exception.getMessage());
             }
         }
         reconnectService.start();
@@ -444,7 +444,7 @@ public final class NodeRuntime implements AutoCloseable {
             try {
                 relayStorage.cleanupExpired();
             } catch (SQLException exception) {
-                System.err.println("[spark] Relay storage cleanup failed");
+                System.err.println("[sencentra] Relay storage cleanup failed");
             }
             packetDispatcher.pingPeers();
         }, 15, 15, TimeUnit.SECONDS);
@@ -471,7 +471,7 @@ public final class NodeRuntime implements AutoCloseable {
                 lastAdvertisedAddresses = current;
             }
         } catch (Exception exception) {
-            System.err.println("[spark] Address refresh failed: " + exception.getClass().getSimpleName());
+            System.err.println("[sencentra] Address refresh failed: " + exception.getClass().getSimpleName());
         }
         packetDispatcher.flushPeerUpdates();
     }
@@ -512,7 +512,7 @@ public final class NodeRuntime implements AutoCloseable {
                         reconnectService.remember(new Neighbor(peerId, host, port));
                         events.publish(new AppEvent.NetworkChanged());
                     } catch (SQLException exception) {
-                        System.err.println("[spark] Cannot save neighbor: " + exception.getMessage());
+                        System.err.println("[sencentra] Cannot save neighbor: " + exception.getMessage());
                     }
                 }), 5000);
     }
@@ -989,7 +989,7 @@ public final class NodeRuntime implements AutoCloseable {
                             reconnectService.refresh(restoring, address.host(), address.port());
                             events.publish(new AppEvent.NetworkChanged());
                         } catch (SQLException exception) {
-                            System.err.println("[spark] Cannot update neighbor: " + exception.getMessage());
+                            System.err.println("[sencentra] Cannot update neighbor: " + exception.getMessage());
                         }
                     }
                 };
@@ -1083,7 +1083,7 @@ public final class NodeRuntime implements AutoCloseable {
             peerStorage.updateAddressLastSuccessful(nodeId, address.host(),
                     address.port(), System.currentTimeMillis());
         } catch (SQLException exception) {
-            System.err.println("[spark] Cannot update peer address: " + exception.getMessage());
+            System.err.println("[sencentra] Cannot update peer address: " + exception.getMessage());
         }
     }
 
@@ -1112,7 +1112,7 @@ public final class NodeRuntime implements AutoCloseable {
         if (!closed) {
             String message = error.getMessage();
 
-            System.err.println("[spark] Network error: "
+            System.err.println("[sencentra] Network error: "
                     + (message == null ? error.getClass().getSimpleName() : message));
         }
     }

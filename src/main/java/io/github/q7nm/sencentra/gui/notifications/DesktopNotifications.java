@@ -19,7 +19,7 @@ public final class DesktopNotifications implements AutoCloseable {
     private final NodeRuntime runtime;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(16),task -> {
-                Thread thread=new Thread(task,"spark-desktop-notifications");
+                Thread thread=new Thread(task,"sencentra-desktop-notifications");
                 thread.setDaemon(true);
                 return thread;
             });
@@ -76,7 +76,7 @@ public final class DesktopNotifications implements AutoCloseable {
                             && policy.preferences().enabled() && !policy.mutedPeers().contains(notice.peerId()))sound.play(os);
                 } catch(Throwable error) {
                     if(error instanceof VirtualMachineError fatal)throw fatal;
-                    if(!reported){reported=true;System.err.println("[spark] Desktop notification unavailable");}
+                    if(!reported){reported=true;System.err.println("[sencentra] Desktop notification unavailable");}
                 } finally {
                     if(avatar!=null)Arrays.fill(avatar,(byte)0);
                     if(original!=null)Arrays.fill(original,(byte)0);

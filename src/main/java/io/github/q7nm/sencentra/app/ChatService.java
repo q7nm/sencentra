@@ -45,17 +45,17 @@ public final class ChatService implements AutoCloseable {
     private final Function<String, CompletableFuture<Boolean>> directConnectionAttempt;
 
     private final ScheduledExecutorService outbox = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "spark-outbox");
+        Thread thread = new Thread(task, "sencentra-outbox");
         thread.setDaemon(true);
         return thread;
     });
     private final RecipientOutbox outboxDeliveries = new RecipientOutbox(8);
     private final AtomicBoolean started = new AtomicBoolean();
-    private final BoundedTasks mutations=new BoundedTasks("spark-chat-mutations",1,32);
+    private final BoundedTasks mutations=new BoundedTasks("sencentra-chat-mutations",1,32);
     private volatile boolean closed;
     private final java.util.concurrent.ExecutorService historyWorker =
             Executors.newSingleThreadExecutor(task -> {
-                Thread thread = new Thread(task,"spark-history-search");
+                Thread thread = new Thread(task,"sencentra-history-search");
                 thread.setDaemon(true);
                 return thread;
             });
@@ -241,7 +241,7 @@ public final class ChatService implements AutoCloseable {
             try {
                 messagingService.queuePendingReadReceipt();
             } catch (Exception exception) {
-                System.err.println("[spark] Read receipt queue deferred: " + exception.getClass().getSimpleName());
+                System.err.println("[sencentra] Read receipt queue deferred: " + exception.getClass().getSimpleName());
             }
             var connected=routeDiscoveryService.connectedPeerIds();
             outboxDeliveries.refreshReachability(connected,routingTable.reachableDestinations(connected),
@@ -250,7 +250,7 @@ public final class ChatService implements AutoCloseable {
                     excluded -> messagingService.findNextPending(System.currentTimeMillis(), excluded),
                     this::deliverPending);
         } catch (Exception exception) {
-            if (!closed) System.err.println("[spark] Outbox dispatch error: " + exception.getMessage());
+            if (!closed) System.err.println("[sencentra] Outbox dispatch error: " + exception.getMessage());
         }
     }
 
@@ -282,7 +282,7 @@ public final class ChatService implements AutoCloseable {
                         && cause.getCause() != cause; depth++) {
                     cause = cause.getCause();
                 }
-                System.err.println("[spark] Outbox direct attempt failed for "
+                System.err.println("[sencentra] Outbox direct attempt failed for "
                         + message.destinationId() + ": " + cause.getClass().getSimpleName()
                         + (cause.getMessage() == null ? "" : ": " + cause.getMessage()));
                 Message pending=message;
@@ -301,10 +301,10 @@ public final class ChatService implements AutoCloseable {
                     messagingService.deferAttempt(message.messageId(),
                             System.currentTimeMillis() + 15_000);
                 } catch (Exception storageError) {
-                    System.err.println("[spark] Outbox storage error: " + storageError.getMessage());
+                    System.err.println("[sencentra] Outbox storage error: " + storageError.getMessage());
                 }
             } else if (!closed) {
-                System.err.println("[spark] Outbox error: " + exception.getMessage());
+                System.err.println("[sencentra] Outbox error: " + exception.getMessage());
             }
         }
     }

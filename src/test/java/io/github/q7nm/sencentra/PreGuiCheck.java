@@ -37,7 +37,7 @@ import java.util.*;
 public final class PreGuiCheck {
 
     public static void main(String[] args) throws Exception {
-        Path directory = Files.createTempDirectory("spark-audit-");
+        Path directory = Files.createTempDirectory("sencentra-audit-");
         try {
             NodeIdentity sender = identity();
             NodeIdentity recipient = identity();
@@ -318,15 +318,15 @@ public final class PreGuiCheck {
             reject(IOException.class, () -> codec.read(new ByteArrayInputStream(new byte[]{0,0,0,0})));
             reject(IOException.class, () -> codec.read(new ByteArrayInputStream(new byte[]{0,0,0,4,'n','u','l','l'})));
             var mapper = new ObjectMapper();
-            byte[] json = "\"spark\"".getBytes(StandardCharsets.UTF_8);
-            check("spark".equals(JsonDecoding.read(mapper,json,String.class)), "JSON value round trip");
-            check("spark".equals(JsonDecoding.tree(mapper,mapper.readTree(json),String.class)), "JSON tree round trip");
+            byte[] json = "\"sencentra\"".getBytes(StandardCharsets.UTF_8);
+            check("sencentra".equals(JsonDecoding.read(mapper,json,String.class)), "JSON value round trip");
+            check("sencentra".equals(JsonDecoding.tree(mapper,mapper.readTree(json),String.class)), "JSON tree round trip");
             reject(IOException.class, () -> JsonDecoding.read(mapper,"null".getBytes(StandardCharsets.UTF_8),String.class));
             reject(IllegalArgumentException.class, () -> JsonDecoding.tree(mapper,mapper.getNodeFactory().nullNode(),String.class));
             reject(IOException.class, () -> codec.read(new ByteArrayInputStream(bytes.toByteArray()), size -> false));
             var bucket = new TokenBucket(4, 0.000001);
             check(bucket.tryConsume(4) && !bucket.tryConsume(1), "rate limit bypass");
-            System.out.println("SPARK component checks passed");
+            System.out.println("Sencentra component checks passed");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);

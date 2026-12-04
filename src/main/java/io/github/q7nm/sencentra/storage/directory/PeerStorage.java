@@ -122,13 +122,13 @@ public class PeerStorage {
         String sql="SELECT "+id+" AS id,p.display_name,c.nickname,c.node_id IS NOT NULL AS saved,"
                 +"p.node_id IS NOT NULL AS discovered,c.manual_host,c.manual_port FROM "+source
                 +" WHERE "+id+"<>? "+(saved?"":"AND c.node_id IS NULL ")
-                +"AND (?='' OR instr(spark_fold("+id+"),?)>0 OR instr(spark_fold(p.display_name),?)>0"
-                +" OR instr(spark_fold(c.nickname),?)>0)"
-                +" ORDER BY spark_fold(COALESCE(NULLIF(trim(c.nickname),''),NULLIF(trim(p.display_name),''),"+id+")),"
+                +"AND (?='' OR instr(sencentra_fold("+id+"),?)>0 OR instr(sencentra_fold(p.display_name),?)>0"
+                +" OR instr(sencentra_fold(c.nickname),?)>0)"
+                +" ORDER BY sencentra_fold(COALESCE(NULLIF(trim(c.nickname),''),NULLIF(trim(p.display_name),''),"+id+")),"
                 +id+" LIMIT ? OFFSET ?";
         var entries=new ArrayList<DirectoryEntry>();
         try(var connection=databaseManager.getConnection()) {
-            Function.create(connection,"spark_fold",new Function() {
+            Function.create(connection,"sencentra_fold",new Function() {
                 @Override protected void xFunc() throws SQLException {
                     String value=value_text(0);
                     result(value==null?"":value.toLowerCase(Locale.ROOT));

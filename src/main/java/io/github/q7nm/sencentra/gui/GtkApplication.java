@@ -120,11 +120,11 @@ public final class GtkApplication {
         StartupStyle.install(window);
         FormFields.install(window);
         Box content=panel();
-        content.addCssClass("spark-startup");
+        content.addCssClass("sencentra-startup");
         Box heading=new Box(Orientation.VERTICAL,7);
         heading.setHalign(Align.CENTER);
         Box emblem=new Box(Orientation.VERTICAL,0);
-        emblem.addCssClass("spark-startup-emblem");
+        emblem.addCssClass("sencentra-startup-emblem");
         emblem.setSizeRequest(64,64);emblem.setHalign(Align.CENTER);
         var icon=SencentraIcons.create(SencentraIcons.Kind.SECURITY,34);
         icon.setHalign(Align.CENTER);icon.setValign(Align.CENTER);icon.setVexpand(true);
@@ -143,7 +143,7 @@ public final class GtkApplication {
         Label passwordLabel=new Label("Master password");
         passwordLabel.setHalign(Align.START);passwordLabel.addCssClass("dim-label");
         PasswordEntry password=new PasswordEntry();
-        password.addCssClass("spark-startup-password");
+        password.addCssClass("sencentra-startup-password");
         passwordRow.append(passwordLabel);passwordRow.append(password);
         FormFields.append(card,passwordRow);
 
@@ -151,7 +151,7 @@ public final class GtkApplication {
         Label repeatLabel=new Label("Repeat master password");
         repeatLabel.setHalign(Align.START);repeatLabel.addCssClass("dim-label");
         PasswordEntry confirmation=new PasswordEntry();
-        confirmation.addCssClass("spark-startup-password");
+        confirmation.addCssClass("sencentra-startup-password");
         repeatRow.append(repeatLabel);repeatRow.append(confirmation);
         Revealer repeatReveal=new Revealer();
         repeatReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
@@ -163,14 +163,14 @@ public final class GtkApplication {
         status.setWrap(true);status.setHalign(Align.START);status.setVisible(false);
         content.append(status);
         Button submit=Button.withLabel("Unlock");
-        submit.addCssClass("suggested-action");submit.addCssClass("spark-startup-submit");
+        submit.addCssClass("suggested-action");submit.addCssClass("sencentra-startup-submit");
         content.append(submit);
         Box actions=new Box(Orientation.HORIZONTAL,8);
         actions.setHomogeneous(true);
         Button restoreButton=Button.withLabel("Restore from backup…");
-        restoreButton.addCssClass("spark-startup-secondary");restoreButton.addCssClass("flat");
+        restoreButton.addCssClass("sencentra-startup-secondary");restoreButton.addCssClass("flat");
         Button quit=Button.withLabel("Quit");
-        quit.addCssClass("spark-startup-secondary");quit.addCssClass("flat");
+        quit.addCssClass("sencentra-startup-secondary");quit.addCssClass("flat");
         actions.append(restoreButton);actions.append(quit);content.append(actions);
 
         BiConsumer<String,Boolean> feedback=(message,error)->{

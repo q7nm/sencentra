@@ -76,13 +76,13 @@ public final class LiveFileTransferService implements AutoCloseable {
     private final ConcurrentHashMap<String, Long> offlineUntil = new ConcurrentHashMap<>();
     private final FileAttemptTracker attempts = new FileAttemptTracker();
     private final ScheduledExecutorService sender = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "spark-file-send");
+        Thread thread = new Thread(task, "sencentra-file-send");
         thread.setDaemon(true);
         return thread;
     });
     private final ThreadPoolExecutor receiver = new ThreadPoolExecutor(1, 1, 0,
             TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16), task -> {
-                Thread thread = new Thread(task, "spark-file-receive");
+                Thread thread = new Thread(task, "sencentra-file-receive");
                 thread.setDaemon(true);
                 return thread;
             });
@@ -325,7 +325,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             } catch (Exception exception) {
-                if (!closed) System.err.println("[spark] File packet rejected: " + exception.getClass().getSimpleName());
+                if (!closed) System.err.println("[sencentra] File packet rejected: " + exception.getClass().getSimpleName());
             }
         }
     }

@@ -53,7 +53,7 @@ public final class FileShardPlacementCheck {
         var huge = new FileManifest(id(),sender.nodeId(),recipient.nodeId(),NOW,"huge.bin","application/octet-stream",FileManifest.MAX_FILE_BYTES,"b".repeat(64));
         require(FileShardPlanner.choose(huge,empty,List.of(),List.of(candidate(relayA,100_000_000,1,DAY)),NOW).orElseThrow().range().chunkCount()==16,"unbounded shard");
 
-        var dir = Files.createTempDirectory("spark-shard-placement-");
+        var dir = Files.createTempDirectory("sencentra-shard-placement-");
         try {
             var db = new DatabaseManager(dir.resolve("test.db"));
             db.initialize();
@@ -123,7 +123,7 @@ public final class FileShardPlacementCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK durable offline file placement and quota planning checks passed");
+        System.out.println("Sencentra durable offline file placement and quota planning checks passed");
     }
 
     private static FileShardPlanner.Candidate candidate(NodeIdentity relay,long bytes,int slots,long lease){

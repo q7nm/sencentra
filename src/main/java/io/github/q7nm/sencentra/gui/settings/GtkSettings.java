@@ -55,7 +55,7 @@ public final class GtkSettings {
         button.setChild(row);
         button.setHexpand(true);
         button.addCssClass("flat");
-        button.addCssClass("spark-settings-nav");
+        button.addCssClass("sencentra-settings-nav");
         panel.navigation.append(button);
         sections.put(button,page);
         button.onClicked(()->select(button));
@@ -64,9 +64,9 @@ public final class GtkSettings {
     private void select(Button button) {
         if(panel.busy||panel.closed)return;
         sections.keySet().forEach(item->{
-            item.removeCssClass("spark-selected");
+            item.removeCssClass("sencentra-selected");
         });
-        button.addCssClass("spark-selected");
+        button.addCssClass("sencentra-selected");
         sections.get(button).run();
     }
 }

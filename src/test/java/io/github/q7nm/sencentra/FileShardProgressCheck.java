@@ -46,7 +46,7 @@ public final class FileShardProgressCheck {
             reject(IOException.class,()->FileControl.decode(Arrays.copyOf(control.encode(),53)));
             reject(IllegalStateException.class,decoded::copyKey);
         } finally {Arrays.fill(key,(byte)0);Arrays.fill(proof,(byte)0);}
-        var root=Files.createTempDirectory("spark-shard-progress-");
+        var root=Files.createTempDirectory("sencentra-shard-progress-");
         try {
             var db=new DatabaseManager(root.resolve("test.db"));db.initialize();
             var messages=new MessageStorage(db);
@@ -130,8 +130,8 @@ public final class FileShardProgressCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK mixed file progress and authenticated final completion checks passed");
-        System.out.println("SPARK attachment view, exact selective bytes and action capability checks passed");
+        System.out.println("Sencentra mixed file progress and authenticated final completion checks passed");
+        System.out.println("Sencentra attachment view, exact selective bytes and action capability checks passed");
     }
     private static Message message(String id,String source,String destination,long now,boolean outgoing){
         return new Message(id,source,destination,outgoing?new byte[0]:new byte[]{1},

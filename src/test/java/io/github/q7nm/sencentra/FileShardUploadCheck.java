@@ -37,7 +37,7 @@ public final class FileShardUploadCheck {
         var recipient = identity();
         var relay = identity();
         var other = identity();
-        var root = Files.createTempDirectory("spark-shard-upload-");
+        var root = Files.createTempDirectory("sencentra-shard-upload-");
         try {
             var senderDb = new DatabaseManager(root.resolve("sender.db"));
             var relayDb = new DatabaseManager(root.resolve("relay.db"));
@@ -138,7 +138,7 @@ public final class FileShardUploadCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK authenticated offline file shard network upload checks passed");
+        System.out.println("Sencentra authenticated offline file shard network upload checks passed");
     }
 
     private static NodeIdentity identity() throws Exception {

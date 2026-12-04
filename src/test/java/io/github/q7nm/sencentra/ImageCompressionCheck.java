@@ -20,7 +20,7 @@ import java.util.zip.CRC32;
 
 public final class ImageCompressionCheck {
     public static void main(String[] args) throws Exception {
-        Path dir=Files.createTempDirectory("spark-image-check-");
+        Path dir=Files.createTempDirectory("sencentra-image-check-");
         try {
             var photo=new BufferedImage(3000,1500,BufferedImage.TYPE_INT_RGB);
             var graphics=photo.createGraphics();
@@ -126,7 +126,7 @@ public final class ImageCompressionCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK bounded image compression, orientation and transparency checks passed");
+        System.out.println("Sencentra bounded image compression, orientation and transparency checks passed");
     }
 
     private static byte[] insertChunk(byte[] png,int type,byte[] content) throws IOException {

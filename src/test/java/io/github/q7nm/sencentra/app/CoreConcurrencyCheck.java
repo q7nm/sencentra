@@ -21,7 +21,7 @@ public final class CoreConcurrencyCheck {
     }
 
     private static void checkRecipientIsolation() throws Exception {
-        var root=Files.createTempDirectory("spark-recipient-outbox-");
+        var root=Files.createTempDirectory("sencentra-recipient-outbox-");
         try {
             var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
@@ -97,7 +97,7 @@ public final class CoreConcurrencyCheck {
                     Files.deleteIfExists(file);
             }
         }
-        System.out.println("SPARK independent recipient outbox checks passed");
+        System.out.println("Sencentra independent recipient outbox checks passed");
     }
 
     private static void checkEndpointRetries() {
@@ -125,11 +125,11 @@ public final class CoreConcurrencyCheck {
             retries.failed(new PeerAddress("peer-"+i,"localhost",57725,null),now);
         }
         check(retries.ready(v6,now),"Failure cache did not evict old entries");
-        System.out.println("SPARK dynamic endpoint retry isolation checks passed");
+        System.out.println("Sencentra dynamic endpoint retry isolation checks passed");
     }
 
     private static void checkReachabilityWake() throws Exception {
-        var root=Files.createTempDirectory("spark-outbox-wake-");
+        var root=Files.createTempDirectory("sencentra-outbox-wake-");
         try {
             var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
@@ -197,14 +197,14 @@ public final class CoreConcurrencyCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK recipient reachability retry wake checks passed");
+        System.out.println("Sencentra recipient reachability retry wake checks passed");
     }
 
     public static void main(String[] args) throws Exception {
         checkReachabilityWake();
         checkEndpointRetries();
         checkRecipientIsolation();
-        try(var tasks=new BoundedTasks("spark-test-queue",1,2)) {
+        try(var tasks=new BoundedTasks("sencentra-test-queue",1,2)) {
             var entered=new CountDownLatch(1);
             var release=new CountDownLatch(1);
             var running=tasks.submit(()->{
@@ -254,6 +254,6 @@ public final class CoreConcurrencyCheck {
             check(refresh.await(5,TimeUnit.SECONDS),"Refresh lost during event overload");
             check(delivered.get()==1+AppEventBus.DETAIL_LIMIT,"Unexpected number of detailed events");
         }
-        System.out.println("SPARK bounded application queues, shutdown cancellation and event overload checks passed");
+        System.out.println("Sencentra bounded application queues, shutdown cancellation and event overload checks passed");
     }
 }

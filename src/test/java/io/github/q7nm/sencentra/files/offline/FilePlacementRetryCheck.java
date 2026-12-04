@@ -26,7 +26,7 @@ public final class FilePlacementRetryCheck {
         require(retry.size()==FilePlacementRetry.CAPACITY,"retry map unbounded");
         retry.cleanup(now+seconds(10));
         require(retry.size()==0,"bounded map not reclaimed");
-        System.out.println("SPARK bounded offline file placement retry checks passed");
+        System.out.println("Sencentra bounded offline file placement retry checks passed");
     }
 
     private static long seconds(long value) { return TimeUnit.SECONDS.toNanos(value); }

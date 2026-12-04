@@ -37,7 +37,7 @@ final class SidebarRow {
     private Consumer<Row> action;
     SidebarRow(boolean contact){
         this.contact=contact;
-        button.addCssClass("spark-sidebar-row");button.setHexpand(true);
+        button.addCssClass("sencentra-sidebar-row");button.setHexpand(true);
         Box content=new Box(Orientation.HORIZONTAL,10);
         if(contact)content.append(avatar.widget());
         else{
@@ -65,7 +65,7 @@ final class SidebarRow {
         compact(detail);detail.setHexpand(true);detail.addCssClass("dim-label");lower.append(detail);
         pin.setValign(Align.CENTER);pin.setTooltipText("Pinned chat");
         UiUpdates.visible(pin,false);lower.append(pin);
-        unread.addCssClass("spark-unread");
+        unread.addCssClass("sencentra-unread");
         unreadReveal.setChild(unread);unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_LEFT);
         lower.append(unreadReveal);
         labels.append(lower);content.append(labels);button.setChild(content);

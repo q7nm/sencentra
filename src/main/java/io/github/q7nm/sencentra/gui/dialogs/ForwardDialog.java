@@ -111,7 +111,7 @@ final class ForwardDialog {
 
     private void add(Recipient result,long expected){
         DirectoryEntry recipient=result.entry();
-        Button button=new Button();button.addCssClass("spark-list-action");
+        Button button=new Button();button.addCssClass("sencentra-list-action");
         Box row=new Box(Orientation.HORIZONTAL,10);
         AvatarView avatar=new AvatarView(40);avatar.setImage(result.avatar());row.append(avatar.widget());
         Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);

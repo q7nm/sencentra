@@ -90,16 +90,16 @@ final class GlobalSearchPage {
         FormFields.install(window);
         Button returnButton=new Button();
         returnButton.setChild(SencentraIcons.create(SencentraIcons.Kind.LEFT));
-        returnButton.addCssClass("spark-sidebar-action");returnButton.setTooltipText("Close search");
+        returnButton.addCssClass("sencentra-sidebar-action");returnButton.setTooltipText("Close search");
         returnButton.onClicked(back::run);
         header.append(returnButton);header.append(query);
         if(conversationOnly){
-            header.addCssClass("spark-chat-search-header");
-            root.addCssClass("spark-chat-search");
+            header.addCssClass("sencentra-chat-search-header");
+            root.addCssClass("sencentra-chat-search");
             query.setPlaceholderText("Search in this chat");
         }
         Box tabs=new Box(Orientation.HORIZONTAL,4);tabs.setHomogeneous(true);
-        messages.addCssClass("spark-sidebar-mode");chats.addCssClass("spark-sidebar-mode");
+        messages.addCssClass("sencentra-sidebar-mode");chats.addCssClass("sencentra-sidebar-mode");
         tabs.append(messages);tabs.append(chats);
         if(!conversationOnly)root.append(tabs);
         root.setMarginStart(8);root.setMarginEnd(8);root.setMarginBottom(8);root.setVexpand(true);
@@ -163,8 +163,8 @@ final class GlobalSearchPage {
     }
 
     private void updateTabs(){
-        UiUpdates.css(messages,"spark-selected",scope==Scope.MESSAGES);
-        UiUpdates.css(chats,"spark-selected",scope==Scope.CHATS);
+        UiUpdates.css(messages,"sencentra-selected",scope==Scope.MESSAGES);
+        UiUpdates.css(chats,"sencentra-selected",scope==Scope.CHATS);
     }
 
     private ResultPane pane(){return Objects.requireNonNull(panes.get(scope));}
@@ -342,7 +342,7 @@ final class GlobalSearchPage {
         boolean retiring;
 
         ResultRow(){
-            button.addCssClass("spark-sidebar-row");button.setHexpand(true);
+            button.addCssClass("sencentra-sidebar-row");button.setHexpand(true);
             Box line=new Box(Orientation.HORIZONTAL,8);
             line.append(avatar.widget());
             Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);

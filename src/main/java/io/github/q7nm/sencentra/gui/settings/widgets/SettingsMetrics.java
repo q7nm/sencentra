@@ -13,7 +13,7 @@ public final class SettingsMetrics {
         private final Box widget=new Box(Orientation.VERTICAL,4);
         private final Label count=label("—");
         public Metric(String title) {
-            widget.addCssClass("spark-metric");
+            widget.addCssClass("sencentra-metric");
             count.addCssClass("title-2");
             Label caption=label(title);
             caption.addCssClass("dim-label");
@@ -50,7 +50,7 @@ public final class SettingsMetrics {
             this.warnAtLimit=warnAtLimit;
             amount=new Detail(title);
             widget.append(amount.widget());
-            bar.addCssClass("spark-usage");
+            bar.addCssClass("sencentra-usage");
             bar.setHexpand(true);
             widget.append(bar);
             percent.addCssClass("dim-label");

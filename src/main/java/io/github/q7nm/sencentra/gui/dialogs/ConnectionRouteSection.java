@@ -228,7 +228,7 @@ final class ConnectionRouteSection {
         private Participant current;
 
         ParticipantRow(){
-            button.addCssClass("spark-list-action");
+            button.addCssClass("sencentra-list-action");
             Box row=new Box(Orientation.HORIZONTAL,10);
             row.append(avatar.widget());
             Box labels=new Box(Orientation.VERTICAL,3);

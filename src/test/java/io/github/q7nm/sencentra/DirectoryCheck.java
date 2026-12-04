@@ -16,7 +16,7 @@ public final class DirectoryCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-directory-check-");
+        Path root=Files.createTempDirectory("sencentra-directory-check-");
         try {
             var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
@@ -128,7 +128,7 @@ public final class DirectoryCheck {
                 check(joined.port()==address.port() && Objects.equals(joined.lastSuccessful(),address.lastSuccessful())
                         && Arrays.equals(joined.signature(),address.signature()),"Joined address fields");
             }
-            System.out.println("SPARK directory and continuous scroll prefix checks passed");
+            System.out.println("Sencentra directory and continuous scroll prefix checks passed");
         } finally {
             try(var paths=Files.walk(root)) {
                 for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);

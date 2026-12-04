@@ -17,7 +17,7 @@ public final class NotificationCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-notification-check-");
+        Path root=Files.createTempDirectory("sencentra-notification-check-");
         try {
             var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
@@ -80,7 +80,7 @@ public final class NotificationCheck {
             check(!new NotificationService(settings,clock::get).preferences().enabled(),"Invalid settings failed open");
             check(!settings.findAllSettings().values().contains("private message"),"Preview persisted");
             DesktopNotificationCheck.run();
-            System.out.println("SPARK portable notification policy, privacy and persistence checks passed");
+            System.out.println("Sencentra portable notification policy, privacy and persistence checks passed");
         } finally {
             try(var paths=Files.walk(root)) {
                 for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);

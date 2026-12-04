@@ -80,7 +80,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             if (memberships.isEmpty()) throw new IOException("No multicast interface available");
             Run run = new Run(socket, List.copyOf(memberships));
             active = run;
-            Thread reader = new Thread(() -> receive(run), "spark-lan-reader");
+            Thread reader = new Thread(() -> receive(run), "sencentra-lan-reader");
             reader.setDaemon(true);
             reader.start();
             run.worker.scheduleWithFixedDelay(() -> announce(run), 0, 10, TimeUnit.SECONDS);
@@ -158,7 +158,7 @@ public final class LanDiscoveryService implements AutoCloseable {
                 }
             }
         } catch (Exception exception) {
-            if (active == run) System.err.println("[spark] LAN announcement failed");
+            if (active == run) System.err.println("[sencentra] LAN announcement failed");
         }
     }
 
@@ -170,7 +170,7 @@ public final class LanDiscoveryService implements AutoCloseable {
                 run.socket.receive(packet);
             } catch (IOException exception) {
                 if (active == run) {
-                    System.err.println("[spark] LAN discovery receiver stopped");
+                    System.err.println("[sencentra] LAN discovery receiver stopped");
                     synchronized (this) {
                         if (active == run) stop();
                     }
@@ -253,7 +253,7 @@ public final class LanDiscoveryService implements AutoCloseable {
                 }
             }
         } catch (RuntimeException exception) {
-            if (active == run) System.err.println("[spark] LAN connection attempt failed");
+            if (active == run) System.err.println("[sencentra] LAN connection attempt failed");
         }
     }
 
@@ -328,7 +328,7 @@ public final class LanDiscoveryService implements AutoCloseable {
         final MulticastSocket socket;
         final List<Membership> memberships;
         final ScheduledExecutorService worker = Executors.newScheduledThreadPool(2, task -> {
-            Thread thread = new Thread(task, "spark-lan-worker");
+            Thread thread = new Thread(task, "sencentra-lan-worker");
             thread.setDaemon(true);
             return thread;
         });

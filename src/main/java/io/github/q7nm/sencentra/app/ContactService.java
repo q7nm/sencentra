@@ -132,7 +132,7 @@ public final class ContactService {
             try {
                 listener.run();
             } catch (RuntimeException exception) {
-                System.err.println("[spark] Contact listener failed: " + exception.getMessage());
+                System.err.println("[sencentra] Contact listener failed: " + exception.getMessage());
             }
         }
     }

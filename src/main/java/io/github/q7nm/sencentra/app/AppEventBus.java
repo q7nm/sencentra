@@ -20,7 +20,7 @@ final class AppEventBus implements AutoCloseable {
     private long droppedDetails;
     private final ThreadPoolExecutor dispatcher = new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(DETAIL_LIMIT+16),task -> {
-        Thread thread = new Thread(task, "spark-events");
+        Thread thread = new Thread(task, "sencentra-events");
         thread.setDaemon(true);
         return thread;
     });
@@ -69,7 +69,7 @@ final class AppEventBus implements AutoCloseable {
                 try {
                     subscription.listener.accept(event);
                 } catch (RuntimeException exception) {
-                    System.err.println("[spark] Application event listener failed: "
+                    System.err.println("[sencentra] Application event listener failed: "
                             + exception.getMessage());
                 }
             }

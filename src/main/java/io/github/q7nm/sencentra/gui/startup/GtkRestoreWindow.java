@@ -36,7 +36,7 @@ public final class GtkRestoreWindow {
         window.setModal(true);
         window.setDestroyWithParent(true);
         window.setDefaultSize(480,600);
-        body.addCssClass("spark-dialog");
+        body.addCssClass("sencentra-dialog");
         body.setSpacing(12);
         body.setMarginTop(20);body.setMarginBottom(20);body.setMarginStart(20);body.setMarginEnd(20);
         var scroll=new ScrolledWindow();
@@ -55,7 +55,7 @@ public final class GtkRestoreWindow {
             return false;
         });
         Box header=new Box(Orientation.VERTICAL,8);header.setHalign(Align.CENTER);
-        Box emblem=new Box(Orientation.VERTICAL,0);emblem.addCssClass("spark-startup-emblem");
+        Box emblem=new Box(Orientation.VERTICAL,0);emblem.addCssClass("sencentra-startup-emblem");
         emblem.setSizeRequest(64,64);emblem.setHalign(Align.CENTER);
         var icon=SencentraIcons.create(SencentraIcons.Kind.BACKUP,34);
         icon.setHalign(Align.CENTER);icon.setValign(Align.CENTER);icon.setVexpand(true);
@@ -78,7 +78,7 @@ public final class GtkRestoreWindow {
         FormFields.append(authentication,useRecovery);
         Box passwordBox=new Box(Orientation.VERTICAL,5);
         passwordBox.append(label("Password used when backup was created"));
-        PasswordEntry password=new PasswordEntry();password.addCssClass("spark-startup-password");
+        PasswordEntry password=new PasswordEntry();password.addCssClass("sencentra-startup-password");
         passwordBox.append(password);
         Stack authenticationPages=new Stack();
         authenticationPages.setVhomogeneous(false);authenticationPages.setInterpolateSize(true);
@@ -91,9 +91,9 @@ public final class GtkRestoreWindow {
             recovery=path;keyLabel.setText(path.toString());
         }));
         recoveryBox.append(label("New master password"));
-        PasswordEntry newPassword=new PasswordEntry();newPassword.addCssClass("spark-startup-password");recoveryBox.append(newPassword);
+        PasswordEntry newPassword=new PasswordEntry();newPassword.addCssClass("sencentra-startup-password");recoveryBox.append(newPassword);
         recoveryBox.append(label("Repeat new master password"));
-        PasswordEntry repeat=new PasswordEntry();repeat.addCssClass("spark-startup-password");recoveryBox.append(repeat);
+        PasswordEntry repeat=new PasswordEntry();repeat.addCssClass("sencentra-startup-password");recoveryBox.append(repeat);
         authenticationPages.addNamed(recoveryBox,"recovery");
         authenticationPages.setVisibleChildName("password");
         FormFields.append(authentication,authenticationPages);

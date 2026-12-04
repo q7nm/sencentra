@@ -77,7 +77,7 @@ final class SidebarList {
     }
     void select(String peer){
         for(var entry:views.entrySet()) {
-            UiUpdates.css(entry.getValue().row.button,"spark-selected",Objects.equals(peer,entry.getKey()));
+            UiUpdates.css(entry.getValue().row.button,"sencentra-selected",Objects.equals(peer,entry.getKey()));
         }
     }
     void updateConnections(Map<String,ConnectionRoute> states){

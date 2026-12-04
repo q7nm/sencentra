@@ -1274,7 +1274,7 @@ public final class ConsoleApplication implements AutoCloseable {
     }
 
     private void printPrompt() {
-        System.out.print(ConsoleColors.bold(ConsoleColors.cyan("spark> ")));
+        System.out.print(ConsoleColors.bold(ConsoleColors.cyan("sencentra> ")));
         System.out.flush();
     }
 

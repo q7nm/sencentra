@@ -70,7 +70,7 @@ public final class FileOperationQueueCheck {
             require(closing.snapshots().isEmpty(),"shutdown retained operations");
             reject(closing.submit(FileOperations.Kind.OFFER,"peer",progress->null),RejectedExecutionException.class);
         } finally { closing.close(); }
-        System.out.println("SPARK bounded asynchronous file operation queue and shutdown checks passed");
+        System.out.println("Sencentra bounded asynchronous file operation queue and shutdown checks passed");
     }
 
     private static void reject(FileOperations.Operation<?> operation,Class<? extends Throwable> expected) throws Exception {

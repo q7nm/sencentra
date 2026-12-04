@@ -34,11 +34,11 @@ final class ImageViewer {
         var window=panel.window;
         window.setTitle("Image preview");
         window.setDefaultSize(820,640);
-        root.addCssClass("spark-image-viewer");
+        root.addCssClass("sencentra-image-viewer");
         Box header=new Box(Orientation.HORIZONTAL,10);
-        header.addCssClass("spark-viewer-header");
+        header.addCssClass("sencentra-viewer-header");
         Box symbol=new Box(Orientation.VERTICAL,0);
-        symbol.addCssClass("spark-file-symbol");
+        symbol.addCssClass("sencentra-file-symbol");
         symbol.setSizeRequest(40,40);symbol.setValign(Align.CENTER);
         var imageIcon=SencentraIcons.create(SencentraIcons.Kind.IMAGE,22);
         imageIcon.setHalign(Align.CENTER);imageIcon.setValign(Align.CENTER);
@@ -58,7 +58,7 @@ final class ImageViewer {
         }
         root.append(header);
 
-        stage.addCssClass("spark-viewer-stage");
+        stage.addCssClass("sencentra-viewer-stage");
         stage.setMarginStart(12);stage.setMarginEnd(12);
         stage.setVexpand(true);stage.setHexpand(true);
         stage.setTransitionType(StackTransitionType.CROSSFADE);
@@ -77,12 +77,12 @@ final class ImageViewer {
         scroll.setChild(picture);
         stage.addNamed(scroll,"image");stage.setVisibleChildName("waiting");root.append(stage);
 
-        Box footer=new Box(Orientation.HORIZONTAL,6);footer.addCssClass("spark-viewer-footer");
+        Box footer=new Box(Orientation.HORIZONTAL,6);footer.addCssClass("sencentra-viewer-footer");
         info.setHexpand(true);info.setHalign(Align.START);info.addCssClass("dim-label");
         info.setWidthChars(1);info.setEllipsize(EllipsizeMode.END);
         footer.append(info);
         for(Button mode:new Button[]{fit,actual}){
-            mode.addCssClass("spark-chat-action");mode.addCssClass("spark-viewer-mode");
+            mode.addCssClass("sencentra-chat-action");mode.addCssClass("sencentra-viewer-mode");
             mode.setFocusOnClick(false);mode.setSensitive(false);footer.append(mode);
         }
         fit.setTooltipText("Fit image to window");actual.setTooltipText("Actual preview pixels");
@@ -135,13 +135,13 @@ final class ImageViewer {
         picture.setSizeRequest(originalSize?texture.getWidth():-1,originalSize?texture.getHeight():-1);
         scroll.setPolicy(originalSize?PolicyType.AUTOMATIC:PolicyType.NEVER,
                 originalSize?PolicyType.AUTOMATIC:PolicyType.NEVER);
-        UiUpdates.css(fit,"spark-selected",!originalSize);
-        UiUpdates.css(actual,"spark-selected",originalSize);
+        UiUpdates.css(fit,"sencentra-selected",!originalSize);
+        UiUpdates.css(actual,"sencentra-selected",originalSize);
     }
 
     private static Button icon(SencentraIcons.Kind kind,String tooltip){
         Button button=new Button();button.setChild(SencentraIcons.create(kind,20));
-        button.addCssClass("spark-chat-action");button.setSizeRequest(40,40);
+        button.addCssClass("sencentra-chat-action");button.setSizeRequest(40,40);
         button.setValign(Align.CENTER);button.setTooltipText(tooltip);
         return button;
     }

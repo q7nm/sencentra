@@ -60,7 +60,7 @@ final class DiscoveredNodesPage {
         scroll.setOverlayScrolling(false);scroll.setSizeRequest(-1,240);
         scroll.setPropagateNaturalWidth(false);scroll.setPropagateNaturalHeight(false);
         rows.setMarginEnd(8);
-        scroll.setVexpand(true);rows.addCssClass("spark-form-card");
+        scroll.setVexpand(true);rows.addCssClass("sencentra-form-card");
         scroll.setChild(rows);root.append(scroll);
         status.addCssClass("dim-label");status.setVisible(false);root.append(status);
         var adjustment=scroll.getVadjustment();
@@ -230,7 +230,7 @@ final class DiscoveredNodesPage {
         private NodeView current;
 
         NodeRow(){
-            button.addCssClass("spark-discovery-row");button.setHexpand(true);
+            button.addCssClass("sencentra-discovery-row");button.setHexpand(true);
             Box line=new Box(Orientation.HORIZONTAL,10);
             line.append(avatar.widget());
             name.setHalign(Align.START);name.setWidthChars(1);name.setMaxWidthChars(24);
@@ -238,7 +238,7 @@ final class DiscoveredNodesPage {
             name.addCssClass("heading");line.append(name);
             connectionDot.setSizeRequest(8,8);
             connectionDot.setHalign(Align.CENTER);connectionDot.setValign(Align.CENTER);
-            connectionDot.addCssClass("spark-connection-dot");
+            connectionDot.addCssClass("sencentra-connection-dot");
             line.append(connectionDot);
             line.append(SencentraIcons.create(SencentraIcons.Kind.RIGHT));
             button.setChild(line);
@@ -254,8 +254,8 @@ final class DiscoveredNodesPage {
             current=value;
             DirectoryEntry entry=value.entry();
             name.setText(entry.label().equals(entry.nodeId())?"Unnamed node":entry.label());
-            if(entry.directlyConnected())connectionDot.addCssClass("spark-directly-connected");
-            else connectionDot.removeCssClass("spark-directly-connected");
+            if(entry.directlyConnected())connectionDot.addCssClass("sencentra-directly-connected");
+            else connectionDot.removeCssClass("sencentra-directly-connected");
             button.setTooltipText(entry.nodeId()+"\n"+(entry.directlyConnected()?"Directly connected":"Known node · availability unknown"));
         }
     }
@@ -264,7 +264,7 @@ final class DiscoveredNodesPage {
         if(styles!=null)return;
         styles=new CssProvider();
         styles.loadFromString("""
-                .spark-discovery-row {
+                .sencentra-discovery-row {
                     border: none;
                     box-shadow: none;
                     background-image: none;
@@ -273,14 +273,14 @@ final class DiscoveredNodesPage {
                     padding: 7px 10px;
                     transition: background-color 160ms ease-out;
                 }
-                .spark-connection-dot {
+                .sencentra-connection-dot {
                     border-radius: 4px;
                     background-color: transparent;
                     transition: background-color 160ms ease-out;
                 }
-                .spark-connection-dot.spark-directly-connected { background-color: #438d67; }
-                .spark-discovery-row:hover { background-color: alpha(currentColor, 0.075); }
-                .spark-discovery-row:active { background-color: alpha(currentColor, 0.15); }
+                .sencentra-connection-dot.sencentra-directly-connected { background-color: #438d67; }
+                .sencentra-discovery-row:hover { background-color: alpha(currentColor, 0.075); }
+                .sencentra-discovery-row:active { background-color: alpha(currentColor, 0.15); }
                 """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
     }

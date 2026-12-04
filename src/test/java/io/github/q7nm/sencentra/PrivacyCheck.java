@@ -25,7 +25,7 @@ public final class PrivacyCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-privacy-");
+        Path root=Files.createTempDirectory("sencentra-privacy-");
         char[] password="privacy-password".toCharArray();
         try(var vault=new VaultManager(root.resolve("local/vault.bin"));
             var senderVault=new VaultManager(root.resolve("sender/vault.bin"))) {
@@ -94,7 +94,7 @@ public final class PrivacyCheck {
                 messaging.importOfflineMessage(blocked,receiver);
                 check(storage.findMessageById(third).isPresent(),"Unblock failed");
             }
-            System.out.println("SPARK persistent privacy, authenticated offline admission and read receipt suppression checks passed");
+            System.out.println("Sencentra persistent privacy, authenticated offline admission and read receipt suppression checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try(var paths=Files.walk(root)) {

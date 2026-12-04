@@ -37,7 +37,7 @@ public final class FileLiveCheck {
         } finally {
             Arrays.fill(key,(byte)0);
         }
-        var dir = Files.createTempDirectory("spark-file-live-check-");
+        var dir = Files.createTempDirectory("sencentra-file-live-check-");
         try {
             var db = new DatabaseManager(dir.resolve("test.db"));
             db.initialize();
@@ -95,7 +95,7 @@ public final class FileLiveCheck {
                 for (var p : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
             }
         }
-        System.out.println("SPARK file proof and durable progress checks passed");
+        System.out.println("Sencentra file proof and durable progress checks passed");
     }
 
     private static void check(boolean value, String message) {

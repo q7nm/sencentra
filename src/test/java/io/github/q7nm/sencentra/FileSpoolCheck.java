@@ -37,7 +37,7 @@ import java.util.Comparator;
 public final class FileSpoolCheck {
 
     public static void main(String[] args) throws Exception {
-        Path directory = Files.createTempDirectory("spark-spool-check-");
+        Path directory = Files.createTempDirectory("sencentra-spool-check-");
         try {
             String a = "a".repeat(64);
             String b = "b".repeat(64);
@@ -115,7 +115,7 @@ public final class FileSpoolCheck {
                     } finally { Thread.interrupted(); }
                     check(sender.usage().reservedBytes() == before && sender.usage().transfers() == 1,
                             "committed batch cleanup after interruption");
-                    System.out.printf(Locale.ROOT, "SPARK file preparation sample: %.2f MiB/s (%d bytes)%n",
+                    System.out.printf(Locale.ROOT, "Sencentra file preparation sample: %.2f MiB/s (%d bytes)%n",
                             large.length / 1048576.0 / Math.max(0.000001, elapsed / 1e9), large.length);
                     Arrays.fill(large, (byte) 0);
                     var picture = new BufferedImage(1000, 100, BufferedImage.TYPE_INT_RGB);
@@ -254,8 +254,8 @@ public final class FileSpoolCheck {
             } finally {
                 Arrays.fill(password, '\0');
             }
-            System.out.println("SPARK encrypted file spool checks passed");
-            System.out.println("SPARK local file preparation, export progress and interruption cleanup checks passed");
+            System.out.println("Sencentra encrypted file spool checks passed");
+            System.out.println("Sencentra local file preparation, export progress and interruption cleanup checks passed");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);

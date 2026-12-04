@@ -34,7 +34,7 @@ public final class NetworkAddresses {
 
     /**
      * A local address is only our own listener when its port and bind also match.
-     * Other SPARK profiles on the same host may use different ports or binds.
+     * Other Sencentra profiles on the same host may use different ports or binds.
      */
     public static boolean isLocalListener(InetAddress address, int port,
             InetAddress bind, int listenerPort) {

@@ -47,7 +47,7 @@ public final class StorageMaintenanceCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-storage-maintenance-");
+        Path root=Files.createTempDirectory("sencentra-storage-maintenance-");
         Path profile=Files.createDirectory(root.resolve("profile")),keys=Files.createDirectory(profile.resolve("keys"));
         char[] password="storage-maintenance-password".toCharArray();
         try(var vault=new VaultManager(keys.resolve("vault.bin"))) {
@@ -131,7 +131,7 @@ public final class StorageMaintenanceCheck {
                             && messages.findMessageById(message).isPresent(),"Optimization damaged stored data");
                 }
             }
-            System.out.println("SPARK storage accounting, shared disk reservation and safe cleanup checks passed");
+            System.out.println("Sencentra storage accounting, shared disk reservation and safe cleanup checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try(var paths=Files.walk(root)) {

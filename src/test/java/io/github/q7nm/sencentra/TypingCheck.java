@@ -50,7 +50,7 @@ public final class TypingCheck {
         reject(() -> encryption.decrypt(receiver, "typing:request", b, a, payload.ciphertext()));
         cipher[30] ^= 1;
         reject(() -> encryption.decrypt(receiver, "typing:request", a, b, cipher));
-        System.out.println("SPARK typing component checks passed");
+        System.out.println("Sencentra typing component checks passed");
     }
 
     private static void check(boolean condition, String reason) {

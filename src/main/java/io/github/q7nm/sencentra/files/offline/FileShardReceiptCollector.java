@@ -37,7 +37,7 @@ public final class FileShardReceiptCollector {
                 if (placements.acceptReceipt(localId, relayId, snapshot.get().manifest(), receipt,
                         System.currentTimeMillis())) changed++;
             } catch (GeneralSecurityException | IOException | IllegalArgumentException exception) {
-                System.err.println("[spark] File receipt rejected: " + exception.getClass().getSimpleName());
+                System.err.println("[sencentra] File receipt rejected: " + exception.getClass().getSimpleName());
             }
         }
         return new Page(page.size()==RelayStorage.DOWNLOAD_PAGE_SIZE

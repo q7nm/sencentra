@@ -38,7 +38,7 @@ public final class FileShardImportCheck {
         var sender=identity();
         var recipient=identity();
         var relay=identity();
-        var root=Files.createTempDirectory("spark-shard-import-");
+        var root=Files.createTempDirectory("sencentra-shard-import-");
         try {
             var aDb=new DatabaseManager(root.resolve("sender.db"));
             var bDb=new DatabaseManager(root.resolve("recipient.db"));
@@ -163,8 +163,8 @@ public final class FileShardImportCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK authenticated offline file shard import and durable receipt checks passed");
-        System.out.println("SPARK durable partial offline import progress checks passed");
+        System.out.println("Sencentra authenticated offline file shard import and durable receipt checks passed");
+        System.out.println("Sencentra durable partial offline import progress checks passed");
     }
 
     private static FileShardHeader store(RelayStorage storage,NodeIdentity sender,NodeIdentity relay,

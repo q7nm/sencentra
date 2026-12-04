@@ -45,7 +45,7 @@ public final class TypingService implements AutoCloseable {
     private final Runnable changed;
     private final ThreadPoolExecutor sender = new ThreadPoolExecutor(1, 1, 0,
             TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(32), task -> {
-                Thread thread = new Thread(task, "spark-typing");
+                Thread thread = new Thread(task, "sencentra-typing");
                 thread.setDaemon(true);
                 return thread;
             });

@@ -1215,11 +1215,11 @@ public class MessageStorage {
                 LIMIT ? OFFSET ?
                 """.formatted(HISTORY_COLUMNS,HISTORY_JOINS,term==null
                     ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
-                    : "(instr(r.peer_id,?)>0 OR instr(spark_fold(p.display_name),?)>0 OR instr(spark_fold(c.nickname),?)>0)",priorityOrder);
+                    : "(instr(r.peer_id,?)>0 OR instr(sencentra_fold(p.display_name),?)>0 OR instr(sencentra_fold(c.nickname),?)>0)",priorityOrder);
 
         List<ConversationRow> conversations = new ArrayList<>();
         try (Connection connection = databaseManager.getConnection()) {
-            if(term!=null)Function.create(connection,"spark_fold",new Function(){
+            if(term!=null)Function.create(connection,"sencentra_fold",new Function(){
                 @Override protected void xFunc() throws SQLException {
                     String value=value_text(0);
                     result(value==null?"":value.toLowerCase(Locale.ROOT));

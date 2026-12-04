@@ -11,46 +11,46 @@ public final class FormFields {
         if(styles!=null)return;
         styles=new CssProvider();
         styles.loadFromString("""
-                .spark-dialog button, .spark-form-card button, .spark-dialog passwordentry,
-                .spark-form-card passwordentry, .spark-form-card dropdown {
+                .sencentra-dialog button, .sencentra-form-card button, .sencentra-dialog passwordentry,
+                .sencentra-form-card passwordentry, .sencentra-form-card dropdown {
                     border-radius: 9px;
                     transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                 }
-                .spark-dialog button.suggested-action, .spark-settings .spark-settings-card button.suggested-action {
+                .sencentra-dialog button.suggested-action, .sencentra-settings .sencentra-settings-card button.suggested-action {
                     background-image: none; background-color: #4879c5; color: white;
                 }
-                .spark-dialog button.suggested-action:hover, .spark-settings .spark-settings-card button.suggested-action:hover { background-color: #398de5; }
-                .spark-dialog button.suggested-action:disabled, .spark-settings .spark-settings-card button.suggested-action:disabled { opacity: 0.6; }
-                .spark-dialog button.suggested-action:active, .spark-settings .spark-settings-card button.suggested-action:active { background-color: #315c88; }
-                .spark-dialog button.flat, .spark-dialog button.spark-list-action {
+                .sencentra-dialog button.suggested-action:hover, .sencentra-settings .sencentra-settings-card button.suggested-action:hover { background-color: #398de5; }
+                .sencentra-dialog button.suggested-action:disabled, .sencentra-settings .sencentra-settings-card button.suggested-action:disabled { opacity: 0.6; }
+                .sencentra-dialog button.suggested-action:active, .sencentra-settings .sencentra-settings-card button.suggested-action:active { background-color: #315c88; }
+                .sencentra-dialog button.flat, .sencentra-dialog button.sencentra-list-action {
                     background-image: none; background-color: transparent; box-shadow: none; border: none;
                 }
-                .spark-dialog button.flat:hover, .spark-dialog button.spark-list-action:hover {
+                .sencentra-dialog button.flat:hover, .sencentra-dialog button.sencentra-list-action:hover {
                     background-color: alpha(currentColor,0.075);
                 }
-                .spark-dialog button.spark-list-action { padding: 10px 12px; }
-                .spark-form-card passwordentry { min-height: 28px; padding: 4px 8px; }
-                .spark-form-card {
+                .sencentra-dialog button.sencentra-list-action { padding: 10px 12px; }
+                .sencentra-form-card passwordentry { min-height: 28px; padding: 4px 8px; }
+                .sencentra-form-card {
                     background-color: alpha(currentColor, 0.055);
                     border: 1px solid alpha(currentColor, 0.10);
                     border-radius: 12px;
                     padding: 0;
                 }
-                entry.spark-form-entry {
+                entry.sencentra-form-entry {
                     border-radius: 8px;
                     min-height: 28px;
                     padding: 4px 8px;
                     transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                 }
-                .spark-form-text {
+                .sencentra-form-text {
                     background-color: alpha(currentColor, 0.035);
                     border: 1px solid alpha(currentColor, 0.16);
                     border-radius: 8px;
                     transition: border-color 160ms ease-out;
                 }
-                .spark-form-text:focus-within { border-color: alpha(currentColor, 0.48); }
-                .spark-form-text textview, .spark-form-text textview text { background-color: transparent; }
-                .spark-form-card separator {
+                .sencentra-form-text:focus-within { border-color: alpha(currentColor, 0.48); }
+                .sencentra-form-text textview, .sencentra-form-text textview text { background-color: transparent; }
+                .sencentra-form-card separator {
                     background-color: alpha(currentColor, 0.09);
                     min-height: 1px;
                 }
@@ -60,7 +60,7 @@ public final class FormFields {
 
     public static Box card(){
         Box card=new Box(Orientation.VERTICAL,0);
-        card.addCssClass("spark-form-card");
+        card.addCssClass("sencentra-form-card");
         card.setHexpand(true);card.setHalign(Align.FILL);
         return card;
     }
@@ -100,7 +100,7 @@ public final class FormFields {
 
     public static Entry input(String value,String placeholder,int max){
         Entry field=new Entry();
-        field.addCssClass("spark-form-entry");
+        field.addCssClass("sencentra-form-entry");
         field.setMaxLength(max);field.setText(value==null?"":value);
         if(placeholder!=null)field.setPlaceholderText(placeholder);
         field.setWidthChars(10);field.setMaxWidthChars(18);
@@ -120,7 +120,7 @@ public final class FormFields {
         ScrolledWindow scroll=new ScrolledWindow();
         scroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);scroll.setOverlayScrolling(false);
         scroll.setPropagateNaturalHeight(false);
-        scroll.setSizeRequest(-1,height);scroll.addCssClass("spark-form-text");
+        scroll.setSizeRequest(-1,height);scroll.addCssClass("sencentra-form-text");
         scroll.setChild(field);contents.append(heading);contents.append(scroll);
         append(card,contents);return field;
     }

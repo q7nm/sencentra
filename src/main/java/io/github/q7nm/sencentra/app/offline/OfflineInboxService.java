@@ -37,7 +37,7 @@ public final class OfflineInboxService implements AutoCloseable {
     private final ObjectMapper mapper;
 
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "spark-offline-inbox");
+        Thread thread = new Thread(task, "sencentra-offline-inbox");
         thread.setDaemon(true);
         return thread;
     });
@@ -88,21 +88,21 @@ public final class OfflineInboxService implements AutoCloseable {
                     } catch (InterruptedException exception) {
                         throw exception;
                     } catch (Exception exception) {
-                        System.err.println("[spark] Offline receipt poll failed: "
+                        System.err.println("[sencentra] Offline receipt poll failed: "
                                 + exception.getClass().getSimpleName());
                     }
                     pollPeer(relayId);
                 } catch (InterruptedException exception) {
                     throw exception;
                 } catch (Exception exception) {
-                    System.err.println("[spark] Offline inbox peer poll failed: "
+                    System.err.println("[sencentra] Offline inbox peer poll failed: "
                             + exception.getClass().getSimpleName());
                 }
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (Exception exception) {
-            System.err.println("[spark] Offline inbox failed: " + exception.getClass().getSimpleName());
+            System.err.println("[sencentra] Offline inbox failed: " + exception.getClass().getSimpleName());
         }
     }
 
@@ -128,7 +128,7 @@ public final class OfflineInboxService implements AutoCloseable {
             } catch (InterruptedException exception) {
                 throw exception;
             } catch (Exception exception) {
-                System.err.println("[spark] Offline object rejected or unavailable: "
+                System.err.println("[sencentra] Offline object rejected or unavailable: "
                         + exception.getClass().getSimpleName());
             }
         }
@@ -186,7 +186,7 @@ public final class OfflineInboxService implements AutoCloseable {
             try {
                 messaging.acceptOfflineReceipt(receipt, relayId);
             } catch (Exception exception) {
-                System.err.println("[spark] Offline receipt rejected: " + exception.getClass().getSimpleName());
+                System.err.println("[sencentra] Offline receipt rejected: " + exception.getClass().getSimpleName());
             }
         }
         if (page.size() < RelayStorage.DOWNLOAD_PAGE_SIZE) receiptCursors.remove(relayId);

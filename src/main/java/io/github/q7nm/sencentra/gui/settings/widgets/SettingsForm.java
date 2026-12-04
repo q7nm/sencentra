@@ -61,7 +61,7 @@ public final class SettingsForm {
     }
     public void append(Widget widget) {
         var row=new PreferencesRow();
-        row.addCssClass("spark-settings-custom");
+        row.addCssClass("sencentra-settings-custom");
         row.setActivatable(false);
         row.setSelectable(false);
         row.setChild(widget);

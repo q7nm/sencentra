@@ -29,7 +29,7 @@ public final class HistoryExportCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-history-export-");
+        Path root=Files.createTempDirectory("sencentra-history-export-");
         char[] password="export-password".toCharArray();
         try(var vault=new VaultManager(root.resolve("vault.bin"))) {
             vault.create(password);
@@ -89,10 +89,10 @@ public final class HistoryExportCheck {
                 rejected(()->export.export(PEER,failed,HistoryExport.Format.JSON,true));
                 check(!Files.exists(failed),"Partial export published");
                 try(var files=Files.list(root)) {
-                    check(files.noneMatch(p->p.getFileName().toString().startsWith(".spark-export-")),"Temporary plaintext leaked");
+                    check(files.noneMatch(p->p.getFileName().toString().startsWith(".sencentra-export-")),"Temporary plaintext leaked");
                 }
             }
-            System.out.println("SPARK plaintext conversation export, current revisions and safe publication checks passed");
+            System.out.println("Sencentra plaintext conversation export, current revisions and safe publication checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try(var files=Files.walk(root)) {

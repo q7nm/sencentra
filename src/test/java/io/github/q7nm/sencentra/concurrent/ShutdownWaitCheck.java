@@ -74,6 +74,6 @@ public final class ShutdownWaitCheck {
         }
         check(failure.get() == null, "Shutdown wait failed: " + failure.get());
         check(finished.get() && interrupted.get(), "Shutdown did not finish and restore interrupt");
-        System.out.println("SPARK shutdown deadline and interrupt checks passed");
+        System.out.println("Sencentra shutdown deadline and interrupt checks passed");
     }
 }

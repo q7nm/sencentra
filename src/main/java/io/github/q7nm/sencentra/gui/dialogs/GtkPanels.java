@@ -103,7 +103,7 @@ public final class GtkPanels {
             chatPages=chatNavigation?new Stack():null;
             window=settings?new org.gnome.adw.Window():new Window();
             FormFields.install(window);
-            body.addCssClass("spark-dialog");
+            body.addCssClass("sencentra-dialog");
             window.setTitle(title);
             window.setTransientFor(parent);
             window.setDestroyWithParent(true);
@@ -199,7 +199,7 @@ public final class GtkPanels {
             ScrolledWindow previous=settingsScroll;
             body.setSensitive(false);
             Box nextBody=new Box(Orientation.VERTICAL,8);
-            nextBody.addCssClass("spark-dialog");
+            nextBody.addCssClass("sencentra-dialog");
             ScrolledWindow next=scroll(nextBody);
             SettingsLayout.configurePage(nextBody,next);
             body=nextBody;settingsScroll=next;settingsTitle=title;

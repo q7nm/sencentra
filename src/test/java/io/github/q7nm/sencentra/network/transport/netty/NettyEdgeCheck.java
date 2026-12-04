@@ -35,7 +35,7 @@ public final class NettyEdgeCheck {
     public static void main(String[] args) throws Exception {
         checkStalledWrite();
         checkCloseDuringPreparation();
-        System.out.println("SPARK Netty stalled-write deadline and pending preparation shutdown checks passed");
+        System.out.println("Sencentra Netty stalled-write deadline and pending preparation shutdown checks passed");
     }
 
     private static void checkStalledWrite() throws Exception {

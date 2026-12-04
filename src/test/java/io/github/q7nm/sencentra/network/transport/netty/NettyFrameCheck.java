@@ -159,6 +159,6 @@ public final class NettyFrameCheck {
             invalid.finishAndReleaseAll();
         }
 
-        System.out.println("SPARK Netty frame encoding, admission and absolute deadline checks passed");
+        System.out.println("Sencentra Netty frame encoding, admission and absolute deadline checks passed");
     }
 }

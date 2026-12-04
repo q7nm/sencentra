@@ -19,7 +19,7 @@ final class ChatHeader {
     private final byte[] placeholder=placeholder();
 
     ChatHeader(){
-        root.addCssClass("spark-chat-header");
+        root.addCssClass("sencentra-chat-header");
         Box identity=new Box(Orientation.HORIZONTAL,10);
         identity.append(avatar.widget());
         Box labels=new Box(Orientation.VERTICAL,3);
@@ -36,10 +36,10 @@ final class ChatHeader {
         Box secondary=new Box(Orientation.HORIZONTAL,8);
         secondary.append(connection);secondary.append(status);secondary.append(typing);
         labels.append(title);labels.append(secondary);identity.append(labels);
-        profile.setChild(identity);profile.setHexpand(true);profile.addCssClass("spark-chat-action");
+        profile.setChild(identity);profile.setHexpand(true);profile.addCssClass("sencentra-chat-action");
         profile.setTooltipText("Contact and conversation");
         search.setChild(SencentraIcons.create(SencentraIcons.Kind.SEARCH));
-        search.addCssClass("spark-chat-action");search.setTooltipText("Search chat");
+        search.addCssClass("sencentra-chat-action");search.setTooltipText("Search chat");
         search.setValign(Align.CENTER);
         root.append(profile);root.append(search);
     }

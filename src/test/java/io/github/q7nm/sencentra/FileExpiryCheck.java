@@ -21,7 +21,7 @@ public final class FileExpiryCheck {
 
     public static void main(String[] args) throws Exception {
         checkExpiredMessageModel();
-        var dir = Files.createTempDirectory("spark-file-expiry-");
+        var dir = Files.createTempDirectory("sencentra-file-expiry-");
         try {
             var db = new DatabaseManager(dir.resolve("test.db"));
             db.initialize();
@@ -208,7 +208,7 @@ public final class FileExpiryCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK file expiry, terminal retention and replay checks passed");
+        System.out.println("Sencentra file expiry, terminal retention and replay checks passed");
     }
     private static void checkExpiredMessageModel() {
         for (byte[] wire : new byte[][]{new byte[0], new byte[]{1}}) {

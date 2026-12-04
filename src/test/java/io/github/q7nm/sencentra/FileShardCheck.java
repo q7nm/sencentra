@@ -117,7 +117,7 @@ public final class FileShardCheck {
         reject(GeneralSecurityException.class, () -> FileShardReceipt.decode(badReceipt).verify());
         reject(IOException.class, () -> FileShardReceipt.decode(Arrays.copyOf(receipt.encode(), 415)));
         reject(IOException.class, () -> FileShardReceipt.decode(Arrays.copyOf(receipt.encode(), 417)));
-        System.out.println("SPARK authenticated offline file shard and receipt checks passed");
+        System.out.println("Sencentra authenticated offline file shard and receipt checks passed");
     }
 
     private static NodeIdentity identity() throws Exception {

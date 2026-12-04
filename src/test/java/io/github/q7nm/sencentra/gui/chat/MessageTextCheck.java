@@ -18,6 +18,6 @@ public final class MessageTextCheck {
         check(MessageText.singleLine("a\nb\r\u2028c",5).equals("a b  …"),"Single line prefix");
         check(MessageText.singleLine("😀x",1).equals("😀…"),"Unicode prefix");
         check(MessageText.singleLine(longText,40).length()==41,"Bounded sidebar text");
-        System.out.println("SPARK bounded message presentation checks passed");
+        System.out.println("Sencentra bounded message presentation checks passed");
     }
 }

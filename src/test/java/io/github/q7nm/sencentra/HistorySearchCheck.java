@@ -29,7 +29,7 @@ public final class HistorySearchCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-history-search-");
+        Path root=Files.createTempDirectory("sencentra-history-search-");
         char[] password="history-search-password".toCharArray();
         try(var vault=new VaultManager(root.resolve("vault.bin"))) {
             vault.create(password);
@@ -179,7 +179,7 @@ public final class HistorySearchCheck {
                 check(storage.findLatestEditableMessage(LOCAL,editPeer).orElseThrow().message().messageId().equals(lastOwn),
                         "Latest own edit target skips incoming, deleted, control and other conversations");
             }
-            System.out.println("SPARK bounded encrypted history search, latest edits and pagination checks passed");
+            System.out.println("Sencentra bounded encrypted history search, latest edits and pagination checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try(var paths=Files.walk(root)) {

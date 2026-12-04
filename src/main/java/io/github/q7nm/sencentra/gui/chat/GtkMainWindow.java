@@ -207,7 +207,7 @@ public final class GtkMainWindow {
         chat.append(chatHeaders);
         Box conversation=new Box(Orientation.VERTICAL,6);
         conversation.setVexpand(true);
-        conversation.addCssClass("spark-chat-drop");
+        conversation.addCssClass("sencentra-chat-drop");
         attachments.installFileDrop(conversation);
         chatPages.setVexpand(true);chatPages.setHexpand(true);
         chatPages.addNamed(conversation,"chat");

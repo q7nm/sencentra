@@ -50,7 +50,7 @@ final class RecipientOutbox implements AutoCloseable {
         if (limit < 1) throw new IllegalArgumentException("Invalid outbox limit");
         this.limit = limit;
         workers = Executors.newFixedThreadPool(limit, task -> {
-            Thread thread = new Thread(task, "spark-outbox-delivery");
+            Thread thread = new Thread(task, "sencentra-outbox-delivery");
             thread.setDaemon(true);
             return thread;
         });

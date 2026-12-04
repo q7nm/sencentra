@@ -50,9 +50,9 @@ public final class HistoryExport {
         if (Files.exists(destination,LinkOption.NOFOLLOW_LINKS))
             throw new FileAlreadyExistsException(destination.toString());
         Path temporary=Files.getFileStore(parent).supportsFileAttributeView("posix")
-                ? Files.createTempFile(parent,".spark-export-",".tmp",
+                ? Files.createTempFile(parent,".sencentra-export-",".tmp",
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-                : Files.createTempFile(parent,".spark-export-",".tmp");
+                : Files.createTempFile(parent,".sencentra-export-",".tmp");
         long count;
         try {
             count=format==Format.JSON?writeJson(peerId,temporary):writeText(peerId,temporary);
@@ -159,7 +159,7 @@ public final class HistoryExport {
     private long writeText(String peer,Path path) throws Exception {
         long[] count={0};
         try (var out=Files.newBufferedWriter(path,StandardCharsets.UTF_8)) {
-            out.write("SPARK conversation export (unencrypted)\nLocal: "+localId+"\nPeer: "+peer
+            out.write("Sencentra conversation export (unencrypted)\nLocal: "+localId+"\nPeer: "+peer
                     +"\nExported: "+Instant.now()+"\n\n");
             storage.visitExportRows(localId,peer,row-> {
                 var entry=decode(row);

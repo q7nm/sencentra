@@ -38,7 +38,7 @@ public final class ShutdownWait {
             for (;;) {
                 long remaining = remainingMillis(deadline);
                 if (!warned && remaining == 0) {
-                    System.err.println("[spark] Waiting for " + description + " to stop");
+                    System.err.println("[sencentra] Waiting for " + description + " to stop");
                     warned = true;
                 }
                 try {

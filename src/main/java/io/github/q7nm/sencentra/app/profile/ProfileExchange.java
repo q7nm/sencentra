@@ -50,7 +50,7 @@ public final class ProfileExchange implements AutoCloseable {
     private final ArrayDeque<Long> replies=new ArrayDeque<>();
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(32),task->{
-                var thread=new Thread(task,"spark-profile-exchange");
+                var thread=new Thread(task,"sencentra-profile-exchange");
                 thread.setDaemon(true);
                 return thread;
             });
@@ -65,7 +65,7 @@ public final class ProfileExchange implements AutoCloseable {
                 cache.update(entry.getKey(),Optional.of(entry.getValue()));
                 persisted.add(entry.getKey());
             }
-        }catch(Exception error){System.err.println("[spark] Remote profile cache could not be loaded");}
+        }catch(Exception error){System.err.println("[sencentra] Remote profile cache could not be loaded");}
     }
 
     private boolean blocked(String peer) { return privacy!=null && privacy.isBlocked(peer); }
@@ -197,7 +197,7 @@ public final class ProfileExchange implements AutoCloseable {
                 }
             }catch(Exception error){
                 persisted.remove(peer);
-                System.err.println("[spark] Remote profile cache could not be updated");
+                System.err.println("[sencentra] Remote profile cache could not be updated");
             }
         }
     }

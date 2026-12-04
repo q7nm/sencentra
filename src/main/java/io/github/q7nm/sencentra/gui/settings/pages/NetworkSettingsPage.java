@@ -110,7 +110,7 @@ public final class NetworkSettingsPage {
                 try { next = new NetworkPreferences((int)quantity(port,1,65535),bind.getText(),host.getText()); }
                 catch (RuntimeException e) { form.invalid(); return; }
                 panel.run(() -> { runtime.setNetworkPreferences(next); return null; },
-                        ignored -> { renderFields.accept(next); form.saved("Startup settings saved."); panel.status.setText("Restart SPARK to apply."); });
+                        ignored -> { renderFields.accept(next); form.saved("Startup settings saved."); panel.status.setText("Restart Sencentra to apply."); });
             });
         });
     }

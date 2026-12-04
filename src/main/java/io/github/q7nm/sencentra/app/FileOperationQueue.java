@@ -25,7 +25,7 @@ final class FileOperationQueue implements AutoCloseable {
     private final ThreadPoolExecutor executor;
     private boolean closed;
 
-    FileOperationQueue(Runnable changed) { this(changed,"spark-local-file-work"); }
+    FileOperationQueue(Runnable changed) { this(changed,"sencentra-local-file-work"); }
 
     FileOperationQueue(Runnable changed,String threadName) {
         this.changed=Objects.requireNonNull(changed);

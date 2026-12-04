@@ -56,10 +56,10 @@ final class AttachmentWidgets {
 
         AttachmentWidgets(ConversationMessage message, Actions host, FileOperations files) {
             this.message=message;this.host=host;this.files=files;
-            card.addCssClass("spark-file-card");card.setHalign(Align.FILL);
+            card.addCssClass("sencentra-file-card");card.setHalign(Align.FILL);
             card.setFocusOnClick(false);
             if(message.attachment().photo()){
-                photo.addCssClass("spark-photo-card");photo.setFocusOnClick(false);
+                photo.addCssClass("sencentra-photo-card");photo.setFocusOnClick(false);
                 photo.setHalign(Align.FILL);photo.setTooltipText("Open photo");
                 picture.setCanShrink(true);picture.setSizeRequest(244,244);
                 Label loading=new Label("Loading photo…");
@@ -75,7 +75,7 @@ final class AttachmentWidgets {
             }
             Box row=new Box(Orientation.HORIZONTAL,10);
             Box symbol=new Box(Orientation.VERTICAL,0);
-            symbol.addCssClass("spark-file-symbol");symbol.setSizeRequest(42,42);
+            symbol.addCssClass("sencentra-file-symbol");symbol.setSizeRequest(42,42);
             symbol.setHalign(Align.CENTER);symbol.setValign(Align.CENTER);
             symbols.setHalign(Align.CENTER);symbols.setValign(Align.CENTER);
             symbols.setVexpand(true);
@@ -89,7 +89,7 @@ final class AttachmentWidgets {
             Box details=new Box(Orientation.VERTICAL,3);details.setHexpand(true);details.setValign(Align.CENTER);
             name.setHalign(Align.START);name.setXalign(0);
             name.setEllipsize(EllipsizeMode.MIDDLE);name.setMaxWidthChars(38);
-            name.addCssClass("heading");name.addCssClass("spark-file-name");
+            name.addCssClass("heading");name.addCssClass("sencentra-file-name");
             for(Label label:new Label[]{state,pauseOwner,local}){
                 label.setHalign(Align.START);label.setXalign(0);label.setWrap(true);
                 label.setWrapMode(WrapMode.WORD_CHAR);

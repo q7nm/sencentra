@@ -105,7 +105,7 @@ public final class CryptoAdversarialCheck {
             reject(()->MessageContent.decode(truncated));
         }
 
-        Path root=Files.createTempDirectory("spark-crypto-adversarial-");
+        Path root=Files.createTempDirectory("sencentra-crypto-adversarial-");
         char[] password="crypto-test-password".toCharArray();
         try(var vaultA=new VaultManager(root.resolve("a.bin"));
             var vaultB=new VaultManager(root.resolve("b.bin"))) {
@@ -131,6 +131,6 @@ public final class CryptoAdversarialCheck {
                 for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
             }
         }
-        System.out.println("SPARK adversarial identity, handshake, AEAD, signature, HPKE and message codec checks passed");
+        System.out.println("Sencentra adversarial identity, handshake, AEAD, signature, HPKE and message codec checks passed");
     }
 }

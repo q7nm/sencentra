@@ -16,7 +16,7 @@ public final class BackupScheduleCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-schedule-check-");
+        Path root=Files.createTempDirectory("sencentra-schedule-check-");
         Path profile=root.resolve("profile"), output=Files.createDirectory(root.resolve("copies"));
         Path identityFile=profile.resolve("keys/identity.bin");
         char[] password="schedule-password".toCharArray(), changed="recovered-password".toCharArray();
@@ -90,7 +90,7 @@ public final class BackupScheduleCheck {
                 service.runDue();
                 check(archives(automatic).size()==2 && Files.exists(latest),"Disabled service changed archives");
             }
-            System.out.println("SPARK automatic backup schedule, recovery and safe rotation checks passed");
+            System.out.println("Sencentra automatic backup schedule, recovery and safe rotation checks passed");
         } finally {
             Arrays.fill(password,'\0');Arrays.fill(changed,'\0');Arrays.fill(recovery,(byte)0);
             try(var paths=Files.walk(root)) {

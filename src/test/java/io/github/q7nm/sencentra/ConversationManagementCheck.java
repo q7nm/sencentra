@@ -28,7 +28,7 @@ public final class ConversationManagementCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-chat-management-");
+        Path root=Files.createTempDirectory("sencentra-chat-management-");
         char[] password="conversation-password".toCharArray();
         try(var vault=new VaultManager(root.resolve("local/vault.bin"));
             var senderVault=new VaultManager(root.resolve("sender/vault.bin"))) {
@@ -139,7 +139,7 @@ public final class ConversationManagementCheck {
                 check(messaging.getConversationHistory(peer,20).size()==1,"New message rejected after clear");
                 check(storage.findMessageById(after).orElseThrow().unread(),"Later incoming message marked read");
             }
-            System.out.println("SPARK conversation pinning, archive and replay-safe history clearance checks passed");
+            System.out.println("Sencentra conversation pinning, archive and replay-safe history clearance checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try(var paths=Files.walk(root)) {

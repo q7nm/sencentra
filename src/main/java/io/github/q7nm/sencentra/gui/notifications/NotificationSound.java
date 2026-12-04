@@ -27,7 +27,7 @@ final class NotificationSound {
             try { Toolkit.getDefaultToolkit().beep();played=true; }
             catch(RuntimeException|LinkageError ignored) {}
         }
-        if(!played&&!reported){reported=true;System.err.println("[spark] Notification sound unavailable");}
+        if(!played&&!reported){reported=true;System.err.println("[sencentra] Notification sound unavailable");}
     }
 
     static byte[] chime() {

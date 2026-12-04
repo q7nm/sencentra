@@ -184,6 +184,6 @@ public final class NettyConnectionCheck {
         } finally {
             group.shutdownGracefully(0, 5, TimeUnit.SECONDS).sync();
         }
-        System.out.println("SPARK Netty connection ordered dispatch, independent writes and close checks passed");
+        System.out.println("Sencentra Netty connection ordered dispatch, independent writes and close checks passed");
     }
 }

@@ -12,7 +12,7 @@ import time
 import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PASSWORD = "spark-audit-test-password"
+PASSWORD = "sencentra-audit-test-password"
 TIMEOUT = 180
 MAIN = "io.github.q7nm.sencentra.SencentraApplication"
 
@@ -91,7 +91,7 @@ class Node:
         if self.node_id is not None and node_id != self.node_id:
             raise AssertionError("Identity changed after restart")
         self.node_id = node_id
-        assert "[spark] TCP transport: Netty" in self.log.read_text(encoding="utf-8"), (
+        assert "[sencentra] TCP transport: Netty" in self.log.read_text(encoding="utf-8"), (
             self.name + " did not start with Netty")
         self.command("lan off")
         wait(self.name + " LAN disabled", lambda: self.scalar(
@@ -129,11 +129,11 @@ def message_status(node, message_id):
 
 
 def run_vault_password(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-vault-password-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-vault-password-audit-") as path:
         root=pathlib.Path(path)
         a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
         nodes=[a,b]
-        new_password="spark-audit-new-password"
+        new_password="sencentra-audit-new-password"
 
         def output(node):
             return node.log.read_text(encoding="utf-8")
@@ -189,7 +189,7 @@ def run_vault_password(classpath):
             wait("new message received",lambda: message_status(b,follow)=="RECEIVED")
             for node in nodes:
                 assert PASSWORD not in output(node) and new_password not in output(node)
-            print("SPARK interactive master password change and restart checks passed")
+            print("Sencentra interactive master password change and restart checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -202,12 +202,12 @@ def run_vault_password(classpath):
 
 
 def run_backup_cli(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-backup-cli-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-backup-cli-audit-") as path:
         root=pathlib.Path(path)
         a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
         archive=root/"manual backup.sencentrabackup"
         key=root/"private recovery.key"
-        recovered_password="spark-backup-recovered-password"
+        recovered_password="sencentra-backup-recovered-password"
 
         def output(node):
             return node.log.read_text(encoding="utf-8")
@@ -273,7 +273,7 @@ def run_backup_cli(classpath):
             wait("restored identity can send",lambda:fresh in output(b))
             for node in (a,b):
                 assert PASSWORD not in output(node) and recovered_password not in output(node)
-            print("SPARK manual backup, offline CLI restore and restored messaging checks passed")
+            print("Sencentra manual backup, offline CLI restore and restored messaging checks passed")
         except Exception:
             for node in (a,b):
                 if node.log.exists():
@@ -285,7 +285,7 @@ def run_backup_cli(classpath):
 
 
 def run_network(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-network-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-network-audit-") as path:
         root = pathlib.Path(path)
         a, r, b = [Node(root, name, port, classpath)
                    for name, port in zip(("sender", "relay", "recipient"), ports(3))]
@@ -395,9 +395,9 @@ def run_network(classpath):
                             read_control) == 1
             assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=? AND control=0",
                             offline_reply_id) == 1
-            print("SPARK three-node offline and live checks passed")
-            print("SPARK live and offline reply checks passed")
-            print("SPARK live and offline read receipt checks passed")
+            print("Sencentra three-node offline and live checks passed")
+            print("Sencentra live and offline reply checks passed")
+            print("Sencentra live and offline read receipt checks passed")
 
             a.start()
             live_edit = "live-edit-" + os.urandom(8).hex()
@@ -438,7 +438,7 @@ def run_network(classpath):
             b.start()
             wait("offline edit acknowledged", lambda: message_status(b, offline_edit_id) == "DELIVERED")
             assert message_status(b, offline_reply_id) == "READ"
-            print("SPARK live and offline edit checks passed")
+            print("Sencentra live and offline edit checks passed")
 
             b.command("delete " + a.node_id + " " + direct_id + " local")
             wait("local deletion", lambda: message_status(b, direct_id) == "DELETED")
@@ -477,7 +477,7 @@ def run_network(classpath):
                             "FROM messages WHERE message_id=?", live_reply_id) == 1
             b.start()
             wait("offline deletion acknowledged", lambda: message_status(b, delete_id) == "DELIVERED")
-            print("SPARK local, live and offline deletion checks passed")
+            print("Sencentra local, live and offline deletion checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -493,7 +493,7 @@ def run_network(classpath):
 
 
 def run_profile_network(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-profile-network-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-profile-network-") as path:
         root=pathlib.Path(path)
         a,r,b=[Node(root,name,port,classpath) for name,port in zip(("owner","relay","requester"),ports(3))]
         nodes=[a,r,b]
@@ -535,7 +535,7 @@ def run_profile_network(classpath):
                 assert node.scalar("SELECT COUNT(*) FROM settings WHERE setting_value LIKE ?","%"+secret+"%")==0
             assert b.scalar("SELECT COUNT(*) FROM settings WHERE setting_key='profile_details_v1'")==0
             assert r.scalar("SELECT COUNT(*) FROM settings WHERE setting_key='profile_details_v1'")==0
-            print("SPARK authenticated live profile exchange and visibility checks passed")
+            print("Sencentra authenticated live profile exchange and visibility checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists(): print("\n--- "+node.name+" ---\n"+output(node))
@@ -546,7 +546,7 @@ def run_profile_network(classpath):
 
 
 def run_typing(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-typing-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-typing-audit-") as path:
         root = pathlib.Path(path)
         a, r, b = [Node(root, name, port, classpath)
                    for name, port in zip(("sender", "relay", "recipient"), ports(3))]
@@ -602,7 +602,7 @@ def run_typing(classpath):
                 "SELECT message_id FROM messages WHERE destination_id=? AND control=0", b.node_id))
             wait("live smoke received", lambda: message_status(b, message_id) == "RECEIVED")
             wait("live smoke acknowledged", lambda: message_status(a, message_id) == "DELIVERED")
-            print("SPARK live typing and expiry checks passed")
+            print("Sencentra live typing and expiry checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -617,7 +617,7 @@ def run_typing(classpath):
 
 
 def run_file_offers(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-file-offers-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-file-offers-audit-") as path:
         root = pathlib.Path(path)
         a, r, b = [Node(root, name, port, classpath)
                    for name, port in zip(("sender", "relay", "recipient"), ports(3))]
@@ -694,7 +694,7 @@ def run_file_offers(classpath):
             assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", cancelled) == 0
             a.start()
             assert state(a, cancelled) == "CANCELLED"
-            print("SPARK offline file cancellation checks passed")
+            print("Sencentra offline file cancellation checks passed")
 
             b.command("add " + a.node_id + " trusted")
             wait("sender saved as contact", lambda: b.scalar(
@@ -706,7 +706,7 @@ def run_file_offers(classpath):
             for node in nodes:
                 assert node.scalar("SELECT COUNT(*) FROM messages WHERE control=0") == 0
             assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE kind='FILE'") == 0
-            print("SPARK live and offline file offer checks passed")
+            print("Sencentra live and offline file offer checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -721,7 +721,7 @@ def run_file_offers(classpath):
 
 
 def run_attachment_history(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-attachment-history-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-attachment-history-") as path:
         root=pathlib.Path(path)
         a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
         nodes=[a,b]
@@ -771,7 +771,7 @@ def run_attachment_history(classpath):
                  and "[FILE history sample.bin | 2048 bytes | REJECTED]" in output(b))
             assert b.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",transfer)==0
             assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=? AND attachment_metadata IS NOT NULL",transfer)==1
-            print("SPARK attachment history, caption and reply checks passed")
+            print("Sencentra attachment history, caption and reply checks passed")
 
             a.command("file-offer "+b.node_id+" "+str(source))
             completed=wait("new attachment offer",lambda: a.scalar(
@@ -826,7 +826,7 @@ def run_attachment_history(classpath):
             wait("active offer deleted by author",lambda: all(message_status(node,pending)=="DELETED" for node in nodes))
             assert all(node.scalar("SELECT COUNT(*) FROM file_offers WHERE transfer_id=?",pending)==0 for node in nodes)
             assert a.scalar("SELECT COUNT(*) FROM file_spools WHERE transfer_id=?",pending)==0
-            print("SPARK attachment copy removal and authenticated deletion checks passed")
+            print("Sencentra attachment copy removal and authenticated deletion checks passed")
 
             a.command("file-offer "+b.node_id+" "+str(source))
             active=wait("active attachment for local removal",lambda: a.scalar(
@@ -860,7 +860,7 @@ def run_attachment_history(classpath):
             b.start()
             assert message_status(b,hidden)=="DELETED"
             assert source.read_bytes()==original and exported.read_bytes()==original
-            print("SPARK active attachment removal and atomic local cancellation checks passed")
+            print("Sencentra active attachment removal and atomic local cancellation checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -872,7 +872,7 @@ def run_attachment_history(classpath):
 
 
 def run_image_files(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-image-file-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-image-file-audit-") as path:
         root=pathlib.Path(path)
         a,b=[Node(root,name,port,classpath) for name,port in zip(("sender","recipient"),ports(2))]
         nodes=[a,b]
@@ -917,7 +917,7 @@ def run_image_files(classpath):
             assert compressed[25]==6
             assert b"private-metadata" not in compressed and compressed!=original
             assert source.read_bytes()==original
-            print("SPARK original and compressed image delivery checks passed")
+            print("Sencentra original and compressed image delivery checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -929,7 +929,7 @@ def run_image_files(classpath):
 
 
 def run_offline_image_history(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-offline-image-history-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-offline-image-history-") as path:
         root=pathlib.Path(path)
         a_port,r_port,b_port=ports(3)
         a=Node(root,"sender",a_port,classpath,advertised_host="127.0.0.2")
@@ -1055,7 +1055,7 @@ def run_offline_image_history(classpath):
                 assert node.scalar("SELECT COUNT(*) FROM message_edits WHERE message_id=?",transfer)==0
             assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=?",reply)==1
             assert source.read_bytes()==original and exported.read_bytes()==compressed
-            print("SPARK offline image history, key retirement and remote deletion checks passed")
+            print("Sencentra offline image history, key retirement and remote deletion checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -1067,7 +1067,7 @@ def run_offline_image_history(classpath):
 
 
 def run_live_files(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-live-file-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-live-file-audit-") as path:
         root = pathlib.Path(path)
         a_port, r_port, b_port = ports(3)
         a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
@@ -1104,8 +1104,8 @@ def run_live_files(classpath):
             count = output().count(marker)
             node.command("peers")
             listing = wait("peer listing for " + node.name, lambda: (
-                output().rsplit(marker, 1)[-1].split("spark>", 1)[0]
-                if output().count(marker) > count and "spark>" in output().rsplit(marker, 1)[-1] else None), 10)
+                output().rsplit(marker, 1)[-1].split("sencentra>", 1)[0]
+                if output().count(marker) > count and "sencentra>" in output().rsplit(marker, 1)[-1] else None), 10)
             assert re.search(r"(?m)^ONLINE\s+" + re.escape(r.node_id) + r"\s*$", listing), listing
             assert re.search(r"(?m)^OFFLINE\s+" + re.escape(other.node_id) + r"\s*$", listing), listing
 
@@ -1217,10 +1217,10 @@ def run_live_files(classpath):
                 "SELECT COUNT(*) FROM file_spools WHERE transfer_id=?", cancelled) == 0)
             assert state(a, cancelled) == "CANCELLED"
             assert_progress(b,cancelled,"0/"+str(len(original))+" bytes; CANCELLED")
-            print("SPARK file attachment progress and bilateral pause view checks passed")
+            print("Sencentra file attachment progress and bilateral pause view checks passed")
             assert source.read_bytes() == original and export.read_bytes() == original
-            print("SPARK live file pause, resume and cancellation checks passed")
-            print("SPARK live encrypted file transfer checks passed")
+            print("Sencentra live file pause, resume and cancellation checks passed")
+            print("Sencentra live encrypted file transfer checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -1237,7 +1237,7 @@ def run_live_files(classpath):
 
 
 def run_text_relay(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-text-relay-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-text-relay-") as path:
         root=pathlib.Path(path)
         a_port,r_port,s_port,b_port=ports(4)
         a=Node(root,"sender",a_port,classpath,advertised_host="127.0.0.2")
@@ -1289,7 +1289,7 @@ def run_text_relay(classpath):
             delivered(a,b,send(a,b,"alternative-relay-message"))
             for node in (r,s):
                 assert node.scalar("SELECT COUNT(*) FROM relay_reservations")==0
-            print("SPARK live text relay policy and alternative route checks passed")
+            print("Sencentra live text relay policy and alternative route checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists(): print("\n--- "+node.name+" ---\n"+node.log.read_text(encoding="utf-8"))
@@ -1301,7 +1301,7 @@ def run_text_relay(classpath):
 
 
 def run_file_failover(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-file-failover-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-file-failover-audit-") as path:
         root = pathlib.Path(path)
         a_port, r_port, s_port, b_port = ports(4)
         a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
@@ -1320,8 +1320,8 @@ def run_file_failover(classpath):
             count = output().count(marker)
             node.command("peers")
             return wait("peer listing for " + node.name, lambda: (
-                output().rsplit(marker, 1)[-1].split("spark>", 1)[0]
-                if output().count(marker) > count and "spark>" in output().rsplit(marker, 1)[-1] else None), 10)
+                output().rsplit(marker, 1)[-1].split("sencentra>", 1)[0]
+                if output().count(marker) > count and "sencentra>" in output().rsplit(marker, 1)[-1] else None), 10)
 
         def assert_online(node, peer, expected):
             status = "ONLINE" if expected else "OFFLINE"
@@ -1419,7 +1419,7 @@ def run_file_failover(classpath):
             wait("verified failover export", lambda: b.scalar(
                 "SELECT exported_at FROM file_spools WHERE transfer_id=?", transfer))
             assert output.read_bytes() == original
-            print("SPARK live file route failover checks passed")
+            print("Sencentra live file route failover checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -1434,7 +1434,7 @@ def run_file_failover(classpath):
 
 
 def run_offline_files(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-offline-file-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-offline-file-audit-") as path:
         root = pathlib.Path(path)
         a_port, r_port, s_port, b_port = ports(4)
         a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
@@ -1526,7 +1526,7 @@ def run_offline_files(classpath):
             assert not file_objects(r)
             assert b.scalar("SELECT COUNT(*) FROM file_spool_chunks WHERE transfer_id=?",transfer) == 3
             assert output.read_bytes() == original and source.read_bytes() == original
-            print("SPARK automatic replicated offline file delivery checks passed")
+            print("Sencentra automatic replicated offline file delivery checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -1541,7 +1541,7 @@ def run_offline_files(classpath):
 
 
 def run_mixed_files(classpath):
-    with tempfile.TemporaryDirectory(prefix="spark-mixed-file-audit-") as path:
+    with tempfile.TemporaryDirectory(prefix="sencentra-mixed-file-audit-") as path:
         root = pathlib.Path(path)
         a_port, r_port, s_port, b_port = ports(4)
         a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
@@ -1664,7 +1664,7 @@ def run_mixed_files(classpath):
                 "SELECT COUNT(*) FROM relay_file_receipts WHERE reservation_id=?",head[0])==1)
             assert r.scalar("SELECT COUNT(*) FROM relay_reservations WHERE reservation_id=?",head[0])==0
             assert received(transfer)==final
-            print("SPARK quota-split offline shards and mixed live recovery checks passed")
+            print("Sencentra quota-split offline shards and mixed live recovery checks passed")
         except Exception:
             for node in nodes:
                 if node.log.exists():
@@ -1814,7 +1814,7 @@ def select_suites(base):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="SPARK pre-GTK checks")
+    parser = argparse.ArgumentParser(description="Sencentra pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
                            choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay", "storage-maintenance", "core-hardening"),
@@ -1829,7 +1829,7 @@ def main():
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
-    with tempfile.TemporaryDirectory(prefix="spark-audit-build-") as directory:
+    with tempfile.TemporaryDirectory(prefix="sencentra-audit-build-") as directory:
         build = pathlib.Path(directory).resolve()
         deps_file = build / "audit-classpath.txt"
         subprocess.run(["mvn", "-B", "-Dsencentra.build.directory=" + str(build),
@@ -1888,7 +1888,7 @@ def run_suites(suites, classpath):
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.BackupArchiveCheck"],cwd=ROOT,check=True)
     if "vault" in suites:
         subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.VaultPasswordCheck"],cwd=ROOT,check=True)
-        with tempfile.TemporaryDirectory(prefix="spark-profile-access-") as directory:
+        with tempfile.TemporaryDirectory(prefix="sencentra-profile-access-") as directory:
             root = pathlib.Path(directory).resolve()
             env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                        LOCALAPPDATA=str(root / "data"), APPDATA=str(root / "config"))

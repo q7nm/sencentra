@@ -79,6 +79,6 @@ public final class ProfileWireCheck {
         check(cache.observe(source).avatarKnown()&&!cache.observe(source).avatarAbsent(),"New avatar not restored");
         cache.clear();
         check(!cache.observe(source).avatarKnown()&&!cache.observe(source).avatarAbsent(),"Cache clear retained state");
-        System.out.println("SPARK profile wire privacy, challenge signature and confirmed avatar cache checks passed");
+        System.out.println("Sencentra profile wire privacy, challenge signature and confirmed avatar cache checks passed");
     }
 }

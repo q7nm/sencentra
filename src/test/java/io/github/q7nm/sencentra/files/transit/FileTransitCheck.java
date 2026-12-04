@@ -80,7 +80,7 @@ public final class FileTransitCheck {
         while (attempts < 64 && rate.admit(first, A, LIMIT, written)) attempts++;
         require(attempts > 1 && attempts < 64, "repeated wire budget");
         require(rate.usage(A, A, B, id).uniqueChunks() == 1, "retry never adds unique chunks");
-        System.out.println("SPARK bounded file transit and wire accounting checks passed");
+        System.out.println("Sencentra bounded file transit and wire accounting checks passed");
     }
 
     private static Packet chunk(String id, long bytes, int index, int length) {

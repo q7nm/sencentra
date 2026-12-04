@@ -18,7 +18,7 @@ public final class ProfileAccessCheck {
     }
 
     private static char[] password() {
-        return "spark-profile-test-password".toCharArray();
+        return "sencentra-profile-test-password".toCharArray();
     }
 
     private static boolean cleared(char[] value) {
@@ -69,7 +69,7 @@ public final class ProfileAccessCheck {
 
             var database = new DatabaseManager();
             new SettingsStorage(database).saveSetting("lan_discovery_enabled", "false");
-            char[] wrong = "spark-wrong-test-password".toCharArray();
+            char[] wrong = "sencentra-wrong-test-password".toCharArray();
             reject(GeneralSecurityException.class, () ->
                     profile.createRuntime(wrong, null, true, port, "127.0.0.1", "127.0.0.1"));
             check(cleared(wrong), "Rejected password not cleared");
@@ -93,6 +93,6 @@ public final class ProfileAccessCheck {
             reopened.startRuntime();
             check(next.isRunning(), "Profile port or lock not released");
         }
-        System.out.println("SPARK profile ownership, failed startup recovery and lifecycle checks passed");
+        System.out.println("Sencentra profile ownership, failed startup recovery and lifecycle checks passed");
     }
 }

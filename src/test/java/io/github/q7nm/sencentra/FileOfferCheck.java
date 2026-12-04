@@ -71,7 +71,7 @@ public final class FileOfferCheck {
                 "application/octet-stream", 25 * FileStoragePolicy.MIB + 1, "1".repeat(64));
         check(!policy.shouldAutoAccept(large, true), "large file automatically accepted");
 
-        Path directory = Files.createTempDirectory("spark-file-offer-check-");
+        Path directory = Files.createTempDirectory("sencentra-file-offer-check-");
         try {
             var database = new DatabaseManager(directory.resolve("test.db"));
             database.initialize();
@@ -164,13 +164,13 @@ public final class FileOfferCheck {
             check(messages.recordFileOffer(control(expiredId,a,b,now,false),now-MessageStorage.FILE_OFFER_TTL-1,new byte[]{3}),"expired offer history");
             check(messages.findMessageById(expiredId).orElseThrow().localPayload()==null
                     && messages.findAttachment(expiredId).orElseThrow().state().equals("EXPIRED"),"expired key retained");
-            System.out.println("SPARK early file cancellation and terminal key retirement checks passed");
+            System.out.println("Sencentra early file cancellation and terminal key retirement checks passed");
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK authenticated file offer component checks passed");
+        System.out.println("Sencentra authenticated file offer component checks passed");
     }
 
     private static Message control(String id, String source, String destination, long now, boolean outgoing) {

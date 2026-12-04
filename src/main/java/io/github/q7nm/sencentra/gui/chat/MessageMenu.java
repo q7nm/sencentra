@@ -75,7 +75,7 @@ final class MessageMenu {
         if(active!=null||!available.getAsBoolean())return;
         Popover popup=new Popover();
         popup.setHasArrow(false);
-        popup.addCssClass("spark-message-menu");
+        popup.addCssClass("sencentra-message-menu");
         Box items=new Box(Orientation.VERTICAL,2);
         items.setMarginTop(4);items.setMarginBottom(4);items.setMarginStart(4);items.setMarginEnd(4);
         populate.accept((icon,title,action)->{
@@ -116,7 +116,7 @@ final class MessageMenu {
             popup.popup();
         }catch(RuntimeException failure){
             dispose();
-            System.err.println("[spark] Message menu failed: "+failure.getMessage());
+            System.err.println("[sencentra] Message menu failed: "+failure.getMessage());
         }
     }
 
@@ -129,7 +129,7 @@ final class MessageMenu {
             var point=new Rectangle(localX,localY,1,1,arena);
             popup.setPointingTo(point);
         }catch(RuntimeException failure){
-            System.err.println("[spark] Message menu positioning failed: "+failure.getMessage());
+            System.err.println("[sencentra] Message menu positioning failed: "+failure.getMessage());
         }
     }
 

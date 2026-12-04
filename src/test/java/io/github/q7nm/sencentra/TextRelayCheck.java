@@ -45,7 +45,7 @@ public final class TextRelayCheck {
         check(request.excludedNodes().equals(List.of(R)) && !request.permitsPath(first.path())
                 && request.permitsPath(second.path()) && !request.permitsRelay(R,1000),"Text route exclusions");
         check(policy.withAvoided(RouteRequirements.TEXT,A,R).excludedNodes().isEmpty(),"Excluded endpoint in discovery");
-        Path root=Files.createTempDirectory("spark-text-relay-");
+        Path root=Files.createTempDirectory("sencentra-text-relay-");
         try {
             var database=new DatabaseManager(root.resolve("sencentra.db"));
             database.initialize();
@@ -67,6 +67,6 @@ public final class TextRelayCheck {
                 for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
             }
         }
-        System.out.println("SPARK text relay policy, rate budget, route exclusions and storage obligation checks passed");
+        System.out.println("Sencentra text relay policy, rate budget, route exclusions and storage obligation checks passed");
     }
 }

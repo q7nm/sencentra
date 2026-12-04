@@ -86,7 +86,7 @@ final class ChatHistory {
         historyScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
         historyScroll.setOverlayScrolling(false);
         historyScroll.setVexpand(true);
-        historyScroll.addCssClass("spark-chat-history");
+        historyScroll.addCssClass("sencentra-chat-history");
         spacer.setSizeRequest(-1,BASE_PADDING);
         spacer.setCanTarget(false);
         var factory=new SignalListItemFactory();
@@ -94,7 +94,7 @@ final class ChatHistory {
         factory.onUnbind(object->{if(object instanceof ListItem item)unbind(item);});
         factory.onTeardown(object->{if(object instanceof ListItem item)unbind(item);});
         messages=new ListView(new NoSelection<>(model),factory);
-        messages.addCssClass("spark-history-list");
+        messages.addCssClass("sencentra-history-list");
         messages.setShowSeparators(false);
         messages.setSingleClickActivate(false);
         messages.setVexpand(true);
@@ -155,7 +155,7 @@ final class ChatHistory {
         empty.addCssClass("dim-label");empty.setHalign(Align.CENTER);empty.setValign(Align.CENTER);
         empty.setCanTarget(false);empty.setVisible(false);
         panel.addOverlay(empty);panel.setMeasureOverlay(empty,false);
-        latest.addCssClass("spark-chat-latest");
+        latest.addCssClass("sencentra-chat-latest");
         latest.setChild(SencentraIcons.create(SencentraIcons.Kind.DOWN));
         latest.setTooltipText("Go to latest message");
         latest.setHalign(Align.END);latest.setValign(Align.END);

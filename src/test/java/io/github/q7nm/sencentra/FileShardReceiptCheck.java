@@ -33,7 +33,7 @@ public final class FileShardReceiptCheck {
         var recipient = identity();
         var relay = identity();
         var foreign = identity();
-        var root = Files.createTempDirectory("spark-shard-receipt-");
+        var root = Files.createTempDirectory("sencentra-shard-receipt-");
         try {
             var db = new DatabaseManager(root.resolve("relay.db"));
             db.initialize();
@@ -140,7 +140,7 @@ public final class FileShardReceiptCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK authenticated offline file receipt and relay release checks passed");
+        System.out.println("Sencentra authenticated offline file receipt and relay release checks passed");
     }
 
     private static FileShardHeader store(RelayStorage storage,NodeIdentity sender,NodeIdentity relay,FileManifest manifest) throws Exception {

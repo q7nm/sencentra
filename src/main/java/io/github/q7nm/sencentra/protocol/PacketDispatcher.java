@@ -395,7 +395,7 @@ public class PacketDispatcher {
             lastGossip = System.nanoTime();
         } catch (Exception exception) {
             gossipDirty.set(true);
-            System.err.println("[spark] Peer list refresh failed: " + exception.getClass().getSimpleName());
+            System.err.println("[sencentra] Peer list refresh failed: " + exception.getClass().getSimpleName());
         }
     }
 
@@ -444,7 +444,7 @@ public class PacketDispatcher {
     private void report(Session session, Packet packet, Exception e) {
         String peer = session.peerId == null ? "unauthenticated" : session.peerId;
 
-        System.err.println("[spark] " + packet.type() + " from " + peer
+        System.err.println("[sencentra] " + packet.type() + " from " + peer
                 + " failed: " + e);
     }
 

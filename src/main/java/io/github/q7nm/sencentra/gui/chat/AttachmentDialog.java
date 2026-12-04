@@ -64,13 +64,13 @@ final class AttachmentDialog {
         dialog.setResizable(false);dialog.setDefaultSize(420,-1);
         FormFields.install(dialog);
         Box body=new Box(Orientation.VERTICAL,12);
-        body.addCssClass("spark-dialog");
+        body.addCssClass("sencentra-dialog");
         body.setMarginStart(20);body.setMarginEnd(20);body.setMarginTop(20);body.setMarginBottom(20);
         Label title=label(photo?"Send an image":"Send a file");title.addCssClass("title-2");
         body.append(title);
         Box views=new Box(Orientation.VERTICAL,0);
         Revealer fileReveal=modeReveal(),photoReveal=modeReveal();
-        Box file=new Box(Orientation.HORIZONTAL,10);file.addCssClass("spark-attachment-summary");
+        Box file=new Box(Orientation.HORIZONTAL,10);file.addCssClass("sencentra-attachment-summary");
         file.setValign(Align.CENTER);
         var fileIcon=SencentraIcons.create(SencentraIcons.Kind.DOCUMENT,28);
         fileIcon.setValign(Align.CENTER);file.append(fileIcon);
@@ -108,7 +108,7 @@ final class AttachmentDialog {
         TextView caption=new TextView();caption.setWrapMode(WrapMode.WORD_CHAR);
         caption.getBuffer().setText(draft,-1);
         caption.setLeftMargin(12);caption.setRightMargin(12);caption.setTopMargin(8);caption.setBottomMargin(8);
-        caption.addCssClass("spark-composer-text");
+        caption.addCssClass("sencentra-composer-text");
         body.append(ChatComposer.boundedInput(caption,36,146));
         Box buttons=new Box(Orientation.HORIZONTAL,8);buttons.setHalign(Align.END);
         boolean[] confirmed={false},finished={false};

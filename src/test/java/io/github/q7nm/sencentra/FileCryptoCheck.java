@@ -76,7 +76,7 @@ public final class FileCryptoCheck {
             Arrays.fill(key, (byte) 0);
             Arrays.fill(wrongKey, (byte) 0);
         }
-        System.out.println("SPARK file manifest and chunk crypto checks passed");
+        System.out.println("Sencentra file manifest and chunk crypto checks passed");
     }
 
     private static void check(boolean condition, String reason) {

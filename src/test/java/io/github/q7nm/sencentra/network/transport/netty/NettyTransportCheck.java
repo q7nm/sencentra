@@ -30,11 +30,11 @@ public final class NettyTransportCheck {
         var ipv6 = InetAddress.getByName("::1");
         if (supportsBind(ipv6)) {
             checkExchange(ipv6);
-            System.out.println("SPARK Netty IPv6 listener and dialer checks passed");
+            System.out.println("Sencentra Netty IPv6 listener and dialer checks passed");
         } else {
-            System.out.println("SPARK Netty IPv6 check skipped: IPv6 loopback unavailable");
+            System.out.println("Sencentra Netty IPv6 check skipped: IPv6 loopback unavailable");
         }
-        System.out.println("SPARK Netty listener, dialer, endpoint filtering and shutdown checks passed");
+        System.out.println("Sencentra Netty listener, dialer, endpoint filtering and shutdown checks passed");
     }
 
     private static boolean supportsBind(InetAddress address) {

@@ -34,7 +34,7 @@ public final class MessageCopyCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-message-copy-");
+        Path root=Files.createTempDirectory("sencentra-message-copy-");
         char[] password="message-copy-password".toCharArray();
         try(var vault=new VaultManager(root.resolve("local/vault.bin"));
             var senderVault=new VaultManager(root.resolve("sender/vault.bin"))) {
@@ -162,7 +162,7 @@ public final class MessageCopyCheck {
                 messaging.exportHistory(other,exported,HistoryExport.Format.JSON,true);
                 check(Files.readString(exported).contains("\"forwarded\":true"),"Forward flag omitted from export");
             }
-            System.out.println("SPARK expired text retry and independently encrypted message and file forwarding checks passed");
+            System.out.println("Sencentra expired text retry and independently encrypted message and file forwarding checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try(var paths=Files.walk(root)) {

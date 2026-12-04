@@ -38,7 +38,7 @@ public final class FileOperations implements AutoCloseable {
     private final FileTransferService transfers;
     private final LiveFileTransferService live;
     private final FileOperationQueue queue;
-    private final FileOperationQueue reader=new FileOperationQueue(()->{},"spark-local-file-query");
+    private final FileOperationQueue reader=new FileOperationQueue(()->{},"sencentra-local-file-query");
 
     FileOperations(FileTransferService transfers,LiveFileTransferService live,Runnable changed) {
         this.transfers=Objects.requireNonNull(transfers);

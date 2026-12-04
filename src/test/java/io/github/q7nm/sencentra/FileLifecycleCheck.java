@@ -30,7 +30,7 @@ public final class FileLifecycleCheck {
                 reject(IllegalArgumentException.class, () -> FileControl.lifecycle(type, id, 0));
             }
         }
-        var dir = Files.createTempDirectory("spark-file-lifecycle-");
+        var dir = Files.createTempDirectory("sencentra-file-lifecycle-");
         try {
             var db = new DatabaseManager(dir.resolve("test.db"));
             db.initialize();
@@ -104,7 +104,7 @@ public final class FileLifecycleCheck {
                 for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK durable file lifecycle and terminal cleanup checks passed");
+        System.out.println("Sencentra durable file lifecycle and terminal cleanup checks passed");
     }
 
     private static Message message(String id, String source, String destination, boolean outgoing) {

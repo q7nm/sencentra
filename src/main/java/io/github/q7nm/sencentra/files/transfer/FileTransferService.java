@@ -32,7 +32,7 @@ public final class FileTransferService implements AutoCloseable {
     private final MessagingService messaging;
     private final Runnable changed;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "spark-file-offers");
+        Thread thread = new Thread(task, "sencentra-file-offers");
         thread.setDaemon(true);
         return thread;
     });
@@ -313,7 +313,7 @@ public final class FileTransferService implements AutoCloseable {
                 }
             }
         } catch (Exception exception) {
-            if (!closed) System.err.println("[spark] File offer processing failed: " + exception.getMessage());
+            if (!closed) System.err.println("[sencentra] File offer processing failed: " + exception.getMessage());
         }
     }
 

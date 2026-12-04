@@ -30,7 +30,7 @@ public final class GuiWorkers implements AutoCloseable {
     private static ExecutorService lane(String name,int capacity){
         return new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(capacity),
-                Thread.ofPlatform().name("spark-gui-"+name).factory(),
+                Thread.ofPlatform().name("sencentra-gui-"+name).factory(),
                 new ThreadPoolExecutor.AbortPolicy());
     }
 

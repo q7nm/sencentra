@@ -18,7 +18,7 @@ import java.util.UUID;
 
 public final class VaultPasswordCheck {
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-vault-password-");
+        Path root=Files.createTempDirectory("sencentra-vault-password-");
         Path file=root.resolve("vault.bin"), identityFile=root.resolve("identity.bin");
         char[] oldPassword="old-test-password".toCharArray(), newPassword="new-test-password".toCharArray();
         byte[] historyKey=null;
@@ -95,7 +95,7 @@ public final class VaultPasswordCheck {
                 for(var path:paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("SPARK master password rewrap and encrypted data continuity checks passed");
+        System.out.println("Sencentra master password rewrap and encrypted data continuity checks passed");
     }
 
     private static void reject(Class<? extends Exception> expected,Action action) throws Exception {

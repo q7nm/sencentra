@@ -29,7 +29,7 @@ import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
 public final class NettyPeerConnection implements PeerConnection {
-    private static final String READ_TIMEOUT = "sparkReadTimeout";
+    private static final String READ_TIMEOUT = "sencentraReadTimeout";
     private final SocketChannel channel;
     private final FrameCodec codec;
     private final boolean outbound;
@@ -59,7 +59,7 @@ public final class NettyPeerConnection implements PeerConnection {
         this.outbound = outbound;
         if (!channel.isRegistered() || !channel.isActive() || channel.config().isAutoRead())
             throw new IllegalArgumentException("Expected active channel with manual reads");
-        worker = new DefaultEventExecutor(new DefaultThreadFactory("spark-netty-peer", true));
+        worker = new DefaultEventExecutor(new DefaultThreadFactory("sencentra-netty-peer", true));
         try {
             if (channel.eventLoop().inEventLoop()) configurePipeline();
             else channel.eventLoop().submit(this::configurePipeline).syncUninterruptibly();
@@ -76,13 +76,13 @@ public final class NettyPeerConnection implements PeerConnection {
         allocator.maxMessagesPerRead(1);
         channel.config().setRecvByteBufAllocator(allocator);
         channel.pipeline()
-                .addLast("sparkWriteTimeout",
+                .addLast("sencentraWriteTimeout",
                         new WriteTimeoutHandler(NetworkLimits.WRITE_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
-                .addLast("sparkLength", new LengthFieldPrepender(FrameCodec.HEADER_SIZE))
+                .addLast("sencentraLength", new LengthFieldPrepender(FrameCodec.HEADER_SIZE))
                 .addLast(READ_TIMEOUT, new ApplicationReadTimeout(NetworkLimits.HANDSHAKE_TIMEOUT_MILLIS))
-                .addLast("sparkFrames", new NettyFrameDecoder(codec, this::admitInboundFrame,
+                .addLast("sencentraFrames", new NettyFrameDecoder(codec, this::admitInboundFrame,
                         NetworkLimits.FRAME_DEADLINE_MILLIS))
-                .addLast("sparkPackets", new PacketHandler());
+                .addLast("sencentraPackets", new PacketHandler());
     }
 
     Future<?> terminationFuture() {

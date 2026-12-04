@@ -28,10 +28,10 @@ final class ChatComposer {
     private final Label placeholder=new Label("Write a message…");
 
     ChatComposer(){
-        root.addCssClass("spark-composer");
+        root.addCssClass("sencentra-composer");
         root.setMarginStart(12);root.setMarginEnd(12);root.setMarginBottom(10);
         Box contextRow=new Box(Orientation.HORIZONTAL,8);
-        contextRow.addCssClass("spark-composer-context");
+        contextRow.addCssClass("sencentra-composer-context");
         context.setHexpand(true);context.setHalign(Align.START);context.setXalign(0);
         context.setWidthChars(1);context.setEllipsize(EllipsizeMode.END);
         contextRow.append(context);
@@ -48,7 +48,7 @@ final class ChatComposer {
         field.setWrapMode(WrapMode.WORD_CHAR);
         field.setLeftMargin(12);field.setRightMargin(12);
         field.setTopMargin(8);field.setBottomMargin(8);
-        field.addCssClass("spark-composer-text");
+        field.addCssClass("sencentra-composer-text");
         ScrolledWindow input=boundedInput(field,36,146);
         Overlay overlay=new Overlay();
         overlay.setChild(input);overlay.setHexpand(true);
@@ -62,7 +62,7 @@ final class ChatComposer {
         sendIcons.addNamed(SencentraIcons.create(SencentraIcons.Kind.SAVE_EDIT,20),"edit");
         sendIcons.setTransitionType(StackTransitionType.CROSSFADE);
         sendIcons.setVisibleChildName("send");
-        send.setChild(sendIcons);send.addCssClass("spark-composer-send");
+        send.setChild(sendIcons);send.addCssClass("sencentra-composer-send");
         send.setSizeRequest(40,40);send.setValign(Align.END);send.setFocusOnClick(false);
         row.append(send);root.append(row);
     }
@@ -76,13 +76,13 @@ final class ChatComposer {
         input.setMinContentHeight(minimum);
         input.setMaxContentHeight(maximum);
         input.setChild(field);
-        input.addCssClass("spark-composer-input");
+        input.addCssClass("sencentra-composer-input");
         return input;
     }
 
     private static void icon(Button button,SencentraIcons.Kind kind,String tooltip){
         button.setChild(SencentraIcons.create(kind,20));
-        button.addCssClass("spark-chat-action");
+        button.addCssClass("sencentra-chat-action");
         button.setSizeRequest(40,40);button.setValign(Align.END);
         button.setTooltipText(tooltip);button.setFocusOnClick(false);
     }

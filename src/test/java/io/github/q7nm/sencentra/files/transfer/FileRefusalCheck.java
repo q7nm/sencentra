@@ -73,7 +73,7 @@ public final class FileRefusalCheck {
         require(rejected(tracker, refusal), "superseded attempt");
 
         checkRelay(relay);
-        System.out.println("SPARK authenticated file relay refusal checks passed");
+        System.out.println("Sencentra authenticated file relay refusal checks passed");
     }
 
     private static void checkRelay(NodeIdentity relay) throws Exception {

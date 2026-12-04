@@ -45,7 +45,7 @@ public final class BackupRestoreCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-restore-check-");
+        Path root=Files.createTempDirectory("sencentra-restore-check-");
         char[] password="backup-password".toCharArray(), newPassword="recovered-password".toCharArray();
         byte[] recovery=BackupArchive.generateRecoveryKey();
         try (var vault=new VaultManager(root.resolve("source/keys/vault.bin"))) {
@@ -150,7 +150,7 @@ public final class BackupRestoreCheck {
             try (var paths=Files.list(root)) {
                 check(paths.noneMatch(p->p.getFileName().toString().startsWith(".sencentra-restore-")),"Restore staging leaked");
             }
-            System.out.println("SPARK verified offline profile restore, file continuity and replacement checks passed");
+            System.out.println("Sencentra verified offline profile restore, file continuity and replacement checks passed");
         } finally {
             Arrays.fill(password,'\0');Arrays.fill(newPassword,'\0');Arrays.fill(recovery,(byte)0);
             try(var paths=Files.walk(root)) {

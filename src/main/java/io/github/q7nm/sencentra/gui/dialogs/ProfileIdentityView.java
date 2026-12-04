@@ -33,7 +33,7 @@ final class ProfileIdentityView {
         Box line=new Box(Orientation.HORIZONTAL,8);
         Label id=copyableLabel(peer);id.addCssClass("monospace");id.setHexpand(true);
         Button copy=new Button();copy.setChild(SencentraIcons.create(SencentraIcons.Kind.COPY));
-        copy.addCssClass("spark-chat-action");copy.setTooltipText("Copy Node ID");
+        copy.addCssClass("sencentra-chat-action");copy.setTooltipText("Copy Node ID");
         copy.onClicked(()->copy.getClipboard().setText(peer));
         line.append(id);line.append(copy);row.append(heading);row.append(line);
         return row;

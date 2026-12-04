@@ -25,7 +25,7 @@ public final class SettingsLayout {
         FormFields.install(window);
         installStyle(window);
         var split=new NavigationSplitView();
-        split.addCssClass("spark-settings");
+        split.addCssClass("sencentra-settings");
         split.setMinSidebarWidth(228);
         split.setMaxSidebarWidth(300);
         split.setSidebarWidthFraction(0.25);
@@ -76,7 +76,7 @@ public final class SettingsLayout {
         body.setSizeRequest(420,-1);
         body.setHalign(Align.FILL);
         body.setHexpand(true);
-        body.addCssClass("spark-settings-page");
+        body.addCssClass("sencentra-settings-page");
         contentScroll.setPropagateNaturalWidth(false);
     }
 
@@ -84,7 +84,7 @@ public final class SettingsLayout {
         if(styles!=null)return;
         styles=new CssProvider();
         styles.loadFromString("""
-                .spark-settings .spark-settings-nav {
+                .sencentra-settings .sencentra-settings-nav {
                     border: none;
                     border-radius: 8px;
                     padding: 9px 12px;
@@ -93,32 +93,32 @@ public final class SettingsLayout {
                     background-image: none;
                     transition: background-color 160ms ease-out;
                 }
-                .spark-settings .spark-settings-nav:hover {
+                .sencentra-settings .sencentra-settings-nav:hover {
                     background-color: alpha(currentColor, 0.075);
                 }
-                .spark-settings .spark-settings-nav.spark-selected {
+                .sencentra-settings .sencentra-settings-nav.sencentra-selected {
                     background-color: alpha(currentColor, 0.13);
                 }
-                .spark-settings .spark-settings-custom {
+                .sencentra-settings .sencentra-settings-custom {
                     padding: 12px 16px;
                 }
-                .spark-settings .spark-metric {
+                .sencentra-settings .sencentra-metric {
                     padding: 4px 8px;
                 }
-                .spark-settings .spark-usage progress {
+                .sencentra-settings .sencentra-usage progress {
                     min-width: 0;
                     transition: background-color 200ms ease-out;
                     min-height: 8px;
                     border-radius: 5px;
                 }
-                .spark-settings .spark-usage trough {
+                .sencentra-settings .sencentra-usage trough {
                     min-height: 8px;
                     border-radius: 5px;
                 }
-                .spark-settings .spark-usage.warning progress {
+                .sencentra-settings .sencentra-usage.warning progress {
                     background-color: #c58a27;
                 }
-                .spark-settings .spark-usage.error progress {
+                .sencentra-settings .sencentra-usage.error progress {
                     background-color: #d34b4b;
                 }
                 """);

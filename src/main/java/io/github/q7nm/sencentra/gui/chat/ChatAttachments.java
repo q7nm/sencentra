@@ -213,7 +213,7 @@ final class ChatAttachments {
             },()->{cleanup.run();finishFileChoice("");});
         }catch(RuntimeException|LinkageError error){
             wipe(preview.image());cleanup.run();finishFileChoice("Could not display the attachment.");
-            System.err.println("[spark] Attachment dialog failed: "+error.getClass().getSimpleName());
+            System.err.println("[sencentra] Attachment dialog failed: "+error.getClass().getSimpleName());
         }
     }
 

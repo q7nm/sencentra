@@ -17,7 +17,7 @@ public final class BackupSnapshotCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root = Files.createTempDirectory("spark-snapshot-check-");
+        Path root = Files.createTempDirectory("sencentra-snapshot-check-");
         char[] password = "snapshot-password".toCharArray();
         try (var vault = new VaultManager(root.resolve("keys/vault.bin"))) {
             vault.create(password);
@@ -119,7 +119,7 @@ public final class BackupSnapshotCheck {
             try (var paths = Files.list(root)) {
                 check(paths.noneMatch(p -> p.getFileName().toString().startsWith(".sencentra-snapshot-")), "Snapshot staging leaked");
             }
-            System.out.println("SPARK selected consistent backup snapshot and inactive history checks passed");
+            System.out.println("Sencentra selected consistent backup snapshot and inactive history checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try (var paths = Files.walk(root)) {

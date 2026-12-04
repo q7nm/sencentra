@@ -34,7 +34,7 @@ public final class OfflineFileService implements AutoCloseable {
     private final StorageCapacityService capacity;
     private final Runnable changed;
     private final ScheduledExecutorService workers = Executors.newScheduledThreadPool(4, task -> {
-        Thread thread = new Thread(task, "spark-offline-file");
+        Thread thread = new Thread(task, "sencentra-offline-file");
         thread.setDaemon(true);
         return thread;
     });
@@ -175,7 +175,7 @@ public final class OfflineFileService implements AutoCloseable {
     }
 
     private void report(String stage, Exception exception) {
-        if (!closed) System.err.println("[spark] Offline file " + stage + " failed: " + exception.getClass().getSimpleName());
+        if (!closed) System.err.println("[sencentra] Offline file " + stage + " failed: " + exception.getClass().getSimpleName());
     }
 
     @Override public void close() {

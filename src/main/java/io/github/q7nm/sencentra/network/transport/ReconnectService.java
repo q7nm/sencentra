@@ -23,7 +23,7 @@ public final class ReconnectService implements AutoCloseable {
     private final ConcurrentHashMap<String, Retry> retries = new ConcurrentHashMap<>();
     private final ScheduledExecutorService worker =
             Executors.newSingleThreadScheduledExecutor(task -> {
-                Thread thread = new Thread(task, "spark-reconnect");
+                Thread thread = new Thread(task, "sencentra-reconnect");
                 thread.setDaemon(true);
                 return thread;
             });
@@ -114,7 +114,7 @@ public final class ReconnectService implements AutoCloseable {
             }
         } catch (RuntimeException exception) {
             if (!closed) {
-                System.err.println("[spark] Reconnect error: " + exception.getMessage());
+                System.err.println("[sencentra] Reconnect error: " + exception.getMessage());
             }
         }
     }

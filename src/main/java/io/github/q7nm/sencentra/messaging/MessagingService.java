@@ -166,7 +166,7 @@ public class MessagingService {
             try {
                 listener.run();
             } catch (RuntimeException exception) {
-                System.err.println("[spark] Conversation listener failed: " + exception.getMessage());
+                System.err.println("[sencentra] Conversation listener failed: " + exception.getMessage());
             }
         }
     }
@@ -199,7 +199,7 @@ public class MessagingService {
         try {
             fileOffersChanged.run();
         } catch (RuntimeException exception) {
-            System.err.println("[spark] File offer listener failed: " + exception.getMessage());
+            System.err.println("[sencentra] File offer listener failed: " + exception.getMessage());
         }
     }
 
@@ -574,7 +574,7 @@ public class MessagingService {
                                         file.attachment().presentation()==FileAttachmentMetadata.Presentation.PHOTO));
                             }
                         } catch (SQLException | RuntimeException exception) {
-                            System.err.println("[spark] Incoming file notification unavailable");
+                            System.err.println("[sencentra] Incoming file notification unavailable");
                         }
                     }
                 }
@@ -777,7 +777,7 @@ public class MessagingService {
                             payload.messageId(), packet.sourceId(), content.text(), receivedAt,
                             content.replyToMessageId()));
                 } catch (RuntimeException exception) {
-                    System.err.println("[spark] Message listener failed: " + exception.getMessage());
+                    System.err.println("[sencentra] Message listener failed: " + exception.getMessage());
                 }
             } else {
                 verifyDuplicate(messageStorage.findMessageById(payload.messageId())
@@ -853,7 +853,7 @@ public class MessagingService {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
                     content.text(), receivedAt, content.replyToMessageId()));
         } catch (RuntimeException exception) {
-            System.err.println("[spark] Message listener failed: " + exception.getMessage());
+            System.err.println("[sencentra] Message listener failed: " + exception.getMessage());
         }
     }
 
@@ -1204,7 +1204,7 @@ public class MessagingService {
             if (!stored.get().control()) try {
                 deliveryHandler.accept(receipt.messageId());
             } catch (RuntimeException exception) {
-                System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
+                System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
             }
         }
     }
@@ -1250,7 +1250,7 @@ public class MessagingService {
             if (!storedMessage.control()) try {
                 deliveryHandler.accept(payload.messageId());
             } catch (RuntimeException exception) {
-                System.err.println("[spark] Delivery listener failed: " + exception.getMessage());
+                System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
             }
         }
     }

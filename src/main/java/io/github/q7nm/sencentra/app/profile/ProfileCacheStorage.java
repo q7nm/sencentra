@@ -49,7 +49,7 @@ public final class ProfileCacheStorage {
             }
         }
         for(String key:invalid){
-            try{deleteKey(key);}catch(SQLException error){System.err.println("[spark] Invalid remote profile cache entry could not be removed");}
+            try{deleteKey(key);}catch(SQLException error){System.err.println("[sencentra] Invalid remote profile cache entry could not be removed");}
         }
         return entries;
     }

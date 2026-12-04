@@ -111,7 +111,7 @@ public final class TransportHardeningCheck {
                 check(connected.isOpen() && accepted.isConnected(),"Other profile connection was rejected");
             }
         }
-        var settingsRoot = Files.createTempDirectory("spark-network-settings-");
+        var settingsRoot = Files.createTempDirectory("sencentra-network-settings-");
         try {
             var database = new DatabaseManager(settingsRoot.resolve("sencentra.db"));
             database.initialize();
@@ -147,6 +147,6 @@ public final class TransportHardeningCheck {
                     Files.deleteIfExists(file);
             }
         }
-        System.out.println("SPARK adversarial frame parsing, endpoint filtering and network settings checks passed");
+        System.out.println("Sencentra adversarial frame parsing, endpoint filtering and network settings checks passed");
     }
 }

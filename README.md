@@ -50,7 +50,7 @@ The GUI is launched in a separate JVM. Maven automatically applies the macOS and
 
 Create a profile or unlock an existing vault in the GTK window. Authentication and startup run on a background worker; the window cannot close during an active startup attempt. Close the main window to stop the node and release its profile lock. The default CLI entry point remains `mvn exec:java`. Enter unlocks an existing profile; on first launch it moves from the first password field to confirmation and submits from confirmation. The main window shows paged chats, archived chats, saved contacts and paged local message history. Contact search is local. Text messages can be sent with Enter (Shift+Enter inserts a newline), replied to, edited, retried when expired or deleted with explicit confirmation. Mark page read marks only the loaded unread message IDs via the core privacy policy. Typing indicators use the existing ephemeral protocol; active input prepares a route/session when needed, with at most one outstanding typing preparation and a five-second retry interval per current peer. Incoming typing appears below the chat title. The core privacy policy remains authoritative. Up to 64 inactive drafts are retained in memory until shutdown; failed sends keep their text. Add contact opens a paginated list of locally discovered nodes; click a node to save it, or enter its Node ID and optionally a nickname, IP/hostname and peer TCP port in the manual form. The contact is saved even if route preparation fails. Forwarding and native notifications are not yet connected. Native GUI support on Windows and macOS has not yet been verified.
 
-By default, SPARK listens on TCP port 57725. The same number is used for UDP IPv4/IPv6 multicast LAN discovery. This is a private/dynamic port, not an exclusive IANA assignment. Use --port to override it.
+By default, Sencentra listens on TCP port 57725. The same number is used for UDP IPv4/IPv6 multicast LAN discovery. This is a private/dynamic port, not an exclusive IANA assignment. Use --port to override it.
 
 To choose another port and the address announced to other peers:
 
@@ -60,9 +60,9 @@ mvn exec:java -Dexec.args="--port 5001 --host 192.168.1.10"
 
 The host value is the address other nodes should use to connect to this node. It is not the address used to bind the server socket.
 
-On the first launch, SPARK creates a local vault protected by a master password. The vault contains a random master key encrypted with Argon2id-derived key material and AES-256-GCM. The same password unlocks the node's private identity key and local conversation history. The password itself is never stored.
+On the first launch, Sencentra creates a local vault protected by a master password. The vault contains a random master key encrypted with Argon2id-derived key material and AES-256-GCM. The same password unlocks the node's private identity key and local conversation history. The password itself is never stored.
 
-This development build supports only the current identity format and does not import identity files from older builds. If an incompatible identity or database exists, stop SPARK and move the entire data directory aside before creating a new identity. Keep the original data and backups; never delete the only copy.
+This development build supports only the current identity format and does not import identity files from older builds. If an incompatible identity or database exists, stop Sencentra and move the entire data directory aside before creating a new identity. Keep the original data and backups; never delete the only copy.
 
 ## Testing two nodes on one computer
 
@@ -98,29 +98,29 @@ Establish an end-to-end session:
 session <nodeId-of-B>
 ```
 
-When preparing a conversation, SPARK first tries a manually configured contact address, if present, followed by learned peer addresses. It checks cached candidates (including a direct route if available) and discovers paths through connected peers when no cached path verifies. Route discovery collects multiple replies and retains up to four paths per destination, preferring diversity of first hops when space is limited. A directly connected peer is represented as a one-hop candidate; all retained paths are ranked by estimated cost.
+When preparing a conversation, Sencentra first tries a manually configured contact address, if present, followed by learned peer addresses. It checks cached candidates (including a direct route if available) and discovers paths through connected peers when no cached path verifies. Route discovery collects multiple replies and retains up to four paths per destination, preferring diversity of first hops when space is limited. A directly connected peer is represented as a one-hop candidate; all retained paths are ranked by estimated cost.
 
 Send a message:
 
 ```text
-send <nodeId-of-B> Hello from SPARK!
+send <nodeId-of-B> Hello from Sencentra!
 ```
 
 The send command immediately saves the message to the encrypted local outbox and returns its stable message ID. The background sender prepares a route and secure session, then transmits the message. The receiver displays the decrypted message. A signed delivery acknowledgement changes the sender's stored status to `DELIVERED`.
 
 ## Offline messages
 
-New outgoing messages are saved to SQLite before any network attempt. The locally encrypted text is used to prepare a fresh network ciphertext when sending or retrying. The outbox survives restart and runs only while SPARK is open and unlocked.
+New outgoing messages are saved to SQLite before any network attempt. The locally encrypted text is used to prepare a fresh network ciphertext when sending or retrying. The outbox survives restart and runs only while Sencentra is open and unlocked.
 
 - `QUEUED`: saved locally, no successful write to the network has been recorded.
 - `SENT`: written to the network, awaiting a signed delivery acknowledgement.
 - `DELIVERED`: authenticated acknowledgement received from the intended recipient.
 
-The outbox uses a single worker. Failed attempts are deferred by 15 seconds; missing acknowledgements trigger a retry after 30 seconds. An interrupted attempt may remain reserved for up to 60 seconds. Actual delivery time depends on route discovery and other queued messages. Retries reuse the same message ID, refresh the secure session when a prior ciphertext exists, and use fresh encryption nonces. The receiver checks the signed message identity and acknowledges already stored messages without displaying them again. If direct/routed delivery fails, SPARK can place a signed HPKE-encrypted offline message at an eligible relay under its quota and retention policy. The recipient retrieves it and issues an authenticated receipt. Stored at a relay does not mean delivered to the recipient. Restored unfinished messages remain expired until an explicit retry.
+The outbox uses a single worker. Failed attempts are deferred by 15 seconds; missing acknowledgements trigger a retry after 30 seconds. An interrupted attempt may remain reserved for up to 60 seconds. Actual delivery time depends on route discovery and other queued messages. Retries reuse the same message ID, refresh the secure session when a prior ciphertext exists, and use fresh encryption nonces. The receiver checks the signed message identity and acknowledges already stored messages without displaying them again. If direct/routed delivery fails, Sencentra can place a signed HPKE-encrypted offline message at an eligible relay under its quota and retention policy. The recipient retrieves it and issues an authenticated receipt. Stored at a relay does not mean delivered to the recipient. Restored unfinished messages remain expired until an explicit retry.
 
 ## Automatic reconnect
 
-After a successful authenticated outgoing `connect <host> [port]`, the initiator remembers the neighbor's Node ID and connection endpoint in SQLite. On startup and after a connection closes, SPARK attempts to restore these selected links. A manually configured contact address, the newest learned address, the remembered endpoint and remaining learned addresses are considered in that order. Every restoration checks the expected Node ID during authentication. A successful restoration updates the remembered endpoint.
+After a successful authenticated outgoing `connect <host> [port]`, the initiator remembers the neighbor's Node ID and connection endpoint in SQLite. On startup and after a connection closes, Sencentra attempts to restore these selected links. A manually configured contact address, the newest learned address, the remembered endpoint and remaining learned addresses are considered in that order. Every restoration checks the expected Node ID during authentication. A successful restoration updates the remembered endpoint.
 
 `neighbors` lists the saved automatic reconnect targets. `disconnect <nodeId>` closes the direct connection and removes the local reconnect target, even if it is already disconnected. It does not remove a contact, discard messages or block a new explicit/incoming connection. If the other node independently remembers the link, it can still initiate a connection. Sending a message can also initiate a direct connection independently of this list.
 
@@ -215,7 +215,7 @@ Listeners run sequentially on a separate daemon event-dispatch thread, not on so
 | `chats [limit] [offset]` | List conversations with unread counts |
 | `history <nodeId> [limit] [offset]` | Show saved history and mark displayed messages as read |
 | `read <nodeId>` | Mark all currently stored incoming messages in a conversation as read |
-| `quit` | Stop SPARK |
+| `quit` | Stop Sencentra |
 
 The network payload remains end-to-end encrypted. A separate local AES-256-GCM key, derived from the vault master key, encrypts message text before it is saved to SQLite. The local history key is different from the identity key and from E2E session keys. The `history <nodeId> [limit]` command displays saved conversation history after restart.
 
@@ -285,11 +285,11 @@ This mechanism is opt-out: nearby devices can observe the stable public identity
 
 By default, the TCP listener binds to the wildcard address, accepting IPv4 and IPv6 on all interfaces where supported by the JVM and OS. `--bind <local-IP>` restricts the TCP listener to a specific local address (for example `--bind 192.168.1.20` or `--bind 200:1234::5678`, illustrative addresses). Binding does not restrict outbound connections. With a specific bind address, LAN discovery joins only the corresponding interface and address family and sends announcements from that address. UDP discovery membership still depends on operating-system multicast support.
 
-`--host <host>` remains an explicit advertised-address override, independent of binding. Without an override, SPARK enumerates active non-loopback interfaces at announcement time and publishes up to eight distinct usable addresses, interleaving IPv6 and IPv4. Unscoped link-local addresses are not gossiped; scoped IPv6 link-local endpoints can be learned via LAN discovery. An explicit bind to a link-local address is not gossiped automatically. Private and overlay addresses are advertised too, so be aware of address disclosure. The peer list can include several independently signed endpoints for the same identity; the receiver deduplicates per node/host/port, not just per node. A stale endpoint signature that no longer matches the current profile is not forwarded. Address records still expire under the existing seven-day policy; no immediate signed withdrawal is implemented.
+`--host <host>` remains an explicit advertised-address override, independent of binding. Without an override, Sencentra enumerates active non-loopback interfaces at announcement time and publishes up to eight distinct usable addresses, interleaving IPv6 and IPv4. Unscoped link-local addresses are not gossiped; scoped IPv6 link-local endpoints can be learned via LAN discovery. An explicit bind to a link-local address is not gossiped automatically. Private and overlay addresses are advertised too, so be aware of address disclosure. The peer list can include several independently signed endpoints for the same identity; the receiver deduplicates per node/host/port, not just per node. A stale endpoint signature that no longer matches the current profile is not forwarded. Address records still expire under the existing seven-day policy; no immediate signed withdrawal is implemented.
 
 Known-peer connection attempts prefer IPv6 literals and interleave other endpoints for fallback within the connection budget. DNS lookup also tries IPv6 results first, with a bounded share of the TCP connect timeout per resolved address. Established healthy connections are not proactively replaced just because another IPv6 address becomes available. Manual commands accept raw IPv6 or bracketed IPv6 hosts with the port as a separate argument, e.g. `connect 200:1234::5678 57725`. The user must supply a local zone for link-local manual addresses if necessary (e.g. `fe80::1234%eth0`). No DNS or NAT traversal guarantee is provided.
 
-Yggdrasil can be used as an ordinary IPv6 transport if installed and connected on both machines and their firewalls allow SPARK's TCP port. LAN multicast is link-local, not global discovery across Yggdrasil. Bootstrap through a known IPv6 endpoint, then use the usual authenticated peer exchange. This feature does not install or configure Yggdrasil. Update all SPARK peers together because multi-endpoint peer lists are incompatible with older builds that reject duplicate node IDs.
+Yggdrasil can be used as an ordinary IPv6 transport if installed and connected on both machines and their firewalls allow Sencentra's TCP port. LAN multicast is link-local, not global discovery across Yggdrasil. Bootstrap through a known IPv6 endpoint, then use the usual authenticated peer exchange. This feature does not install or configure Yggdrasil. Update all Sencentra peers together because multi-endpoint peer lists are incompatible with older builds that reject duplicate node IDs.
 
 ## Relay storage foundation
 

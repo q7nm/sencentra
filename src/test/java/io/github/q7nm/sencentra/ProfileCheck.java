@@ -55,7 +55,7 @@ public final class ProfileCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root=Files.createTempDirectory("spark-profile-check-");
+        Path root=Files.createTempDirectory("sencentra-profile-check-");
         char[] password="profile-password".toCharArray();
         String id="a".repeat(64);
         try(var vault=new VaultManager(root.resolve("vault.bin"))) {
@@ -171,7 +171,7 @@ public final class ProfileCheck {
             check(recovered.equals(List.of(third,denied)),"Failed profile requests leaked pending slots");
             pending.complete(null);
             failedQueue.close();
-            System.out.println("SPARK encrypted profile persistence and bounded background refresh checks passed");
+            System.out.println("Sencentra encrypted profile persistence and bounded background refresh checks passed");
         } finally {
             Arrays.fill(password,'\0');
             try(var paths=Files.walk(root)) {

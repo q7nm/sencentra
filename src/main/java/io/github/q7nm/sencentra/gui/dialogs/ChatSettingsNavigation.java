@@ -77,7 +77,7 @@ final class ChatSettingsNavigation {
     private static void inset(Box body){
         body.setMarginStart(16);body.setMarginEnd(16);
         body.setMarginTop(14);body.setMarginBottom(16);
-        body.addCssClass("spark-dialog");
+        body.addCssClass("sencentra-dialog");
     }
 
     private Box page(String title,Box content){
@@ -108,7 +108,7 @@ final class ChatSettingsNavigation {
         clear(profile);
         if(profile.getParent()==null){
             inset(profile);
-            profile.addCssClass("spark-chat-settings");
+            profile.addCssClass("sencentra-chat-settings");
             pages.addNamed(page("Node profile",profile),"profile");
         }
         if(person.self()!=null){
@@ -178,7 +178,7 @@ final class ChatSettingsNavigation {
         Box line=new Box(Orientation.HORIZONTAL,8);
         Label address=copyableLabel(endpoint.display());address.addCssClass("monospace");address.setHexpand(true);
         Button copy=new Button();copy.setChild(SencentraIcons.create(SencentraIcons.Kind.COPY));
-        copy.addCssClass("spark-chat-action");copy.setTooltipText("Copy address");
+        copy.addCssClass("sencentra-chat-action");copy.setTooltipText("Copy address");
         copy.onClicked(()->copy.getClipboard().setText(endpoint.display()));
         line.append(address);line.append(copy);row.append(line);
         return row;

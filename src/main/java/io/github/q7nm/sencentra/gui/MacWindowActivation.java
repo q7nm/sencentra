@@ -18,7 +18,7 @@ public final class MacWindowActivation {
             activate();
         } catch (Throwable failure) {
             if (failure instanceof VirtualMachineError fatal) throw fatal;
-            System.err.println("[spark] macOS foreground activation unavailable: " + failure.getClass().getSimpleName()
+            System.err.println("[sencentra] macOS foreground activation unavailable: " + failure.getClass().getSimpleName()
                     + ": " + failure.getMessage());
         }
     }
@@ -43,7 +43,7 @@ public final class MacWindowActivation {
             if (app.equals(MemorySegment.NULL)) throw new IllegalStateException("NSApplication unavailable");
             byte accepted = (byte) policy.invokeExact(app,
                     (MemorySegment) selector.invokeExact(arena.allocateFrom("setActivationPolicy:")), 0L);
-            if (accepted == 0) System.err.println("[spark] macOS activation policy rejected");
+            if (accepted == 0) System.err.println("[sencentra] macOS activation policy rejected");
             foreground.invokeExact(app,
                     (MemorySegment) selector.invokeExact(arena.allocateFrom("activateIgnoringOtherApps:")), (byte) 1);
         }

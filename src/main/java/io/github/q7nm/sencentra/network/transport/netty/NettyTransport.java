@@ -71,7 +71,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         this.connectionHandler = Objects.requireNonNull(connectionHandler);
         this.connectTimeout = connectTimeout;
         this.endpointAllowed = Objects.requireNonNull(endpointAllowed);
-        io = new MultiThreadIoEventLoopGroup(2, new DefaultThreadFactory("spark-netty-io", true),
+        io = new MultiThreadIoEventLoopGroup(2, new DefaultThreadFactory("sencentra-netty-io", true),
                 NioIoHandler.newFactory());
     }
 

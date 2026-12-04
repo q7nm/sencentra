@@ -23,7 +23,7 @@ public final class BackupArchiveCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path dir = Files.createTempDirectory("spark-backup-check-");
+        Path dir = Files.createTempDirectory("sencentra-backup-check-");
         char[] original = "original-password".toCharArray();
         char[] changed = "changed-password".toCharArray();
         char[] recovered = "recovered-password".toCharArray();
@@ -85,7 +85,7 @@ public final class BackupArchiveCheck {
             check(Arrays.equals(expected, vault.deriveKey("history")), "Live key changed");
             check(Arrays.equals(data, Files.readAllBytes(payload)), "Source payload changed");
             Arrays.fill(expected, (byte) 0);
-            System.out.println("SPARK authenticated streaming backup archive and recovery checks passed");
+            System.out.println("Sencentra authenticated streaming backup archive and recovery checks passed");
         } finally {
             Arrays.fill(original, '\0');
             Arrays.fill(changed, '\0');

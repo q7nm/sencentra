@@ -70,13 +70,13 @@ final class ChatSidebar {
 
     void build(Window window,String profile,Runnable openProfile,Runnable searchHistory,Runnable quit,Runnable backToChats,GlobalSearchPage global) {
         installStyle(window);
-        root.addCssClass("spark-chat-sidebar");
+        root.addCssClass("sencentra-chat-sidebar");
         root.setSizeRequest(244,-1);
         Box top=new Box(Orientation.VERTICAL,10);
         top.setMarginStart(12);top.setMarginEnd(12);top.setMarginBottom(8);
         Box normal=new Box(Orientation.VERTICAL,0);normal.setVexpand(true);
         Box header=new Box(Orientation.HORIZONTAL,6);
-        Label brand=new Label("SPARK");
+        Label brand=new Label("Sencentra");
         brand.addCssClass("title-1");
         brand.setHalign(Align.START);brand.setHexpand(true);
         header.append(brand);
@@ -110,18 +110,18 @@ final class ChatSidebar {
         Label archiveTitle=new Label("Archived chats");
         archiveTitle.setHalign(Align.START);archiveTitle.setHexpand(true);
         archiveRow.append(archiveTitle);
-        archiveUnread.addCssClass("spark-unread");
+        archiveUnread.addCssClass("sencentra-unread");
         archiveUnreadReveal.setChild(archiveUnread);
         archiveUnreadReveal.setTransitionType(RevealerTransitionType.SLIDE_LEFT);
         archiveRow.append(archiveUnreadReveal);
-        archive.setChild(archiveRow);archive.addCssClass("spark-sidebar-archive");
+        archive.setChild(archiveRow);archive.addCssClass("sencentra-sidebar-archive");
         UiUpdates.tooltip(archive,"Open archived chats");
         Objects.requireNonNull(lists.get("CHATS")).prepend(archive);
         Box backRow=new Box(Orientation.HORIZONTAL,10);
         backRow.append(SencentraIcons.create(SencentraIcons.Kind.LEFT));
         Label backTitle=new Label("Archived chats");
         backTitle.setHexpand(true);backTitle.setHalign(Align.START);backRow.append(backTitle);
-        back.setChild(backRow);back.addCssClass("spark-sidebar-archive");
+        back.setChild(backRow);back.addCssClass("sencentra-sidebar-archive");
         UiUpdates.tooltip(back,"Back to chats");back.onClicked(backToChats::run);
         Objects.requireNonNull(lists.get("ARCHIVE")).prepend(back);
         normal.append(pages);
@@ -130,7 +130,7 @@ final class ChatSidebar {
         normal.append(new Separator(Orientation.HORIZONTAL));
         Box footer=new Box(Orientation.VERTICAL,8);inset(footer,10);
         Box line=new Box(Orientation.HORIZONTAL,6);
-        Button profileButton=new Button();profileButton.addCssClass("spark-sidebar-action");
+        Button profileButton=new Button();profileButton.addCssClass("sencentra-sidebar-action");
         profileButton.setHexpand(true);profileButton.setTooltipText("My profile");
         Box profileRow=new Box(Orientation.HORIZONTAL,8);
         profileRow.append(selfPicture.widget());
@@ -139,7 +139,7 @@ final class ChatSidebar {
         compact(connection);connection.addCssClass("dim-label");labels.append(connection);
         profileRow.append(labels);profileButton.setChild(profileRow);
         profileButton.onClicked(openProfile::run);line.append(profileButton);
-        Button quitButton=new Button();iconButton(quitButton,SencentraIcons.Kind.LOGOUT,"Quit SPARK");
+        Button quitButton=new Button();iconButton(quitButton,SencentraIcons.Kind.LOGOUT,"Quit Sencentra");
         quitButton.onClicked(quit::run);line.append(quitButton);
         footer.append(line);normal.append(footer);
         sections.setVexpand(true);sections.setHexpand(true);
@@ -167,11 +167,11 @@ final class ChatSidebar {
 
     private static void iconButton(Button button,SencentraIcons.Kind kind,String tooltip){
         button.setChild(SencentraIcons.create(kind));button.setTooltipText(tooltip);
-        button.addCssClass("spark-sidebar-action");button.setValign(Align.CENTER);
+        button.addCssClass("sencentra-sidebar-action");button.setValign(Align.CENTER);
     }
 
     private static void modeButton(Button button,String title){
-        button.setLabel(title);button.addCssClass("spark-sidebar-mode");
+        button.setLabel(title);button.addCssClass("sencentra-sidebar-mode");
     }
 
     void mode(String mode,boolean changed){
@@ -247,39 +247,39 @@ final class ChatSidebar {
     }
 
     private static void selectedClass(Button button,boolean selected){
-        UiUpdates.css(button,"spark-selected",selected);
+        UiUpdates.css(button,"sencentra-selected",selected);
     }
 
     private static void installStyle(Window window){
         if(styles!=null)return;
         styles=new CssProvider();
         styles.loadFromString("""
-                .spark-chat-sidebar { background-color: alpha(currentColor, 0.045); }
-                .spark-chat-sidebar .spark-sidebar-mode,
-                .spark-chat-sidebar .spark-sidebar-action,
-                .spark-chat-sidebar .spark-sidebar-archive,
-                .spark-chat-sidebar .spark-sidebar-row {
+                .sencentra-chat-sidebar { background-color: alpha(currentColor, 0.045); }
+                .sencentra-chat-sidebar .sencentra-sidebar-mode,
+                .sencentra-chat-sidebar .sencentra-sidebar-action,
+                .sencentra-chat-sidebar .sencentra-sidebar-archive,
+                .sencentra-chat-sidebar .sencentra-sidebar-row {
                     border: none; box-shadow: none; background-image: none;
                     background-color: transparent; border-radius: 9px;
                     transition: background-color 160ms ease-out, color 160ms ease-out;
                 }
-                .spark-chat-sidebar .spark-sidebar-row { padding: 9px 10px; min-height: 48px; }
-                .spark-chat-sidebar .spark-sidebar-archive { padding: 8px 10px; min-height: 24px; }
-                .spark-chat-sidebar .spark-sidebar-mode { padding: 7px 4px; }
-                .spark-chat-sidebar .spark-sidebar-action { padding: 6px; }
-                .spark-chat-sidebar .spark-sidebar-mode:hover,
-                .spark-chat-sidebar .spark-sidebar-action:hover,
-                .spark-chat-sidebar .spark-sidebar-archive:hover,
-                .spark-chat-sidebar .spark-sidebar-row:hover { background-color: alpha(currentColor, 0.075); }
-                .spark-chat-sidebar .spark-sidebar-action:active,
-                .spark-chat-sidebar .spark-sidebar-row:active,
-                .spark-chat-sidebar .spark-sidebar-archive:active { background-color: alpha(currentColor, 0.19); }
-                .spark-chat-sidebar .spark-selected { background-color: alpha(currentColor, 0.15); }
-                .spark-chat-sidebar .spark-unread {
+                .sencentra-chat-sidebar .sencentra-sidebar-row { padding: 9px 10px; min-height: 48px; }
+                .sencentra-chat-sidebar .sencentra-sidebar-archive { padding: 8px 10px; min-height: 24px; }
+                .sencentra-chat-sidebar .sencentra-sidebar-mode { padding: 7px 4px; }
+                .sencentra-chat-sidebar .sencentra-sidebar-action { padding: 6px; }
+                .sencentra-chat-sidebar .sencentra-sidebar-mode:hover,
+                .sencentra-chat-sidebar .sencentra-sidebar-action:hover,
+                .sencentra-chat-sidebar .sencentra-sidebar-archive:hover,
+                .sencentra-chat-sidebar .sencentra-sidebar-row:hover { background-color: alpha(currentColor, 0.075); }
+                .sencentra-chat-sidebar .sencentra-sidebar-action:active,
+                .sencentra-chat-sidebar .sencentra-sidebar-row:active,
+                .sencentra-chat-sidebar .sencentra-sidebar-archive:active { background-color: alpha(currentColor, 0.19); }
+                .sencentra-chat-sidebar .sencentra-selected { background-color: alpha(currentColor, 0.15); }
+                .sencentra-chat-sidebar .sencentra-unread {
                     background-color: #4879c5; color: white; border-radius: 10px;
                     padding: 2px 7px; font-size: 0.86em; font-weight: bold;
                 }
-                .spark-chat-sidebar entry { border-radius: 8px; padding: 5px 8px; }
+                .sencentra-chat-sidebar entry { border-radius: 8px; padding: 5px 8px; }
                 """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
     }

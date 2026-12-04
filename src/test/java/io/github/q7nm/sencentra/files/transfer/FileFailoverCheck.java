@@ -53,7 +53,7 @@ public final class FileFailoverCheck {
         require(tracker.takeDue(id, 1, 1000) == null, "wrong progress cannot take attempt");
         require(tracker.takeDue(id, 0, 1000).equals(pending), "due attempt retains failed path");
         require(tracker.takeDue(id, 0, 1000) == null, "timeout consumed once");
-        System.out.println("SPARK file route failover and cooldown checks passed");
+        System.out.println("Sencentra file route failover and cooldown checks passed");
     }
 
     private static Route route(String... nodes) {

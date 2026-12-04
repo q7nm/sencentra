@@ -67,15 +67,15 @@ final class MessageBubble {
         this.message=message;
         this.actions=actions;
         row.setHexpand(true);
-        date.addCssClass("spark-chat-date");date.setHalign(Align.CENTER);date.setVisible(false);
+        date.addCssClass("sencentra-chat-date");date.setHalign(Align.CENTER);date.setVisible(false);
         row.append(date);
-        unreadDivider.addCssClass("spark-unread-divider");
+        unreadDivider.addCssClass("sencentra-unread-divider");
         unreadDivider.setHalign(Align.FILL);
         unreadReveal.setChild(unreadDivider);
         unreadReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
         row.append(unreadReveal);
-        bubble.addCssClass("spark-message");
-        bubble.addCssClass(message.outgoing()?"spark-outgoing":"spark-incoming");
+        bubble.addCssClass("sencentra-message");
+        bubble.addCssClass(message.outgoing()?"sencentra-outgoing":"sencentra-incoming");
         bubble.setHalign(message.outgoing()?Align.END:Align.START);
         bubble.setMarginStart(message.outgoing()?42:0);
         bubble.setMarginEnd(message.outgoing()?0:42);
@@ -84,12 +84,12 @@ final class MessageBubble {
             forwarded.addCssClass("accent");forwarded.addCssClass("caption");bubble.append(forwarded);
         }
         if(message.replyToMessageId()!=null){
-            quote.addCssClass("spark-message-quote");
+            quote.addCssClass("sencentra-message-quote");
             quote.setHalign(Align.FILL);quote.setXalign(0);
             quote.setEllipsize(EllipsizeMode.END);
             quote.setMaxWidthChars(45);
             Button reference=new Button();
-            reference.setChild(quote);reference.addCssClass("spark-chat-action");
+            reference.setChild(quote);reference.addCssClass("sencentra-chat-action");
             reference.setFocusOnClick(false);reference.setTooltipText("Go to original message");
             reference.onClicked(()->{if(actions.available(this.message))actions.jumpToReply(this.message);});
             bubble.append(reference);
@@ -97,7 +97,7 @@ final class MessageBubble {
         if(attachment!=null)bubble.append(attachment.info);
         meta.setHalign(Align.END);
         updateTime();
-        time.addCssClass("dim-label");time.addCssClass("spark-message-meta");meta.append(time);
+        time.addCssClass("dim-label");time.addCssClass("sencentra-message-meta");meta.append(time);
         if(message.outgoing()){
             deliveryMark.setValign(Align.CENTER);
             deliveryMark.setSizeRequest(14,14);
@@ -175,7 +175,7 @@ final class MessageBubble {
             selectionEvents.onEvent(event->event instanceof ButtonEvent button
                     &&button.getButton()!=1);
             selectableText.addController(selectionEvents);
-            selectableText.addCssClass("spark-message-text");
+            selectableText.addCssClass("sencentra-message-text");
             bubble.insertChildAfter(selectableText,meta.getPrevSibling());
         }else UiUpdates.text(selectableText,preview);
         UiUpdates.visible(selectableText,true);
@@ -294,7 +294,7 @@ final class MessageBubble {
         boolean grouped=previous!=null&&!unreadBoundary&&!newDay&&previous.outgoing()==message.outgoing()
                 &&Objects.equals(previous.sourceId(),message.sourceId())
                 &&message.createdAt()>=previous.createdAt()&&message.createdAt()-previous.createdAt()<=120_000;
-        UiUpdates.css(bubble,"spark-grouped",grouped);
+        UiUpdates.css(bubble,"sencentra-grouped",grouped);
         int margin=grouped?0:4;
         if(row.getMarginTop()!=margin)row.setMarginTop(margin);
         if(message.replyToMessageId()!=null){
@@ -309,5 +309,5 @@ final class MessageBubble {
         if(selectableText!=null)selectableText.selectRegion(0,0);
     }
 
-    void highlight(boolean value){UiUpdates.css(bubble,"spark-highlight",value);}
+    void highlight(boolean value){UiUpdates.css(bubble,"sencentra-highlight",value);}
 }

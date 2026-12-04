@@ -33,7 +33,7 @@ public class RouteDiscoveryService {
 
     private static final ScheduledExecutorService COMPLETION_SCHEDULER =
             Executors.newSingleThreadScheduledExecutor(task -> {
-                Thread thread = new Thread(task, "spark-route-discovery");
+                Thread thread = new Thread(task, "sencentra-route-discovery");
                 thread.setDaemon(true);
                 return thread;
             });

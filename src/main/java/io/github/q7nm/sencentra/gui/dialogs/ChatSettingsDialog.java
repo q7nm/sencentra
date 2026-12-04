@@ -34,7 +34,7 @@ final class ChatSettingsDialog {
     void show(){
         FormFields.install(panel.window);
         panel.window.setDefaultSize(480,640);
-        panel.body.addCssClass("spark-chat-settings");
+        panel.body.addCssClass("sencentra-chat-settings");
         panel.body.setMarginStart(16);panel.body.setMarginEnd(16);
         panel.body.setSpacing(12);
         panel.read(()->new View(runtime.getContactService().getEntry(peer),runtime.getBlockedPeers().contains(peer),
@@ -100,7 +100,7 @@ final class ChatSettingsDialog {
     }
 
     private void action(Box card,SencentraIcons.Kind icon,String title,boolean destructive,Runnable operation){
-        Button button=new Button();button.addCssClass("spark-chat-action");button.addCssClass("spark-chat-setting-action");
+        Button button=new Button();button.addCssClass("sencentra-chat-action");button.addCssClass("sencentra-chat-setting-action");
         if(destructive)button.addCssClass("destructive-action");
         Box line=new Box(Orientation.HORIZONTAL,10);
         line.append(SencentraIcons.create(icon));Label name=label(title);name.setHexpand(true);line.append(name);
