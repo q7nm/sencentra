@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.UUID;
 
 public record MessageContent(String text, String replyToMessageId, String readMessageId,
-        String editMessageId, long revision, String deleteMessageId,boolean forwarded) {
+        String editMessageId, long revision, String deleteMessageId, boolean forwarded) {
 
     public static final int MAX_BYTES = 512 * 1024 - 29;
     private static final int HEADER_BYTES = 4;
@@ -18,20 +18,22 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     private static final byte READ = 2;
     private static final byte EDIT = 3;
     private static final byte DELETE = 4;
-    private static final byte LEGACY_FORWARDED=5;
-    private static final byte FORWARDED=12;
+    private static final byte LEGACY_FORWARDED = 5;
+    private static final byte FORWARDED = 12;
 
-    public static void normalizeStoredForward(byte[] data){
-        if(data!=null&&data.length>HEADER_BYTES&&data[0]==(byte)0xff&&data[1]=='S'&&data[2]=='P'
-                &&data[3]==LEGACY_FORWARDED)data[3]=FORWARDED;
+    public static void normalizeStoredForward(byte[] data) {
+        if (data != null && data.length > HEADER_BYTES && data[0] == (byte) 0xff && data[1] == 'S' && data[2] == 'P'
+                && data[3] == LEGACY_FORWARDED)
+            data[3] = FORWARDED;
     }
 
-    public MessageContent(String text,String replyToMessageId,String readMessageId,String editMessageId,long revision,String deleteMessageId) {
-        this(text,replyToMessageId,readMessageId,editMessageId,revision,deleteMessageId,false);
+    public MessageContent(String text, String replyToMessageId, String readMessageId, String editMessageId,
+            long revision, String deleteMessageId) {
+        this(text, replyToMessageId, readMessageId, editMessageId, revision, deleteMessageId, false);
     }
 
     public static MessageContent forwarded(String text) {
-        return new MessageContent(text,null,null,null,0,null,true);
+        return new MessageContent(text, null, null, null, 0, null, true);
     }
 
     public MessageContent(String text, String replyToMessageId) {
@@ -67,7 +69,8 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     }
 
     public MessageContent {
-        if(forwarded && (replyToMessageId!=null || readMessageId!=null || editMessageId!=null || deleteMessageId!=null || revision!=0))
+        if (forwarded && (replyToMessageId != null || readMessageId != null || editMessageId != null
+                || deleteMessageId != null || revision != 0))
             throw new IllegalArgumentException("Invalid forwarded content");
         if (deleteMessageId != null) {
             validateUuid(deleteMessageId);
@@ -81,8 +84,9 @@ public record MessageContent(String text, String replyToMessageId, String readMe
                 throw new IllegalArgumentException("Invalid read receipt");
             }
         } else {
-            if (text == null || text.isBlank()) throw new IllegalArgumentException("Message must not be empty");
-            if(text.length()>MAX_BYTES-HEADER_BYTES || !StandardCharsets.UTF_8.newEncoder().canEncode(text))
+            if (text == null || text.isBlank())
+                throw new IllegalArgumentException("Message must not be empty");
+            if (text.length() > MAX_BYTES - HEADER_BYTES || !StandardCharsets.UTF_8.newEncoder().canEncode(text))
                 throw new IllegalArgumentException("Invalid message text");
             if (editMessageId != null) {
                 validateUuid(editMessageId);
@@ -92,17 +96,21 @@ public record MessageContent(String text, String replyToMessageId, String readMe
             } else if (revision != 0) {
                 throw new IllegalArgumentException("Unexpected revision");
             }
-            if (replyToMessageId != null) validateUuid(replyToMessageId);
+            if (replyToMessageId != null)
+                validateUuid(replyToMessageId);
         }
     }
 
     public byte[] encode() {
-        byte type = isDelete() ? DELETE : isReadReceipt() ? READ : isEdit() ? EDIT
-                : forwarded ? FORWARDED : replyToMessageId != null ? REPLY : TEXT;
+        byte type = isDelete() ? DELETE
+                : isReadReceipt() ? READ
+                        : isEdit() ? EDIT
+                                : forwarded ? FORWARDED : replyToMessageId != null ? REPLY : TEXT;
         int overhead = type == EDIT ? EDIT_BYTES : (type == TEXT || type == FORWARDED) ? HEADER_BYTES : TARGET_BYTES;
         byte[] body = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
         try {
-            if (body.length > MAX_BYTES - overhead) throw new IllegalArgumentException("Message is too large");
+            if (body.length > MAX_BYTES - overhead)
+                throw new IllegalArgumentException("Message is too large");
             ByteBuffer buffer = ByteBuffer.allocate(overhead + body.length);
             buffer.put((byte) 0xff).put((byte) 'S').put((byte) 'P').put(type);
             if (type != TEXT && type != FORWARDED) {
@@ -110,7 +118,8 @@ public record MessageContent(String text, String replyToMessageId, String readMe
                         : type == READ ? readMessageId : type == EDIT ? editMessageId : replyToMessageId);
                 buffer.putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits());
             }
-            if (type == EDIT) buffer.putLong(revision);
+            if (type == EDIT)
+                buffer.putLong(revision);
             return buffer.put(body).array();
         } finally {
             Arrays.fill(body, (byte) 0);
@@ -126,19 +135,24 @@ public record MessageContent(String text, String replyToMessageId, String readMe
             throw new IllegalArgumentException("Invalid message header");
         }
         byte type = buffer.get();
-        if (type == TEXT) return new MessageContent(decodeText(buffer), null);
-        if (type == FORWARDED || type == LEGACY_FORWARDED) return forwarded(decodeText(buffer));
+        if (type == TEXT)
+            return new MessageContent(decodeText(buffer), null);
+        if (type == FORWARDED || type == LEGACY_FORWARDED)
+            return forwarded(decodeText(buffer));
         if (type != READ && type != REPLY && type != EDIT && type != DELETE) {
             throw new IllegalArgumentException("Unknown message content type");
         }
-        if (buffer.remaining() < 16) throw new IllegalArgumentException("Truncated message target");
+        if (buffer.remaining() < 16)
+            throw new IllegalArgumentException("Truncated message target");
         String target = new UUID(buffer.getLong(), buffer.getLong()).toString();
         if (type == READ || type == DELETE) {
-            if (buffer.hasRemaining()) throw new IllegalArgumentException("Invalid control length");
+            if (buffer.hasRemaining())
+                throw new IllegalArgumentException("Invalid control length");
             return type == READ ? readReceipt(target) : delete(target);
         }
         if (type == EDIT) {
-            if (buffer.remaining() <= Long.BYTES) throw new IllegalArgumentException("Truncated edit");
+            if (buffer.remaining() <= Long.BYTES)
+                throw new IllegalArgumentException("Truncated edit");
             long revision = buffer.getLong();
             return edit(target, revision, decodeText(buffer));
         }

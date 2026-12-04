@@ -19,8 +19,15 @@ public record FileShardReceipt(FileShardHeader header, byte[] recipientKey, byte
         signature = FileShardHeader.copy(signature, FileShardHeader.SIGNATURE_BYTES);
     }
 
-    @Override public byte[] recipientKey() { return recipientKey.clone(); }
-    @Override public byte[] signature() { return signature.clone(); }
+    @Override
+    public byte[] recipientKey() {
+        return recipientKey.clone();
+    }
+
+    @Override
+    public byte[] signature() {
+        return signature.clone();
+    }
 
     public static FileShardReceipt create(NodeIdentity recipient, FileShardHeader importedHeader)
             throws GeneralSecurityException {
@@ -58,9 +65,11 @@ public record FileShardReceipt(FileShardHeader header, byte[] recipientKey, byte
     }
 
     public static FileShardReceipt decode(byte[] encoded) throws IOException {
-        if (encoded == null || encoded.length != ENCODED_BYTES) throw new IOException("Invalid shard receipt length");
+        if (encoded == null || encoded.length != ENCODED_BYTES)
+            throw new IOException("Invalid shard receipt length");
         var buffer = ByteBuffer.wrap(encoded);
-        if (buffer.getInt() != MAGIC) throw new IOException("Unknown shard receipt format");
+        if (buffer.getInt() != MAGIC)
+            throw new IOException("Unknown shard receipt format");
         return new FileShardReceipt(FileShardHeader.decode(FileShardHeader.read(buffer, FileShardHeader.ENCODED_BYTES)),
                 FileShardHeader.read(buffer, FileShardHeader.KEY_BYTES),
                 FileShardHeader.read(buffer, FileShardHeader.SIGNATURE_BYTES));

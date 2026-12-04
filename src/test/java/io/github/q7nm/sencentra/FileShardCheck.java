@@ -28,11 +28,13 @@ public final class FileShardCheck {
         var manifest = new FileManifest(id(), sender.nodeId(), recipient.nodeId(), now,
                 "private.txt", "text/plain", 2L * FileManifest.CHUNK_BYTES + 7, "a".repeat(64));
         var range = new Range(manifest.size(), 1, 2);
-        require(range.ciphertextBytes() == FileManifest.CHUNK_BYTES + 7 + 2 * FileManifest.CHUNK_OVERHEAD, "tail geometry");
+        require(range.ciphertextBytes() == FileManifest.CHUNK_BYTES + 7 + 2 * FileManifest.CHUNK_OVERHEAD,
+                "tail geometry");
         require(range.objectBytes() == FileShardHeader.ENCODED_BYTES + range.ciphertextBytes(), "exact quota");
         require(range.objectChunks() == 3, "header storage index");
         var maximum = new Range(FileManifest.MAX_FILE_BYTES, 0, 16);
-        require(maximum.objectBytes() == 304 + 16L * (FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD), "max shard geometry");
+        require(maximum.objectBytes() == 304 + 16L * (FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD),
+                "max shard geometry");
         reject(IllegalArgumentException.class, () -> new Range(0, 0, 1));
         reject(IllegalArgumentException.class, () -> new Range(manifest.size(), 0, 0));
         reject(IllegalArgumentException.class, () -> new Range(manifest.size(), 2, 2));
@@ -46,7 +48,9 @@ public final class FileShardCheck {
             first = cipher.encrypt(1, new byte[manifest.plaintextBytes(1)]);
             tail = cipher.encrypt(2, new byte[7]);
             require(Arrays.equals(cipher.decrypt(2, tail), new byte[7]), "ciphertext usable by receiver");
-        } finally { Arrays.fill(key, (byte) 0); }
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
 
         var digest = new FileShardHeader.Digest(range);
         reject(IllegalArgumentException.class, () -> digest.add(2, tail));
@@ -66,7 +70,8 @@ public final class FileShardCheck {
         decoded.verifyFor(manifest, relay.nodeId(), reservation, now);
         require(Arrays.equals(encoded, decoded.encode()), "canonical header");
         require(decoded.matchesObject(range.objectBytes(), 3), "reservation geometry");
-        require(!decoded.matchesObject(range.objectBytes() + 1, 3) && !decoded.matchesObject(range.objectBytes(), 2), "reservation mismatch");
+        require(!decoded.matchesObject(range.objectBytes() + 1, 3) && !decoded.matchesObject(range.objectBytes(), 2),
+                "reservation mismatch");
         require(!new String(encoded, StandardCharsets.ISO_8859_1).contains("private.txt"), "filename exposed");
         hash[0] ^= 1;
         decoded.ciphertextHash()[0] ^= 1;
@@ -83,21 +88,26 @@ public final class FileShardCheck {
         changed.add(1, broken);
         changed.add(2, tail);
         require(!changed.verifies(decoded), "changed ciphertext accepted");
-        reject(GeneralSecurityException.class, () -> decoded.verifyFor(manifest, otherRelay.nodeId(), reservation, now));
+        reject(GeneralSecurityException.class,
+                () -> decoded.verifyFor(manifest, otherRelay.nodeId(), reservation, now));
         reject(GeneralSecurityException.class, () -> decoded.verifyFor(manifest, relay.nodeId(), id(), now));
         reject(GeneralSecurityException.class, () -> decoded.verifyFor(manifest, relay.nodeId(), reservation, expiry));
-        reject(GeneralSecurityException.class, () -> decoded.verifyFor(manifest, relay.nodeId(), reservation, now-TimeUnit.MINUTES.toMillis(6)));
-        reject(GeneralSecurityException.class, () -> FileShardHeader.create(relay, manifest, reservation, otherRelay.nodeId(), range, now, expiry, hash));
-        reject(IllegalArgumentException.class, () -> FileShardHeader.create(sender, manifest, reservation, relay.nodeId(), range, now, now+FileShardHeader.MAX_RETENTION+1, hash));
+        reject(GeneralSecurityException.class,
+                () -> decoded.verifyFor(manifest, relay.nodeId(), reservation, now - TimeUnit.MINUTES.toMillis(6)));
+        reject(GeneralSecurityException.class, () -> FileShardHeader.create(relay, manifest, reservation,
+                otherRelay.nodeId(), range, now, expiry, hash));
+        reject(IllegalArgumentException.class, () -> FileShardHeader.create(sender, manifest, reservation,
+                relay.nodeId(), range, now, now + FileShardHeader.MAX_RETENTION + 1, hash));
         reject(IOException.class, () -> FileShardHeader.decode(Arrays.copyOf(encoded, encoded.length + 1)));
         reject(IOException.class, () -> FileShardHeader.decode(Arrays.copyOf(encoded, encoded.length - 1)));
-        for (int position : new int[]{4,20,36,68,100,156,164,196,240,303}) {
+        for (int position : new int[] { 4, 20, 36, 68, 100, 156, 164, 196, 240, 303 }) {
             byte[] mutation = encoded.clone();
             mutation[position] ^= 1;
             try {
                 FileShardHeader.decode(mutation).verify();
                 throw new AssertionError("Tampered header accepted at " + position);
-            } catch (IOException | GeneralSecurityException expected) {}
+            } catch (IOException | GeneralSecurityException expected) {
+            }
         }
 
         var receipt = FileShardReceipt.create(recipient, decoded);
@@ -107,13 +117,14 @@ public final class FileShardCheck {
         roundTrip.signature()[0] ^= 1;
         roundTrip.recipientKey()[0] ^= 1;
         roundTrip.verify();
-        var replica = FileShardHeader.create(sender, manifest, id(), otherRelay.nodeId(), range, now, expiry, header.ciphertextHash());
+        var replica = FileShardHeader.create(sender, manifest, id(), otherRelay.nodeId(), range, now, expiry,
+                header.ciphertextHash());
         reject(GeneralSecurityException.class, () -> roundTrip.verifyFor(replica));
         reject(GeneralSecurityException.class, () -> FileShardReceipt.create(sender, decoded));
         var forged = new FileShardReceipt(decoded, relay.keyPair().getPublic().getEncoded(), receipt.signature());
         reject(GeneralSecurityException.class, forged::verify);
         byte[] badReceipt = receipt.encode();
-        badReceipt[badReceipt.length-1] ^= 1;
+        badReceipt[badReceipt.length - 1] ^= 1;
         reject(GeneralSecurityException.class, () -> FileShardReceipt.decode(badReceipt).verify());
         reject(IOException.class, () -> FileShardReceipt.decode(Arrays.copyOf(receipt.encode(), 415)));
         reject(IOException.class, () -> FileShardReceipt.decode(Arrays.copyOf(receipt.encode(), 417)));
@@ -126,14 +137,28 @@ public final class FileShardCheck {
                 .digest(pair.getPublic().getEncoded())), pair);
     }
 
-    private static String id() { return UUID.randomUUID().toString(); }
-    private static void require(boolean value, String reason) { if (!value) throw new AssertionError(reason); }
+    private static String id() {
+        return UUID.randomUUID().toString();
+    }
+
+    private static void require(boolean value, String reason) {
+        if (!value)
+            throw new AssertionError(reason);
+    }
+
     private static void reject(Class<? extends Exception> expected, Action action) throws Exception {
-        try { action.run(); } catch (Exception exception) {
-            if (expected.isInstance(exception)) return;
+        try {
+            action.run();
+        } catch (Exception exception) {
+            if (expected.isInstance(exception))
+                return;
             throw exception;
         }
         throw new AssertionError("Expected " + expected.getSimpleName());
     }
-    @FunctionalInterface private interface Action { void run() throws Exception; }
+
+    @FunctionalInterface
+    private interface Action {
+        void run() throws Exception;
+    }
 }

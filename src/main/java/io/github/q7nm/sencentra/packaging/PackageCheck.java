@@ -41,7 +41,9 @@ import org.bouncycastle.crypto.params.Argon2Parameters;
 
 /** Runs without reading or creating a user's Sencentra profile. */
 public final class PackageCheck {
-    private PackageCheck(){}
+    private PackageCheck() {
+    }
+
     private static void checkNetty() throws Exception {
         var group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
         try {
@@ -50,14 +52,16 @@ public final class PackageCheck {
                     .childHandler(new ChannelInboundHandlerAdapter())
                     .bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).sync().channel();
             try {
-                if (!server.isActive()) throw new IllegalStateException("Netty NIO bind failed");
+                if (!server.isActive())
+                    throw new IllegalStateException("Netty NIO bind failed");
                 var codec = new LengthFieldBasedFrameDecoder(1024, 0, 4, 0, 4);
                 var reader = new ReadTimeoutHandler(1);
                 var writer = new WriteTimeoutHandler(1);
                 var channel = new EmbeddedChannel(codec, reader, writer);
                 try {
                     var input = Unpooled.buffer(8).writeInt(4).writeInt(42);
-                    if (!channel.writeInbound(input)) throw new IllegalStateException("Netty codec smoke check");
+                    if (!channel.writeInbound(input))
+                        throw new IllegalStateException("Netty codec smoke check");
                     ByteBuf decoded = channel.readInbound();
                     try {
                         if (decoded.readableBytes() != 4 || decoded.readInt() != 42)
@@ -76,63 +80,78 @@ public final class PackageCheck {
         }
     }
 
-    public static void main(String[] args)throws Exception{
+    public static void main(String[] args) throws Exception {
         checkNetty();
         Class.forName("org.sqlite.JDBC");
-        try(var db=DriverManager.getConnection("jdbc:sqlite::memory:");var stmt=db.createStatement();
-            var row=stmt.executeQuery("SELECT 1")){
-            if(!row.next()||row.getInt(1)!=1)throw new IllegalStateException("SQLite smoke check");
+        try (var db = DriverManager.getConnection("jdbc:sqlite::memory:");
+                var stmt = db.createStatement();
+                var row = stmt.executeQuery("SELECT 1")) {
+            if (!row.next() || row.getInt(1) != 1)
+                throw new IllegalStateException("SQLite smoke check");
         }
-        var argon=new Argon2BytesGenerator();
+        var argon = new Argon2BytesGenerator();
         argon.init(new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id)
                 .withSalt(new byte[16]).withMemoryAsKB(32).withIterations(2).build());
-        byte[] key=new byte[32];
-        argon.generateBytes(new byte[]{1,2,3},key);
-        if(Arrays.equals(key,new byte[32]))throw new IllegalStateException("Argon2 smoke check");
-        Arrays.fill(key,(byte)0);
-        if(Gtk.getMajorVersion()!=4||Gtk.getMinorVersion()<14)
+        byte[] key = new byte[32];
+        argon.generateBytes(new byte[] { 1, 2, 3 }, key);
+        if (Arrays.equals(key, new byte[32]))
+            throw new IllegalStateException("Argon2 smoke check");
+        Arrays.fill(key, (byte) 0);
+        if (Gtk.getMajorVersion() != 4 || Gtk.getMinorVersion() < 14)
             throw new IllegalStateException("GTK 4.14 or later is required");
         FileDialog.getType();
-        if(Adw.getMajorVersion()!=1||Adw.getMinorVersion()<5)
+        if (Adw.getMajorVersion() != 1 || Adw.getMinorVersion() < 5)
             throw new IllegalStateException("Libadwaita 1.5 or later is required");
         AlertDialog.getType();
-        if(System.getProperty("os.name","").toLowerCase(Locale.ROOT).contains("mac")
-                && !Arrays.asList(args).contains("--gui")){
-            if(!GraphicsEnvironment.isHeadless())throw new IllegalStateException("macOS AWT must be headless");
-            var image=new BufferedImage(2,2,BufferedImage.TYPE_INT_ARGB);
-            var graphics=image.createGraphics();
-            try{graphics.fillRect(0,0,2,2);}finally{graphics.dispose();image.flush();}
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
+                && !Arrays.asList(args).contains("--gui")) {
+            if (!GraphicsEnvironment.isHeadless())
+                throw new IllegalStateException("macOS AWT must be headless");
+            var image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB);
+            var graphics = image.createGraphics();
+            try {
+                graphics.fillRect(0, 0, 2, 2);
+            } finally {
+                graphics.dispose();
+                image.flush();
+            }
         }
-        if(Arrays.asList(args).contains("--gui")){
-            var clicked=new AtomicBoolean();
-            Application application=new Application(GtkApplication.APPLICATION_ID,ApplicationFlags.NON_UNIQUE);
-            application.onActivate(()->{
-                ApplicationWindow window=new ApplicationWindow(application);
+        if (Arrays.asList(args).contains("--gui")) {
+            var clicked = new AtomicBoolean();
+            Application application = new Application(GtkApplication.APPLICATION_ID, ApplicationFlags.NON_UNIQUE);
+            application.onActivate(() -> {
+                ApplicationWindow window = new ApplicationWindow(application);
                 window.setTitle("Sencentra package check");
-                Button button=Button.withLabel("Sencentra");
-                ToolbarView toolbar=new ToolbarView();
+                Button button = Button.withLabel("Sencentra");
+                ToolbarView toolbar = new ToolbarView();
                 toolbar.addTopBar(new HeaderBar());
                 toolbar.setContent(button);
                 window.setContent(toolbar);
-                button.onClicked(()->{clicked.set(true);window.close();});
+                button.onClicked(() -> {
+                    clicked.set(true);
+                    window.close();
+                });
                 window.present();
                 MacWindowActivation.activateAfterPresent();
-                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT,400,()->{
-                    if(!button.getMapped())return true;
+                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 400, () -> {
+                    if (!button.getMapped())
+                        return true;
                     button.emitClicked();
                     return false;
                 });
-                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT,15000,()->{
-                    if(!clicked.get())window.close();
+                GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 15000, () -> {
+                    if (!clicked.get())
+                        window.close();
                     return false;
                 });
             });
-            if(application.run(new String[0])!=0||!clicked.get())
+            if (application.run(new String[0]) != 0 || !clicked.get())
                 throw new IllegalStateException("Libadwaita mapped window and clicked signal smoke check");
         }
-        System.out.println("Sencentra package check passed; GTK "+Gtk.getMajorVersion()+"."+Gtk.getMinorVersion()
-                +"; Libadwaita "+Adw.getMajorVersion()+"."+Adw.getMinorVersion());
-        String marker=System.getenv("SENCENTRA_PACKAGE_CHECK_MARKER");
-        if(marker!=null)Files.writeString(Path.of(marker),"OK");
+        System.out.println("Sencentra package check passed; GTK " + Gtk.getMajorVersion() + "." + Gtk.getMinorVersion()
+                + "; Libadwaita " + Adw.getMajorVersion() + "." + Adw.getMinorVersion());
+        String marker = System.getenv("SENCENTRA_PACKAGE_CHECK_MARKER");
+        if (marker != null)
+            Files.writeString(Path.of(marker), "OK");
     }
 }

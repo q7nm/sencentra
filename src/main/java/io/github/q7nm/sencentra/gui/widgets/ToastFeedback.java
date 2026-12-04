@@ -16,8 +16,9 @@ public final class ToastFeedback {
     }
 
     public void show(String message) {
-        if (message == null || message.isBlank()) return;
-        if(active!=null&&message.equals(active.getTitle())){
+        if (message == null || message.isBlank())
+            return;
+        if (active != null && message.equals(active.getTitle())) {
             overlay.addToast(active);
             return;
         }
@@ -27,12 +28,14 @@ public final class ToastFeedback {
         toast.setTitle(message);
         active = toast;
         toast.onDismissed(() -> {
-            if (active == toast) active = null;
+            if (active == toast)
+                active = null;
         });
         overlay.addToast(toast);
     }
 
     public void dismiss() {
-        if (active != null) active.dismiss();
+        if (active != null)
+            active.dismiss();
     }
 }

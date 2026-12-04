@@ -48,11 +48,17 @@ public final class FileSpool implements AutoCloseable {
     private final HistoryEncryptionService metadataEncryption;
     private boolean closed;
 
-    public enum Direction { IN, OUT }
-    public enum State { PREPARING, RECEIVING, COMPLETE }
+    public enum Direction {
+        IN, OUT
+    }
+
+    public enum State {
+        PREPARING, RECEIVING, COMPLETE
+    }
 
     public record Snapshot(FileManifest manifest, Direction direction, State state,
-            long reservedBytes, long storedBytes, int receivedChunks, long confirmedPlaintextBytes, long completedAt, long exportedAt) {
+            long reservedBytes, long storedBytes, int receivedChunks, long confirmedPlaintextBytes, long completedAt,
+            long exportedAt) {
     }
 
     public record Usage(long quotaBytes, long reservedBytes, long storedBytes, int transfers) {
@@ -63,7 +69,10 @@ public final class FileSpool implements AutoCloseable {
     }
 
     private record Secret(FileManifest manifest, byte[] key) implements AutoCloseable {
-        @Override public void close() { Arrays.fill(key, (byte) 0); }
+        @Override
+        public void close() {
+            Arrays.fill(key, (byte) 0);
+        }
     }
 
     public FileSpool(DatabaseManager database, String localId, byte[] metadataKey) {
@@ -117,40 +126,49 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized FileManifest prepareOutgoing(Path source, String destinationId, String mediaType)
             throws IOException, GeneralSecurityException, SQLException {
-        return prepareOutgoing(source,destinationId,mediaType,FileWorkProgress.NONE);
+        return prepareOutgoing(source, destinationId, mediaType, FileWorkProgress.NONE);
     }
 
-    public synchronized FileManifest prepareOutgoing(Path source,String destinationId,String mediaType,FileWorkProgress progress)
+    public synchronized FileManifest prepareOutgoing(Path source, String destinationId, String mediaType,
+            FileWorkProgress progress)
             throws IOException, GeneralSecurityException, SQLException {
         ensureOpen();
         Objects.requireNonNull(progress);
         if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Source must be a regular file");
         }
-        return prepareOutgoing(source.getFileName().toString(),Files.size(source),destinationId,mediaType,
-                () -> Files.newInputStream(source,LinkOption.NOFOLLOW_LINKS),progress);
+        return prepareOutgoing(source.getFileName().toString(), Files.size(source), destinationId, mediaType,
+                () -> Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS), progress);
     }
 
-    public synchronized FileManifest prepareOutgoing(byte[] source,String fileName,String destinationId,String mediaType)
-            throws IOException,GeneralSecurityException,SQLException {
-        return prepareOutgoing(source,fileName,destinationId,mediaType,FileWorkProgress.NONE);
+    public synchronized FileManifest prepareOutgoing(byte[] source, String fileName, String destinationId,
+            String mediaType)
+            throws IOException, GeneralSecurityException, SQLException {
+        return prepareOutgoing(source, fileName, destinationId, mediaType, FileWorkProgress.NONE);
     }
 
-    public synchronized FileManifest prepareOutgoing(byte[] source,String fileName,String destinationId,String mediaType,
-            FileWorkProgress progress) throws IOException,GeneralSecurityException,SQLException {
+    public synchronized FileManifest prepareOutgoing(byte[] source, String fileName, String destinationId,
+            String mediaType,
+            FileWorkProgress progress) throws IOException, GeneralSecurityException, SQLException {
         ensureOpen();
         Objects.requireNonNull(source);
         Objects.requireNonNull(progress);
-        return prepareOutgoing(fileName,source.length,destinationId,mediaType,() -> new ByteArrayInputStream(source),progress);
+        return prepareOutgoing(fileName, source.length, destinationId, mediaType,
+                () -> new ByteArrayInputStream(source), progress);
     }
 
-    @FunctionalInterface private interface SourceInput { InputStream open() throws IOException; }
+    @FunctionalInterface
+    private interface SourceInput {
+        InputStream open() throws IOException;
+    }
 
-    private FileManifest prepareOutgoing(String fileName,long size,String destinationId,String mediaType,SourceInput source,
+    private FileManifest prepareOutgoing(String fileName, long size, String destinationId, String mediaType,
+            SourceInput source,
             FileWorkProgress progress)
-            throws IOException,GeneralSecurityException,SQLException {
-        if (size < 0 || size > FileManifest.MAX_FILE_BYTES) throw new IOException("File exceeds maximum size");
-        FileWorkProgress.report(progress,Phase.HASHING,0,size);
+            throws IOException, GeneralSecurityException, SQLException {
+        if (size < 0 || size > FileManifest.MAX_FILE_BYTES)
+            throw new IOException("File exceeds maximum size");
+        FileWorkProgress.report(progress, Phase.HASHING, 0, size);
         var hash = MessageDigest.getInstance("SHA-256");
         try (InputStream input = source.open()) {
             byte[] buffer = new byte[FileManifest.CHUNK_BYTES];
@@ -158,11 +176,13 @@ public final class FileSpool implements AutoCloseable {
                 long count = 0;
                 for (int n; (n = input.read(buffer)) != -1;) {
                     count += n;
-                    if (count > size) throw new IOException("Source changed during preparation");
+                    if (count > size)
+                        throw new IOException("Source changed during preparation");
                     hash.update(buffer, 0, n);
-                    FileWorkProgress.report(progress,Phase.HASHING,count,size);
+                    FileWorkProgress.report(progress, Phase.HASHING, count, size);
                 }
-                if (count != size) throw new IOException("Source changed during preparation");
+                if (count != size)
+                    throw new IOException("Source changed during preparation");
             } finally {
                 Arrays.fill(buffer, (byte) 0);
             }
@@ -173,20 +193,25 @@ public final class FileSpool implements AutoCloseable {
         byte[] key = FileChunkCipher.generateKey();
         boolean reserved = false;
         try {
-            FileWorkProgress.report(progress,Phase.ENCRYPTING,0,size);
+            FileWorkProgress.report(progress, Phase.ENCRYPTING, 0, size);
             reserve(manifest, key, Direction.OUT);
             reserved = true;
             try (var cipher = new FileChunkCipher(manifest, key);
                     InputStream input = source.open()) {
-                writePreparedChunks(manifest, cipher, index -> input.readNBytes(manifest.plaintextBytes(index)), progress);
-                if (input.read() != -1) throw new IOException("Source grew during preparation");
+                writePreparedChunks(manifest, cipher, index -> input.readNBytes(manifest.plaintextBytes(index)),
+                        progress);
+                if (input.read() != -1)
+                    throw new IOException("Source grew during preparation");
             }
-            complete(manifest.transferId(),progress);
+            complete(manifest.transferId(), progress);
             return manifest;
         } catch (IOException | GeneralSecurityException | SQLException | RuntimeException exception) {
             if (reserved) {
-                try { discard(manifest.transferId()); }
-                catch (SQLException cleanup) { exception.addSuppressed(cleanup); }
+                try {
+                    discard(manifest.transferId());
+                } catch (SQLException cleanup) {
+                    exception.addSuppressed(cleanup);
+                }
             }
             throw exception;
         } finally {
@@ -194,38 +219,47 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public synchronized FileManifest copyOutgoing(String originalId,String destinationId,FileWorkProgress progress)
-            throws SQLException,IOException,GeneralSecurityException {
+    public synchronized FileManifest copyOutgoing(String originalId, String destinationId, FileWorkProgress progress)
+            throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Objects.requireNonNull(progress);
-        var row=requireRow(originalId);
-        if(row.state()!=State.COMPLETE) throw new IOException("Original file is incomplete");
-        try(var original=openSecret(originalId,row)) {
-            var source=original.manifest();
-            var manifest=new FileManifest(UUID.randomUUID().toString(),localId,destinationId,System.currentTimeMillis(),
-                    source.fileName(),source.mediaType(),source.size(),source.sha256());
-            byte[] key=FileChunkCipher.generateKey();
-            boolean reserved=false;
+        var row = requireRow(originalId);
+        if (row.state() != State.COMPLETE)
+            throw new IOException("Original file is incomplete");
+        try (var original = openSecret(originalId, row)) {
+            var source = original.manifest();
+            var manifest = new FileManifest(UUID.randomUUID().toString(), localId, destinationId,
+                    System.currentTimeMillis(),
+                    source.fileName(), source.mediaType(), source.size(), source.sha256());
+            byte[] key = FileChunkCipher.generateKey();
+            boolean reserved = false;
             try {
-                FileWorkProgress.report(progress,Phase.ENCRYPTING,0,source.size());
-                reserve(manifest,key,Direction.OUT);
-                reserved=true;
-                try(var connection=database.getConnection();
-                    var oldCipher=new FileChunkCipher(source,original.key());
-                    var newCipher=new FileChunkCipher(manifest,key)) {
+                FileWorkProgress.report(progress, Phase.ENCRYPTING, 0, source.size());
+                reserve(manifest, key, Direction.OUT);
+                reserved = true;
+                try (var connection = database.getConnection();
+                        var oldCipher = new FileChunkCipher(source, original.key());
+                        var newCipher = new FileChunkCipher(manifest, key)) {
                     writePreparedChunks(manifest, newCipher, index -> {
                         byte[] ciphertext = readChunk(connection, originalId, index);
-                        if (ciphertext == null) throw new EOFException("Original file chunk missing");
+                        if (ciphertext == null)
+                            throw new EOFException("Original file chunk missing");
                         return oldCipher.decrypt(index, ciphertext);
                     }, progress);
                 }
-                complete(manifest.transferId(),progress);
+                complete(manifest.transferId(), progress);
                 return manifest;
-            } catch(SQLException | IOException | GeneralSecurityException | RuntimeException e) {
-                if(reserved) try { discard(manifest.transferId()); }
-                catch(SQLException cleanup) { e.addSuppressed(cleanup); }
+            } catch (SQLException | IOException | GeneralSecurityException | RuntimeException e) {
+                if (reserved)
+                    try {
+                        discard(manifest.transferId());
+                    } catch (SQLException cleanup) {
+                        e.addSuppressed(cleanup);
+                    }
                 throw e;
-            } finally { Arrays.fill(key,(byte)0); }
+            } finally {
+                Arrays.fill(key, (byte) 0);
+            }
         }
     }
 
@@ -256,9 +290,10 @@ public final class FileSpool implements AutoCloseable {
                                 Math.min(manifest.size(), (long) index * FileManifest.CHUNK_BYTES), manifest.size());
                         byte[] plain = source.read(index);
                         try {
-                            if (plain.length != manifest.plaintextBytes(index)) throw new EOFException("Source truncated");
+                            if (plain.length != manifest.plaintextBytes(index))
+                                throw new EOFException("Source truncated");
                             byte[] encrypted = cipher.encrypt(index, plain);
-                            batch[index-first] = encrypted;
+                            batch[index - first] = encrypted;
                             stored += encrypted.length;
                         } finally {
                             Arrays.fill(plain, (byte) 0);
@@ -266,29 +301,37 @@ public final class FileSpool implements AutoCloseable {
                     }
                     transaction.execute("BEGIN IMMEDIATE");
                     try {
-                        if (!hasDiskSpace(stored)) throw new IOException("Insufficient free disk space");
+                        if (!hasDiskSpace(stored))
+                            throw new IOException("Insufficient free disk space");
                         update.setLong(1, stored);
                         update.setString(2, manifest.transferId());
                         update.setString(3, manifest.sourceId());
                         update.setString(4, manifest.destinationId());
                         update.setLong(5, stored);
-                        if (update.executeUpdate() != 1) throw new SQLException("File reservation unavailable");
+                        if (update.executeUpdate() != 1)
+                            throw new SQLException("File reservation unavailable");
                         for (int index = first; index < end; index++) {
                             insert.setString(1, manifest.transferId());
                             insert.setInt(2, index);
-                            insert.setBytes(3, batch[index-first]);
-                            if (insert.executeUpdate() != 1) throw new SQLException("File chunk not stored");
+                            insert.setBytes(3, batch[index - first]);
+                            if (insert.executeUpdate() != 1)
+                                throw new SQLException("File chunk not stored");
                         }
                         transaction.execute("COMMIT");
                     } catch (IOException | SQLException | RuntimeException exception) {
-                        try { transaction.execute("ROLLBACK"); }
-                        catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                        try {
+                            transaction.execute("ROLLBACK");
+                        } catch (SQLException rollback) {
+                            exception.addSuppressed(rollback);
+                        }
                         throw exception;
                     }
                     FileWorkProgress.report(progress, Phase.ENCRYPTING,
                             Math.min(manifest.size(), (long) end * FileManifest.CHUNK_BYTES), manifest.size());
                 } finally {
-                    for (byte[] chunk : batch) if (chunk != null) Arrays.fill(chunk, (byte) 0);
+                    for (byte[] chunk : batch)
+                        if (chunk != null)
+                            Arrays.fill(chunk, (byte) 0);
                 }
             }
         }
@@ -310,7 +353,8 @@ public final class FileSpool implements AutoCloseable {
         Row row = findRow(transferId);
         if (row == null || row.direction() != direction
                 || (direction == Direction.OUT && row.state() != State.COMPLETE)
-                || (direction == Direction.IN && row.state() == State.PREPARING)) return Optional.empty();
+                || (direction == Direction.IN && row.state() == State.PREPARING))
+            return Optional.empty();
         try (var secret = openSecret(transferId, row)) {
             return Optional.of(secret.manifest());
         }
@@ -319,8 +363,10 @@ public final class FileSpool implements AutoCloseable {
     public synchronized void acceptIncoming(FileManifest manifest, byte[] key)
             throws IOException, GeneralSecurityException, SQLException {
         ensureOpen();
-        if (!localId.equals(manifest.destinationId())) throw new SecurityException("Wrong file recipient");
-        if (key == null || key.length != KEY_BYTES) throw new IllegalArgumentException("Invalid file key");
+        if (!localId.equals(manifest.destinationId()))
+            throw new SecurityException("Wrong file recipient");
+        if (key == null || key.length != KEY_BYTES)
+            throw new IllegalArgumentException("Invalid file key");
         Row existing = findRow(manifest.transferId());
         if (existing != null) {
             try (var secret = openSecret(manifest.transferId(), existing)) {
@@ -336,7 +382,8 @@ public final class FileSpool implements AutoCloseable {
 
     private void reserve(FileManifest manifest, byte[] key, Direction direction)
             throws IOException, GeneralSecurityException, SQLException {
-        if (key == null || key.length != KEY_BYTES) throw new IllegalArgumentException("Invalid file key");
+        if (key == null || key.length != KEY_BYTES)
+            throw new IllegalArgumentException("Invalid file key");
         if (!(direction == Direction.OUT ? manifest.sourceId() : manifest.destinationId()).equals(localId)) {
             throw new SecurityException("File does not belong to local node");
         }
@@ -363,16 +410,18 @@ public final class FileSpool implements AutoCloseable {
                             """)) {
                         query.setString(1, manifest.transferId());
                         try (var row = query.executeQuery()) {
-                            if (row.next()) throw new IOException("File offer is no longer available");
+                            if (row.next())
+                                throw new IOException("File offer is no longer available");
                         }
                     }
                 }
                 Usage usage = usage(connection, quota);
                 long outstanding = usage.reservedBytes() - usage.storedBytes();
-                try(var query=connection.createStatement();var row=query.executeQuery(
-                        "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM relay_reservations")) {
+                try (var query = connection.createStatement();
+                        var row = query.executeQuery(
+                                "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM relay_reservations")) {
                     row.next();
-                    outstanding=Math.addExact(outstanding,row.getLong(1));
+                    outstanding = Math.addExact(outstanding, row.getLong(1));
                 }
                 if (usage.transfers() >= MAX_TRANSFERS || bytes > quota - usage.reservedBytes()
                         || !hasDiskSpace(bytes + outstanding)) {
@@ -394,8 +443,11 @@ public final class FileSpool implements AutoCloseable {
                 }
                 transaction.execute("COMMIT");
             } catch (IOException | SQLException | RuntimeException exception) {
-                try { transaction.execute("ROLLBACK"); }
-                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }
@@ -420,12 +472,14 @@ public final class FileSpool implements AutoCloseable {
             throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = requireRow(transferId);
-        if (requireAccepted && row.direction() != Direction.IN) throw new SecurityException("Not an incoming file");
+        if (requireAccepted && row.direction() != Direction.IN)
+            throw new SecurityException("Not an incoming file");
         if (ciphertext == null || ciphertext.length > FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD) {
             throw new IllegalArgumentException("Invalid file chunk length");
         }
         ciphertext = ciphertext.clone();
-        try (var secret = openSecret(transferId, row); var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
+        try (var secret = openSecret(transferId, row);
+                var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
             byte[] plaintext = cipher.decrypt(index, ciphertext);
             try {
                 byte[] existing;
@@ -443,7 +497,8 @@ public final class FileSpool implements AutoCloseable {
                         Arrays.fill(previous, (byte) 0);
                     }
                 }
-                if (row.state() == State.COMPLETE) throw new GeneralSecurityException("Completed file has missing chunk");
+                if (row.state() == State.COMPLETE)
+                    throw new GeneralSecurityException("Completed file has missing chunk");
             } finally {
                 Arrays.fill(plaintext, (byte) 0);
             }
@@ -459,13 +514,16 @@ public final class FileSpool implements AutoCloseable {
                         query.setString(1, transferId);
                         query.setString(2, localId);
                         try (var allowed = query.executeQuery()) {
-                            if (!allowed.next()) throw new IOException("Incoming file is no longer active");
+                            if (!allowed.next())
+                                throw new IOException("Incoming file is no longer active");
                         }
                     }
                 }
                 byte[] existing = readChunk(connection, transferId, index);
-                if (existing != null) throw new SQLException("Concurrent file spool writer");
-                if (!hasDiskSpace(ciphertext.length)) throw new IOException("Insufficient free disk space");
+                if (existing != null)
+                    throw new SQLException("Concurrent file spool writer");
+                if (!hasDiskSpace(ciphertext.length))
+                    throw new IOException("Insufficient free disk space");
                 try (var update = connection.prepareStatement("""
                         UPDATE file_spools SET stored_bytes=stored_bytes+?
                         WHERE transfer_id=? AND state<>'COMPLETE' AND stored_bytes+?<=reserved_bytes
@@ -473,7 +531,8 @@ public final class FileSpool implements AutoCloseable {
                     update.setInt(1, ciphertext.length);
                     update.setString(2, transferId);
                     update.setInt(3, ciphertext.length);
-                    if (update.executeUpdate() != 1) throw new SQLException("File reservation unavailable");
+                    if (update.executeUpdate() != 1)
+                        throw new SQLException("File reservation unavailable");
                 }
                 try (var insert = connection.prepareStatement("""
                         INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
@@ -495,8 +554,11 @@ public final class FileSpool implements AutoCloseable {
                 transaction.execute("COMMIT");
                 return true;
             } catch (IOException | SQLException | RuntimeException exception) {
-                try { transaction.execute("ROLLBACK"); }
-                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }
@@ -509,10 +571,15 @@ public final class FileSpool implements AutoCloseable {
                 throw new IllegalArgumentException("Invalid incoming chunk");
             ciphertext = ciphertext.clone();
         }
-        @Override public byte[] ciphertext() { return ciphertext.clone(); }
+
+        @Override
+        public byte[] ciphertext() {
+            return ciphertext.clone();
+        }
     }
 
-    public record IncomingBatch(int inserted, List<byte[]> proofs) {}
+    public record IncomingBatch(int inserted, List<byte[]> proofs) {
+    }
 
     public synchronized IncomingBatch appendDirectBatch(String transferId, String sourceId, long fileBytes,
             List<IncomingChunk> chunks) throws Exception {
@@ -524,7 +591,8 @@ public final class FileSpool implements AutoCloseable {
             try {
                 Row row = findRow(connection, transferId);
                 if (row == null || row.direction() != Direction.IN || !row.sourceId().equals(sourceId)
-                        || !row.destinationId().equals(localId)) throw new SecurityException("Invalid incoming file");
+                        || !row.destinationId().equals(localId))
+                    throw new SecurityException("Invalid incoming file");
                 try (var query = connection.prepareStatement("""
                         SELECT delivered,source_paused,destination_paused FROM file_offers
                         WHERE transfer_id=? AND source_id=? AND destination_id=? AND state='ACCEPTED'
@@ -533,7 +601,8 @@ public final class FileSpool implements AutoCloseable {
                     query.setString(2, sourceId);
                     query.setString(3, localId);
                     try (var state = query.executeQuery()) {
-                        if (!state.next()) throw new SecurityException("File not accepted");
+                        if (!state.next())
+                            throw new SecurityException("File not accepted");
                         if (state.getInt(1) == 0 && (state.getInt(2) != 0 || state.getInt(3) != 0)) {
                             transaction.execute("ROLLBACK");
                             return new IncomingBatch(0, List.of());
@@ -545,7 +614,8 @@ public final class FileSpool implements AutoCloseable {
                 try (var secret = openSecret(transferId, row);
                         var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
                     var manifest = secret.manifest();
-                    if (manifest.size() != fileBytes) throw new SecurityException("File size mismatch");
+                    if (manifest.size() != fileBytes)
+                        throw new SecurityException("File size mismatch");
                     var additions = new LinkedHashMap<Integer, byte[]>();
                     long stored = 0;
                     for (IncomingChunk chunk : chunks) {
@@ -553,49 +623,58 @@ public final class FileSpool implements AutoCloseable {
                         byte[] plain = cipher.decrypt(chunk.index(), encrypted);
                         try {
                             byte[] existing = additions.get(chunk.index());
-                            if (existing == null) existing = readChunk(connection, transferId, chunk.index());
+                            if (existing == null)
+                                existing = readChunk(connection, transferId, chunk.index());
                             if (existing != null) {
                                 byte[] previous = cipher.decrypt(chunk.index(), existing);
                                 try {
                                     if (!MessageDigest.isEqual(previous, plain))
                                         throw new GeneralSecurityException("Conflicting file chunk");
-                                } finally { Arrays.fill(previous, (byte) 0); }
+                                } finally {
+                                    Arrays.fill(previous, (byte) 0);
+                                }
                             } else {
                                 if (row.state() != State.RECEIVING)
                                     throw new GeneralSecurityException("Completed file has missing chunk");
                                 additions.put(chunk.index(), encrypted);
                                 stored += encrypted.length;
                             }
-                        } finally { Arrays.fill(plain, (byte) 0); }
+                        } finally {
+                            Arrays.fill(plain, (byte) 0);
+                        }
                     }
                     if (!additions.isEmpty()) {
-                        if (!hasDiskSpace(stored)) throw new IOException("Insufficient free disk space");
+                        if (!hasDiskSpace(stored))
+                            throw new IOException("Insufficient free disk space");
                         try (var update = connection.prepareStatement("""
                                 UPDATE file_spools SET stored_bytes=stored_bytes+?
                                 WHERE transfer_id=? AND direction='IN' AND state='RECEIVING'
                                     AND stored_bytes+?<=reserved_bytes
                                 """);
                                 var insert = connection.prepareStatement("""
-                                INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
-                                """);
+                                        INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
+                                        """);
                                 var progress = connection.prepareStatement("""
-                                UPDATE file_offers SET last_progress_at=?
-                                WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
-                                """)) {
+                                        UPDATE file_offers SET last_progress_at=?
+                                        WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
+                                        """)) {
                             update.setLong(1, stored);
                             update.setString(2, transferId);
                             update.setLong(3, stored);
-                            if (update.executeUpdate() != 1) throw new SQLException("File reservation unavailable");
+                            if (update.executeUpdate() != 1)
+                                throw new SQLException("File reservation unavailable");
                             for (var entry : additions.entrySet()) {
                                 insert.setString(1, transferId);
                                 insert.setInt(2, entry.getKey());
                                 insert.setBytes(3, entry.getValue());
-                                if (insert.executeUpdate() != 1) throw new SQLException("File chunk not stored");
+                                if (insert.executeUpdate() != 1)
+                                    throw new SQLException("File chunk not stored");
                             }
                             progress.setLong(1, System.currentTimeMillis());
                             progress.setString(2, transferId);
                             progress.setString(3, localId);
-                            if (progress.executeUpdate() != 1) throw new SQLException("Incoming file no longer active");
+                            if (progress.executeUpdate() != 1)
+                                throw new SQLException("Incoming file no longer active");
                         }
                     }
                     var proofs = new ArrayList<byte[]>(chunks.size());
@@ -605,8 +684,11 @@ public final class FileSpool implements AutoCloseable {
                     return new IncomingBatch(additions.size(), List.copyOf(proofs));
                 }
             } catch (Exception exception) {
-                try { transaction.execute("ROLLBACK"); }
-                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }
@@ -621,7 +703,8 @@ public final class FileSpool implements AutoCloseable {
                         "SELECT chunk_index FROM file_spool_chunks WHERE transfer_id=?")) {
             query.setString(1, transferId);
             try (var result = query.executeQuery()) {
-                while (result.next()) bits.set(result.getInt(1));
+                while (result.next())
+                    bits.set(result.getInt(1));
             }
         }
         return bits;
@@ -631,7 +714,8 @@ public final class FileSpool implements AutoCloseable {
             throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = findRow(transferId);
-        if (row == null) return Optional.empty();
+        if (row == null)
+            return Optional.empty();
         try (var secret = openSecret(transferId, row)) {
             int received = receivedChunks(transferId).cardinality();
             long confirmed = row.stored() - row.metadata().length - (long) received * FileManifest.CHUNK_OVERHEAD;
@@ -652,7 +736,8 @@ public final class FileSpool implements AutoCloseable {
             throw new IllegalArgumentException("Invalid file chunk batch");
         try (var connection = database.getConnection()) {
             Row row = findRow(connection, transferId);
-            if (row == null) throw new IllegalArgumentException("Unknown file transfer");
+            if (row == null)
+                throw new IllegalArgumentException("Unknown file transfer");
             try (var secret = openSecret(transferId, row)) {
                 if (first > secret.manifest().chunkCount() - count)
                     throw new IllegalArgumentException("Invalid file chunk index");
@@ -674,7 +759,8 @@ public final class FileSpool implements AutoCloseable {
                     }
                 }
             }
-            if (chunks.size() != count) throw new EOFException("Missing file chunk");
+            if (chunks.size() != count)
+                throw new EOFException("Missing file chunk");
             return List.copyOf(chunks);
         }
     }
@@ -689,20 +775,21 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized void complete(String transferId)
             throws SQLException, IOException, GeneralSecurityException {
-        complete(transferId,FileWorkProgress.NONE);
+        complete(transferId, FileWorkProgress.NONE);
     }
 
-    private void complete(String transferId,FileWorkProgress progress)
-            throws SQLException,IOException,GeneralSecurityException {
+    private void complete(String transferId, FileWorkProgress progress)
+            throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = requireRow(transferId);
-        if (row.state() == State.COMPLETE) return;
+        if (row.state() == State.COMPLETE)
+            return;
         try (var secret = openSecret(transferId, row)) {
             if (row.stored() != row.reserved()
                     || receivedChunks(transferId).cardinality() != secret.manifest().chunkCount()) {
                 throw new IOException("Incomplete file");
             }
-            streamVerified(transferId,secret,OutputStream.nullOutputStream(),progress,Phase.VERIFYING);
+            streamVerified(transferId, secret, OutputStream.nullOutputStream(), progress, Phase.VERIFYING);
         }
         try (var connection = database.getConnection();
                 var update = connection.prepareStatement("""
@@ -711,20 +798,22 @@ public final class FileSpool implements AutoCloseable {
                         """)) {
             update.setLong(1, System.currentTimeMillis());
             update.setString(2, transferId);
-            if (update.executeUpdate() != 1) throw new SQLException("File completion failed");
+            if (update.executeUpdate() != 1)
+                throw new SQLException("File completion failed");
         }
     }
 
     public synchronized byte[] previewImage(String transferId)
             throws SQLException, IOException, GeneralSecurityException {
-        return previewImage(transferId,768);
+        return previewImage(transferId, 768);
     }
 
-    public synchronized byte[] previewImage(String transferId,int maxEdge)
-            throws SQLException,IOException,GeneralSecurityException {
+    public synchronized byte[] previewImage(String transferId, int maxEdge)
+            throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = requireRow(transferId);
-        if (row.state() != State.COMPLETE) throw new IOException("File is incomplete");
+        if (row.state() != State.COMPLETE)
+            throw new IOException("File is incomplete");
         try (var secret = openSecret(transferId, row)) {
             var manifest = secret.manifest();
             if (!("image/png".equals(manifest.mediaType()) || "image/jpeg".equals(manifest.mediaType()))
@@ -735,19 +824,27 @@ public final class FileSpool implements AutoCloseable {
             try {
                 var output = new OutputStream() {
                     private int position;
-                    @Override public void write(int value) throws IOException {
-                        if (position == plain.length) throw new EOFException("Image exceeds declared size");
+
+                    @Override
+                    public void write(int value) throws IOException {
+                        if (position == plain.length)
+                            throw new EOFException("Image exceeds declared size");
                         plain[position++] = (byte) value;
                     }
-                    @Override public void write(byte[] bytes, int offset, int length) throws IOException {
-                        if (length > plain.length - position) throw new EOFException("Image exceeds declared size");
+
+                    @Override
+                    public void write(byte[] bytes, int offset, int length) throws IOException {
+                        if (length > plain.length - position)
+                            throw new EOFException("Image exceeds declared size");
                         System.arraycopy(bytes, offset, plain, position, length);
                         position += length;
                     }
                 };
                 streamVerified(transferId, secret, output, FileWorkProgress.NONE, Phase.VERIFYING);
-                return ImageCompression.preview(plain,maxEdge);
-            } finally { Arrays.fill(plain, (byte) 0); }
+                return ImageCompression.preview(plain, maxEdge);
+            } finally {
+                Arrays.fill(plain, (byte) 0);
+            }
         }
     }
 
@@ -755,7 +852,8 @@ public final class FileSpool implements AutoCloseable {
             throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = requireRow(transferId);
-        if (row.state() != State.COMPLETE) throw new IOException("File is incomplete");
+        if (row.state() != State.COMPLETE)
+            throw new IOException("File is incomplete");
         try (var secret = openSecret(transferId, row)) {
             if (row.stored() != row.reserved()
                     || receivedChunks(transferId).cardinality() != secret.manifest().chunkCount()) {
@@ -768,22 +866,23 @@ public final class FileSpool implements AutoCloseable {
 
     public synchronized void export(String transferId, Path destination)
             throws SQLException, IOException, GeneralSecurityException {
-        export(transferId,destination,FileWorkProgress.NONE);
+        export(transferId, destination, FileWorkProgress.NONE);
     }
 
-    public synchronized void export(String transferId,Path destination,FileWorkProgress progress)
-            throws SQLException,IOException,GeneralSecurityException {
+    public synchronized void export(String transferId, Path destination, FileWorkProgress progress)
+            throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Objects.requireNonNull(progress);
         Row row = requireRow(transferId);
-        if (row.state() != State.COMPLETE) throw new IOException("File is incomplete");
+        if (row.state() != State.COMPLETE)
+            throw new IOException("File is incomplete");
         boolean created = false;
         try (var secret = openSecret(transferId, row)) {
             OutputStream output = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW,
                     StandardOpenOption.WRITE);
             created = true;
             try (output) {
-                streamVerified(transferId,secret,output,progress,Phase.EXPORTING);
+                streamVerified(transferId, secret, output, progress, Phase.EXPORTING);
             }
             try (var connection = database.getConnection();
                     var update = connection.prepareStatement("""
@@ -792,46 +891,54 @@ public final class FileSpool implements AutoCloseable {
                             """)) {
                 update.setLong(1, System.currentTimeMillis());
                 update.setString(2, transferId);
-                if (update.executeUpdate() != 1) throw new SQLException("File export state unavailable");
+                if (update.executeUpdate() != 1)
+                    throw new SQLException("File export state unavailable");
             }
         } catch (SQLException | IOException | GeneralSecurityException | RuntimeException exception) {
             if (created) {
-                try { Files.deleteIfExists(destination); }
-                catch (IOException cleanup) { exception.addSuppressed(cleanup); }
+                try {
+                    Files.deleteIfExists(destination);
+                } catch (IOException cleanup) {
+                    exception.addSuppressed(cleanup);
+                }
             }
             throw exception;
         }
     }
 
-    private void streamVerified(String transferId,Secret secret,OutputStream output,
-            FileWorkProgress progress,Phase phase) throws SQLException,IOException,GeneralSecurityException {
-        long size=secret.manifest().size(),done=0;
-        FileWorkProgress.report(progress,phase,0,size);
+    private void streamVerified(String transferId, Secret secret, OutputStream output,
+            FileWorkProgress progress, Phase phase) throws SQLException, IOException, GeneralSecurityException {
+        long size = secret.manifest().size(), done = 0;
+        FileWorkProgress.report(progress, phase, 0, size);
         var hash = MessageDigest.getInstance("SHA-256");
-        try (var connection = database.getConnection(); var cipher = new FileChunkCipher(secret.manifest(), secret.key());
-                var query = connection.prepareStatement("SELECT chunk_index,ciphertext FROM file_spool_chunks WHERE transfer_id=? ORDER BY chunk_index")) {
+        try (var connection = database.getConnection();
+                var cipher = new FileChunkCipher(secret.manifest(), secret.key());
+                var query = connection.prepareStatement(
+                        "SELECT chunk_index,ciphertext FROM file_spool_chunks WHERE transfer_id=? ORDER BY chunk_index")) {
             query.setString(1, transferId);
             try (var rows = query.executeQuery()) {
-            for (int index = 0; index < secret.manifest().chunkCount(); index++) {
-                if (!rows.next() || rows.getInt(1) != index) throw new EOFException("Missing file chunk");
-                byte[] ciphertext = rows.getBytes(2);
-                byte[] plain = cipher.decrypt(index, ciphertext);
-                try {
-                    hash.update(plain);
-                    output.write(plain);
-                    done+=plain.length;
-                    FileWorkProgress.report(progress,phase,done,size);
-                } finally {
-                    Arrays.fill(plain, (byte) 0);
+                for (int index = 0; index < secret.manifest().chunkCount(); index++) {
+                    if (!rows.next() || rows.getInt(1) != index)
+                        throw new EOFException("Missing file chunk");
+                    byte[] ciphertext = rows.getBytes(2);
+                    byte[] plain = cipher.decrypt(index, ciphertext);
+                    try {
+                        hash.update(plain);
+                        output.write(plain);
+                        done += plain.length;
+                        FileWorkProgress.report(progress, phase, done, size);
+                    } finally {
+                        Arrays.fill(plain, (byte) 0);
+                    }
                 }
-            }
-            if (rows.next()) throw new GeneralSecurityException("Unexpected file chunk");
+                if (rows.next())
+                    throw new GeneralSecurityException("Unexpected file chunk");
             }
         }
         if (!MessageDigest.isEqual(hash.digest(), HexFormat.of().parseHex(secret.manifest().sha256()))) {
             throw new GeneralSecurityException("File hash mismatch");
         }
-        FileWorkProgress.report(progress,phase,done,size);
+        FileWorkProgress.report(progress, phase, done, size);
     }
 
     private byte[] readChunk(Connection connection, String id, int index) throws SQLException {
@@ -857,12 +964,13 @@ public final class FileSpool implements AutoCloseable {
             throw new IllegalArgumentException("Invalid transfer ID");
         }
         try (var query = connection.prepareStatement("""
-                        SELECT source_id,destination_id,direction,state,sealed_metadata,
-                            reserved_bytes,stored_bytes,completed_at,exported_at FROM file_spools WHERE transfer_id=?
-                        """)) {
+                SELECT source_id,destination_id,direction,state,sealed_metadata,
+                    reserved_bytes,stored_bytes,completed_at,exported_at FROM file_spools WHERE transfer_id=?
+                """)) {
             query.setString(1, id);
             try (var result = query.executeQuery()) {
-                if (!result.next()) return null;
+                if (!result.next())
+                    return null;
                 return new Row(result.getString(1), result.getString(2), Direction.valueOf(result.getString(3)),
                         State.valueOf(result.getString(4)), result.getBytes(5), result.getLong(6),
                         result.getLong(7), result.getLong(8), result.getLong(9));
@@ -872,7 +980,8 @@ public final class FileSpool implements AutoCloseable {
 
     private Row requireRow(String id) throws SQLException {
         Row row = findRow(id);
-        if (row == null) throw new IllegalArgumentException("Unknown file transfer");
+        if (row == null)
+            throw new IllegalArgumentException("Unknown file transfer");
         return row;
     }
 
@@ -882,7 +991,8 @@ public final class FileSpool implements AutoCloseable {
         }
         byte[] plain = metadataEncryption.decrypt(row.metadata(), id, row.sourceId(), row.destinationId());
         try {
-            if (plain.length <= KEY_BYTES) throw new GeneralSecurityException("Invalid file metadata");
+            if (plain.length <= KEY_BYTES)
+                throw new GeneralSecurityException("Invalid file metadata");
             var manifest = FileManifest.decode(Arrays.copyOfRange(plain, KEY_BYTES, plain.length));
             if (!id.equals(manifest.transferId()) || !row.sourceId().equals(manifest.sourceId())
                     || !row.destinationId().equals(manifest.destinationId())) {
@@ -897,7 +1007,8 @@ public final class FileSpool implements AutoCloseable {
     public synchronized boolean discard(String transferId) throws SQLException {
         ensureOpen();
         Row row = findRow(transferId);
-        if (row == null) return false;
+        if (row == null)
+            return false;
         if (!(row.direction() == Direction.OUT ? row.sourceId() : row.destinationId()).equals(localId)) {
             throw new SecurityException("File spool belongs to another identity");
         }
@@ -924,12 +1035,15 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public record Cleanup(long transfers,long releasedBytes) {}
+    public record Cleanup(long transfers, long releasedBytes) {
+    }
 
-    public synchronized Cleanup cleanDelivered(long completedBefore,boolean includeUnexported,boolean confirmed) throws SQLException {
+    public synchronized Cleanup cleanDelivered(long completedBefore, boolean includeUnexported, boolean confirmed)
+            throws SQLException {
         ensureOpen();
-        if(!confirmed || completedBefore<0) throw new IllegalArgumentException("Invalid or unconfirmed storage cleanup");
-        String filter="""
+        if (!confirmed || completedBefore < 0)
+            throw new IllegalArgumentException("Invalid or unconfirmed storage cleanup");
+        String filter = """
                 state='COMPLETE' AND completed_at<=?
                     AND ((direction='OUT' AND source_id=?) OR (direction='IN' AND destination_id=?))
                     AND (?=1 OR exported_at IS NOT NULL)
@@ -938,25 +1052,38 @@ public final class FileSpool implements AutoCloseable {
                             AND f.destination_id=file_spools.destination_id AND f.delivered=1
                             AND m.attachment_metadata IS NOT NULL AND m.status<>'DELETED')
                 """;
-        try(var c=database.getConnection();var transaction=c.createStatement()) {
+        try (var c = database.getConnection(); var transaction = c.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
-                long count,bytes;
-                try(var q=c.prepareStatement("SELECT COUNT(*),COALESCE(SUM(stored_bytes),0) FROM file_spools WHERE "+filter)) {
-                    q.setLong(1,completedBefore);q.setString(2,localId);q.setString(3,localId);
-                    q.setInt(4,includeUnexported?1:0);
-                    try(var rows=q.executeQuery()) { rows.next();count=rows.getLong(1);bytes=rows.getLong(2); }
+                long count, bytes;
+                try (var q = c.prepareStatement(
+                        "SELECT COUNT(*),COALESCE(SUM(stored_bytes),0) FROM file_spools WHERE " + filter)) {
+                    q.setLong(1, completedBefore);
+                    q.setString(2, localId);
+                    q.setString(3, localId);
+                    q.setInt(4, includeUnexported ? 1 : 0);
+                    try (var rows = q.executeQuery()) {
+                        rows.next();
+                        count = rows.getLong(1);
+                        bytes = rows.getLong(2);
+                    }
                 }
-                try(var q=c.prepareStatement("DELETE FROM file_spools WHERE "+filter)) {
-                    q.setLong(1,completedBefore);q.setString(2,localId);q.setString(3,localId);
-                    q.setInt(4,includeUnexported?1:0);
-                    if(q.executeUpdate()!=count) throw new SQLException("Storage cleanup changed concurrently");
+                try (var q = c.prepareStatement("DELETE FROM file_spools WHERE " + filter)) {
+                    q.setLong(1, completedBefore);
+                    q.setString(2, localId);
+                    q.setString(3, localId);
+                    q.setInt(4, includeUnexported ? 1 : 0);
+                    if (q.executeUpdate() != count)
+                        throw new SQLException("Storage cleanup changed concurrently");
                 }
                 transaction.execute("COMMIT");
-                return new Cleanup(count,bytes);
-            } catch(SQLException | RuntimeException e) {
-                try { transaction.execute("ROLLBACK"); }
-                catch(SQLException rollback) { e.addSuppressed(rollback); }
+                return new Cleanup(count, bytes);
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    e.addSuppressed(rollback);
+                }
                 throw e;
             }
         }
@@ -965,7 +1092,8 @@ public final class FileSpool implements AutoCloseable {
     public synchronized int cleanupExpired(long now) throws SQLException {
         ensureOpen();
         long retention = policy().retentionMillis();
-        if (retention == 0) return 0;
+        if (retention == 0)
+            return 0;
         try (var connection = database.getConnection();
                 var delete = connection.prepareStatement("""
                         DELETE FROM file_spools WHERE state='COMPLETE' AND exported_at IS NULL AND completed_at<=?
@@ -975,9 +1103,9 @@ public final class FileSpool implements AutoCloseable {
                                 OR (direction='OUT' AND source_id=? AND EXISTS (SELECT 1 FROM file_offers f
                                     WHERE f.transfer_id=file_spools.transfer_id AND f.delivered=1)))
                         """)) {
-            delete.setLong(1,now-retention);
-            delete.setString(2,localId);
-            delete.setString(3,localId);
+            delete.setLong(1, now - retention);
+            delete.setString(2, localId);
+            delete.setString(3, localId);
             return delete.executeUpdate();
         }
     }
@@ -1007,10 +1135,12 @@ public final class FileSpool implements AutoCloseable {
     }
 
     private void ensureOpen() {
-        if (closed) throw new IllegalStateException("File spool is closed");
+        if (closed)
+            throw new IllegalStateException("File spool is closed");
     }
 
-    @Override public synchronized void close() {
+    @Override
+    public synchronized void close() {
         closed = true;
         metadataEncryption.close();
     }

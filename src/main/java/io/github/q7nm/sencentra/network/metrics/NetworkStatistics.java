@@ -25,8 +25,7 @@ public final class NetworkStatistics {
     private final LongAdder successfulProbes = new LongAdder();
     private final LongAdder failedProbes = new LongAdder();
 
-    private final Map<List<String>, RouteMetrics> metrics =
-            new LinkedHashMap<>(16, 0.75f, true);
+    private final Map<List<String>, RouteMetrics> metrics = new LinkedHashMap<>(16, 0.75f, true);
 
     public void frameSent(int bytes) {
         sentFrames.increment();
@@ -38,9 +37,18 @@ public final class NetworkStatistics {
         receivedBytes.add(bytes);
     }
 
-    public void rejectFrame() { rejectedFrames.increment(); }
-    public void rejectControlPacket() { rejectedControlPackets.increment(); }
-    public void invalidPacket() { invalidPackets.increment(); }
+    public void rejectFrame() {
+        rejectedFrames.increment();
+    }
+
+    public void rejectControlPacket() {
+        rejectedControlPackets.increment();
+    }
+
+    public void invalidPacket() {
+        invalidPackets.increment();
+    }
+
     public void relayPacket(int bytes) {
         relayedPackets.increment();
         relayedBytes.add(bytes);
@@ -50,12 +58,20 @@ public final class NetworkStatistics {
         originatedPackets.increment();
         originatedBytes.add(bytes);
     }
-    public void deliverPacket() { deliveredPackets.increment(); }
-    public void forwardingFailed() { failedForwardings.increment(); }
+
+    public void deliverPacket() {
+        deliveredPackets.increment();
+    }
+
+    public void forwardingFailed() {
+        failedForwardings.increment();
+    }
 
     public synchronized void recordProbe(List<String> path, boolean success, long elapsedNanos) {
-        if (success) successfulProbes.increment();
-        else failedProbes.increment();
+        if (success)
+            successfulProbes.increment();
+        else
+            failedProbes.increment();
 
         List<String> key = List.copyOf(path);
         RouteMetrics previous = metrics.get(key);
@@ -71,9 +87,11 @@ public final class NetworkStatistics {
         boolean stale = previous == null || now - previous.lastMeasuredAt() >= 300_000;
         double recentFailureRate = previous == null || stale ? (success ? 0 : 1)
                 : 0.8 * previous.recentFailureRate() + 0.2 * (success ? 0 : 1);
-        int consecutiveFailures = success ? 0 : previous == null || stale ? 1
-                : Math.min(3, previous.consecutiveFailures() + 1);
-        if (stale) average = Double.NaN;
+        int consecutiveFailures = success ? 0
+                : previous == null || stale ? 1
+                        : Math.min(3, previous.consecutiveFailures() + 1);
+        if (stale)
+            average = Double.NaN;
 
         if (success) {
             successes++;

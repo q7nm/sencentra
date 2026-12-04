@@ -59,7 +59,8 @@ public final class FileChunkCipher implements AutoCloseable {
             throw new IllegalArgumentException("Invalid file chunk ciphertext size");
         }
         ByteBuffer buffer = ByteBuffer.wrap(ciphertext);
-        if (buffer.get() != VERSION) throw new GeneralSecurityException("Unknown file chunk format");
+        if (buffer.get() != VERSION)
+            throw new GeneralSecurityException("Unknown file chunk format");
         byte[] nonce = new byte[NONCE_BYTES];
         buffer.get(nonce);
         Cipher cipher = initialize(Cipher.DECRYPT_MODE, index, nonce);
@@ -76,10 +77,12 @@ public final class FileChunkCipher implements AutoCloseable {
     }
 
     private void ensureOpen() {
-        if (key == null) throw new IllegalStateException("File cipher is closed");
+        if (key == null)
+            throw new IllegalStateException("File cipher is closed");
     }
 
-    @Override public synchronized void close() {
+    @Override
+    public synchronized void close() {
         if (key != null) {
             Arrays.fill(key, (byte) 0);
             key = null;

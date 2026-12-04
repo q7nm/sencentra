@@ -51,20 +51,17 @@ public final class ChatService implements AutoCloseable {
     });
     private final RecipientOutbox outboxDeliveries = new RecipientOutbox(8);
     private final AtomicBoolean started = new AtomicBoolean();
-    private final BoundedTasks mutations=new BoundedTasks("sencentra-chat-mutations",1,32);
+    private final BoundedTasks mutations = new BoundedTasks("sencentra-chat-mutations", 1, 32);
     private volatile boolean closed;
-    private final java.util.concurrent.ExecutorService historyWorker =
-            Executors.newSingleThreadExecutor(task -> {
-                Thread thread = new Thread(task,"sencentra-history-search");
-                thread.setDaemon(true);
-                return thread;
-            });
+    private final java.util.concurrent.ExecutorService historyWorker = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "sencentra-history-search");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final Object historyLock = new Object();
     private CompletableFuture<?> historyPending;
 
-
-    private final ConcurrentMap<String, CompletableFuture<Void>> pendingPreparations =
-            new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, CompletableFuture<Void>> pendingPreparations = new ConcurrentHashMap<>();
 
     public ChatService(
             RouteDiscoveryService routeDiscoveryService,
@@ -78,7 +75,8 @@ public final class ChatService implements AutoCloseable {
 
         if (routeDiscoveryService == null || routingTable == null
                 || routeProbeService == null || sessionCoordinator == null
-                || messagingService == null || offlineDelivery == null || typingService == null || directConnectionAttempt == null) {
+                || messagingService == null || offlineDelivery == null || typingService == null
+                || directConnectionAttempt == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -93,7 +91,8 @@ public final class ChatService implements AutoCloseable {
     }
 
     public void start() {
-        if (closed) throw new IllegalStateException("Chat service is closed");
+        if (closed)
+            throw new IllegalStateException("Chat service is closed");
         if (started.compareAndSet(false, true)) {
             outbox.scheduleWithFixedDelay(this::processOutbox, 0, 1, TimeUnit.SECONDS);
         }
@@ -105,43 +104,49 @@ public final class ChatService implements AutoCloseable {
 
     private CompletableFuture<Void> prepareConversation(String destinationId, boolean refreshSession) {
         validateNodeId(destinationId);
-        if (closed) return CompletableFuture.failedFuture(
-                new IllegalStateException("Chat service is closed"));
+        if (closed)
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Chat service is closed"));
 
         CompletableFuture<Void> preparation = new CompletableFuture<>();
-        synchronized(pendingPreparations) {
-            if(closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
-            var existing=pendingPreparations.get(destinationId);
-            if(existing!=null) return existing.copy();
-            if(pendingPreparations.size()>=128)
-                return CompletableFuture.failedFuture(new java.util.concurrent.RejectedExecutionException("Conversation preparation limit reached"));
-            pendingPreparations.put(destinationId,preparation);
+        synchronized (pendingPreparations) {
+            if (closed)
+                return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
+            var existing = pendingPreparations.get(destinationId);
+            if (existing != null)
+                return existing.copy();
+            if (pendingPreparations.size() >= 128)
+                return CompletableFuture.failedFuture(
+                        new java.util.concurrent.RejectedExecutionException("Conversation preparation limit reached"));
+            pendingPreparations.put(destinationId, preparation);
         }
-        preparation.orTimeout(45,TimeUnit.SECONDS).whenComplete((value,error)->pendingPreparations.remove(destinationId,preparation));
+        preparation.orTimeout(45, TimeUnit.SECONDS)
+                .whenComplete((value, error) -> pendingPreparations.remove(destinationId, preparation));
         try {
             ensureRoute(destinationId)
-                .thenCompose(route -> {
-                    if(closed || preparation.isDone()) return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
-                    if (!refreshSession && sessionCoordinator.findSession(destinationId).isPresent()) {
-                        return CompletableFuture.completedFuture(null);
-                    }
+                    .thenCompose(route -> {
+                        if (closed || preparation.isDone())
+                            return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
+                        if (!refreshSession && sessionCoordinator.findSession(destinationId).isPresent()) {
+                            return CompletableFuture.completedFuture(null);
+                        }
 
-                    try {
-                        return sessionCoordinator.establishSession(destinationId);
-                    } catch (Exception exception) {
-                        return CompletableFuture.failedFuture(exception);
-                    }
-                })
-                .whenComplete((ignored, error) -> {
-                    pendingPreparations.remove(destinationId, preparation);
+                        try {
+                            return sessionCoordinator.establishSession(destinationId);
+                        } catch (Exception exception) {
+                            return CompletableFuture.failedFuture(exception);
+                        }
+                    })
+                    .whenComplete((ignored, error) -> {
+                        pendingPreparations.remove(destinationId, preparation);
 
-                    if (error == null) {
-                        preparation.complete(null);
-                    } else {
-                        preparation.completeExceptionally(unwrap(error));
-                    }
-                });
-        } catch(RuntimeException e) {
+                        if (error == null) {
+                            preparation.complete(null);
+                        } else {
+                            preparation.completeExceptionally(unwrap(error));
+                        }
+                    });
+        } catch (RuntimeException e) {
             preparation.completeExceptionally(e);
         }
 
@@ -156,7 +161,7 @@ public final class ChatService implements AutoCloseable {
 
     public CompletableFuture<String> sendMessage(String destinationId, String text,
             String replyToMessageId) {
-        return sendMessage(destinationId,text,replyToMessageId,false);
+        return sendMessage(destinationId, text, replyToMessageId, false);
     }
 
     public CompletableFuture<String> sendMessage(String destinationId, String text,
@@ -181,28 +186,32 @@ public final class ChatService implements AutoCloseable {
         });
     }
 
-    public java.util.concurrent.CompletionStage<String> retryText(String peer,String id) {
+    public java.util.concurrent.CompletionStage<String> retryText(String peer, String id) {
         validateNodeId(peer);
-        return submitHistory(()->messagingService.retryText(peer,id));
+        return submitHistory(() -> messagingService.retryText(peer, id));
     }
 
-    public java.util.concurrent.CompletionStage<String> forwardText(String peer,String id,String destination) {
-        validateNodeId(peer);validateNodeId(destination);
-        return submitHistory(()->messagingService.forwardText(peer,id,destination));
+    public java.util.concurrent.CompletionStage<String> forwardText(String peer, String id, String destination) {
+        validateNodeId(peer);
+        validateNodeId(destination);
+        return submitHistory(() -> messagingService.forwardText(peer, id, destination));
     }
 
-    public void configurePrivacy(io.github.q7nm.sencentra.app.privacy.PrivacyService.Preferences next) throws Exception {
+    public void configurePrivacy(io.github.q7nm.sencentra.app.privacy.PrivacyService.Preferences next)
+            throws Exception {
         messagingService.configurePrivacy(next);
     }
 
-    public void blockPeer(String peer,boolean blocked) throws Exception {
-        messagingService.blockPeer(peer,blocked);
-        if(blocked) typingService.clearPeer(peer);
+    public void blockPeer(String peer, boolean blocked) throws Exception {
+        messagingService.blockPeer(peer, blocked);
+        if (blocked)
+            typingService.clearPeer(peer);
     }
 
     public CompletableFuture<Boolean> setTyping(String peerId, boolean active) {
         validateNodeId(peerId);
-        if (closed) return CompletableFuture.completedFuture(false);
+        if (closed)
+            return CompletableFuture.completedFuture(false);
         return typingService.setTyping(peerId, active);
     }
 
@@ -212,7 +221,8 @@ public final class ChatService implements AutoCloseable {
 
     public CompletableFuture<Long> editMessage(String destinationId, String messageId, String text) {
         validateNodeId(destinationId);
-        if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
+        if (closed)
+            return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
         return mutations.submit(() -> {
             try {
                 return messagingService.editMessage(destinationId, messageId, text);
@@ -224,7 +234,8 @@ public final class ChatService implements AutoCloseable {
 
     public CompletableFuture<Boolean> deleteMessage(String peerId, String messageId, boolean forEveryone) {
         validateNodeId(peerId);
-        if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
+        if (closed)
+            return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
         return mutations.submit(() -> {
             try {
                 return messagingService.deleteMessage(peerId, messageId, forEveryone);
@@ -235,7 +246,8 @@ public final class ChatService implements AutoCloseable {
     }
 
     private void processOutbox() {
-        if (closed) return;
+        if (closed)
+            return;
 
         try {
             try {
@@ -243,19 +255,21 @@ public final class ChatService implements AutoCloseable {
             } catch (Exception exception) {
                 System.err.println("[sencentra] Read receipt queue deferred: " + exception.getClass().getSimpleName());
             }
-            var connected=routeDiscoveryService.connectedPeerIds();
-            outboxDeliveries.refreshReachability(connected,routingTable.reachableDestinations(connected),
-                    recipients->messagingService.wakePendingRecipients(recipients,System.currentTimeMillis()));
+            var connected = routeDiscoveryService.connectedPeerIds();
+            outboxDeliveries.refreshReachability(connected, routingTable.reachableDestinations(connected),
+                    recipients -> messagingService.wakePendingRecipients(recipients, System.currentTimeMillis()));
             outboxDeliveries.dispatch(
                     excluded -> messagingService.findNextPending(System.currentTimeMillis(), excluded),
                     this::deliverPending);
         } catch (Exception exception) {
-            if (!closed) System.err.println("[sencentra] Outbox dispatch error: " + exception.getMessage());
+            if (!closed)
+                System.err.println("[sencentra] Outbox dispatch error: " + exception.getMessage());
         }
     }
 
     private void deliverPending(Message message) {
-        if (closed || Thread.currentThread().isInterrupted()) return;
+        if (closed || Thread.currentThread().isInterrupted())
+            return;
         try {
             long now = System.currentTimeMillis();
             if (!messagingService.reserveAttempt(
@@ -263,7 +277,8 @@ public final class ChatService implements AutoCloseable {
                 return;
             }
 
-            if(!messagingService.allowPendingSend(message)) return;
+            if (!messagingService.allowPendingSend(message))
+                return;
             try {
                 prepareConversation(message.destinationId(), message.encryptedPayload().length > 0)
                         .get(45, TimeUnit.SECONDS);
@@ -276,7 +291,8 @@ public final class ChatService implements AutoCloseable {
                 throw exception;
             } catch (Exception directFailure) {
                 if (closed || Thread.currentThread().isInterrupted()
-                        || !messagingService.allowPendingSend(message)) return;
+                        || !messagingService.allowPendingSend(message))
+                    return;
                 Throwable cause = directFailure;
                 for (int depth = 0; depth < 8 && cause.getCause() != null
                         && cause.getCause() != cause; depth++) {
@@ -285,13 +301,14 @@ public final class ChatService implements AutoCloseable {
                 System.err.println("[sencentra] Outbox direct attempt failed for "
                         + message.destinationId() + ": " + cause.getClass().getSimpleName()
                         + (cause.getMessage() == null ? "" : ": " + cause.getMessage()));
-                Message pending=message;
-                var placement = offlineDelivery.place(message,()->!closed && !Thread.currentThread().isInterrupted()
+                Message pending = message;
+                var placement = offlineDelivery.place(message, () -> !closed && !Thread.currentThread().isInterrupted()
                         && messagingService.allowPendingSend(pending));
                 long retryDelay = placement.isPresent() ? 120_000L : 15_000L;
                 messagingService.deferAttempt(message.messageId(),
                         System.currentTimeMillis() + retryDelay);
-                if (placement.isPresent()) messagingService.notifyConversationsChanged();
+                if (placement.isPresent())
+                    messagingService.notifyConversationsChanged();
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
@@ -318,16 +335,18 @@ public final class ChatService implements AutoCloseable {
             historyPending = null;
             historyWorker.shutdownNow();
         }
-        if (abandoned != null) abandoned.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed"));
+        if (abandoned != null)
+            abandoned.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed"));
         outbox.shutdownNow();
         outboxDeliveries.close();
         mutations.close();
         List<CompletableFuture<Void>> preparations;
-        synchronized(pendingPreparations) {
-            preparations=List.copyOf(pendingPreparations.values());
+        synchronized (pendingPreparations) {
+            preparations = List.copyOf(pendingPreparations.values());
             pendingPreparations.clear();
         }
-        preparations.forEach(f->f.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed")));
+        preparations.forEach(
+                f -> f.completeExceptionally(new java.util.concurrent.CancellationException("Chat service closed")));
     }
 
     public boolean awaitTermination(long millis) throws InterruptedException {
@@ -349,20 +368,21 @@ public final class ChatService implements AutoCloseable {
     public java.util.concurrent.CompletionStage<io.github.q7nm.sencentra.messaging.model.HistorySearchPage> searchHistory(
             String peerId, String query, int limit,
             io.github.q7nm.sencentra.messaging.model.HistorySearchPage.Cursor before) {
-        return submitHistory(() -> messagingService.searchHistory(peerId,query,limit,before));
+        return submitHistory(() -> messagingService.searchHistory(peerId, query, limit, before));
     }
 
     public java.util.concurrent.CompletionStage<io.github.q7nm.sencentra.messaging.HistoryExport.Result> exportHistory(
             String peerId, java.nio.file.Path destination,
             io.github.q7nm.sencentra.messaging.HistoryExport.Format format, boolean confirmPlaintext) {
-        return submitHistory(() -> messagingService.exportHistory(peerId,destination,format,confirmPlaintext));
+        return submitHistory(() -> messagingService.exportHistory(peerId, destination, format, confirmPlaintext));
     }
 
     private <T> java.util.concurrent.CompletionStage<T> submitHistory(java.util.concurrent.Callable<T> action) {
         var result = new CompletableFuture<T>();
         synchronized (historyLock) {
             if (closed || historyPending != null) {
-                result.completeExceptionally(new IllegalStateException(closed?"Chat service is closed":"History operation already pending"));
+                result.completeExceptionally(new IllegalStateException(
+                        closed ? "Chat service is closed" : "History operation already pending"));
                 return result.minimalCompletionStage();
             }
             historyPending = result;
@@ -376,7 +396,8 @@ public final class ChatService implements AutoCloseable {
                         complete = () -> result.completeExceptionally(e);
                     }
                     synchronized (historyLock) {
-                        if (historyPending != result) return;
+                        if (historyPending != result)
+                            return;
                         historyPending = null;
                     }
                     complete.run();
@@ -402,9 +423,9 @@ public final class ChatService implements AutoCloseable {
         return messagingService.getConversationHistory(peerId, limit, offset);
     }
 
-    public List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception {
+    public List<ConversationMessage> getConversationHistoryPrefix(String peerId, int limit) throws Exception {
         validateNodeId(peerId);
-        return messagingService.getConversationHistoryPrefix(peerId,limit);
+        return messagingService.getConversationHistoryPrefix(peerId, limit);
     }
 
     public Optional<ConversationMessage> latestEditableMessage(String peerId) throws Exception {
@@ -412,9 +433,10 @@ public final class ChatService implements AutoCloseable {
         return messagingService.latestEditableMessage(peerId);
     }
 
-    public HistoryWindow getHistoryWindow(String peerId,int limit,String anchor,String fallback,int newerCount) throws Exception {
+    public HistoryWindow getHistoryWindow(String peerId, int limit, String anchor, String fallback, int newerCount)
+            throws Exception {
         validateNodeId(peerId);
-        return messagingService.getHistoryWindow(peerId,limit,anchor,fallback,newerCount);
+        return messagingService.getHistoryWindow(peerId, limit, anchor, fallback, newerCount);
     }
 
     public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
@@ -422,18 +444,22 @@ public final class ChatService implements AutoCloseable {
         return messagingService.historyOffset(peerId, messageId);
     }
 
-    public java.util.concurrent.CompletionStage<Integer> clearHistory(String peerId,boolean confirmed) {
+    public java.util.concurrent.CompletionStage<Integer> clearHistory(String peerId, boolean confirmed) {
         validateNodeId(peerId);
-        return submitHistory(()->messagingService.clearHistory(peerId,confirmed));
+        return submitHistory(() -> messagingService.clearHistory(peerId, confirmed));
     }
 
     public java.util.concurrent.CompletionStage<Void> setConversationState(String peerId,
             io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState state) {
         validateNodeId(peerId);
-        return submitHistory(()->{ messagingService.setConversationState(peerId,state);return null; });
+        return submitHistory(() -> {
+            messagingService.setConversationState(peerId, state);
+            return null;
+        });
     }
 
-    public io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
+    public io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState conversationState(String peerId)
+            throws SQLException {
         validateNodeId(peerId);
         return messagingService.conversationState(peerId);
     }
@@ -442,20 +468,21 @@ public final class ChatService implements AutoCloseable {
         return messagingService.archivedUnreadCount();
     }
 
-    public List<ConversationSummary> getConversations(int limit,int offset,boolean archived) throws Exception {
-        return messagingService.getConversations(limit,offset,archived);
+    public List<ConversationSummary> getConversations(int limit, int offset, boolean archived) throws Exception {
+        return messagingService.getConversations(limit, offset, archived);
     }
 
-    public List<ConversationSummary> getConversationsPrefix(int limit,boolean archived) throws Exception {
-        return messagingService.getConversationsPrefix(limit,archived);
+    public List<ConversationSummary> getConversationsPrefix(int limit, boolean archived) throws Exception {
+        return messagingService.getConversationsPrefix(limit, archived);
     }
 
-    public List<ConversationSummary> getConversationsPrefix(int limit,boolean archived,Set<String> priority) throws Exception {
-        return messagingService.getConversationsPrefix(limit,archived,priority);
+    public List<ConversationSummary> getConversationsPrefix(int limit, boolean archived, Set<String> priority)
+            throws Exception {
+        return messagingService.getConversationsPrefix(limit, archived, priority);
     }
 
-    public List<ConversationSummary> searchConversations(String query,int limit,int offset) throws Exception {
-        return messagingService.searchConversations(query,limit,offset);
+    public List<ConversationSummary> searchConversations(String query, int limit, int offset) throws Exception {
+        return messagingService.searchConversations(query, limit, offset);
     }
 
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
@@ -498,7 +525,8 @@ public final class ChatService implements AutoCloseable {
 
     private CompletableFuture<Optional<Route>> probeCandidates(String destinationId) {
         List<Route> candidates = routingTable.findRoutes(destinationId);
-        if (candidates.isEmpty()) return CompletableFuture.completedFuture(Optional.empty());
+        if (candidates.isEmpty())
+            return CompletableFuture.completedFuture(Optional.empty());
 
         List<CompletableFuture<Boolean>> checks = candidates.stream()
                 .map(this::checkCandidate).toList();
@@ -507,7 +535,8 @@ public final class ChatService implements AutoCloseable {
                 .thenApply(ignored -> {
                     java.util.Set<List<String>> verified = new java.util.HashSet<>();
                     for (int i = 0; i < candidates.size(); i++) {
-                        if (checks.get(i).join()) verified.add(candidates.get(i).path());
+                        if (checks.get(i).join())
+                            verified.add(candidates.get(i).path());
                     }
                     return routingTable.findRoutes(destinationId).stream()
                             .filter(route -> verified.contains(route.path()))
@@ -519,7 +548,8 @@ public final class ChatService implements AutoCloseable {
         try {
             return routeProbeService.probeRoute(route).handle((reachable, error) -> {
                 boolean success = error == null && Boolean.TRUE.equals(reachable);
-                if (!success) routingTable.removeRoute(route);
+                if (!success)
+                    routingTable.removeRoute(route);
                 return success;
             });
         } catch (IOException | RuntimeException exception) {

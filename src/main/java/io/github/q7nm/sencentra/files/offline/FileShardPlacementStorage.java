@@ -24,7 +24,9 @@ public final class FileShardPlacementStorage {
     public static final long UPLOAD_WINDOW = TimeUnit.MINUTES.toMillis(5);
     public static final long RECEIPT_HISTORY = TimeUnit.DAYS.toMillis(7);
 
-    public enum State { UPLOADING, COMMITTING, STORED }
+    public enum State {
+        UPLOADING, COMMITTING, STORED
+    }
 
     public record Placement(FileShardHeader header, State state, long retryAfter) {
         public Placement {
@@ -57,7 +59,8 @@ public final class FileShardPlacementStorage {
             query.setLong(2, now);
             var rows = new ArrayList<Placement>();
             try (var result = query.executeQuery()) {
-                while (result.next()) rows.add(map(result));
+                while (result.next())
+                    rows.add(map(result));
             }
             return List.copyOf(rows);
         }
@@ -90,9 +93,11 @@ public final class FileShardPlacementStorage {
             query.setString(2, manifest.sourceId());
             query.setString(3, manifest.destinationId());
             try (var row = query.executeQuery()) {
-                if (!row.next()) throw new SQLException("Unknown file transfer");
+                if (!row.next())
+                    throw new SQLException("Unknown file transfer");
                 int prefix = row.getInt(1);
-                if (prefix > manifest.chunkCount()) throw new SQLException("Invalid confirmed prefix");
+                if (prefix > manifest.chunkCount())
+                    throw new SQLException("Invalid confirmed prefix");
                 result.set(0, prefix);
             }
         }
@@ -103,7 +108,8 @@ public final class FileShardPlacementStorage {
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     int index = rows.getInt(1);
-                    if (index >= manifest.chunkCount()) throw new SQLException("Invalid confirmed chunk");
+                    if (index >= manifest.chunkCount())
+                        throw new SQLException("Invalid confirmed chunk");
                     result.set(index);
                 }
             }
@@ -114,7 +120,8 @@ public final class FileShardPlacementStorage {
     public boolean begin(FileManifest manifest, FileShardHeader header, long now)
             throws SQLException, IOException, GeneralSecurityException {
         header.verifyFor(manifest, header.relayId(), header.reservationId(), now);
-        if (header.expiresAt() - now < FileShardPlanner.MIN_RETENTION) return false;
+        if (header.expiresAt() - now < FileShardPlanner.MIN_RETENTION)
+            return false;
         long retryAfter = Math.min(header.expiresAt(), now + UPLOAD_WINDOW) + CLOCK_MARGIN;
         try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
@@ -141,8 +148,11 @@ public final class FileShardPlacementStorage {
                 transaction.execute("COMMIT");
                 return accepted;
             } catch (SQLException | IOException | RuntimeException exception) {
-                try { transaction.execute("ROLLBACK"); }
-                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }
@@ -167,12 +177,16 @@ public final class FileShardPlacementStorage {
             query.setString(1, transferId);
             query.setString(2, sourceId);
             query.setString(3, destinationId);
-            try (var result = query.executeQuery()) { return result.next(); }
+            try (var result = query.executeQuery()) {
+                return result.next();
+            }
         }
     }
 
     public boolean eligible(FileShardHeader header) throws SQLException {
-        try (var connection = database.getConnection()) { return eligible(connection, header); }
+        try (var connection = database.getConnection()) {
+            return eligible(connection, header);
+        }
     }
 
     private boolean withinLimit(Connection connection, String transferId) throws SQLException {
@@ -201,13 +215,16 @@ public final class FileShardPlacementStorage {
             for (int i = current.range().firstChunk(); i < current.range().endExclusive(); i++) {
                 occupied[i]++;
                 if (current.relayId().equals(header.relayId()) && i >= header.range().firstChunk()
-                        && i < header.range().endExclusive()) return false;
-                if (placement.state() == State.STORED && current.expiresAt() > now) covered.set(i);
+                        && i < header.range().endExclusive())
+                    return false;
+                if (placement.state() == State.STORED && current.expiresAt() > now)
+                    covered.set(i);
             }
         }
         int target = covered.cardinality() == manifest.chunkCount() ? 1 : 0;
         for (int i = header.range().firstChunk(); i < header.range().endExclusive(); i++) {
-            if (confirmed.get(i) || occupied[i] != target) return false;
+            if (confirmed.get(i) || occupied[i] != target)
+                return false;
         }
         return true;
     }
@@ -255,7 +272,8 @@ public final class FileShardPlacementStorage {
         receipt.verify();
         if (!localId.equals(header.sourceId()) || !relayId.equals(header.relayId())
                 || !manifest.transferId().equals(header.transferId()) || !manifest.sourceId().equals(localId)
-                || !manifest.destinationId().equals(header.destinationId()) || manifest.size()!=header.range().fileBytes())
+                || !manifest.destinationId().equals(header.destinationId())
+                || manifest.size() != header.range().fileBytes())
             throw new GeneralSecurityException("File receipt context mismatch");
         try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
@@ -273,7 +291,7 @@ public final class FileShardPlacementStorage {
                             transaction.execute("COMMIT");
                             return false;
                         }
-                        if (!MessageDigest.isEqual(row.getBytes(1),header.encode()))
+                        if (!MessageDigest.isEqual(row.getBytes(1), header.encode()))
                             throw new GeneralSecurityException("Receipt does not match placement");
                     }
                 }
@@ -293,19 +311,22 @@ public final class FileShardPlacementStorage {
                         prefix = row.getInt(1);
                     }
                 }
-                if (prefix > manifest.chunkCount()) throw new SQLException("Invalid file progress");
+                if (prefix > manifest.chunkCount())
+                    throw new SQLException("Invalid file progress");
                 int inserted = 0;
                 try (var insert = connection.prepareStatement("""
                         INSERT OR IGNORE INTO file_chunk_confirmations(transfer_id,chunk_index) VALUES(?,?)
                         """)) {
-                    for (int i = Math.max(prefix,header.range().firstChunk()); i < header.range().endExclusive(); i++) {
+                    for (int i = Math.max(prefix, header.range().firstChunk()); i < header.range()
+                            .endExclusive(); i++) {
                         insert.setString(1, header.transferId());
                         insert.setInt(2, i);
                         inserted += insert.executeUpdate();
                     }
                 }
                 if (inserted > 0) {
-                    int next = FileProgressStorage.contiguousEnd(connection, header.transferId(), prefix, manifest.chunkCount());
+                    int next = FileProgressStorage.contiguousEnd(connection, header.transferId(), prefix,
+                            manifest.chunkCount());
                     try (var update = connection.prepareStatement("""
                             UPDATE file_offers SET next_chunk=?,last_progress_at=?,
                                 next_attempt_at=CASE WHEN next_chunk<>? THEN ? ELSE next_attempt_at END
@@ -316,15 +337,19 @@ public final class FileShardPlacementStorage {
                         update.setInt(3, next);
                         update.setLong(4, now);
                         update.setString(5, header.transferId());
-                        if (update.executeUpdate()!=1) throw new SQLException("File progress changed");
+                        if (update.executeUpdate() != 1)
+                            throw new SQLException("File progress changed");
                     }
                     FileProgressStorage.discardPrefix(connection, header.transferId(), next);
                 }
                 transaction.execute("COMMIT");
                 return inserted > 0;
             } catch (SQLException | GeneralSecurityException | RuntimeException exception) {
-                try { transaction.execute("ROLLBACK"); }
-                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }

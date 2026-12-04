@@ -5,8 +5,10 @@ public record DirectoryEntry(String nodeId, String displayName, String nickname,
         String manualHost, Integer manualPort) {
 
     public String label() {
-        if (nickname != null && !nickname.isBlank()) return nickname;
-        if (displayName != null && !displayName.isBlank()) return displayName;
+        if (nickname != null && !nickname.isBlank())
+            return nickname;
+        if (displayName != null && !displayName.isBlank())
+            return displayName;
         return nodeId;
     }
 }

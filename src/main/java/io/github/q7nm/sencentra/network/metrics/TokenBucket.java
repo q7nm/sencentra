@@ -18,13 +18,15 @@ public final class TokenBucket {
     }
 
     public synchronized boolean tryConsume(long amount) {
-        if (amount <= 0 || amount > capacity) return false;
+        if (amount <= 0 || amount > capacity)
+            return false;
 
         long now = System.nanoTime();
         tokens = Math.min(capacity,
                 tokens + Math.max(0, now - updatedAt) / 1_000_000_000.0 * refillPerSecond);
         updatedAt = now;
-        if (tokens < amount) return false;
+        if (tokens < amount)
+            return false;
 
         tokens -= amount;
         return true;

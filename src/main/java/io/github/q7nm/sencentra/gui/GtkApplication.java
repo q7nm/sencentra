@@ -70,7 +70,8 @@ public final class GtkApplication {
                 NodeRuntime runtime = profile.createRuntime(password, confirmation,
                         networkDefaults, port, bindHost, advertisedHost);
                 profile.startRuntime();
-                return new Session(runtime, runtime.getNodeId(), runtime.getProfileName(), runtime.getPort(), AppearanceTheme.forStartup());
+                return new Session(runtime, runtime.getNodeId(), runtime.getProfileName(), runtime.getPort(),
+                        AppearanceTheme.forStartup());
             } catch (Exception | LinkageError failure) {
                 try {
                     profile.closeRuntime();
@@ -80,7 +81,7 @@ public final class GtkApplication {
                 throw failure;
             }
         };
-        AppearanceTheme initialTheme=AppearanceTheme.forStartup();
+        AppearanceTheme initialTheme = AppearanceTheme.forStartup();
         Application application = new Application(APPLICATION_ID, ApplicationFlags.NON_UNIQUE);
         ApplicationWindow[] active = new ApplicationWindow[1];
 
@@ -92,13 +93,13 @@ public final class GtkApplication {
                 }
                 ThemeStyle.apply(initialTheme);
                 ApplicationWindow window = new ApplicationWindow(application);
-                window.getSettings().setProperty("gtk-label-select-on-focus",false);
+                window.getSettings().setProperty("gtk-label-select-on-focus", false);
                 active[0] = window;
                 String iconName = ApplicationIcon.resolve(window);
                 Window.setDefaultIconName(iconName);
                 window.setIconName(iconName);
                 window.setTitle("Sencentra");
-                window.setDefaultSize(440,440);
+                window.setDefaultSize(440, 440);
                 ToolbarView toolbar = new ToolbarView();
                 var header = new HeaderBar();
                 toolbar.addTopBar(header);
@@ -116,91 +117,112 @@ public final class GtkApplication {
 
     private static void showUnlock(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, GuiWorkers workers,
             BooleanSupplier vaultExists, Startup startup, Restore restore) {
-        ExecutorService worker=workers.commands();
+        ExecutorService worker = workers.commands();
         StartupStyle.install(window);
         FormFields.install(window);
-        Box content=panel();
+        Box content = panel();
         content.addCssClass("sencentra-startup");
-        Box heading=new Box(Orientation.VERTICAL,7);
+        Box heading = new Box(Orientation.VERTICAL, 7);
         heading.setHalign(Align.CENTER);
-        Box emblem=new Box(Orientation.VERTICAL,0);
+        Box emblem = new Box(Orientation.VERTICAL, 0);
         emblem.addCssClass("sencentra-startup-emblem");
-        emblem.setSizeRequest(64,64);emblem.setHalign(Align.CENTER);
-        var icon=SencentraIcons.create(SencentraIcons.Kind.SECURITY,34);
-        icon.setHalign(Align.CENTER);icon.setValign(Align.CENTER);icon.setVexpand(true);
-        emblem.append(icon);heading.append(emblem);
-        Label title=new Label("Sencentra");title.addCssClass("title-1");
+        emblem.setSizeRequest(64, 64);
+        emblem.setHalign(Align.CENTER);
+        var icon = SencentraIcons.create(SencentraIcons.Kind.SECURITY, 34);
+        icon.setHalign(Align.CENTER);
+        icon.setValign(Align.CENTER);
+        icon.setVexpand(true);
+        emblem.append(icon);
+        heading.append(emblem);
+        Label title = new Label("Sencentra");
+        title.addCssClass("title-1");
         heading.append(title);
-        Label prompt=new Label("");
-        prompt.setWrap(true);prompt.addCssClass("heading");heading.append(prompt);
-        Label detail=new Label("");
-        detail.setWrap(true);detail.setJustify(Justification.CENTER);
-        detail.addCssClass("dim-label");heading.append(detail);
+        Label prompt = new Label("");
+        prompt.setWrap(true);
+        prompt.addCssClass("heading");
+        heading.append(prompt);
+        Label detail = new Label("");
+        detail.setWrap(true);
+        detail.setJustify(Justification.CENTER);
+        detail.addCssClass("dim-label");
+        heading.append(detail);
         content.append(heading);
 
-        Box card=FormFields.card();
-        Box passwordRow=new Box(Orientation.VERTICAL,5);
-        Label passwordLabel=new Label("Master password");
-        passwordLabel.setHalign(Align.START);passwordLabel.addCssClass("dim-label");
-        PasswordEntry password=new PasswordEntry();
+        Box card = FormFields.card();
+        Box passwordRow = new Box(Orientation.VERTICAL, 5);
+        Label passwordLabel = new Label("Master password");
+        passwordLabel.setHalign(Align.START);
+        passwordLabel.addCssClass("dim-label");
+        PasswordEntry password = new PasswordEntry();
         password.addCssClass("sencentra-startup-password");
-        passwordRow.append(passwordLabel);passwordRow.append(password);
-        FormFields.append(card,passwordRow);
+        passwordRow.append(passwordLabel);
+        passwordRow.append(password);
+        FormFields.append(card, passwordRow);
 
-        Box repeatRow=new Box(Orientation.VERTICAL,5);
-        Label repeatLabel=new Label("Repeat master password");
-        repeatLabel.setHalign(Align.START);repeatLabel.addCssClass("dim-label");
-        PasswordEntry confirmation=new PasswordEntry();
+        Box repeatRow = new Box(Orientation.VERTICAL, 5);
+        Label repeatLabel = new Label("Repeat master password");
+        repeatLabel.setHalign(Align.START);
+        repeatLabel.addCssClass("dim-label");
+        PasswordEntry confirmation = new PasswordEntry();
         confirmation.addCssClass("sencentra-startup-password");
-        repeatRow.append(repeatLabel);repeatRow.append(confirmation);
-        Revealer repeatReveal=new Revealer();
+        repeatRow.append(repeatLabel);
+        repeatRow.append(confirmation);
+        Revealer repeatReveal = new Revealer();
         repeatReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
         repeatReveal.setChild(repeatRow);
-        FormFields.append(card,repeatReveal);
+        FormFields.append(card, repeatReveal);
         content.append(card);
 
-        Label status=new Label("");
-        status.setWrap(true);status.setHalign(Align.START);status.setVisible(false);
+        Label status = new Label("");
+        status.setWrap(true);
+        status.setHalign(Align.START);
+        status.setVisible(false);
         content.append(status);
-        Button submit=Button.withLabel("Unlock");
-        submit.addCssClass("suggested-action");submit.addCssClass("sencentra-startup-submit");
+        Button submit = Button.withLabel("Unlock");
+        submit.addCssClass("suggested-action");
+        submit.addCssClass("sencentra-startup-submit");
         content.append(submit);
-        Box actions=new Box(Orientation.HORIZONTAL,8);
+        Box actions = new Box(Orientation.HORIZONTAL, 8);
         actions.setHomogeneous(true);
-        Button restoreButton=Button.withLabel("Restore from backup…");
-        restoreButton.addCssClass("sencentra-startup-secondary");restoreButton.addCssClass("flat");
-        Button quit=Button.withLabel("Quit");
-        quit.addCssClass("sencentra-startup-secondary");quit.addCssClass("flat");
-        actions.append(restoreButton);actions.append(quit);content.append(actions);
+        Button restoreButton = Button.withLabel("Restore from backup…");
+        restoreButton.addCssClass("sencentra-startup-secondary");
+        restoreButton.addCssClass("flat");
+        Button quit = Button.withLabel("Quit");
+        quit.addCssClass("sencentra-startup-secondary");
+        quit.addCssClass("flat");
+        actions.append(restoreButton);
+        actions.append(quit);
+        content.append(actions);
 
-        BiConsumer<String,Boolean> feedback=(message,error)->{
-            UiUpdates.text(status,message);
-            UiUpdates.css(status,"error",error);
-            UiUpdates.css(status,"dim-label",!error);
-            UiUpdates.visible(status,!message.isBlank());
+        BiConsumer<String, Boolean> feedback = (message, error) -> {
+            UiUpdates.text(status, message);
+            UiUpdates.css(status, "error", error);
+            UiUpdates.css(status, "dim-label", !error);
+            UiUpdates.visible(status, !message.isBlank());
         };
-        boolean[] busy = {false};
-        boolean[] create = {!vaultExists.getAsBoolean()};
+        boolean[] busy = { false };
+        boolean[] create = { !vaultExists.getAsBoolean() };
         Runnable refresh = () -> {
-            prompt.setText(create[0]?"Create your profile":"Welcome back");
-            detail.setText(create[0]?"Choose a master password for your local encrypted profile."
-                    :"Unlock your local encrypted profile to continue.");
-            if(create[0]){
+            prompt.setText(create[0] ? "Create your profile" : "Welcome back");
+            detail.setText(create[0] ? "Choose a master password for your local encrypted profile."
+                    : "Unlock your local encrypted profile to continue.");
+            if (create[0]) {
                 repeatReveal.setVisible(true);
-                UiUpdates.reveal(repeatReveal,true);
-            }else{
-                UiUpdates.reveal(repeatReveal,false);
+                UiUpdates.reveal(repeatReveal, true);
+            } else {
+                UiUpdates.reveal(repeatReveal, false);
                 repeatReveal.setVisible(false);
             }
-            window.setDefaultSize(440,create[0]?490:410);
+            window.setDefaultSize(440, create[0] ? 490 : 410);
             submit.setLabel(create[0] ? "Create profile" : "Unlock");
         };
         refresh.run();
         restoreButton.onClicked(() -> {
-            if (busy[0]) return;
+            if (busy[0])
+                return;
             password.setText("");
             confirmation.setText("");
-            feedback.accept("",false);
+            feedback.accept("", false);
             busy[0] = true;
             content.setSensitive(false);
             new GtkRestoreWindow(window, worker, restore, () -> {
@@ -214,7 +236,8 @@ public final class GtkApplication {
         window.onCloseRequest(() -> busy[0]);
         quit.onClicked(window::close);
         Runnable unlock = () -> {
-            if (busy[0]) return;
+            if (busy[0])
+                return;
             char[] secret = password.getText().toCharArray();
             char[] repeated = create[0] ? confirmation.getText().toCharArray() : null;
             password.setText("");
@@ -222,7 +245,7 @@ public final class GtkApplication {
             if (create[0] && !Arrays.equals(secret, repeated)) {
                 Arrays.fill(secret, '\0');
                 Arrays.fill(repeated, '\0');
-                feedback.accept("Passwords do not match.",true);
+                feedback.accept("Passwords do not match.", true);
                 return;
             }
             busy[0] = true;
@@ -231,61 +254,66 @@ public final class GtkApplication {
             restoreButton.setSensitive(false);
             password.setSensitive(false);
             confirmation.setSensitive(false);
-            feedback.accept("Starting Sencentra…",false);
+            feedback.accept("Starting Sencentra…", false);
             try {
                 worker.execute(() -> {
-                Session opened = null;
-                boolean existing = true;
-                String error = null;
-                try {
-                    opened = startup.open(secret, repeated);
-                } catch (Exception | LinkageError failure) {
-                    existing = vaultExists.getAsBoolean();
-                    error = "Could not unlock or start Sencentra. Check the password and local network settings.";
-                } finally {
-                    Arrays.fill(secret, '\0');
-                    if (repeated != null) Arrays.fill(repeated, '\0');
-                }
-                Session result = opened;
-                boolean needsCreation = !existing;
-                String message = error;
-                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
-                    busy[0] = false;
-                    if (result != null) {
-                        ThemeStyle.apply(result.theme());
-                        new GtkMainWindow(window, toolbar, header, result, workers).show();
-                    } else {
-                        create[0] = needsCreation;
-                        refresh.run();
-                        feedback.accept(message,true);
-                        password.setSensitive(true);
-                        confirmation.setSensitive(true);
-                        submit.setSensitive(true);
-                        quit.setSensitive(true);
-                        restoreButton.setSensitive(true);
-                        password.grabFocus();
+                    Session opened = null;
+                    boolean existing = true;
+                    String error = null;
+                    try {
+                        opened = startup.open(secret, repeated);
+                    } catch (Exception | LinkageError failure) {
+                        existing = vaultExists.getAsBoolean();
+                        error = "Could not unlock or start Sencentra. Check the password and local network settings.";
+                    } finally {
+                        Arrays.fill(secret, '\0');
+                        if (repeated != null)
+                            Arrays.fill(repeated, '\0');
                     }
-                    return false;
-                });
+                    Session result = opened;
+                    boolean needsCreation = !existing;
+                    String message = error;
+                    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+                        busy[0] = false;
+                        if (result != null) {
+                            ThemeStyle.apply(result.theme());
+                            new GtkMainWindow(window, toolbar, header, result, workers).show();
+                        } else {
+                            create[0] = needsCreation;
+                            refresh.run();
+                            feedback.accept(message, true);
+                            password.setSensitive(true);
+                            confirmation.setSensitive(true);
+                            submit.setSensitive(true);
+                            quit.setSensitive(true);
+                            restoreButton.setSensitive(true);
+                            password.grabFocus();
+                        }
+                        return false;
+                    });
                 });
             } catch (RejectedExecutionException failure) {
-                Arrays.fill(secret,'\0');
-                if(repeated!=null)Arrays.fill(repeated,'\0');
-                busy[0]=false;
+                Arrays.fill(secret, '\0');
+                if (repeated != null)
+                    Arrays.fill(repeated, '\0');
+                busy[0] = false;
                 password.setSensitive(true);
                 confirmation.setSensitive(true);
                 submit.setSensitive(true);
                 quit.setSensitive(true);
                 restoreButton.setSensitive(true);
-                feedback.accept("Could not start Sencentra.",true);
+                feedback.accept("Could not start Sencentra.", true);
                 password.grabFocus();
             }
         };
         submit.onClicked(unlock::run);
         password.onActivate(() -> {
-            if (busy[0]) return;
-            if (create[0]) confirmation.grabFocus();
-            else unlock.run();
+            if (busy[0])
+                return;
+            if (create[0])
+                confirmation.grabFocus();
+            else
+                unlock.run();
         });
         confirmation.onActivate(unlock::run);
         toolbar.setContent(content);

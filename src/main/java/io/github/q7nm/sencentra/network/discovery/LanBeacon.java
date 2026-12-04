@@ -49,7 +49,8 @@ final class LanBeacon {
 
         int bodyLength = length - 64;
         var in = new DataInputStream(new ByteArrayInputStream(bytes, 0, bodyLength));
-        if (!MAGIC.equals(in.readUTF())) throw new IOException("Unknown LAN protocol");
+        if (!MAGIC.equals(in.readUTF()))
+            throw new IOException("Unknown LAN protocol");
 
         long timestamp = in.readLong();
         long now = System.currentTimeMillis();

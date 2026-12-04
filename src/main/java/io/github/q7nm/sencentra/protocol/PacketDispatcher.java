@@ -107,8 +107,10 @@ public class PacketDispatcher {
         this.localDeliveryHandler = handler;
     }
 
-    private volatile Runnable peerChangeHandler = () -> {};
-    private volatile java.util.function.Consumer<String> peerDisconnectedHandler = peerId -> {};
+    private volatile Runnable peerChangeHandler = () -> {
+    };
+    private volatile java.util.function.Consumer<String> peerDisconnectedHandler = peerId -> {
+    };
 
     public void setPeerChangeHandler(Runnable handler) {
         this.peerChangeHandler = java.util.Objects.requireNonNull(handler);
@@ -119,7 +121,8 @@ public class PacketDispatcher {
     }
 
     public void attach(PeerConnection connection, String expectedNodeId) {
-        attach(connection, expectedNodeId, () -> true, peerId -> {});
+        attach(connection, expectedNodeId, () -> true, peerId -> {
+        });
     }
 
     public void attach(PeerConnection connection, String expectedNodeId,
@@ -155,7 +158,8 @@ public class PacketDispatcher {
             if (session.peerId == null) {
                 handleUnauthenticated(session, packet);
             } else {
-                if (!admitAuthenticated(session, packet.type())) return;
+                if (!admitAuthenticated(session, packet.type()))
+                    return;
                 handleAuthenticated(session, packet);
             }
         } catch (Exception e) {
@@ -175,7 +179,8 @@ public class PacketDispatcher {
         TokenBucket local;
         TokenBucket global;
         switch (type) {
-            case FILE_REJECT, ROUTE_REQUEST, ROUTE_REPLY, PROBE, PROBE_ACK, STORAGE_QUERY, STORAGE_CAPACITY, STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
+            case FILE_REJECT, ROUTE_REQUEST, ROUTE_REPLY, PROBE, PROBE_ACK, STORAGE_QUERY, STORAGE_CAPACITY,
+                    STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
                     STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT -> {
                 local = session.routes;
                 global = globalRoutes;
@@ -188,7 +193,9 @@ public class PacketDispatcher {
                 local = session.announcements;
                 global = globalAnnouncements;
             }
-            default -> { return true; }
+            default -> {
+                return true;
+            }
         }
 
         if (!local.tryConsume(1)) {
@@ -228,7 +235,7 @@ public class PacketDispatcher {
             throw new SecurityException("Duplicate HELLO");
         }
 
-        HelloPayload payload = JsonDecoding.tree(objectMapper, 
+        HelloPayload payload = JsonDecoding.tree(objectMapper,
                 packet.payload(),
                 HelloPayload.class);
 
@@ -270,7 +277,7 @@ public class PacketDispatcher {
             throw new SecurityException("AUTH before HELLO");
         }
 
-        AuthPayload auth = JsonDecoding.tree(objectMapper, 
+        AuthPayload auth = JsonDecoding.tree(objectMapper,
                 packet.payload(),
                 AuthPayload.class);
 
@@ -347,9 +354,11 @@ public class PacketDispatcher {
             case PROBE -> routeProbeService.processProbe(packet, peerId);
             case PROBE_ACK -> routeProbeService.processProbeAck(packet, peerId);
             case STORAGE_QUERY, STORAGE_CAPACITY, STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
-                    STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT -> storageCapacity.handle(packet, peerId,
-                    session.connection, session.remoteHello.identityPublicKey());
-            case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING, PROFILE_QUERY, PROFILE_RESULT, FILE_CHUNK, FILE_FINISH, FILE_ACK, FILE_REJECT ->
+                    STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT ->
+                storageCapacity.handle(packet, peerId,
+                        session.connection, session.remoteHello.identityPublicKey());
+            case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING, PROFILE_QUERY,
+                    PROFILE_RESULT, FILE_CHUNK, FILE_FINISH, FILE_ACK, FILE_REJECT ->
                 dataRoutingService.processRoutedPacket(packet, peerId);
             case PING -> {
                 validateHeartbeat(packet, peerId);
@@ -372,7 +381,8 @@ public class PacketDispatcher {
     public void pingPeers() {
         for (String peerId : peerManager.getConnectedPeerIds()) {
             PeerConnection connection = peerManager.getConnection(peerId).orElse(null);
-            if (connection == null) continue;
+            if (connection == null)
+                continue;
             try {
                 connection.send(createPacket(PacketType.PING, peerId, null));
             } catch (IOException | RuntimeException exception) {
@@ -388,7 +398,8 @@ public class PacketDispatcher {
     public void flushPeerUpdates() {
         long now = System.nanoTime();
         if (!gossipDirty.getAndSet(false)
-                && now - lastGossip < java.util.concurrent.TimeUnit.MINUTES.toNanos(5)) return;
+                && now - lastGossip < java.util.concurrent.TimeUnit.MINUTES.toNanos(5))
+            return;
 
         try {
             broadcastPeerList(null);

@@ -32,16 +32,18 @@ public class DataRoutingService {
     private final TokenBucket refusalBudget = new TokenBucket(32, 8);
     private final ObjectMapper refusalMapper = new ObjectMapper();
     private volatile NodeIdentity refusalIdentity;
-    private volatile Predicate<Packet> textSourceVerifier=packet->false;
+    private volatile Predicate<Packet> textSourceVerifier = packet -> false;
 
     public void setTextSourceVerifier(Predicate<Packet> verifier) {
-        textSourceVerifier=Objects.requireNonNull(verifier);
+        textSourceVerifier = Objects.requireNonNull(verifier);
     }
 
     public void setFileRefusalIdentity(NodeIdentity identity) {
-        if (!localNodeId.equals(identity.nodeId())) throw new IllegalArgumentException("Wrong relay identity");
+        if (!localNodeId.equals(identity.nodeId()))
+            throw new IllegalArgumentException("Wrong relay identity");
         refusalIdentity = identity;
     }
+
     private volatile RelayPolicy fileRelayPolicy = new RelayPolicy(0);
 
     public void setFileRelayPolicy(RelayPolicy policy) {
@@ -116,7 +118,8 @@ public class DataRoutingService {
             } catch (IOException exception) {
                 routingTable.removeRoute(route);
                 failure = exception;
-                if (packet.type() != PacketType.DATA) throw exception;
+                if (packet.type() != PacketType.DATA)
+                    throw exception;
             }
         }
         throw failure;
@@ -128,7 +131,8 @@ public class DataRoutingService {
 
         validateRoutablePacket(packet);
         validatePath(path, packet.destinationId());
-        if(!fileRelayPolicy.permitsPath(path)) throw new IOException("Excluded route intermediary");
+        if (!fileRelayPolicy.permitsPath(path))
+            throw new IOException("Excluded route intermediary");
 
         if (!localNodeId.equals(packet.sourceId())) {
             throw new SecurityException("Invalid packet source");
@@ -204,7 +208,10 @@ public class DataRoutingService {
             return;
         }
 
-        if(!fileRelayPolicy.permitsPath(path)) { statistics.forwardingFailed();return; }
+        if (!fileRelayPolicy.permitsPath(path)) {
+            statistics.forwardingFailed();
+            return;
+        }
         String nextHopId = path.get(currentIndex + 1);
 
         Packet forwardedPacket = new Packet(
@@ -221,17 +228,21 @@ public class DataRoutingService {
             var decision = new AtomicReference<>(FileTransitGuard.Decision.INVALID);
             int bytes = FileTransitGuard.handles(packet.type())
                     ? sendToPeer(nextHopId, forwardedPacket, size -> {
-                        var result = fileTransit.decide(packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(), size);
+                        var result = fileTransit.decide(packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(),
+                                size);
                         decision.set(result);
                         return result == FileTransitGuard.Decision.ALLOW;
                     })
-                    : sendToPeer(nextHopId, forwardedPacket,size->fileRelayPolicy.admitText(packet.type(),packet.sourceId(),packet.destinationId(),size)
-                            && (packet.type()!=PacketType.DATA || !fileRelayPolicy.textPolicy().contactsOnly()
-                                || textSourceVerifier.test(packet)));
+                    : sendToPeer(nextHopId, forwardedPacket,
+                            size -> fileRelayPolicy.admitText(packet.type(), packet.sourceId(), packet.destinationId(),
+                                    size)
+                                    && (packet.type() != PacketType.DATA || !fileRelayPolicy.textPolicy().contactsOnly()
+                                            || textSourceVerifier.test(packet)));
             if (bytes == 0) {
                 statistics.forwardingFailed();
                 rejectFile(packet, decision.get());
-            } else statistics.relayPacket(bytes);
+            } else
+                statistics.relayPacket(bytes);
         } catch (IOException | RuntimeException exception) {
             statistics.forwardingFailed();
             throw exception;
@@ -242,7 +253,8 @@ public class DataRoutingService {
         NodeIdentity identity = refusalIdentity;
         if (identity == null || (original.type() != PacketType.FILE_CHUNK && original.type() != PacketType.FILE_FINISH)
                 || decision == FileTransitGuard.Decision.ALLOW || decision == FileTransitGuard.Decision.INVALID
-                || !refusalBudget.tryConsume(1)) return;
+                || !refusalBudget.tryConsume(1))
+            return;
         try {
             var refusal = FileRouteRefusal.create(identity, FileRouteRefusal.Attempt.from(original, original.path()),
                     FileRouteRefusal.Reason.valueOf(decision.name()), refusalMapper);

@@ -16,41 +16,46 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.check;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class DeleteDialog {
-    private DeleteDialog(){}
+    private DeleteDialog() {
+    }
 
-    static void show(Window parent,boolean outgoing,boolean activeTransfer,Consumer<Boolean> accepted,Runnable cancelled){
-        var dialog=new AlertDialog("Delete message?",activeTransfer
-                ?"Deleting an active attachment also cancels its transfer."
-                :"This message will be removed from your device.");
-        dialog.addResponse("cancel","Cancel");
-        dialog.addResponse("delete","Delete");
-        dialog.setResponseAppearance("delete",ResponseAppearance.DESTRUCTIVE);
+    static void show(Window parent, boolean outgoing, boolean activeTransfer, Consumer<Boolean> accepted,
+            Runnable cancelled) {
+        var dialog = new AlertDialog("Delete message?", activeTransfer
+                ? "Deleting an active attachment also cancels its transfer."
+                : "This message will be removed from your device.");
+        dialog.addResponse("cancel", "Cancel");
+        dialog.addResponse("delete", "Delete");
+        dialog.setResponseAppearance("delete", ResponseAppearance.DESTRUCTIVE);
         dialog.setDefaultResponse("cancel");
         dialog.setCloseResponse("cancel");
 
-        Box options=new Box(Orientation.VERTICAL,8);
-        CheckButton everyone=check(options,"Delete for everyone",false);
-        if(outgoing){
-            Label note=label("The other device will remove the message when it receives the deletion request.");
-            note.addCssClass("dim-label");note.addCssClass("caption");
-            Revealer detail=new Revealer();
+        Box options = new Box(Orientation.VERTICAL, 8);
+        CheckButton everyone = check(options, "Delete for everyone", false);
+        if (outgoing) {
+            Label note = label("The other device will remove the message when it receives the deletion request.");
+            note.addCssClass("dim-label");
+            note.addCssClass("caption");
+            Revealer detail = new Revealer();
             detail.setChild(note);
             detail.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
             options.append(detail);
-            everyone.onToggled(()->detail.setRevealChild(everyone.getActive()));
+            everyone.onToggled(() -> detail.setRevealChild(everyone.getActive()));
             dialog.setExtraChild(options);
         }
 
-        dialog.choose(parent,null,result->{
+        dialog.choose(parent, null, result -> {
             String response;
-            try{
-                response=dialog.chooseFinish(result);
-            }catch(Exception error){
+            try {
+                response = dialog.chooseFinish(result);
+            } catch (Exception error) {
                 cancelled.run();
                 return;
             }
-            if("delete".equals(response))accepted.accept(outgoing&&everyone.getActive());
-            else cancelled.run();
+            if ("delete".equals(response))
+                accepted.accept(outgoing && everyone.getActive());
+            else
+                cancelled.run();
         });
     }
 }

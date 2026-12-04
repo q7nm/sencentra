@@ -15,5 +15,6 @@ public record HistorySearchPage(List<Hit> hits, Cursor next, int scanned) {
     }
 
     public record Hit(String messageId, String peerId, long createdAt, boolean outgoing,
-                      String status, long revision, String preview, String fileName) {}
+            String status, long revision, String preview, String fileName) {
+    }
 }

@@ -35,7 +35,9 @@ public final class FileShardImportStorage {
             query.setString(1, h.transferId());
             query.setString(2, h.sourceId());
             query.setString(3, h.destinationId());
-            try (var row = query.executeQuery()) { return row.next(); }
+            try (var row = query.executeQuery()) {
+                return row.next();
+            }
         }
     }
 
@@ -55,7 +57,8 @@ public final class FileShardImportStorage {
             throws SQLException, GeneralSecurityException {
         receipt.verify();
         var h = receipt.header();
-        if (h.expiresAt() <= now) return false;
+        if (h.expiresAt() <= now)
+            return false;
         try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
@@ -92,8 +95,11 @@ public final class FileShardImportStorage {
                 transaction.execute("COMMIT");
                 return accepted;
             } catch (SQLException | RuntimeException exception) {
-                try { transaction.execute("ROLLBACK"); }
-                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }

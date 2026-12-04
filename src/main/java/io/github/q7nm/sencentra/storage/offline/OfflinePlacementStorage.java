@@ -9,7 +9,9 @@ import java.util.Optional;
 
 public final class OfflinePlacementStorage {
 
-    public enum State { UPLOADING, COMMITTING, STORED }
+    public enum State {
+        UPLOADING, COMMITTING, STORED
+    }
 
     public record Placement(String messageId, String relayId, String reservationId,
             State state, long retryAfter) {
@@ -30,7 +32,8 @@ public final class OfflinePlacementStorage {
             query.setString(1, messageId);
             query.setLong(2, now);
             try (var result = query.executeQuery()) {
-                if (!result.next()) return Optional.empty();
+                if (!result.next())
+                    return Optional.empty();
                 return Optional.<Placement>of(new Placement(result.getString("message_id"),
                         result.getString("relay_id"), result.getString("reservation_id"),
                         State.valueOf(result.getString("state")), result.getLong("retry_after")));

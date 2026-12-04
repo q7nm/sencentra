@@ -20,7 +20,8 @@ import java.util.concurrent.TimeUnit;
 
 public final class NettyTransportCheck {
     private static void check(boolean value, String message) {
-        if (!value) throw new AssertionError(message);
+        if (!value)
+            throw new AssertionError(message);
     }
 
     private static Packet packet(String request) {
@@ -56,7 +57,8 @@ public final class NettyTransportCheck {
                 }
             }
         } finally {
-            if (interrupted) Thread.currentThread().interrupt();
+            if (interrupted)
+                Thread.currentThread().interrupt();
         }
     }
 
@@ -67,10 +69,15 @@ public final class NettyTransportCheck {
         var errors = new LinkedBlockingQueue<Throwable>();
         var tracked = new LinkedBlockingQueue<PeerConnection>();
         try (var server = new NettyTransport(0, address, codec,
-                    packet -> { if (!outboundPreparation) block(entered, release); },
-                    errors::add, tracked::add, 2000, endpoint -> true);
-             var client = new NettyTransport(0, address, codec, p -> {}, errors::add,
-                    c -> {}, 2000, endpoint -> true)) {
+                packet -> {
+                    if (!outboundPreparation)
+                        block(entered, release);
+                },
+                errors::add, tracked::add, 2000, endpoint -> true);
+                var client = new NettyTransport(0, address, codec, p -> {
+                }, errors::add,
+                        c -> {
+                        }, 2000, endpoint -> true)) {
             server.start();
             var dial = CompletableFuture.runAsync(() -> {
                 try {
@@ -80,9 +87,11 @@ public final class NettyTransportCheck {
                             block(entered, release);
                         }
                     }, 2000);
-                    if (!outboundPreparation) peer.send(packet("blocked"));
+                    if (!outboundPreparation)
+                        peer.send(packet("blocked"));
                 } catch (IOException | IllegalStateException expected) {
-                    if (!outboundPreparation) throw new AssertionError(expected);
+                    if (!outboundPreparation)
+                        throw new AssertionError(expected);
                 }
             }, command -> Thread.ofVirtual().start(command));
             CompletableFuture<Void> closing = null;
@@ -97,7 +106,8 @@ public final class NettyTransportCheck {
                 } while (connection.isOutbound() != outboundPreparation);
                 closing = CompletableFuture.runAsync(target::close, command -> Thread.ofVirtual().start(command));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                while (!connection.isClosed() && System.nanoTime() < deadline) Thread.sleep(10);
+                while (!connection.isClosed() && System.nanoTime() < deadline)
+                    Thread.sleep(10);
                 check(connection.isClosed(), "Shutdown did not close channel");
                 var repeatEntered = new CountDownLatch(1);
                 repeated = CompletableFuture.runAsync(() -> {
@@ -108,15 +118,19 @@ public final class NettyTransportCheck {
                 try {
                     repeated.get(100, TimeUnit.MILLISECONDS);
                     throw new AssertionError("Repeated close returned before worker finished");
-                } catch (TimeoutException expected) {}
+                } catch (TimeoutException expected) {
+                }
                 try {
                     closing.get(5500, TimeUnit.MILLISECONDS);
                     throw new AssertionError("Transport returned while a worker was still active");
-                } catch (TimeoutException expected) {}
+                } catch (TimeoutException expected) {
+                }
             } finally {
                 release.countDown();
-                if (closing != null) closing.get(10, TimeUnit.SECONDS);
-                if (repeated != null) repeated.get(10, TimeUnit.SECONDS);
+                if (closing != null)
+                    closing.get(10, TimeUnit.SECONDS);
+                if (repeated != null)
+                    repeated.get(10, TimeUnit.SECONDS);
                 dial.get(10, TimeUnit.SECONDS);
             }
         }
@@ -139,17 +153,21 @@ public final class NettyTransportCheck {
         var atServer = new LinkedBlockingQueue<Packet>();
         var atClient = new LinkedBlockingQueue<Packet>();
         try (var server = new NettyTransport(0, address, codec, atServer::add,
-                    errors::add, incoming::add, 2000, endpoint -> true);
-             var client = new NettyTransport(0, address, codec, atClient::add,
-                    errors::add, connection -> {}, 2000, endpoint -> endpoint.getPort() == server.getPort())) {
+                errors::add, incoming::add, 2000, endpoint -> true);
+                var client = new NettyTransport(0, address, codec, atClient::add,
+                        errors::add, connection -> {
+                        }, 2000, endpoint -> endpoint.getPort() == server.getPort())) {
             server.start();
             check(server.isRunning() && server.getPort() > 0, "Listener not bound");
-            try (var duplicate = new NettyTransport(server.getPort(), address, codec, p -> {},
-                    errors::add, c -> {}, 2000, endpoint -> true)) {
+            try (var duplicate = new NettyTransport(server.getPort(), address, codec, p -> {
+            },
+                    errors::add, c -> {
+                    }, 2000, endpoint -> true)) {
                 try {
                     duplicate.start();
                     throw new AssertionError("Duplicate listener bound");
-                } catch (IOException expected) {}
+                } catch (IOException expected) {
+                }
             }
             client.start();
             try {
@@ -160,7 +178,8 @@ public final class NettyTransportCheck {
             }
             try (var outbound = client.connect(address.getHostAddress(), server.getPort())) {
                 var inbound = incoming.poll(5, TimeUnit.SECONDS);
-                if (inbound == null) throw new AssertionError("Incoming connection not accepted");
+                if (inbound == null)
+                    throw new AssertionError("Incoming connection not accepted");
                 check(!inbound.isOutbound() && outbound.isOutbound(), "Direction");
                 try (inbound) {
                     outbound.send(packet("client"));
@@ -171,7 +190,8 @@ public final class NettyTransportCheck {
             }
             try (var reconnected = client.connect(address.getHostAddress(), server.getPort())) {
                 var inbound = incoming.poll(5, TimeUnit.SECONDS);
-                if (inbound == null) throw new AssertionError("Reconnection not accepted");
+                if (inbound == null)
+                    throw new AssertionError("Reconnection not accepted");
                 try (inbound) {
                     reconnected.send(packet("reconnected"));
                     check(packet("reconnected").equals(atServer.poll(5, TimeUnit.SECONDS)),
@@ -183,7 +203,8 @@ public final class NettyTransportCheck {
             try {
                 client.connect(address.getHostAddress(), server.getPort());
                 throw new AssertionError("Closed transport accepted dial");
-            } catch (IOException expected) {}
+            } catch (IOException expected) {
+            }
             server.close();
             check(!server.isRunning(), "Server transport did not close");
         }

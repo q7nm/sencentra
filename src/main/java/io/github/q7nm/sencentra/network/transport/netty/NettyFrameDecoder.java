@@ -39,7 +39,8 @@ final class NettyFrameDecoder extends LengthFieldBasedFrameDecoder {
             in.skipBytes(in.readableBytes());
             return null;
         }
-        if (!in.isReadable()) return null;
+        if (!in.isReadable())
+            return null;
 
         if (timer == null) {
             startedAt = System.nanoTime();
@@ -58,13 +59,15 @@ final class NettyFrameDecoder extends LengthFieldBasedFrameDecoder {
                 throw new SocketTimeoutException("Frame deadline exceeded");
 
             if (!admitted) {
-                if (in.readableBytes() < FrameCodec.HEADER_SIZE) return null;
+                if (in.readableBytes() < FrameCodec.HEADER_SIZE)
+                    return null;
                 codec.admitInboundLength(in.getInt(in.readerIndex()), admission);
                 admitted = true;
             }
 
             ByteBuf frame = (ByteBuf) super.decode(ctx, in);
-            if (frame == null) return null;
+            if (frame == null)
+                return null;
             try {
                 byte[] payload = new byte[frame.readableBytes()];
                 frame.readBytes(payload);

@@ -72,7 +72,8 @@ public class PeerExchangeService {
         }
         List<PublicBundle> bundles = offlineKeys.list().stream()
                 .filter(bundle -> !bundle.nodeId().equals(localIdentity.nodeId())
-                        && !bundle.nodeId().equals(destinationId)).toList();
+                        && !bundle.nodeId().equals(destinationId))
+                .toList();
         for (int start = 0; start < bundles.size(); start += PeerListPayload.MAX_PEERS) {
             int end = Math.min(start + PeerListPayload.MAX_PEERS, bundles.size());
             packets.add(createPeerListPacket(destinationId,
@@ -100,7 +101,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Announcement payload is missing");
         }
 
-        PeerAnnouncePayload announcement = JsonDecoding.tree(objectMapper, 
+        PeerAnnouncePayload announcement = JsonDecoding.tree(objectMapper,
                 packet.payload(),
                 PeerAnnouncePayload.class);
 
@@ -125,7 +126,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Peer list payload is missing");
         }
 
-        PeerListPayload payload = JsonDecoding.tree(objectMapper, 
+        PeerListPayload payload = JsonDecoding.tree(objectMapper,
                 packet.payload(),
                 PeerListPayload.class);
 
@@ -142,7 +143,8 @@ public class PeerExchangeService {
         }
 
         for (PublicBundle bundle : payload.offlineKeys()) {
-            if (localIdentity.nodeId().equals(bundle.nodeId())) continue;
+            if (localIdentity.nodeId().equals(bundle.nodeId()))
+                continue;
             try {
                 if (offlineKeys.remember(bundle) && !newlyKnownPeers.contains(bundle.nodeId())) {
                     newlyKnownPeers.add(bundle.nodeId());

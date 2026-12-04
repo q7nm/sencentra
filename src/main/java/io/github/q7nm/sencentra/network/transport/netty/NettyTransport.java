@@ -80,7 +80,8 @@ public final class NettyTransport implements TransportListener, TransportDialer 
 
     @Override
     public synchronized void start() throws IOException {
-        if (closed || listener != null) throw new IllegalStateException("Transport already started or closed");
+        if (closed || listener != null)
+            throw new IllegalStateException("Transport already started or closed");
         var bind = new ServerBootstrap().group(io)
                 .channel(NioServerSocketChannel.class)
                 .childOption(ChannelOption.AUTO_READ, false)
@@ -118,13 +119,15 @@ public final class NettyTransport implements TransportListener, TransportDialer 
                 try {
                     prepare(channel, false, connectionHandler);
                 } catch (IOException | RuntimeException failure) {
-                    if (!closed) errorHandler.accept(failure);
+                    if (!closed)
+                        errorHandler.accept(failure);
                 }
             });
         } catch (RejectedExecutionException failure) {
             slots.release();
             channel.close();
-            if (!closed) errorHandler.accept(failure);
+            if (!closed)
+                errorHandler.accept(failure);
         }
     }
 
@@ -132,17 +135,21 @@ public final class NettyTransport implements TransportListener, TransportDialer 
             Consumer<PeerConnection> handler) throws IOException {
         NettyPeerConnection connection = null;
         try {
-            if (closed || !channel.isActive()) throw new IOException("Transport or connection closed");
+            if (closed || !channel.isActive())
+                throw new IOException("Transport or connection closed");
             connection = new NettyPeerConnection(channel, codec, packetHandler, errorHandler, outbound);
             NettyPeerConnection tracked = connection;
             peers.add(tracked);
-            if (closed || !tracked.isOpen()) throw new IOException("Transport or connection closed");
+            if (closed || !tracked.isOpen())
+                throw new IOException("Transport or connection closed");
             handler.accept(tracked);
             tracked.start();
-            if (closed) throw new IOException("Transport closed");
+            if (closed)
+                throw new IOException("Transport closed");
             return tracked;
         } catch (IOException | RuntimeException failure) {
-            if (connection != null) connection.close();
+            if (connection != null)
+                connection.close();
             else {
                 channel.close();
                 slots.release();
@@ -170,10 +177,12 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         if (host == null || host.isBlank() || port < 1 || port > 65535 || handler == null || timeout <= 0)
             throw new IllegalArgumentException("Invalid connection options");
         for (var loop : io) {
-            if (loop.inEventLoop()) throw new IOException("Synchronous connect on network event loop");
+            if (loop.inEventLoop())
+                throw new IOException("Synchronous connect on network event loop");
         }
         synchronized (this) {
-            if (closed) throw new IOException("Transport closed");
+            if (closed)
+                throw new IOException("Transport closed");
             activeDials++;
         }
         try {
@@ -190,15 +199,18 @@ public final class NettyTransport implements TransportListener, TransportDialer 
             int timeout) throws IOException {
         var addresses = NetworkAddresses.resolve(host).stream()
                 .filter(address -> endpointAllowed.test(new InetSocketAddress(address, port))).toList();
-        if (addresses.isEmpty()) throw new IOException("No permitted endpoint: " + host + ":" + port);
-        if (!slots.tryAcquire()) throw new IOException("Connection limit reached");
+        if (addresses.isEmpty())
+            throw new IOException("No permitted endpoint: " + host + ":" + port);
+        if (!slots.tryAcquire())
+            throw new IOException("Connection limit reached");
         boolean handedOff = false;
         try {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
             IOException failure = new IOException("No reachable address: " + host);
             for (int i = 0; i < addresses.size() && !closed; i++) {
                 long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
-                if (remaining <= 0) break;
+                if (remaining <= 0)
+                    break;
                 int attempt = (int) Math.max(1, remaining / (addresses.size() - i));
                 var connect = new Bootstrap().group(io).channel(NioSocketChannel.class)
                         .option(ChannelOption.AUTO_READ, false)
@@ -214,17 +226,20 @@ public final class NettyTransport implements TransportListener, TransportDialer 
                     await(connect, attempt);
                 } catch (IOException exception) {
                     connect.channel().close();
-                    if (Thread.currentThread().isInterrupted()) throw exception;
+                    if (Thread.currentThread().isInterrupted())
+                        throw exception;
                     failure = exception;
                     continue;
                 }
                 handedOff = true;
                 return prepare((SocketChannel) connect.channel(), true, handler);
             }
-            if (closed) throw new IOException("Transport closed");
+            if (closed)
+                throw new IOException("Transport closed");
             throw failure;
         } finally {
-            if (!handedOff) slots.release();
+            if (!handedOff)
+                slots.release();
         }
     }
 
@@ -232,29 +247,34 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         try {
             if (!future.await(timeout, TimeUnit.MILLISECONDS))
                 throw new SocketTimeoutException("Network operation timed out");
-            if (!future.isSuccess()) throw new IOException("Network operation failed", future.cause());
+            if (!future.isSuccess())
+                throw new IOException("Network operation failed", future.cause());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("Network operation interrupted", interrupted);
         }
     }
 
-    @Override public boolean isRunning() {
+    @Override
+    public boolean isRunning() {
         Channel current = listener;
         return !closed && current != null && current.isActive();
     }
 
-    @Override public int getPort() {
+    @Override
+    public int getPort() {
         Channel current = listener;
         return current != null && current.localAddress() instanceof InetSocketAddress address
-                ? address.getPort() : -1;
+                ? address.getPort()
+                : -1;
     }
 
     private synchronized boolean awaitDials(long millis) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
         while (activeDials != 0) {
             long remaining = deadline - System.nanoTime();
-            if (remaining <= 0) return false;
+            if (remaining <= 0)
+                return false;
             TimeUnit.NANOSECONDS.timedWait(this, remaining);
         }
         return true;
@@ -270,11 +290,13 @@ public final class NettyTransport implements TransportListener, TransportDialer 
             closed = true;
         }
         preparation.shutdownNow();
-        for (var peer : peers) peer.close();
+        for (var peer : peers)
+            peer.close();
         var closing = channels.close();
         ShutdownWait.finish("network preparation and dials",
                 ShutdownWait.executor(preparation), this::awaitDials);
-        for (var peer : peers) peer.close();
+        for (var peer : peers)
+            peer.close();
         ShutdownWait.finish("network channels", closing::await);
         var workers = peers.stream()
                 .map(peer -> (ShutdownWait.Awaiter) millis -> peer.terminationFuture()

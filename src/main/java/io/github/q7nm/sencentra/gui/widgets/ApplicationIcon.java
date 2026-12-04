@@ -9,12 +9,14 @@ import java.nio.file.Files;
 
 /** Shared app icon lookup for windows and the About dialog. */
 public final class ApplicationIcon {
-    private ApplicationIcon() {}
+    private ApplicationIcon() {
+    }
 
     public static String resolve(Window window) {
         String id = GtkApplication.APPLICATION_ID;
         var theme = IconTheme.getForDisplay(window.getDisplay());
-        if (theme.hasIcon(id)) return id;
+        if (theme.hasIcon(id))
+            return id;
         String filename = id + ".svg";
         // Maven runs and portable packages may not have installed the desktop icon.
         try (var stream = ApplicationIcon.class.getResourceAsStream(
@@ -26,9 +28,11 @@ public final class ApplicationIcon {
                 icon.toFile().deleteOnExit();
                 Files.copy(stream, icon);
                 theme.addSearchPath(directory.toString());
-                if (theme.hasIcon(id)) return id;
+                if (theme.hasIcon(id))
+                    return id;
             }
-        } catch (IOException | RuntimeException ignored) {}
+        } catch (IOException | RuntimeException ignored) {
+        }
         return "application-x-executable";
     }
 }

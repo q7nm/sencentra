@@ -20,11 +20,13 @@ public final class AppearanceSettingsPage {
         var row = form.choice("Color scheme", ThemeStyle.current().ordinal(),
                 "System", "Light", "Dark");
         row.onNotify("selected", ignored -> {
-            if (panel.closed || !panel.currentPage(row)) return;
+            if (panel.closed || !panel.currentPage(row))
+                return;
             int index = row.getSelected();
             var themes = AppearanceTheme.values();
             var current = ThemeStyle.current();
-            if (index < 0 || index >= themes.length || themes[index] == current) return;
+            if (index < 0 || index >= themes.length || themes[index] == current)
+                return;
             if (panel.busy) {
                 row.setSelected(current.ordinal());
                 return;

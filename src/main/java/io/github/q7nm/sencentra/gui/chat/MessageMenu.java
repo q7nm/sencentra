@@ -25,7 +25,9 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class MessageMenu {
     @FunctionalInterface
-    interface Items {void add(SencentraIcons.Kind icon,String title,Runnable action);}
+    interface Items {
+        void add(SencentraIcons.Kind icon, String title, Runnable action);
+    }
 
     private final Box anchor;
     private final Box popupAnchor;
@@ -35,137 +37,169 @@ final class MessageMenu {
     private Popover active;
     private Widget keyboardFocus;
 
-    MessageMenu(Box anchor,Box popupAnchor,BooleanSupplier available,Runnable returnFocus,Consumer<Items> populate){
-        this.anchor=anchor;this.popupAnchor=popupAnchor;this.available=available;this.populate=populate;
-        this.returnFocus=returnFocus;
+    MessageMenu(Box anchor, Box popupAnchor, BooleanSupplier available, Runnable returnFocus,
+            Consumer<Items> populate) {
+        this.anchor = anchor;
+        this.popupAnchor = popupAnchor;
+        this.available = available;
+        this.populate = populate;
+        this.returnFocus = returnFocus;
         anchor.setFocusable(true);
-        GestureClick click=new GestureClick();
-        click.setButton(3);click.setPropagationPhase(PropagationPhase.CAPTURE);
-        click.onPressed((count,x,y)->{
-            if(!available.getAsBoolean())return;
+        GestureClick click = new GestureClick();
+        click.setButton(3);
+        click.setPropagationPhase(PropagationPhase.CAPTURE);
+        click.onPressed((count, x, y) -> {
+            if (!available.getAsBoolean())
+                return;
             click.setState(EventSequenceState.CLAIMED);
-            openAt((int)Math.floor(x),(int)Math.floor(y),false);
+            openAt((int) Math.floor(x), (int) Math.floor(y), false);
         });
         anchor.addController(click);
-        EventControllerKey keys=new EventControllerKey();
+        EventControllerKey keys = new EventControllerKey();
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
-        keys.onKeyPressed((key,code,modifiers)->{
-            if(key!=0xff67 && !(key==0xffc7 && modifiers.contains(ModifierType.SHIFT_MASK)))return false;
-            if(!available.getAsBoolean())return false;
-            open(true);return true;
+        keys.onKeyPressed((key, code, modifiers) -> {
+            if (key != 0xff67 && !(key == 0xffc7 && modifiers.contains(ModifierType.SHIFT_MASK)))
+                return false;
+            if (!available.getAsBoolean())
+                return false;
+            open(true);
+            return true;
         });
         anchor.addController(keys);
         anchor.onUnmap(this::dispose);
     }
 
-    void open(){open(false);}
+    void open() {
+        open(false);
+    }
 
-    private void open(boolean keyboard){
-        try(var arena=Arena.ofConfined()){
-            var bounds=new Rect(arena);
-            if(popupAnchor.computeBounds(anchor,bounds)){
-                openAt((int)(bounds.getX()+bounds.getWidth()/2),(int)(bounds.getY()+bounds.getHeight()),keyboard);
+    private void open(boolean keyboard) {
+        try (var arena = Arena.ofConfined()) {
+            var bounds = new Rect(arena);
+            if (popupAnchor.computeBounds(anchor, bounds)) {
+                openAt((int) (bounds.getX() + bounds.getWidth() / 2), (int) (bounds.getY() + bounds.getHeight()),
+                        keyboard);
                 return;
             }
         }
-        openAt(anchor.getWidth()/2,anchor.getHeight()/2,keyboard);
+        openAt(anchor.getWidth() / 2, anchor.getHeight() / 2, keyboard);
     }
 
-    private void openAt(int x,int y,boolean keyboard){
-        if(active!=null||!available.getAsBoolean())return;
-        Popover popup=new Popover();
+    private void openAt(int x, int y, boolean keyboard) {
+        if (active != null || !available.getAsBoolean())
+            return;
+        Popover popup = new Popover();
         popup.setHasArrow(false);
         popup.addCssClass("sencentra-message-menu");
-        Box items=new Box(Orientation.VERTICAL,2);
-        items.setMarginTop(4);items.setMarginBottom(4);items.setMarginStart(4);items.setMarginEnd(4);
-        populate.accept((icon,title,action)->{
-            Button button=new Button();
-            Box row=new Box(Orientation.HORIZONTAL,10);
+        Box items = new Box(Orientation.VERTICAL, 2);
+        items.setMarginTop(4);
+        items.setMarginBottom(4);
+        items.setMarginStart(4);
+        items.setMarginEnd(4);
+        populate.accept((icon, title, action) -> {
+            Button button = new Button();
+            Box row = new Box(Orientation.HORIZONTAL, 10);
             row.append(SencentraIcons.create(icon));
-            Label text=label(title);text.setHexpand(true);row.append(text);
-            button.setChild(row);button.setHalign(Align.FILL);
-            if(title.startsWith("Delete")||title.startsWith("Reject")||title.startsWith("Cancel transfer"))
+            Label text = label(title);
+            text.setHexpand(true);
+            row.append(text);
+            button.setChild(row);
+            button.setHalign(Align.FILL);
+            if (title.startsWith("Delete") || title.startsWith("Reject") || title.startsWith("Cancel transfer"))
                 button.addCssClass("destructive-action");
-            button.onClicked(()->{
+            button.onClicked(() -> {
                 dismiss();
-                if(available.getAsBoolean())action.run();
+                if (available.getAsBoolean())
+                    action.run();
             });
             items.append(button);
         });
-        if(items.getFirstChild()==null)return;
-        var root=anchor.getRoot();
-        keyboardFocus=keyboard&&root!=null?root.getFocus():null;
-        active=popup;
+        if (items.getFirstChild() == null)
+            return;
+        var root = anchor.getRoot();
+        keyboardFocus = keyboard && root != null ? root.getFocus() : null;
+        active = popup;
         popup.setChild(items);
-        EventControllerKey closeKeys=new EventControllerKey();
+        EventControllerKey closeKeys = new EventControllerKey();
         closeKeys.setPropagationPhase(PropagationPhase.CAPTURE);
-        closeKeys.onKeyPressed((key,code,modifiers)->key==0xff1b&&dismiss());
+        closeKeys.onKeyPressed((key, code, modifiers) -> key == 0xff1b && dismiss());
         popup.addController(closeKeys);
-        popup.onClosed(()->{
-            if(active==popup){
-                active=null;
+        popup.onClosed(() -> {
+            if (active == popup) {
+                active = null;
                 restoreFocus();
-                keyboardFocus=null;
-                if(popup.getParent()!=null)popup.unparent();
+                keyboardFocus = null;
+                if (popup.getParent() != null)
+                    popup.unparent();
             }
         });
-        try{
+        try {
             popup.setParent(popupAnchor);
             popup.setPosition(PositionType.BOTTOM);
-            pointAt(popup,x,y);
+            pointAt(popup, x, y);
             popup.popup();
-        }catch(RuntimeException failure){
+        } catch (RuntimeException failure) {
             dispose();
-            System.err.println("[sencentra] Message menu failed: "+failure.getMessage());
+            System.err.println("[sencentra] Message menu failed: " + failure.getMessage());
         }
     }
 
-    private void pointAt(Popover popup,int x,int y){
-        try(var arena=Arena.ofConfined()){
-            var bounds=new Rect(arena);
-            if(!popupAnchor.computeBounds(anchor,bounds))return;
-            int localX=(int)Math.floor(x-bounds.getX());
-            int localY=(int)Math.floor(y-bounds.getY());
-            var point=new Rectangle(localX,localY,1,1,arena);
+    private void pointAt(Popover popup, int x, int y) {
+        try (var arena = Arena.ofConfined()) {
+            var bounds = new Rect(arena);
+            if (!popupAnchor.computeBounds(anchor, bounds))
+                return;
+            int localX = (int) Math.floor(x - bounds.getX());
+            int localY = (int) Math.floor(y - bounds.getY());
+            var point = new Rectangle(localX, localY, 1, 1, arena);
             popup.setPointingTo(point);
-        }catch(RuntimeException failure){
-            System.err.println("[sencentra] Message menu positioning failed: "+failure.getMessage());
+        } catch (RuntimeException failure) {
+            System.err.println("[sencentra] Message menu positioning failed: " + failure.getMessage());
         }
     }
 
-    boolean isOpen(){return active!=null;}
+    boolean isOpen() {
+        return active != null;
+    }
 
-    boolean dismiss(){
-        Popover popup=active;
-        if(popup==null)return false;
+    boolean dismiss() {
+        Popover popup = active;
+        if (popup == null)
+            return false;
         restoreFocus();
         popup.popdown();
         return true;
     }
 
-    void dispose(){
-        Popover popup=active;
-        if(popup==null)return;
-        active=null;
-        keyboardFocus=null;
+    void dispose() {
+        Popover popup = active;
+        if (popup == null)
+            return;
+        active = null;
+        keyboardFocus = null;
         popup.popdown();
-        if(popup.getParent()!=null)popup.unparent();
+        if (popup.getParent() != null)
+            popup.unparent();
     }
 
-    private void restoreFocus(){
-        if(!anchor.getMapped()||!anchor.isSensitive())return;
-        var root=anchor.getRoot();
-        if(root==null)return;
-        Widget focus=root.getFocus();
-        if(focus!=null&&!focus.equals(anchor)&&!focus.isAncestor(anchor))return;
-        Widget previous=keyboardFocus;
-        if(previous!=null&&previous.getMapped()&&previous.isSensitive()
-                &&Objects.equals(previous.getRoot(),root)){
+    private void restoreFocus() {
+        if (!anchor.getMapped() || !anchor.isSensitive())
+            return;
+        var root = anchor.getRoot();
+        if (root == null)
+            return;
+        Widget focus = root.getFocus();
+        if (focus != null && !focus.equals(anchor) && !focus.isAncestor(anchor))
+            return;
+        Widget previous = keyboardFocus;
+        if (previous != null && previous.getMapped() && previous.isSensitive()
+                && Objects.equals(previous.getRoot(), root)) {
             root.setFocus(previous);
             return;
         }
         returnFocus.run();
-        focus=root.getFocus();
-        if(focus!=null&&(focus.equals(anchor)||focus.isAncestor(anchor)))root.setFocus(null);
+        focus = root.getFocus();
+        if (focus != null && (focus.equals(anchor) || focus.isAncestor(anchor)))
+            root.setFocus(null);
     }
 }

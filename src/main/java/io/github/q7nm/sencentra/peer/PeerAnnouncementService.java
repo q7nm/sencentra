@@ -119,10 +119,12 @@ public class PeerAnnouncementService {
 
         List<PeerAnnouncePayload> announcements = new ArrayList<>();
         announcements.addAll(createLocalAnnouncements());
-        if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS) return List.copyOf(announcements);
+        if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS)
+            return List.copyOf(announcements);
 
         for (var entry : peerStorage.findAnnouncedAddresses(localIdentity.nodeId())) {
-            if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS) break;
+            if (announcements.size() >= NetworkLimits.MAX_GOSSIP_PEERS)
+                break;
             PeerInfo peer = entry.peer();
             PeerAddress address = entry.address();
             PeerAnnouncePayload candidate = new PeerAnnouncePayload(
@@ -182,11 +184,11 @@ public class PeerAnnouncementService {
         if (existingAddress != null && payload.announcedAt() <= existingAddress.announcedAt()) {
             return false;
         }
-        if (updatedProfile && payload.announcedAt() <= latestAnnouncement) return false;
+        if (updatedProfile && payload.announcedAt() <= latestAnnouncement)
+            return false;
 
-        boolean newAddress = existingAddresses.stream().noneMatch(address ->
-                address.host().equals(payload.host())
-                        && address.port() == payload.port());
+        boolean newAddress = existingAddresses.stream().noneMatch(address -> address.host().equals(payload.host())
+                && address.port() == payload.port());
 
         long currentTime = System.currentTimeMillis();
 

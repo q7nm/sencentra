@@ -16,15 +16,18 @@ import java.util.function.BooleanSupplier;
 public final class ApplicationMenu {
     private static final String PROJECT_URL = "https://github.com/q7nm/sencentra";
 
-    private ApplicationMenu() {}
+    private ApplicationMenu() {
+    }
 
     public static MenuButton install(ApplicationWindow window, HeaderBar header, Runnable settings,
-                                     BooleanSupplier available) {
+            BooleanSupplier available) {
         addAction(window, "settings", () -> {
-            if (available.getAsBoolean() && window.getVisibleDialog() == null) settings.run();
+            if (available.getAsBoolean() && window.getVisibleDialog() == null)
+                settings.run();
         });
         addAction(window, "about", () -> {
-            if (available.getAsBoolean() && window.getVisibleDialog() == null) showAbout(window);
+            if (available.getAsBoolean() && window.getVisibleDialog() == null)
+                showAbout(window);
         });
         var model = new Menu();
         model.append("Settings", "win.settings");
@@ -49,9 +52,10 @@ public final class ApplicationMenu {
         dialog.setApplicationName("Sencentra");
         dialog.setApplicationIcon(ApplicationIcon.resolve(window));
         dialog.setDeveloperName("q7nm");
-        dialog.setDevelopers(new String[]{"q7nm"});
+        dialog.setDevelopers(new String[] { "q7nm" });
         dialog.setVersion(version());
-        dialog.setComments("Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption.");
+        dialog.setComments(
+                "Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption.");
         dialog.setWebsite(PROJECT_URL);
         dialog.setIssueUrl(PROJECT_URL + "/issues");
         dialog.setLicenseType(License.GPL_3_0_ONLY);
@@ -64,9 +68,11 @@ public final class ApplicationMenu {
                 var properties = new Properties();
                 properties.load(stream);
                 String value = properties.getProperty("version", "");
-                if (!value.isBlank() && !value.startsWith("$")) return value;
+                if (!value.isBlank() && !value.startsWith("$"))
+                    return value;
             }
-        } catch (IOException ignored) {}
+        } catch (IOException ignored) {
+        }
         return "Development build";
     }
 

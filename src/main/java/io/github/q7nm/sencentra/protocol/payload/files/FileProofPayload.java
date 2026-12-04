@@ -15,5 +15,8 @@ public record FileProofPayload(String transferId, long fileBytes, int index, byt
         proof = proof.clone();
     }
 
-    @Override public byte[] proof() { return proof.clone(); }
+    @Override
+    public byte[] proof() {
+        return proof.clone();
+    }
 }

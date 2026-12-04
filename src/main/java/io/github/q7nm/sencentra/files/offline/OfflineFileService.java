@@ -42,7 +42,7 @@ public final class OfflineFileService implements AutoCloseable {
     private final AtomicBoolean started = new AtomicBoolean();
     private volatile boolean closed;
     private String outgoingCursor, incomingCursor, lastObjectPeer = "", lastReceiptPeer = "";
-    private final FilePlacementRetry placementRetry=new FilePlacementRetry();
+    private final FilePlacementRetry placementRetry = new FilePlacementRetry();
     private final Map<String, String> objectCursors = new HashMap<>();
     private final Map<String, String> receiptCursors = new HashMap<>();
 
@@ -64,10 +64,13 @@ public final class OfflineFileService implements AutoCloseable {
         collector = new FileShardReceiptCollector(localId, spool, placements, capacity.receipts());
     }
 
-    public void setRelayAllowed(Predicate<String> policy) { uploader.setRelayAllowed(policy); }
+    public void setRelayAllowed(Predicate<String> policy) {
+        uploader.setRelayAllowed(policy);
+    }
 
     public void start() {
-        if (closed) throw new IllegalStateException("Offline file service closed");
+        if (closed)
+            throw new IllegalStateException("Offline file service closed");
         if (started.compareAndSet(false, true)) {
             workers.scheduleWithFixedDelay(() -> run(this::uploadNext), 2, 2, TimeUnit.SECONDS);
             workers.scheduleWithFixedDelay(() -> run(this::pollObjects), 2, 3, TimeUnit.SECONDS);
@@ -78,21 +81,25 @@ public final class OfflineFileService implements AutoCloseable {
 
     private void uploadNext() throws Exception {
         placements.cleanup(System.currentTimeMillis());
-        if (peers.getConnectedPeerCount() == 0) return;
+        if (peers.getConnectedPeerCount() == 0)
+            return;
         placementRetry.cleanup(System.nanoTime());
         var ids = progress.offlineCandidates(localId, outgoingCursor, false);
         for (String id : ids) {
-            if (stopping()) return;
+            if (stopping())
+                return;
             outgoingCursor = id;
-            if (!live.offlineAllowed(id) || !placementRetry.ready(id,System.nanoTime())) continue;
+            if (!live.offlineAllowed(id) || !placementRetry.ready(id, System.nanoTime()))
+                continue;
             try {
                 var outcome = uploader.placeNext(id, () -> !stopping() && live.offlineAllowed(id));
-                placementRetry.record(id,outcome,System.nanoTime());
-                if (outcome == FileShardUploader.Outcome.STORED) changed.run();
-            } catch(InterruptedException exception) {
+                placementRetry.record(id, outcome, System.nanoTime());
+                if (outcome == FileShardUploader.Outcome.STORED)
+                    changed.run();
+            } catch (InterruptedException exception) {
                 throw exception;
-            } catch(Exception exception) {
-                placementRetry.record(id,FileShardUploader.Outcome.UNCERTAIN,System.nanoTime());
+            } catch (Exception exception) {
+                placementRetry.record(id, FileShardUploader.Outcome.UNCERTAIN, System.nanoTime());
                 throw exception;
             }
             return;
@@ -101,35 +108,44 @@ public final class OfflineFileService implements AutoCloseable {
     }
 
     private void pollReceipts() throws Exception {
-        var connected=peers.getConnectedPeerIds().stream().sorted().toList();
+        var connected = peers.getConnectedPeerIds().stream().sorted().toList();
         receiptCursors.keySet().retainAll(connected);
-        if(connected.isEmpty()) return;
-        String relay=connected.stream().filter(id->id.compareTo(lastReceiptPeer)>0)
+        if (connected.isEmpty())
+            return;
+        String relay = connected.stream().filter(id -> id.compareTo(lastReceiptPeer) > 0)
                 .findFirst().orElse(connected.getFirst());
-        lastReceiptPeer=relay;
-        var page=collector.collect(relay,receiptCursors.get(relay));
-        if(page.nextCursor()==null) receiptCursors.remove(relay);
-        else receiptCursors.put(relay,page.nextCursor());
-        if(page.changed()>0) changed.run();
+        lastReceiptPeer = relay;
+        var page = collector.collect(relay, receiptCursors.get(relay));
+        if (page.nextCursor() == null)
+            receiptCursors.remove(relay);
+        else
+            receiptCursors.put(relay, page.nextCursor());
+        if (page.changed() > 0)
+            changed.run();
     }
 
     private void pollObjects() throws Exception {
         imports.cleanup(System.currentTimeMillis());
-        var connected=peers.getConnectedPeerIds().stream().sorted().toList();
+        var connected = peers.getConnectedPeerIds().stream().sorted().toList();
         objectCursors.keySet().retainAll(connected);
-        if(connected.isEmpty()) return;
-        String relay=connected.stream().filter(id->id.compareTo(lastObjectPeer)>0)
+        if (connected.isEmpty())
+            return;
+        String relay = connected.stream().filter(id -> id.compareTo(lastObjectPeer) > 0)
                 .findFirst().orElse(connected.getFirst());
-        lastObjectPeer=relay;
-        if(stopping()) return;
+        lastObjectPeer = relay;
+        if (stopping())
+            return;
         var objects = capacity.downloads().list(relay, objectCursors.get(relay)).get(12, TimeUnit.SECONDS);
         for (var object : objects) {
-            if (stopping()) return;
+            if (stopping())
+                return;
             objectCursors.put(relay, object.id());
-            if (object.kind() != RelayStorage.Kind.FILE) continue;
+            if (object.kind() != RelayStorage.Kind.FILE)
+                continue;
             try {
                 var outcome = importer.importObject(relay, object, changed);
-                if (outcome != FileShardImporter.Outcome.DEFERRED) changed.run();
+                if (outcome != FileShardImporter.Outcome.DEFERRED)
+                    changed.run();
             } catch (InterruptedException exception) {
                 throw exception;
             } catch (Exception exception) {
@@ -137,21 +153,26 @@ public final class OfflineFileService implements AutoCloseable {
             }
             return;
         }
-        if (objects.size() < RelayStorage.DOWNLOAD_PAGE_SIZE) objectCursors.remove(relay);
+        if (objects.size() < RelayStorage.DOWNLOAD_PAGE_SIZE)
+            objectCursors.remove(relay);
     }
 
     private void completeIncoming() throws Exception {
         var ids = progress.offlineCandidates(localId, incomingCursor, true);
         for (String id : ids) {
-            if (stopping()) return;
+            if (stopping())
+                return;
             incomingCursor = id;
             try {
                 var snapshot = spool.snapshot(id);
-                if (snapshot.isEmpty() || snapshot.get().direction() != FileSpool.Direction.IN) continue;
+                if (snapshot.isEmpty() || snapshot.get().direction() != FileSpool.Direction.IN)
+                    continue;
                 var file = snapshot.get();
-                if (file.receivedChunks() != file.manifest().chunkCount()) continue;
+                if (file.receivedChunks() != file.manifest().chunkCount())
+                    continue;
                 spool.complete(id);
-                if (messaging.queueFileCompletion(id)) changed.run();
+                if (messaging.queueFileCompletion(id))
+                    changed.run();
             } catch (Exception exception) {
                 report("completion", exception);
             }
@@ -165,7 +186,8 @@ public final class OfflineFileService implements AutoCloseable {
     }
 
     private void run(Action action) {
-        if (stopping()) return;
+        if (stopping())
+            return;
         try {
             action.run();
         } catch (InterruptedException exception) {
@@ -176,14 +198,20 @@ public final class OfflineFileService implements AutoCloseable {
     }
 
     private void report(String stage, Exception exception) {
-        if (!closed) System.err.println("[sencentra] Offline file " + stage + " failed: " + exception.getClass().getSimpleName());
+        if (!closed)
+            System.err
+                    .println("[sencentra] Offline file " + stage + " failed: " + exception.getClass().getSimpleName());
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         closed = true;
         workers.shutdownNow();
         ShutdownWait.finish("offline file workers", ShutdownWait.executor(workers));
     }
 
-    @FunctionalInterface private interface Action { void run() throws Exception; }
+    @FunctionalInterface
+    private interface Action {
+        void run() throws Exception;
+    }
 }

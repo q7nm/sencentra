@@ -33,7 +33,9 @@ public final class RelayReceiptService {
     private static final long CLOCK_TOLERANCE = 5_000;
     private static final int MAX_PENDING = 32;
 
-    public enum Operation { SUBMIT, LIST, FILE_SUBMIT, FILE_LIST }
+    public enum Operation {
+        SUBMIT, LIST, FILE_SUBMIT, FILE_LIST
+    }
 
     public record Request(Operation operation, String cursor, OfflineReceipt receipt,
             byte[] fileReceipt, long expiresAt, byte[] signature) {
@@ -64,7 +66,8 @@ public final class RelayReceiptService {
             String messageId, String senderId) {
         try {
             var receipt = OfflineReceipt.create(identity, relayId, reservationId, messageId, senderId);
-            return request(relayId, Operation.SUBMIT, null, receipt, null).thenApply(nonnullValue -> Objects.requireNonNull(nonnullValue).accepted());
+            return request(relayId, Operation.SUBMIT, null, receipt, null)
+                    .thenApply(nonnullValue -> Objects.requireNonNull(nonnullValue).accepted());
         } catch (Exception exception) {
             return CompletableFuture.failedFuture(exception);
         }
@@ -77,9 +80,11 @@ public final class RelayReceiptService {
     public CompletableFuture<Boolean> submitFile(String relayId, FileShardReceipt receipt) {
         try {
             receipt.verify();
-            if (!relayId.equals(receipt.header().relayId()) || !identity.nodeId().equals(receipt.header().destinationId()))
+            if (!relayId.equals(receipt.header().relayId())
+                    || !identity.nodeId().equals(receipt.header().destinationId()))
                 throw new SecurityException("File receipt context mismatch");
-            return request(relayId, Operation.FILE_SUBMIT, null, null, receipt.encode()).thenApply(nonnullValue -> Objects.requireNonNull(nonnullValue).accepted());
+            return request(relayId, Operation.FILE_SUBMIT, null, null, receipt.encode())
+                    .thenApply(nonnullValue -> Objects.requireNonNull(nonnullValue).accepted());
         } catch (Exception exception) {
             return CompletableFuture.failedFuture(exception);
         }
@@ -89,7 +94,8 @@ public final class RelayReceiptService {
         return request(relayId, Operation.FILE_LIST, cursor, null, null).thenApply(reply -> {
             try {
                 var result = new ArrayList<FileShardReceipt>();
-                for (var bytes : reply.fileReceipts()) result.add(FileShardReceipt.decode(bytes));
+                for (var bytes : reply.fileReceipts())
+                    result.add(FileShardReceipt.decode(bytes));
                 return List.copyOf(result);
             } catch (IOException exception) {
                 throw new CompletionException(exception);
@@ -137,11 +143,13 @@ public final class RelayReceiptService {
         validateUuid(packet.requestId());
         if (packet.type() == PacketType.STORAGE_RECEIPT_RESULT) {
             var entry = pending.get(packet.requestId());
-            if (entry == null || !entry.peerId().equals(peerId)) return;
+            if (entry == null || !entry.peerId().equals(peerId))
+                return;
             var reply = JsonDecoding.tree(mapper, packet.payload(), Reply.class);
             validateReply(entry.request(), reply, peerId);
             if (!verify(peerKey, replyData(peerId, identity.nodeId(), packet.requestId(), reply),
-                    reply.signature())) throw new SecurityException("Invalid receipt reply signature");
+                    reply.signature()))
+                throw new SecurityException("Invalid receipt reply signature");
             entry.future().complete(reply);
             return;
         }
@@ -153,7 +161,8 @@ public final class RelayReceiptService {
         long now = System.currentTimeMillis();
         if (request.expiresAt() <= now || request.expiresAt() > now + REQUEST_LIFETIME + CLOCK_TOLERANCE
                 || !verify(peerKey, requestData(peerId, identity.nodeId(), packet.requestId(), request),
-                        request.signature())) throw new SecurityException("Invalid signed receipt request");
+                        request.signature()))
+            throw new SecurityException("Invalid signed receipt request");
 
         boolean accepted = switch (request.operation()) {
             case LIST, FILE_LIST -> true;
@@ -162,9 +171,11 @@ public final class RelayReceiptService {
                     FileShardReceipt.decode(request.fileReceipt()));
         };
         List<OfflineReceipt> receipts = request.operation() == Operation.LIST
-                ? storage.listReceipts(peerId, request.cursor()) : List.of();
+                ? storage.listReceipts(peerId, request.cursor())
+                : List.of();
         List<byte[]> fileReceipts = request.operation() == Operation.FILE_LIST
-                ? storage.listFileReceipts(peerId, request.cursor()).stream().map(nonnullValue -> Objects.requireNonNull(nonnullValue).encode()).toList()
+                ? storage.listFileReceipts(peerId, request.cursor()).stream()
+                        .map(nonnullValue -> Objects.requireNonNull(nonnullValue).encode()).toList()
                 : List.of();
         var unsigned = new Reply(request.operation(), accepted, receipts, fileReceipts, null);
         var reply = new Reply(unsigned.operation(), accepted, receipts, fileReceipts,
@@ -179,7 +190,8 @@ public final class RelayReceiptService {
         }
         switch (request.operation()) {
             case LIST, FILE_LIST -> {
-                if (request.cursor() != null) validateUuid(request.cursor());
+                if (request.cursor() != null)
+                    validateUuid(request.cursor());
                 if (request.receipt() != null || request.fileReceipt() != null)
                     throw new IllegalArgumentException("Unexpected receipt");
             }
@@ -203,10 +215,12 @@ public final class RelayReceiptService {
         }
         boolean hasFiles = reply.fileReceipts() != null && !reply.fileReceipts().isEmpty();
         if (request.operation() == Operation.SUBMIT || request.operation() == Operation.FILE_SUBMIT) {
-            if (!reply.receipts().isEmpty() || hasFiles) throw new SecurityException("Unexpected receipt list");
+            if (!reply.receipts().isEmpty() || hasFiles)
+                throw new SecurityException("Unexpected receipt list");
             return;
         }
-        if (!reply.accepted()) throw new SecurityException("Receipt list refused");
+        if (!reply.accepted())
+            throw new SecurityException("Receipt list refused");
         if (request.operation() == Operation.FILE_LIST) {
             if (!reply.receipts().isEmpty() || reply.fileReceipts() == null)
                 throw new SecurityException("Invalid file receipt list");
@@ -222,7 +236,8 @@ public final class RelayReceiptService {
             }
             return;
         }
-        if (hasFiles) throw new SecurityException("Unexpected file receipts");
+        if (hasFiles)
+            throw new SecurityException("Unexpected file receipts");
         String previous = request.cursor() == null ? "" : request.cursor();
         for (var receipt : reply.receipts()) {
             if (receipt == null || !relayId.equals(receipt.relayId())
@@ -248,7 +263,8 @@ public final class RelayReceiptService {
     }
 
     private static boolean verify(PublicKey key, byte[] data, byte[] signed) throws Exception {
-        if (signed == null || signed.length != 64) return false;
+        if (signed == null || signed.length != 64)
+            return false;
         Signature verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(key);
         verifier.update(data);
@@ -279,8 +295,10 @@ public final class RelayReceiptService {
             out.writeLong(request.expiresAt());
             out.writeUTF(request.cursor() == null ? "" : request.cursor());
             out.writeBoolean(request.receipt() != null);
-            if (request.receipt() != null) writeReceipt(out, request.receipt());
-            if (request.operation() == Operation.FILE_SUBMIT) out.write(request.fileReceipt());
+            if (request.receipt() != null)
+                writeReceipt(out, request.receipt());
+            if (request.operation() == Operation.FILE_SUBMIT)
+                out.write(request.fileReceipt());
         }
         return buffer.toByteArray();
     }
@@ -292,10 +310,12 @@ public final class RelayReceiptService {
             header(out, "SENCENTRA-RELAY-RECEIPT-RESULT-V1", source, destination, requestId, reply.operation());
             out.writeBoolean(reply.accepted());
             out.writeInt(reply.receipts().size());
-            for (var receipt : reply.receipts()) writeReceipt(out, receipt);
+            for (var receipt : reply.receipts())
+                writeReceipt(out, receipt);
             if (reply.operation() == Operation.FILE_LIST) {
                 out.writeInt(reply.fileReceipts().size());
-                for (var receipt : reply.fileReceipts()) out.write(receipt);
+                for (var receipt : reply.fileReceipts())
+                    out.write(receipt);
             }
         }
         return buffer.toByteArray();

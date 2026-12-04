@@ -15,7 +15,8 @@ public record Message(
     public Message(String messageId, String sourceId, String destinationId,
             byte[] encryptedPayload, byte[] localPayload, long createdAt, String status,
             boolean unread, boolean control) {
-        this(messageId, sourceId, destinationId, encryptedPayload, localPayload, createdAt, status, unread, control, false);
+        this(messageId, sourceId, destinationId, encryptedPayload, localPayload, createdAt, status, unread, control,
+                false);
     }
 
     public Message(String messageId, String sourceId, String destinationId,
@@ -47,7 +48,7 @@ public record Message(
         } else if (fileOffer && localPayload == null) {
             if (!control || encryptedPayload == null || encryptedPayload.length != 0
                     || !("RECEIVED".equals(status) || "DELIVERED".equals(status)
-                        || "READ".equals(status) || "EXPIRED".equals(status)))
+                            || "READ".equals(status) || "EXPIRED".equals(status)))
                 throw new IllegalArgumentException("Invalid retired attachment");
         } else if ("EXPIRED".equals(status)) {
             if (unread || encryptedPayload == null || localPayload == null || localPayload.length == 0
@@ -64,13 +65,17 @@ public record Message(
             throw new IllegalArgumentException("Status must not be empty");
         }
 
-        if (fileOffer && !control) throw new IllegalArgumentException("Invalid file offer marker");
-        if (control && unread && !fileOffer) throw new IllegalArgumentException("Control message cannot be unread");
+        if (fileOffer && !control)
+            throw new IllegalArgumentException("Invalid file offer marker");
+        if (control && unread && !fileOffer)
+            throw new IllegalArgumentException("Control message cannot be unread");
         encryptedPayload = encryptedPayload.clone();
         localPayload = localPayload == null ? null : localPayload.clone();
     }
 
-    public boolean visible() { return !control || fileOffer; }
+    public boolean visible() {
+        return !control || fileOffer;
+    }
 
     public boolean deleted() {
         return "DELETED".equals(status);

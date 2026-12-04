@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 public record BackupPolicy(boolean enabled, Path directory, int intervalHours,
-                           int retention, BackupSelection selection, boolean recoveryEnabled) {
+        int retention, BackupSelection selection, boolean recoveryEnabled) {
     public BackupPolicy {
         Objects.requireNonNull(selection);
         if (intervalHours != 6 && intervalHours != 12 && intervalHours != 24 && intervalHours != 168)
@@ -13,7 +13,8 @@ public record BackupPolicy(boolean enabled, Path directory, int intervalHours,
             throw new IllegalArgumentException("Invalid backup retention");
         if (enabled && directory == null)
             throw new IllegalArgumentException("Automatic backups require a directory");
-        if (directory != null) directory = directory.toAbsolutePath().normalize();
+        if (directory != null)
+            directory = directory.toAbsolutePath().normalize();
     }
 
     public static BackupPolicy defaults() {

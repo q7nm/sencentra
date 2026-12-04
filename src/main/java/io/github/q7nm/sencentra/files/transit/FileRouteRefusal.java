@@ -23,9 +23,12 @@ import java.util.UUID;
 
 public final class FileRouteRefusal {
 
-    private FileRouteRefusal() {}
+    private FileRouteRefusal() {
+    }
 
-    public enum Reason { POLICY, CAPACITY, RATE }
+    public enum Reason {
+        POLICY, CAPACITY, RATE
+    }
 
     public record Attempt(String requestId, PacketType type, String transferId, long fileBytes,
             int index, List<String> path) {
@@ -34,7 +37,7 @@ public final class FileRouteRefusal {
                     || (type != PacketType.FILE_CHUNK && type != PacketType.FILE_FINISH)
                     || fileBytes < 0 || fileBytes > FileManifest.MAX_FILE_BYTES
                     || (type == PacketType.FILE_FINISH ? index != -1
-                        : index < 0 || (long) index * FileManifest.CHUNK_BYTES >= fileBytes)
+                            : index < 0 || (long) index * FileManifest.CHUNK_BYTES >= fileBytes)
                     || path == null || path.size() < 2 || path.size() > 33
                     || path.stream().anyMatch(id -> id == null || !id.matches("[0-9a-f]{64}"))
                     || path.stream().distinct().count() != path.size()) {
@@ -68,15 +71,24 @@ public final class FileRouteRefusal {
             publicKey = publicKey.clone();
             signature = signature.clone();
         }
-        @Override public byte[] publicKey() { return publicKey.clone(); }
-        @Override public byte[] signature() { return signature.clone(); }
+
+        @Override
+        public byte[] publicKey() {
+            return publicKey.clone();
+        }
+
+        @Override
+        public byte[] signature() {
+            return signature.clone();
+        }
     }
 
     public static Packet create(NodeIdentity identity, Attempt attempt, Reason reason, ObjectMapper mapper)
             throws Exception {
         List<String> reverse = reversePrefix(attempt.path(), identity.nodeId());
         byte[] key = identity.keyPair().getPublic().getEncoded();
-        if (!nodeId(key).equals(identity.nodeId())) throw new SecurityException("Invalid relay identity");
+        if (!nodeId(key).equals(identity.nodeId()))
+            throw new SecurityException("Invalid relay identity");
         Signature signer = Signature.getInstance("Ed25519");
         signer.initSign(identity.keyPair().getPrivate());
         signer.update(canonical(attempt, identity.nodeId(), reason));
@@ -120,9 +132,11 @@ public final class FileRouteRefusal {
         if (!expected.equals(attempt(packet, payload))
                 || !packet.destinationId().equals(expected.path().getFirst())
                 || !packet.path().equals(reversePrefix(expected.path(), packet.sourceId()))
-                || !nodeId(payload.publicKey()).equals(packet.sourceId())) return false;
+                || !nodeId(payload.publicKey()).equals(packet.sourceId()))
+            return false;
         Signature verifier = Signature.getInstance("Ed25519");
-        verifier.initVerify(KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(payload.publicKey())));
+        verifier.initVerify(
+                KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(payload.publicKey())));
         verifier.update(canonical(expected, packet.sourceId(), payload.reason()));
         return verifier.verify(payload.signature());
     }
@@ -147,7 +161,8 @@ public final class FileRouteRefusal {
             out.writeLong(attempt.fileBytes());
             out.writeInt(attempt.index());
             out.writeInt(attempt.path().size());
-            for (String id : attempt.path()) out.writeUTF(id);
+            for (String id : attempt.path())
+                out.writeUTF(id);
             out.writeUTF(relay);
             out.writeUTF(reason.name());
         }
@@ -163,7 +178,8 @@ public final class FileRouteRefusal {
     }
 
     private static boolean boundedBytes(JsonNode node, int size) throws Exception {
-        if (node.isBinary()) return node.binaryValue().length == size;
+        if (node.isBinary())
+            return node.binaryValue().length == size;
         return node.isTextual() && node.textValue().length() == 4 * ((size + 2) / 3)
                 && node.binaryValue().length == size;
     }

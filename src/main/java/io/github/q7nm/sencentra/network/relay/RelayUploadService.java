@@ -30,7 +30,9 @@ public final class RelayUploadService {
     private static final int MAX_SEEN = 8192;
     private static final int MAX_PENDING = 128;
 
-    public enum Operation { RESERVE, APPEND, COMMIT, CANCEL }
+    public enum Operation {
+        RESERVE, APPEND, COMMIT, CANCEL
+    }
 
     public record Command(Operation operation, String reservationId, String recipientId,
             RelayStorage.Kind kind, long bytes, long retentionMillis, int index, byte[] ciphertext,
@@ -127,7 +129,8 @@ public final class RelayUploadService {
         validateUuid(packet.requestId());
         if (packet.type() == PacketType.STORAGE_UPLOAD_RESULT) {
             var entry = pending.get(packet.requestId());
-            if (entry == null || !entry.peerId().equals(peerId)) return;
+            if (entry == null || !entry.peerId().equals(peerId))
+                return;
             var result = JsonDecoding.tree(mapper, packet.payload(), Result.class);
             if (result.operation() != entry.operation()
                     || !entry.reservationId().equals(result.reservationId())
@@ -180,7 +183,8 @@ public final class RelayUploadService {
 
     private synchronized boolean admit(String key, long expiresAt, long now) {
         seen.values().removeIf(expiry -> expiry <= now);
-        if (seen.size() >= MAX_SEEN || seen.containsKey(key)) return false;
+        if (seen.size() >= MAX_SEEN || seen.containsKey(key))
+            return false;
         seen.put(key, expiresAt);
         return true;
     }
@@ -230,7 +234,8 @@ public final class RelayUploadService {
     }
 
     private static boolean verify(PublicKey key, byte[] data, byte[] signed) throws Exception {
-        if (signed == null || signed.length != 64) return false;
+        if (signed == null || signed.length != 64)
+            return false;
         Signature signature = Signature.getInstance("Ed25519");
         signature.initVerify(key);
         signature.update(data);
@@ -254,7 +259,8 @@ public final class RelayUploadService {
             out.writeInt(command.index());
             byte[] chunk = command.ciphertext();
             out.writeInt(chunk == null ? 0 : chunk.length);
-            if (chunk != null) out.write(chunk);
+            if (chunk != null)
+                out.write(chunk);
             out.writeLong(command.expiresAt());
         }
         return buffer.toByteArray();

@@ -24,8 +24,10 @@ public final class TypingState {
         }
         boolean expired = expire(now);
         Entry old = entries.get(peerId);
-        if (old != null && timestamp <= old.timestamp()) return expired;
-        if (old == null && entries.size() >= MAX_PEERS) return expired;
+        if (old != null && timestamp <= old.timestamp())
+            return expired;
+        if (old == null && entries.size() >= MAX_PEERS)
+            return expired;
         boolean wasActive = old != null && old.activeUntil() > now;
         long activeUntil = active ? Math.min(timestamp + TTL_MILLIS, now + TTL_MILLIS) : 0;
         entries.put(peerId, new Entry(timestamp, activeUntil,
@@ -43,19 +45,22 @@ public final class TypingState {
                 changed = true;
                 entry.setValue(new Entry(value.timestamp(), 0, value.forgetAfter()));
             }
-            if (value.forgetAfter() <= now) iterator.remove();
+            if (value.forgetAfter() <= now)
+                iterator.remove();
         }
         return changed;
     }
 
     public synchronized Set<String> activePeers(long now) {
         return entries.entrySet().stream().filter(entry -> entry.getValue().activeUntil() > now)
-                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).collect(Collectors.toUnmodifiableSet());
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public synchronized boolean clearPeer(String peerId) {
         Entry old = entries.get(peerId);
-        if (old == null || old.activeUntil() == 0) return false;
+        if (old == null || old.activeUntil() == 0)
+            return false;
         entries.put(peerId, new Entry(old.timestamp(), 0, old.forgetAfter()));
         return true;
     }

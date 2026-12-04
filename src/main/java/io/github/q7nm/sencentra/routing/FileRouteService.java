@@ -39,7 +39,8 @@ public final class FileRouteService {
 
         return verify(routingTable.findRoutes(destinationId), requirements, cooledPaths)
                 .thenCompose(cached -> {
-                    if (!cached.isEmpty()) return CompletableFuture.completedFuture(cached);
+                    if (!cached.isEmpty())
+                        return CompletableFuture.completedFuture(cached);
                     return discovery.discoverCandidatesAsync(destinationId, requirements)
                             .thenCompose(candidates -> verify(candidates, requirements, cooledPaths));
                 })
@@ -62,7 +63,8 @@ public final class FileRouteService {
                     var accepted = new ArrayList<Route>();
                     for (int i = 0; i < candidates.size(); i++) {
                         Route route = candidates.get(i);
-                        if (checks.get(i).join() && !route.isExpired()) accepted.add(route);
+                        if (checks.get(i).join() && !route.isExpired())
+                            accepted.add(route);
                     }
                     return routingTable.rank(accepted).stream().limit(4).toList();
                 });

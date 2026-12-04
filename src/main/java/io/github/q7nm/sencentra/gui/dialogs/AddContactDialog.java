@@ -33,170 +33,217 @@ final class AddContactDialog {
     private final Consumer<DirectoryEntry> saved;
     private final ExecutorService worker;
 
-    AddContactDialog(GtkPanels.Panel panel,NodeRuntime runtime,ExecutorService worker,Consumer<DirectoryEntry> saved){
-        this.panel=panel;this.runtime=runtime;this.saved=saved;this.worker=worker;
+    AddContactDialog(GtkPanels.Panel panel, NodeRuntime runtime, ExecutorService worker,
+            Consumer<DirectoryEntry> saved) {
+        this.panel = panel;
+        this.runtime = runtime;
+        this.saved = saved;
+        this.worker = worker;
     }
 
-    void show(){
+    void show() {
         FormFields.install(panel.window);
-        Stack pages=new Stack();
+        Stack pages = new Stack();
         pages.setVhomogeneous(true);
         pages.setHhomogeneous(true);
         pages.setVexpand(true);
         panel.body.setVexpand(true);
-        panel.window.setDefaultSize(440,500);
-        panel.body.setMarginTop(14);panel.body.setMarginBottom(12);
-        panel.body.setMarginStart(16);panel.body.setMarginEnd(16);
-        Box body=new Box(Orientation.VERTICAL,8);
+        panel.window.setDefaultSize(440, 500);
+        panel.body.setMarginTop(14);
+        panel.body.setMarginBottom(12);
+        panel.body.setMarginStart(16);
+        panel.body.setMarginEnd(16);
+        Box body = new Box(Orientation.VERTICAL, 8);
         body.setMarginEnd(8);
         body.setMarginBottom(4);
 
-        Box identity=FormFields.card();
-        Entry id=FormFields.entry(identity,"Node ID","","64-character Node ID",128);
-        Entry name=FormFields.entry(identity,"Name (optional)","","Use their display name",64);
-        var preview=new ContactPreview(panel,runtime,worker,id,name);
+        Box identity = FormFields.card();
+        Entry id = FormFields.entry(identity, "Node ID", "", "64-character Node ID", 128);
+        Entry name = FormFields.entry(identity, "Name (optional)", "", "Use their display name", 64);
+        var preview = new ContactPreview(panel, runtime, worker, id, name);
         body.append(preview.widget());
         body.append(identity);
 
-        var options=new ExpanderRow();
+        var options = new ExpanderRow();
         options.setUseMarkup(false);
         options.setTitle("Advanced connection settings");
         options.setExpanded(false);
-        Box addressRow=new Box(Orientation.HORIZONTAL,10);
-        Box addressField=new Box(Orientation.VERTICAL,4);
+        Box addressRow = new Box(Orientation.HORIZONTAL, 10);
+        Box addressField = new Box(Orientation.VERTICAL, 4);
         addressField.setHexpand(true);
-        Label addressLabel=label("Address (optional)");addressLabel.addCssClass("dim-label");
-        Entry host=FormFields.input("","IPv4, IPv6 or hostname",255);
-        addressField.append(addressLabel);addressField.append(host);
-        Box portField=new Box(Orientation.VERTICAL,4);
-        Label portLabel=label("TCP port");portLabel.addCssClass("dim-label");
-        Entry port=FormFields.input("",Integer.toString(NetworkLimits.DEFAULT_PORT),5);
-        port.setWidthChars(5);port.setMaxWidthChars(5);port.setHexpand(false);
-        portField.append(portLabel);portField.append(port);
-        addressRow.append(addressField);addressRow.append(portField);
-        addressRow.setMarginStart(16);addressRow.setMarginEnd(16);
-        addressRow.setMarginTop(12);addressRow.setMarginBottom(12);
-        var connection=new PreferencesRow();
+        Label addressLabel = label("Address (optional)");
+        addressLabel.addCssClass("dim-label");
+        Entry host = FormFields.input("", "IPv4, IPv6 or hostname", 255);
+        addressField.append(addressLabel);
+        addressField.append(host);
+        Box portField = new Box(Orientation.VERTICAL, 4);
+        Label portLabel = label("TCP port");
+        portLabel.addCssClass("dim-label");
+        Entry port = FormFields.input("", Integer.toString(NetworkLimits.DEFAULT_PORT), 5);
+        port.setWidthChars(5);
+        port.setMaxWidthChars(5);
+        port.setHexpand(false);
+        portField.append(portLabel);
+        portField.append(port);
+        addressRow.append(addressField);
+        addressRow.append(portField);
+        addressRow.setMarginStart(16);
+        addressRow.setMarginEnd(16);
+        addressRow.setMarginTop(12);
+        addressRow.setMarginBottom(12);
+        var connection = new PreferencesRow();
         connection.setActivatable(false);
         connection.setSelectable(false);
         connection.setChild(addressRow);
         options.addRow(connection);
-        var extra=new PreferencesGroup();
+        var extra = new PreferencesGroup();
         extra.add(options);
         body.append(extra);
 
-        Label error=label("");
-        error.addCssClass("error");error.setVisible(false);body.append(error);
-        Box actions=new Box(Orientation.HORIZONTAL,8);
+        Label error = label("");
+        error.addCssClass("error");
+        error.setVisible(false);
+        body.append(error);
+        Box actions = new Box(Orientation.HORIZONTAL, 8);
         actions.setHalign(Align.END);
-        Button cancel=button(actions,"Cancel",panel::close);
+        Button cancel = button(actions, "Cancel", panel::close);
         cancel.addCssClass("flat");
-        Button add=Button.withLabel("Add contact");add.addCssClass("suggested-action");actions.append(add);
+        Button add = Button.withLabel("Add contact");
+        add.addCssClass("suggested-action");
+        actions.append(add);
 
-        Runnable submit=()->{
-            if(panel.closed||panel.busy||!"form".equals(pages.getVisibleChildName()))return;
-            String node=id.getText().strip().toLowerCase(Locale.ROOT);
-            String nickname=preview.nickname();
-            String address=host.getText().strip(),portText=port.getText().strip();
-            if(!node.matches("[0-9a-f]{64}")||node.equals(runtime.getNodeId())){
-                invalid(error,id,"Enter another node's complete 64-character hexadecimal ID.");return;
+        Runnable submit = () -> {
+            if (panel.closed || panel.busy || !"form".equals(pages.getVisibleChildName()))
+                return;
+            String node = id.getText().strip().toLowerCase(Locale.ROOT);
+            String nickname = preview.nickname();
+            String address = host.getText().strip(), portText = port.getText().strip();
+            if (!node.matches("[0-9a-f]{64}") || node.equals(runtime.getNodeId())) {
+                invalid(error, id, "Enter another node's complete 64-character hexadecimal ID.");
+                return;
             }
-            if(nickname.length()>64||nickname.chars().anyMatch(Character::isISOControl)){
-                invalid(error,name,"Invalid contact name.");return;
+            if (nickname.length() > 64 || nickname.chars().anyMatch(Character::isISOControl)) {
+                invalid(error, name, "Invalid contact name.");
+                return;
             }
-            Integer number=null;
-            if(address.isEmpty()&&!portText.isEmpty()){
+            Integer number = null;
+            if (address.isEmpty() && !portText.isEmpty()) {
                 options.setExpanded(true);
-                invalid(error,host,"Enter an address when specifying a port.");return;
+                invalid(error, host, "Enter an address when specifying a port.");
+                return;
             }
-            if(!address.isEmpty()){
+            if (!address.isEmpty()) {
                 try {
-                    if(address.length()>255||address.chars().anyMatch(c->Character.isWhitespace(c)||Character.isISOControl(c)))
+                    if (address.length() > 255
+                            || address.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c)))
                         throw new IllegalArgumentException();
-                    number=portText.isEmpty()?NetworkLimits.DEFAULT_PORT:Integer.valueOf(portText);
-                    if(number<1||number>65535)throw new IllegalArgumentException();
-                } catch(IllegalArgumentException failure){
+                    number = portText.isEmpty() ? NetworkLimits.DEFAULT_PORT : Integer.valueOf(portText);
+                    if (number < 1 || number > 65535)
+                        throw new IllegalArgumentException();
+                } catch (IllegalArgumentException failure) {
                     options.setExpanded(true);
-                    invalid(error,port,"Enter a valid address and port (1–65535).");return;
+                    invalid(error, port, "Enter a valid address and port (1–65535).");
+                    return;
                 }
             }
             error.setVisible(false);
-            Integer connectionPort=number;
-            Runnable save=()->panel.run(()->{
-                var service=runtime.getContactService();
-                service.addContact(node,nickname.isEmpty()?null:nickname,address.isEmpty()?null:address,connectionPort);
-                if(!runtime.getBlockedPeers().contains(node)){
-                    try{service.resolveContact(node);}catch(RuntimeException ignored){}
+            Integer connectionPort = number;
+            Runnable save = () -> panel.run(() -> {
+                var service = runtime.getContactService();
+                service.addContact(node, nickname.isEmpty() ? null : nickname, address.isEmpty() ? null : address,
+                        connectionPort);
+                if (!runtime.getBlockedPeers().contains(node)) {
+                    try {
+                        service.resolveContact(node);
+                    } catch (RuntimeException ignored) {
+                    }
                 }
                 return service.getEntry(node);
-            },entry->{
-                panel.onDismiss=()->{};
+            }, entry -> {
+                panel.onDismiss = () -> {
+                };
                 panel.close();
                 saved.accept(Objects.requireNonNull(entry));
             });
-            if(preview.isKnown(node))save.run();
-            else confirm(panel.window,"This Node ID has not been discovered yet. It may be offline or incorrect. Add it anyway?","Add contact",save);
+            if (preview.isKnown(node))
+                save.run();
+            else
+                confirm(panel.window,
+                        "This Node ID has not been discovered yet. It may be offline or incorrect. Add it anyway?",
+                        "Add contact", save);
         };
         add.onClicked(submit::run);
-        for(Entry input:List.of(id,name,host,port)){
+        for (Entry input : List.of(id, name, host, port)) {
             input.onActivate(submit::run);
-            input.onChanged(()->error.setVisible(false));
+            input.onChanged(() -> error.setVisible(false));
         }
-        Button discover=new Button();discover.addCssClass("flat");
-        Box row=new Box(Orientation.HORIZONTAL,8);
+        Button discover = new Button();
+        discover.addCssClass("flat");
+        Box row = new Box(Orientation.HORIZONTAL, 8);
         row.append(SencentraIcons.create(SencentraIcons.Kind.NETWORK));
-        Label browseTitle=label("Browse discovered nodes");browseTitle.setHexpand(true);
-        row.append(browseTitle);row.append(SencentraIcons.create(SencentraIcons.Kind.RIGHT));
-        discover.setChild(row);discover.setHalign(Align.FILL);
+        Label browseTitle = label("Browse discovered nodes");
+        browseTitle.setHexpand(true);
+        row.append(browseTitle);
+        row.append(SencentraIcons.create(SencentraIcons.Kind.RIGHT));
+        discover.setChild(row);
+        discover.setHalign(Align.FILL);
         body.append(discover);
 
-        Runnable back=()->{
-            GtkMotion.slide(pages,"form",false);
+        Runnable back = () -> {
+            GtkMotion.slide(pages, "form", false);
             panel.window.setDefaultWidget(add);
             discover.grabFocus();
         };
-        var nodes=new DiscoveredNodesPage(panel,runtime,worker,back,entry->{
-            String prior=id.getText().strip();
-            if(!prior.equalsIgnoreCase(entry.nodeId())){
-                host.setText("");port.setText("");
+        var nodes = new DiscoveredNodesPage(panel, runtime, worker, back, entry -> {
+            String prior = id.getText().strip();
+            if (!prior.equalsIgnoreCase(entry.nodeId())) {
+                host.setText("");
+                port.setText("");
             }
             id.setText(entry.nodeId());
             back.run();
             name.grabFocus();
         });
-        ScrolledWindow formScroll=new ScrolledWindow();
-        formScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        ScrolledWindow formScroll = new ScrolledWindow();
+        formScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
         formScroll.setPropagateNaturalHeight(false);
         formScroll.setPropagateNaturalWidth(false);
         formScroll.setOverlayScrolling(false);
         formScroll.setVexpand(true);
         formScroll.setChild(body);
-        Box formPage=new Box(Orientation.VERTICAL,8);
+        Box formPage = new Box(Orientation.VERTICAL, 8);
         formPage.setVexpand(true);
         formPage.append(formScroll);
         formPage.append(actions);
-        pages.addNamed(formPage,"form");
-        pages.addNamed(nodes.widget(),"nodes");
-        panel.mouseNavigateBack=()->{
-            if(!"nodes".equals(pages.getVisibleChildName()))return false;
-            if(!panel.closed&&!panel.busy){nodes.leave();back.run();}
+        pages.addNamed(formPage, "form");
+        pages.addNamed(nodes.widget(), "nodes");
+        panel.mouseNavigateBack = () -> {
+            if (!"nodes".equals(pages.getVisibleChildName()))
+                return false;
+            if (!panel.closed && !panel.busy) {
+                nodes.leave();
+                back.run();
+            }
             return true;
         };
         pages.setVisibleChildName("form");
         panel.body.append(pages);
-        discover.onClicked(()->{
-            if(panel.closed||panel.busy)return;
+        discover.onClicked(() -> {
+            if (panel.closed || panel.busy)
+                return;
             panel.window.setDefaultWidget(null);
-            GtkMotion.slide(pages,"nodes",true);
+            GtkMotion.slide(pages, "nodes", true);
             nodes.enter();
         });
         panel.window.setDefaultWidget(add);
         panel.window.present();
-        GtkMotion.fadeIn(panel.body,GtkMotion.SHORT);
+        GtkMotion.fadeIn(panel.body, GtkMotion.SHORT);
         id.grabFocus();
     }
 
-    private static void invalid(Label error,Entry input,String message){
-        error.setText(message);error.setVisible(true);input.grabFocus();
+    private static void invalid(Label error, Entry input, String message) {
+        error.setText(message);
+        error.setVisible(true);
+        input.grabFocus();
     }
 }

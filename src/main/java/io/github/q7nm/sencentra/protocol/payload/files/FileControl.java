@@ -11,7 +11,9 @@ import java.util.UUID;
 
 public final class FileControl implements AutoCloseable {
 
-    public enum Type { OFFER, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, COMPLETE }
+    public enum Type {
+        OFFER, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, COMPLETE
+    }
 
     private static final int KEY_BYTES = 32;
     private static final byte OFFER = 5;
@@ -32,7 +34,8 @@ public final class FileControl implements AutoCloseable {
         }
         this.transferId = transferId;
         this.attachment = attachment;
-        if (isLifecycle(type) ? revision <= 0 : revision != 0) throw new IllegalArgumentException("Invalid file control revision");
+        if (isLifecycle(type) ? revision <= 0 : revision != 0)
+            throw new IllegalArgumentException("Invalid file control revision");
         this.revision = revision;
         if (type == Type.OFFER) {
             if (attachment == null || !transferId.equals(attachment.manifest().transferId())
@@ -66,7 +69,8 @@ public final class FileControl implements AutoCloseable {
     }
 
     public byte[] copyProof() {
-        if (type != Type.COMPLETE || key == null) throw new IllegalStateException("File proof unavailable");
+        if (type != Type.COMPLETE || key == null)
+            throw new IllegalStateException("File proof unavailable");
         return key.clone();
     }
 
@@ -75,17 +79,34 @@ public final class FileControl implements AutoCloseable {
     }
 
     public static FileControl lifecycle(Type type, String id, long revision) {
-        if (!isLifecycle(type)) throw new IllegalArgumentException("Invalid lifecycle command");
+        if (!isLifecycle(type))
+            throw new IllegalArgumentException("Invalid lifecycle command");
         return new FileControl(type, id, null, null, revision);
     }
 
-    public long revision() { return revision; }
-    public Type type() { return type; }
-    public String transferId() { return transferId; }
-    public FileManifest manifest() { return attachment == null ? null : attachment.manifest(); }
-    public FileAttachmentMetadata attachment() { return attachment; }
+    public long revision() {
+        return revision;
+    }
+
+    public Type type() {
+        return type;
+    }
+
+    public String transferId() {
+        return transferId;
+    }
+
+    public FileManifest manifest() {
+        return attachment == null ? null : attachment.manifest();
+    }
+
+    public FileAttachmentMetadata attachment() {
+        return attachment;
+    }
+
     public byte[] copyKey() {
-        if (type != Type.OFFER || key == null) throw new IllegalStateException("File key unavailable");
+        if (type != Type.OFFER || key == null)
+            throw new IllegalStateException("File key unavailable");
         return key.clone();
     }
 
@@ -117,24 +138,29 @@ public final class FileControl implements AutoCloseable {
             case COMPLETE -> COMPLETE;
         };
         if (type == Type.OFFER) {
-            if (key == null) throw new IllegalStateException("File offer is closed");
+            if (key == null)
+                throw new IllegalStateException("File offer is closed");
             byte[] metadata = attachment.encode();
             return ByteBuffer.allocate(4 + KEY_BYTES + metadata.length)
                     .put((byte) 0xff).put((byte) 'S').put((byte) 'P').put(tag)
                     .put(key).put(metadata).array();
         }
         UUID id = UUID.fromString(transferId);
-        if (type == Type.COMPLETE && key == null) throw new IllegalStateException("File completion is closed");
+        if (type == Type.COMPLETE && key == null)
+            throw new IllegalStateException("File completion is closed");
         ByteBuffer result = ByteBuffer.allocate(type == Type.COMPLETE ? 52 : isLifecycle(type) ? 28 : 20)
                 .put((byte) 0xff).put((byte) 'S').put((byte) 'P')
                 .put(tag).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
-        if (isLifecycle(type)) result.putLong(revision);
-        if (type == Type.COMPLETE) result.put(key);
+        if (isLifecycle(type))
+            result.putLong(revision);
+        if (type == Type.COMPLETE)
+            result.put(key);
         return result.array();
     }
 
     public static FileControl decode(byte[] data) throws IOException {
-        if (!matches(data)) throw new IOException("Invalid file control header");
+        if (!matches(data))
+            throw new IOException("Invalid file control header");
         ByteBuffer buffer = ByteBuffer.wrap(data);
         buffer.position(4);
         if (data[3] == OFFER) {
@@ -153,24 +179,31 @@ public final class FileControl implements AutoCloseable {
             }
         }
         if (data[3] == COMPLETE) {
-            if (buffer.remaining() != 48) throw new IOException("Invalid file completion length");
+            if (buffer.remaining() != 48)
+                throw new IOException("Invalid file completion length");
             String id = new UUID(buffer.getLong(), buffer.getLong()).toString();
             byte[] proof = new byte[KEY_BYTES];
             buffer.get(proof);
-            try { return completion(id, proof); }
-            finally { Arrays.fill(proof, (byte) 0); }
+            try {
+                return completion(id, proof);
+            } finally {
+                Arrays.fill(proof, (byte) 0);
+            }
         }
         if (data[3] >= PAUSE) {
-            if (buffer.remaining() != 24) throw new IOException("Invalid file lifecycle length");
+            if (buffer.remaining() != 24)
+                throw new IOException("Invalid file lifecycle length");
             String id = new UUID(buffer.getLong(), buffer.getLong()).toString();
             Type type = data[3] == PAUSE ? Type.PAUSE : data[3] == RESUME ? Type.RESUME : Type.CANCEL;
             return lifecycle(type, id, buffer.getLong());
         }
-        if (buffer.remaining() != 16) throw new IOException("Invalid file decision length");
+        if (buffer.remaining() != 16)
+            throw new IOException("Invalid file decision length");
         return decision(new UUID(buffer.getLong(), buffer.getLong()).toString(), data[3] == ACCEPT);
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         if (key != null) {
             Arrays.fill(key, (byte) 0);
             key = null;

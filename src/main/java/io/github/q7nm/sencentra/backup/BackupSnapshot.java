@@ -17,11 +17,12 @@ public final class BackupSnapshot {
     static final int VERSION = 1;
     static final int MAX_IDENTITY_BYTES = 16 * 1024;
 
-    private BackupSnapshot() {}
+    private BackupSnapshot() {
+    }
 
     public static void create(DatabaseManager source, Path identityFile, VaultManager vault,
-                              BackupSelection selection, Path workParent, Path destination,
-                              byte[] recoveryKey)
+            BackupSelection selection, Path workParent, Path destination,
+            byte[] recoveryKey)
             throws IOException, SQLException, GeneralSecurityException {
         Objects.requireNonNull(selection);
         Path sourcePath = source.getDatabasePath().toAbsolutePath().normalize();
@@ -30,7 +31,7 @@ public final class BackupSnapshot {
             throw new IOException("Backup requires existing database and identity");
         Path work = Files.getFileStore(workParent).supportsFileAttributeView("posix")
                 ? Files.createTempDirectory(workParent, ".sencentra-snapshot-",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
                 : Files.createTempDirectory(workParent, ".sencentra-snapshot-");
         try {
             Path identity = work.resolve("identity.bin");
@@ -53,13 +54,14 @@ public final class BackupSnapshot {
                 throw new IOException("Backup database exceeds size limit");
             try (var out = new DataOutputStream(new BufferedOutputStream(
                     Files.newOutputStream(payload, StandardOpenOption.CREATE_NEW)));
-                 var in = Files.newInputStream(database)) {
+                    var in = Files.newInputStream(database)) {
                 out.writeInt(MAGIC);
                 out.writeInt(VERSION);
                 out.writeInt(identityBytes.length);
                 out.write(identityBytes);
                 out.writeLong(dbSize);
-                if (in.transferTo(out) != dbSize) throw new IOException("Backup database size changed");
+                if (in.transferTo(out) != dbSize)
+                    throw new IOException("Backup database size changed");
             }
             BackupArchive.write(payload, destination, vault, recoveryKey);
         } finally {
@@ -71,7 +73,7 @@ public final class BackupSnapshot {
     }
 
     private static void copySelected(Path source, DatabaseManager target, String nodeId,
-                                     BackupSelection selection) throws SQLException {
+            BackupSelection selection) throws SQLException {
         try (var connection = target.getConnection()) {
             try (var attach = connection.prepareStatement("ATTACH DATABASE ? AS source")) {
                 attach.setString(1, source.toUri().toASCIIString() + "?mode=ro");
@@ -82,16 +84,17 @@ public final class BackupSnapshot {
                 if (headerValue(sql, "main", "user_version") != headerValue(sql, "source", "user_version")
                         || headerValue(sql, "main", "application_id") != headerValue(sql, "source", "application_id"))
                     throw new SQLException("Unsupported backup database schema");
-                if (selection.contacts()) sql.executeUpdate("""
-                        INSERT INTO contacts SELECT * FROM source.contacts
-                        """);
+                if (selection.contacts())
+                    sql.executeUpdate("""
+                            INSERT INTO contacts SELECT * FROM source.contacts
+                            """);
                 if (selection.directory() || selection.contacts()) {
                     sql.executeUpdate("""
                             INSERT INTO peers
                             SELECT node_id,public_key,display_name,nickname,first_seen,last_seen
                             FROM source.peers
-                            """ + (selection.directory() ? "" :
-                            " WHERE node_id IN (SELECT node_id FROM main.contacts)"));
+                            """
+                            + (selection.directory() ? "" : " WHERE node_id IN (SELECT node_id FROM main.contacts)"));
                     sql.executeUpdate("""
                             INSERT INTO offline_peer_keys SELECT k.* FROM source.offline_peer_keys k
                             JOIN main.peers p ON p.node_id=k.node_id AND p.public_key=k.identity_key
@@ -103,16 +106,20 @@ public final class BackupSnapshot {
                                 """);
                     }
                 }
-                if (selection.settings()) sql.executeUpdate("""
-                        INSERT INTO settings SELECT * FROM source.settings
-                        WHERE setting_key NOT GLOB 'profile_*' AND setting_key NOT GLOB 'backup_*'
-                        """);
-                if (selection.profile()) sql.executeUpdate("""
-                        INSERT INTO settings SELECT * FROM source.settings WHERE setting_key IN ('profile_name','profile_details_v1')
-                        """);
+                if (selection.settings())
+                    sql.executeUpdate("""
+                            INSERT INTO settings SELECT * FROM source.settings
+                            WHERE setting_key NOT GLOB 'profile_*' AND setting_key NOT GLOB 'backup_*'
+                            """);
+                if (selection.profile())
+                    sql.executeUpdate(
+                            """
+                                    INSERT INTO settings SELECT * FROM source.settings WHERE setting_key IN ('profile_name','profile_details_v1')
+                                    """);
                 copyHistory(connection, nodeId, selection.history(), selection.attachments());
                 try (var rows = sql.executeQuery("PRAGMA main.foreign_key_check")) {
-                    if (rows.next()) throw new SQLException("Backup foreign key check failed");
+                    if (rows.next())
+                        throw new SQLException("Backup foreign key check failed");
                 }
                 try (var rows = sql.executeQuery("PRAGMA main.integrity_check")) {
                     if (!rows.next() || !"ok".equals(rows.getString(1)) || rows.next())
@@ -128,7 +135,8 @@ public final class BackupSnapshot {
 
     private static int headerValue(Statement sql, String database, String field) throws SQLException {
         try (var rows = sql.executeQuery("PRAGMA " + database + "." + field)) {
-            if (!rows.next()) throw new SQLException("Missing database header field: " + field);
+            if (!rows.next())
+                throw new SQLException("Missing database header field: " + field);
             return rows.getInt(1);
         }
     }
@@ -158,7 +166,8 @@ public final class BackupSnapshot {
                 FROM source.messages m LEFT JOIN source.file_offers f ON f.transfer_id=m.message_id
                 WHERE m.source_id=? OR m.destination_id=?
                 """.formatted(visible))) {
-            for (int i = 1; i <= 4; i++) copy.setString(i, nodeId);
+            for (int i = 1; i <= 4; i++)
+                copy.setString(i, nodeId);
             copy.executeUpdate();
         }
         try (var sql = c.createStatement()) {
@@ -193,7 +202,7 @@ public final class BackupSnapshot {
                         """);
             }
         }
-        for (String table : new String[]{"pending_message_deletions", "pending_file_cancels"}) {
+        for (String table : new String[] { "pending_message_deletions", "pending_file_cancels" }) {
             try (var copy = c.prepareStatement("INSERT INTO " + table + " SELECT * FROM source." + table
                     + " WHERE source_id=? OR destination_id=?")) {
                 copy.setString(1, nodeId);

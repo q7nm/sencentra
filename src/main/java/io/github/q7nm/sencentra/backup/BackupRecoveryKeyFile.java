@@ -7,7 +7,8 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 
 public final class BackupRecoveryKeyFile {
-    private BackupRecoveryKeyFile() {}
+    private BackupRecoveryKeyFile() {
+    }
 
     public static void generate(Path path) throws IOException {
         path = path.toAbsolutePath().normalize();
@@ -15,8 +16,10 @@ public final class BackupRecoveryKeyFile {
         boolean created = false;
         try {
             if (Files.getFileStore(path.getParent()).supportsFileAttributeView("posix"))
-                Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-            else Files.createFile(path);
+                Files.createFile(path,
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            else
+                Files.createFile(path);
             created = true;
             Files.write(path, key, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
             try (var channel = FileChannel.open(path, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
@@ -24,12 +27,15 @@ public final class BackupRecoveryKeyFile {
             }
         } catch (IOException | RuntimeException e) {
             if (created) {
-                try { Files.deleteIfExists(path); }
-                catch (IOException cleanup) { e.addSuppressed(cleanup); }
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException cleanup) {
+                    e.addSuppressed(cleanup);
+                }
             }
             throw e;
         } finally {
-            Arrays.fill(key, (byte)0);
+            Arrays.fill(key, (byte) 0);
         }
     }
 
@@ -39,7 +45,7 @@ public final class BackupRecoveryKeyFile {
         try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
             byte[] key = input.readNBytes(33);
             if (key.length != 32) {
-                Arrays.fill(key, (byte)0);
+                Arrays.fill(key, (byte) 0);
                 throw new IOException("Invalid recovery key file size");
             }
             return key;

@@ -31,8 +31,8 @@ public class RouteDiscoveryService {
     private static final long DISCOVERY_TIMEOUT_SECONDS = 10;
     private static final long ROUTE_COLLECTION_MILLIS = 1500;
 
-    private static final ScheduledExecutorService COMPLETION_SCHEDULER =
-            Executors.newSingleThreadScheduledExecutor(task -> {
+    private static final ScheduledExecutorService COMPLETION_SCHEDULER = Executors
+            .newSingleThreadScheduledExecutor(task -> {
                 Thread thread = new Thread(task, "sencentra-route-discovery");
                 thread.setDaemon(true);
                 return thread;
@@ -75,7 +75,7 @@ public class RouteDiscoveryService {
         return startDiscovery(destinationId, RouteRequirements.TEXT).requestId();
     }
 
-    public Set<String> connectedPeerIds(){
+    public Set<String> connectedPeerIds() {
         return Set.copyOf(peerManager.getConnectedPeerIds());
     }
 
@@ -119,7 +119,7 @@ public class RouteDiscoveryService {
     private DiscoveryAttempt startDiscovery(String destinationId, RouteRequirements requirements)
             throws IOException {
         Objects.requireNonNull(requirements);
-        requirements=relayPolicy.withAvoided(requirements,localNodeId,destinationId);
+        requirements = relayPolicy.withAvoided(requirements, localNodeId, destinationId);
         if (requirements.excludedNodes().contains(localNodeId)
                 || requirements.excludedNodes().contains(destinationId)) {
             throw new IllegalArgumentException("Route endpoint is excluded");
@@ -203,7 +203,7 @@ public class RouteDiscoveryService {
         RouteRequestPayload payload;
 
         try {
-            payload = JsonDecoding.tree(objectMapper, 
+            payload = JsonDecoding.tree(objectMapper,
                     packet.payload(),
                     RouteRequestPayload.class);
         } catch (Exception exception) {
@@ -230,10 +230,13 @@ public class RouteDiscoveryService {
             throw new SecurityException("Invalid request hop budget");
         }
 
-        if (!payload.requirements().permitsPath(payload.path())) return;
+        if (!payload.requirements().permitsPath(payload.path()))
+            return;
         if (!localNodeId.equals(payload.destinationId())
-                && !relayPolicy.allows(localNodeId, payload.requirements(),payload.originId())) return;
-        if(payload.path().stream().skip(1).anyMatch(relayPolicy::avoids)) return;
+                && !relayPolicy.allows(localNodeId, payload.requirements(), payload.originId()))
+            return;
+        if (payload.path().stream().skip(1).anyMatch(relayPolicy::avoids))
+            return;
 
         if (!markRequest(payload.originId(), payload.requestId(), payload.path())) {
             return;
@@ -317,7 +320,7 @@ public class RouteDiscoveryService {
         RouteReplyPayload reply;
 
         try {
-            reply = JsonDecoding.tree(objectMapper, 
+            reply = JsonDecoding.tree(objectMapper,
                     packet.payload(),
                     RouteReplyPayload.class);
         } catch (Exception exception) {
@@ -357,9 +360,12 @@ public class RouteDiscoveryService {
             throw new SecurityException("Reply is addressed to another node");
         }
 
-        if (!reply.requirements().permitsPath(path)) return;
-        if (!relayPolicy.permitsPath(path)) return;
-        if (hopIndex > 0 && !relayPolicy.allows(localNodeId, reply.requirements(),reply.originId())) return;
+        if (!reply.requirements().permitsPath(path))
+            return;
+        if (!relayPolicy.permitsPath(path))
+            return;
+        if (hopIndex > 0 && !relayPolicy.allows(localNodeId, reply.requirements(), reply.originId()))
+            return;
 
         if (hopIndex == 0) {
             if (!localNodeId.equals(reply.originId())) {
@@ -387,7 +393,8 @@ public class RouteDiscoveryService {
                     now + ROUTE_LIFETIME);
 
             pending.consider(route, () -> {
-                if (!pending.requirements().requiresFileRelay()) routingTable.addRoute(route);
+                if (!pending.requirements().requiresFileRelay())
+                    routingTable.addRoute(route);
             },
                     () -> completeDiscovery(reply.requestId(), pending));
             return;
@@ -422,7 +429,8 @@ public class RouteDiscoveryService {
         }
 
         List<Route> candidates = routingTable.rank(pending.candidates().stream()
-                .filter(route -> !route.isExpired() && relayPolicy.permitsPath(route.path()) && peerManager.isConnected(route.nextHopId()))
+                .filter(route -> !route.isExpired() && relayPolicy.permitsPath(route.path())
+                        && peerManager.isConnected(route.nextHopId()))
                 .toList());
 
         if (candidates.isEmpty()) {
@@ -441,19 +449,22 @@ public class RouteDiscoveryService {
         if (seen == null || seen.expiresAt() <= now) {
             if (seen == null && seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS) {
                 removeExpiredRequests();
-                if (seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS) return false;
+                if (seenRequests.size() >= NetworkLimits.MAX_SEEN_REQUESTS)
+                    return false;
             }
             seen = new SeenRequest(new HashSet<>(), now + REQUEST_CACHE_LIFETIME);
             seenRequests.put(key, seen);
         }
 
-        if (seen.paths().size() >= NetworkLimits.MAX_DISCOVERY_PATHS_PER_REQUEST) return false;
+        if (seen.paths().size() >= NetworkLimits.MAX_DISCOVERY_PATHS_PER_REQUEST)
+            return false;
         String firstHop = path.size() > 1 ? path.get(1) : localNodeId;
         long sameFirstHop = seen.paths().stream()
                 .filter(existing -> (existing.size() > 1 ? existing.get(1) : localNodeId)
                         .equals(firstHop))
                 .count();
-        if (sameFirstHop >= 2) return false;
+        if (sameFirstHop >= 2)
+            return false;
         return seen.paths().add(List.copyOf(path));
     }
 
@@ -519,9 +530,11 @@ public class RouteDiscoveryService {
 
         private synchronized void consider(Route route, Runnable store, Runnable completion) {
             if (future.isDone() || paths.size() >= NetworkLimits.MAX_DISCOVERY_PATHS_PER_REQUEST
-                    || paths.putIfAbsent(route.path(), route) != null) return;
+                    || paths.putIfAbsent(route.path(), route) != null)
+                return;
             store.run();
-            if (completionTask != null) return;
+            if (completionTask != null)
+                return;
 
             long elapsed = System.currentTimeMillis() - startedAt;
             long delay = Math.min(ROUTE_COLLECTION_MILLIS, Math.max(0, 9500 - elapsed));

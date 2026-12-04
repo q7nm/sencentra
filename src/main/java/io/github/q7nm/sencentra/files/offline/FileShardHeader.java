@@ -31,12 +31,15 @@ public record FileShardHeader(String transferId, String reservationId, String so
         public Range {
             if (fileBytes <= 0 || fileBytes > FileManifest.MAX_FILE_BYTES
                     || firstChunk < 0 || chunkCount < 1 || chunkCount > MAX_CHUNKS
-                    || (long) firstChunk + chunkCount > (fileBytes + FileManifest.CHUNK_BYTES - 1) / FileManifest.CHUNK_BYTES) {
+                    || (long) firstChunk + chunkCount > (fileBytes + FileManifest.CHUNK_BYTES - 1)
+                            / FileManifest.CHUNK_BYTES) {
                 throw new IllegalArgumentException("Invalid file shard range");
             }
         }
 
-        public int endExclusive() { return firstChunk + chunkCount; }
+        public int endExclusive() {
+            return firstChunk + chunkCount;
+        }
 
         public int ciphertextBytes(int index) {
             if (index < firstChunk || index >= endExclusive()) {
@@ -52,8 +55,13 @@ public record FileShardHeader(String transferId, String reservationId, String so
                     + (long) chunkCount * FileManifest.CHUNK_OVERHEAD;
         }
 
-        public long objectBytes() { return ENCODED_BYTES + ciphertextBytes(); }
-        public int objectChunks() { return 1 + chunkCount; }
+        public long objectBytes() {
+            return ENCODED_BYTES + ciphertextBytes();
+        }
+
+        public int objectChunks() {
+            return 1 + chunkCount;
+        }
     }
 
     public FileShardHeader {
@@ -73,9 +81,20 @@ public record FileShardHeader(String transferId, String reservationId, String so
         signature = copy(signature, SIGNATURE_BYTES);
     }
 
-    @Override public byte[] ciphertextHash() { return ciphertextHash.clone(); }
-    @Override public byte[] senderKey() { return senderKey.clone(); }
-    @Override public byte[] signature() { return signature.clone(); }
+    @Override
+    public byte[] ciphertextHash() {
+        return ciphertextHash.clone();
+    }
+
+    @Override
+    public byte[] senderKey() {
+        return senderKey.clone();
+    }
+
+    @Override
+    public byte[] signature() {
+        return signature.clone();
+    }
 
     public static FileShardHeader create(NodeIdentity sender, FileManifest manifest, String reservationId,
             String relayId, Range range, long createdAt, long expiresAt, byte[] ciphertextHash)
@@ -128,10 +147,12 @@ public record FileShardHeader(String transferId, String reservationId, String so
     }
 
     public static FileShardHeader decode(byte[] encoded) throws IOException {
-        if (encoded == null || encoded.length != ENCODED_BYTES) throw new IOException("Invalid shard header length");
+        if (encoded == null || encoded.length != ENCODED_BYTES)
+            throw new IOException("Invalid shard header length");
         try {
             var buffer = ByteBuffer.wrap(encoded);
-            if (buffer.getInt() != MAGIC) throw new IOException("Unknown shard header format");
+            if (buffer.getInt() != MAGIC)
+                throw new IOException("Unknown shard header format");
             String transfer = getUuid(buffer), reservation = getUuid(buffer);
             String source = getId(buffer), destination = getId(buffer), relay = getId(buffer);
             var range = new Range(buffer.getLong(), buffer.getInt(), buffer.getInt());
@@ -165,13 +186,15 @@ public record FileShardHeader(String transferId, String reservationId, String so
         }
 
         public byte[] finish() {
-            if (finished || next != range.endExclusive()) throw new IllegalStateException("Incomplete shard digest");
+            if (finished || next != range.endExclusive())
+                throw new IllegalStateException("Incomplete shard digest");
             finished = true;
             return digest.digest();
         }
 
         public boolean verifies(FileShardHeader header) {
-            if (!range.equals(header.range())) throw new IllegalArgumentException("Shard digest range mismatch");
+            if (!range.equals(header.range()))
+                throw new IllegalArgumentException("Shard digest range mismatch");
             return MessageDigest.isEqual(finish(), header.ciphertextHash);
         }
     }
@@ -193,20 +216,24 @@ public record FileShardHeader(String transferId, String reservationId, String so
         var verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(key);
         verifier.update(data);
-        if (!verifier.verify(signature)) throw new GeneralSecurityException("Invalid shard signature");
+        if (!verifier.verify(signature))
+            throw new GeneralSecurityException("Invalid shard signature");
     }
 
     static byte[] copy(byte[] bytes, int length) {
-        if (bytes == null || bytes.length != length) throw new IllegalArgumentException("Invalid shard field length");
+        if (bytes == null || bytes.length != length)
+            throw new IllegalArgumentException("Invalid shard field length");
         return bytes.clone();
     }
 
     private static void validateId(String id) {
-        if (id == null || !id.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid shard node ID");
+        if (id == null || !id.matches("[0-9a-f]{64}"))
+            throw new IllegalArgumentException("Invalid shard node ID");
     }
 
     private static void validateUuid(String id) {
-        if (id == null || !UUID.fromString(id).toString().equals(id)) throw new IllegalArgumentException("Invalid shard UUID");
+        if (id == null || !UUID.fromString(id).toString().equals(id))
+            throw new IllegalArgumentException("Invalid shard UUID");
     }
 
     private static void putUuid(ByteBuffer buffer, String id) {
@@ -218,7 +245,9 @@ public record FileShardHeader(String transferId, String reservationId, String so
         return new UUID(buffer.getLong(), buffer.getLong()).toString();
     }
 
-    private static String getId(ByteBuffer buffer) { return HexFormat.of().formatHex(read(buffer, 32)); }
+    private static String getId(ByteBuffer buffer) {
+        return HexFormat.of().formatHex(read(buffer, 32));
+    }
 
     static byte[] read(ByteBuffer buffer, int length) {
         byte[] bytes = new byte[length];

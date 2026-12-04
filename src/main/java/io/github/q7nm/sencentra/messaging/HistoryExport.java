@@ -18,169 +18,193 @@ import java.util.Arrays;
 import java.util.Objects;
 
 public final class HistoryExport {
-    public enum Format { TXT, JSON }
-    public record Result(Path path, long messages) {}
-    private record Attachment(String fileName,String mediaType,long size,String presentation) {}
-    private record Entry(String id,String source,String destination,long createdAt,String status,
-                         String text,String replyTo,long revision,Attachment attachment,boolean forwarded) {}
+    public enum Format {
+        TXT, JSON
+    }
+
+    public record Result(Path path, long messages) {
+    }
+
+    private record Attachment(String fileName, String mediaType, long size, String presentation) {
+    }
+
+    private record Entry(String id, String source, String destination, long createdAt, String status,
+            String text, String replyTo, long revision, Attachment attachment, boolean forwarded) {
+    }
 
     private final String localId;
     private final MessageStorage storage;
     private final HistoryEncryptionService crypto;
 
     public HistoryExport(String localId, MessageStorage storage, HistoryEncryptionService crypto) {
-        if (localId==null || !localId.matches("[0-9a-f]{64}"))
+        if (localId == null || !localId.matches("[0-9a-f]{64}"))
             throw new IllegalArgumentException("Invalid local node ID");
-        this.localId=localId;
-        this.storage=Objects.requireNonNull(storage);
-        this.crypto=Objects.requireNonNull(crypto);
+        this.localId = localId;
+        this.storage = Objects.requireNonNull(storage);
+        this.crypto = Objects.requireNonNull(crypto);
     }
 
     public Result export(String peerId, Path requested, Format format, boolean confirmPlaintext) throws Exception {
-        if (!confirmPlaintext) throw new IllegalArgumentException("Plaintext export requires explicit confirmation");
-        if (peerId==null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId))
+        if (!confirmPlaintext)
+            throw new IllegalArgumentException("Plaintext export requires explicit confirmation");
+        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId))
             throw new IllegalArgumentException("Invalid export peer");
         Objects.requireNonNull(format);
-        Path destination=Objects.requireNonNull(requested).toAbsolutePath().normalize();
-        if (destination.getParent()==null || !destination.getFileName().toString()
-                .endsWith(format==Format.TXT?".txt":".json"))
+        Path destination = Objects.requireNonNull(requested).toAbsolutePath().normalize();
+        if (destination.getParent() == null || !destination.getFileName().toString()
+                .endsWith(format == Format.TXT ? ".txt" : ".json"))
             throw new IOException("Filename must match export format");
-        Path parent=destination.getParent().toRealPath();
-        destination=parent.resolve(destination.getFileName());
-        if (Files.exists(destination,LinkOption.NOFOLLOW_LINKS))
+        Path parent = destination.getParent().toRealPath();
+        destination = parent.resolve(destination.getFileName());
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS))
             throw new FileAlreadyExistsException(destination.toString());
-        Path temporary=Files.getFileStore(parent).supportsFileAttributeView("posix")
-                ? Files.createTempFile(parent,".sencentra-export-",".tmp",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-                : Files.createTempFile(parent,".sencentra-export-",".tmp");
+        Path temporary = Files.getFileStore(parent).supportsFileAttributeView("posix")
+                ? Files.createTempFile(parent, ".sencentra-export-", ".tmp",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+                : Files.createTempFile(parent, ".sencentra-export-", ".tmp");
         long count;
         try {
-            count=format==Format.JSON?writeJson(peerId,temporary):writeText(peerId,temporary);
-            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("History export interrupted");
-            try (var channel=FileChannel.open(temporary,StandardOpenOption.WRITE)) { channel.force(true); }
-            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("History export interrupted");
-            Files.createLink(destination,temporary);
-            return new Result(destination,count);
+            count = format == Format.JSON ? writeJson(peerId, temporary) : writeText(peerId, temporary);
+            if (Thread.currentThread().isInterrupted())
+                throw new InterruptedIOException("History export interrupted");
+            try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
+            if (Thread.currentThread().isInterrupted())
+                throw new InterruptedIOException("History export interrupted");
+            Files.createLink(destination, temporary);
+            return new Result(destination, count);
         } finally {
             Files.deleteIfExists(temporary);
         }
     }
 
     private Entry decode(MessageStorage.SearchRow row) throws Exception {
-        byte[] plain=null;
+        byte[] plain = null;
         try {
-            String text,reply;
+            String text, reply;
             boolean forwarded;
-            Attachment file=null;
-            if (row.attachment()!=null) {
-                plain=crypto.decrypt(row.attachment(),row.messageId(),row.sourceId(),row.destinationId());
-                var metadata=FileAttachmentMetadata.decode(plain);
-                var manifest=metadata.manifest();
+            Attachment file = null;
+            if (row.attachment() != null) {
+                plain = crypto.decrypt(row.attachment(), row.messageId(), row.sourceId(), row.destinationId());
+                var metadata = FileAttachmentMetadata.decode(plain);
+                var manifest = metadata.manifest();
                 if (!row.messageId().equals(manifest.transferId()) || !row.sourceId().equals(manifest.sourceId())
                         || !row.destinationId().equals(manifest.destinationId()))
                     throw new GeneralSecurityException("Invalid stored attachment context");
-                text=metadata.caption();
-                reply=metadata.replyToMessageId();
-                forwarded=metadata.forwarded();
-                file=new Attachment(manifest.fileName(),manifest.mediaType(),manifest.size(),metadata.presentation().name());
+                text = metadata.caption();
+                reply = metadata.replyToMessageId();
+                forwarded = metadata.forwarded();
+                file = new Attachment(manifest.fileName(), manifest.mediaType(), manifest.size(),
+                        metadata.presentation().name());
             } else {
-                plain=crypto.decrypt(row.payload(),row.messageId(),row.sourceId(),row.destinationId());
-                var content=MessageContent.decode(plain).validateFor(row.messageId());
-                if (content.isControl()) throw new GeneralSecurityException("Unexpected history control");
-                text=content.text();
-                reply=content.replyToMessageId();
-                forwarded=content.forwarded();
+                plain = crypto.decrypt(row.payload(), row.messageId(), row.sourceId(), row.destinationId());
+                var content = MessageContent.decode(plain).validateFor(row.messageId());
+                if (content.isControl())
+                    throw new GeneralSecurityException("Unexpected history control");
+                text = content.text();
+                reply = content.replyToMessageId();
+                forwarded = content.forwarded();
             }
-            Arrays.fill(plain,(byte)0);
-            plain=null;
-            if (row.edit()!=null) {
-                plain=crypto.decrypt(row.edit(),row.messageId(),row.sourceId(),row.destinationId());
-                var edit=MessageContent.decode(plain);
+            Arrays.fill(plain, (byte) 0);
+            plain = null;
+            if (row.edit() != null) {
+                plain = crypto.decrypt(row.edit(), row.messageId(), row.sourceId(), row.destinationId());
+                var edit = MessageContent.decode(plain);
                 if (!edit.isEdit() || !row.messageId().equals(edit.editMessageId())
-                        || edit.revision()!=row.revision())
+                        || edit.revision() != row.revision())
                     throw new GeneralSecurityException("Invalid stored message edit");
-                text=edit.text();
-                if (file!=null) FileAttachmentMetadata.validateCaption(text);
+                text = edit.text();
+                if (file != null)
+                    FileAttachmentMetadata.validateCaption(text);
             }
-            return new Entry(row.messageId(),row.sourceId(),row.destinationId(),row.createdAt(),
-                    row.status(),text,reply,row.revision(),file,forwarded);
+            return new Entry(row.messageId(), row.sourceId(), row.destinationId(), row.createdAt(),
+                    row.status(), text, reply, row.revision(), file, forwarded);
         } finally {
-            wipe(plain);wipe(row.payload());wipe(row.attachment());wipe(row.edit());
+            wipe(plain);
+            wipe(row.payload());
+            wipe(row.attachment());
+            wipe(row.edit());
         }
     }
 
     private static void wipe(byte[] value) {
-        if (value!=null) Arrays.fill(value,(byte)0);
+        if (value != null)
+            Arrays.fill(value, (byte) 0);
     }
 
-    private long writeJson(String peer,Path path) throws Exception {
-        long[] count={0};
-        try (var output=new BufferedOutputStream(Files.newOutputStream(path));
-             var json=new JsonFactory().createGenerator(output)) {
+    private long writeJson(String peer, Path path) throws Exception {
+        long[] count = { 0 };
+        try (var output = new BufferedOutputStream(Files.newOutputStream(path));
+                var json = new JsonFactory().createGenerator(output)) {
             json.writeStartObject();
-            json.writeNumberField("version",1);
-            json.writeStringField("localNodeId",localId);
-            json.writeStringField("peerNodeId",peer);
-            json.writeStringField("exportedAt",Instant.now().toString());
+            json.writeNumberField("version", 1);
+            json.writeStringField("localNodeId", localId);
+            json.writeStringField("peerNodeId", peer);
+            json.writeStringField("exportedAt", Instant.now().toString());
             json.writeArrayFieldStart("messages");
-            storage.visitExportRows(localId,peer,row-> {
-                writeEntry(json,decode(row));
+            storage.visitExportRows(localId, peer, row -> {
+                writeEntry(json, decode(row));
                 count[0]++;
             });
             json.writeEndArray();
-            json.writeNumberField("messageCount",count[0]);
+            json.writeNumberField("messageCount", count[0]);
             json.writeEndObject();
         }
         return count[0];
     }
 
-    private static void writeEntry(JsonGenerator json,Entry entry) throws IOException {
+    private static void writeEntry(JsonGenerator json, Entry entry) throws IOException {
         json.writeStartObject();
-        json.writeStringField("messageId",entry.id());
-        json.writeStringField("sourceId",entry.source());
-        json.writeStringField("destinationId",entry.destination());
-        json.writeStringField("createdAt",Instant.ofEpochMilli(entry.createdAt()).toString());
-        json.writeStringField("status",entry.status());
-        json.writeStringField("text",entry.text());
-        json.writeStringField("replyToMessageId",entry.replyTo());
-        json.writeNumberField("revision",entry.revision());
-        json.writeBooleanField("forwarded",entry.forwarded());
-        if (entry.attachment()!=null) {
+        json.writeStringField("messageId", entry.id());
+        json.writeStringField("sourceId", entry.source());
+        json.writeStringField("destinationId", entry.destination());
+        json.writeStringField("createdAt", Instant.ofEpochMilli(entry.createdAt()).toString());
+        json.writeStringField("status", entry.status());
+        json.writeStringField("text", entry.text());
+        json.writeStringField("replyToMessageId", entry.replyTo());
+        json.writeNumberField("revision", entry.revision());
+        json.writeBooleanField("forwarded", entry.forwarded());
+        if (entry.attachment() != null) {
             json.writeObjectFieldStart("attachment");
-            json.writeStringField("fileName",entry.attachment().fileName());
-            json.writeStringField("mediaType",entry.attachment().mediaType());
-            json.writeNumberField("size",entry.attachment().size());
-            json.writeStringField("presentation",entry.attachment().presentation());
+            json.writeStringField("fileName", entry.attachment().fileName());
+            json.writeStringField("mediaType", entry.attachment().mediaType());
+            json.writeNumberField("size", entry.attachment().size());
+            json.writeStringField("presentation", entry.attachment().presentation());
             json.writeEndObject();
         }
         json.writeEndObject();
     }
 
-    private long writeText(String peer,Path path) throws Exception {
-        long[] count={0};
-        try (var out=Files.newBufferedWriter(path,StandardCharsets.UTF_8)) {
-            out.write("Sencentra conversation export (unencrypted)\nLocal: "+localId+"\nPeer: "+peer
-                    +"\nExported: "+Instant.now()+"\n\n");
-            storage.visitExportRows(localId,peer,row-> {
-                var entry=decode(row);
-                out.write(Instant.ofEpochMilli(entry.createdAt())+" "+(localId.equals(entry.source())?"YOU":"PEER")
-                        +" ["+safe(entry.status())+"] "+safe(entry.id())+"\n");
-                if (entry.forwarded()) out.write("  Forwarded\n");
-                if (entry.replyTo()!=null) out.write("  Reply to: "+safe(entry.replyTo())+"\n");
-                if (entry.revision()>0) out.write("  Edited: v"+entry.revision()+"\n");
-                if (entry.attachment()!=null)
-                    out.write("  File: "+safe(entry.attachment().fileName())+" ("+entry.attachment().size()
-                            +" bytes, "+safe(entry.attachment().mediaType())+")\n");
-                out.write("  "+safe(entry.text()).replace("\n","\n  ")+"\n\n");
+    private long writeText(String peer, Path path) throws Exception {
+        long[] count = { 0 };
+        try (var out = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+            out.write("Sencentra conversation export (unencrypted)\nLocal: " + localId + "\nPeer: " + peer
+                    + "\nExported: " + Instant.now() + "\n\n");
+            storage.visitExportRows(localId, peer, row -> {
+                var entry = decode(row);
+                out.write(Instant.ofEpochMilli(entry.createdAt()) + " "
+                        + (localId.equals(entry.source()) ? "YOU" : "PEER")
+                        + " [" + safe(entry.status()) + "] " + safe(entry.id()) + "\n");
+                if (entry.forwarded())
+                    out.write("  Forwarded\n");
+                if (entry.replyTo() != null)
+                    out.write("  Reply to: " + safe(entry.replyTo()) + "\n");
+                if (entry.revision() > 0)
+                    out.write("  Edited: v" + entry.revision() + "\n");
+                if (entry.attachment() != null)
+                    out.write("  File: " + safe(entry.attachment().fileName()) + " (" + entry.attachment().size()
+                            + " bytes, " + safe(entry.attachment().mediaType()) + ")\n");
+                out.write("  " + safe(entry.text()).replace("\n", "\n  ") + "\n\n");
                 count[0]++;
             });
-            out.write("Messages: "+count[0]+"\n");
+            out.write("Messages: " + count[0] + "\n");
         }
         return count[0];
     }
 
     private static String safe(String value) {
-        return value.replace("\r\n","\n").replace('\r','\n')
-                .replaceAll("[\\p{Cc}&&[^\\n\\t]]","�");
+        return value.replace("\r\n", "\n").replace('\r', '\n')
+                .replaceAll("[\\p{Cc}&&[^\\n\\t]]", "�");
     }
 }

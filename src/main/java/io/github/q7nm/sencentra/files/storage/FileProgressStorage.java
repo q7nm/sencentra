@@ -16,7 +16,8 @@ public final class FileProgressStorage {
     public static final int DIRECT_WINDOW = 4;
 
     public record Progress(String transferId, String sourceId, String destinationId,
-            int nextChunk, boolean delivered, boolean paused) {}
+            int nextChunk, boolean delivered, boolean paused) {
+    }
 
     public FileProgressStorage(DatabaseManager database) {
         this.database = Objects.requireNonNull(database);
@@ -38,7 +39,8 @@ public final class FileProgressStorage {
             query.setString(3, localId);
             var ids = new ArrayList<String>();
             try (var rows = query.executeQuery()) {
-                while (rows.next()) ids.add(rows.getString(1));
+                while (rows.next())
+                    ids.add(rows.getString(1));
             }
             return List.copyOf(ids);
         }
@@ -46,11 +48,12 @@ public final class FileProgressStorage {
 
     public Optional<Progress> nextOutgoing(String localId, long now) throws SQLException {
         try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
-                        SELECT transfer_id,source_id,destination_id,next_chunk,delivered,(source_paused OR destination_paused) FROM file_offers
-                        WHERE source_id=? AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0 AND next_attempt_at<=?
-                        ORDER BY next_attempt_at,created_at,transfer_id LIMIT 1
-                        """)) {
+                var query = connection.prepareStatement(
+                        """
+                                SELECT transfer_id,source_id,destination_id,next_chunk,delivered,(source_paused OR destination_paused) FROM file_offers
+                                WHERE source_id=? AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0 AND next_attempt_at<=?
+                                ORDER BY next_attempt_at,created_at,transfer_id LIMIT 1
+                                """)) {
             query.setString(1, localId);
             query.setLong(2, now);
             try (var result = query.executeQuery()) {
@@ -61,10 +64,11 @@ public final class FileProgressStorage {
 
     public Optional<Progress> find(String transferId) throws SQLException {
         try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
-                        SELECT transfer_id,source_id,destination_id,next_chunk,delivered,(source_paused OR destination_paused) FROM file_offers
-                        WHERE transfer_id=? AND state='ACCEPTED'
-                        """)) {
+                var query = connection.prepareStatement(
+                        """
+                                SELECT transfer_id,source_id,destination_id,next_chunk,delivered,(source_paused OR destination_paused) FROM file_offers
+                                WHERE transfer_id=? AND state='ACCEPTED'
+                                """)) {
             query.setString(1, transferId);
             try (var result = query.executeQuery()) {
                 return result.next() ? Optional.of(map(result)) : Optional.empty();
@@ -89,7 +93,8 @@ public final class FileProgressStorage {
     }
 
     public boolean retryRejected(Progress progress, long expectedRetryAt, long retryAt) throws SQLException {
-        if (retryAt >= expectedRetryAt) return false;
+        if (retryAt >= expectedRetryAt)
+            return false;
         try (var connection = database.getConnection();
                 var update = connection.prepareStatement("""
                         UPDATE file_offers SET next_attempt_at=?
@@ -132,25 +137,31 @@ public final class FileProgressStorage {
                     update.setInt(8, expected);
                     changed = update.executeUpdate() == 1;
                 }
-                if (changed) discardPrefix(connection, transferId, next);
+                if (changed)
+                    discardPrefix(connection, transferId, next);
                 transaction.execute("COMMIT");
                 return changed;
             } catch (SQLException | RuntimeException exception) {
-                try { transaction.execute("ROLLBACK"); }
-                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }
     }
 
     public static int directWindowEnd(int prefix, int count) {
-        if (prefix < 0 || count < prefix || count > 4370) throw new IllegalArgumentException("Invalid window");
+        if (prefix < 0 || count < prefix || count > 4370)
+            throw new IllegalArgumentException("Invalid window");
         return Math.min(count, (prefix / DIRECT_WINDOW + 1) * DIRECT_WINDOW);
     }
 
     public boolean acknowledgeDirect(String transferId, String localId, String peerId, int index, int chunkCount)
             throws SQLException {
-        if (index == -1) return acknowledge(transferId, localId, peerId, index, chunkCount);
+        if (index == -1)
+            return acknowledge(transferId, localId, peerId, index, chunkCount);
         if (chunkCount < 0 || chunkCount > 4370 || index < 0 || index >= chunkCount)
             throw new IllegalArgumentException("Invalid acknowledgement index");
         try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
@@ -165,19 +176,28 @@ public final class FileProgressStorage {
                     query.setString(2, localId);
                     query.setString(3, peerId);
                     try (var rows = query.executeQuery()) {
-                        if (!rows.next()) { transaction.execute("ROLLBACK"); return false; }
+                        if (!rows.next()) {
+                            transaction.execute("ROLLBACK");
+                            return false;
+                        }
                         prefix = rows.getInt(1);
                     }
                 }
                 int end = directWindowEnd(prefix, chunkCount);
-                if (index < prefix || index >= end) { transaction.execute("ROLLBACK"); return false; }
+                if (index < prefix || index >= end) {
+                    transaction.execute("ROLLBACK");
+                    return false;
+                }
                 try (var insert = connection.prepareStatement("""
                         INSERT INTO file_chunk_confirmations(transfer_id,chunk_index) VALUES(?,?)
                         ON CONFLICT(transfer_id,chunk_index) DO NOTHING
                         """)) {
                     insert.setString(1, transferId);
                     insert.setInt(2, index);
-                    if (insert.executeUpdate() == 0) { transaction.execute("ROLLBACK"); return false; }
+                    if (insert.executeUpdate() == 0) {
+                        transaction.execute("ROLLBACK");
+                        return false;
+                    }
                 }
                 int next = contiguousEnd(connection, transferId, prefix, chunkCount);
                 try (var update = connection.prepareStatement("""
@@ -192,14 +212,18 @@ public final class FileProgressStorage {
                     update.setString(5, transferId);
                     update.setString(6, localId);
                     update.setString(7, peerId);
-                    if (update.executeUpdate() != 1) throw new SQLException("File window changed");
+                    if (update.executeUpdate() != 1)
+                        throw new SQLException("File window changed");
                 }
                 discardPrefix(connection, transferId, next);
                 transaction.execute("COMMIT");
                 return true;
             } catch (SQLException | RuntimeException exception) {
-                try { transaction.execute("ROLLBACK"); }
-                catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }
@@ -216,7 +240,8 @@ public final class FileProgressStorage {
             query.setInt(2, first);
             try (var rows = query.executeQuery()) {
                 while (rows.next() && next < chunkCount) {
-                    if (rows.getInt(1) != next) break;
+                    if (rows.getInt(1) != next)
+                        break;
                     next++;
                 }
             }
@@ -244,14 +269,17 @@ public final class FileProgressStorage {
             query.setString(2, manifest.sourceId());
             query.setString(3, manifest.destinationId());
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new SQLException("Unknown accepted file");
+                if (!rows.next())
+                    throw new SQLException("Unknown accepted file");
                 int prefix = rows.getInt(1);
-                if (prefix > manifest.chunkCount()) throw new SQLException("Invalid file progress");
+                if (prefix > manifest.chunkCount())
+                    throw new SQLException("Invalid file progress");
                 long bytes = Math.min(manifest.size(), (long) prefix
                         * FileManifest.CHUNK_BYTES);
                 do {
                     int index = rows.getInt(2);
-                    if (!rows.wasNull()) bytes += manifest.plaintextBytes(index);
+                    if (!rows.wasNull())
+                        bytes += manifest.plaintextBytes(index);
                 } while (rows.next());
                 return bytes;
             }

@@ -15,7 +15,8 @@ public final class FileShardReceiptCollector {
     private final FileShardPlacementStorage placements;
     private final RelayReceiptService receipts;
 
-    public record Page(String nextCursor, int changed) {}
+    public record Page(String nextCursor, int changed) {
+    }
 
     public FileShardReceiptCollector(String localId, FileSpool spool,
             FileShardPlacementStorage placements, RelayReceiptService receipts) {
@@ -29,18 +30,22 @@ public final class FileShardReceiptCollector {
         var page = receipts.listFiles(relayId, cursor).get(12, TimeUnit.SECONDS);
         int changed = 0;
         for (var receipt : page) {
-            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            if (Thread.currentThread().isInterrupted())
+                throw new InterruptedException();
             try {
                 var snapshot = spool.snapshot(receipt.header().transferId());
-                if (snapshot.isEmpty() || snapshot.get().direction()!=FileSpool.Direction.OUT
-                        || snapshot.get().state()!=FileSpool.State.COMPLETE) continue;
+                if (snapshot.isEmpty() || snapshot.get().direction() != FileSpool.Direction.OUT
+                        || snapshot.get().state() != FileSpool.State.COMPLETE)
+                    continue;
                 if (placements.acceptReceipt(localId, relayId, snapshot.get().manifest(), receipt,
-                        System.currentTimeMillis())) changed++;
+                        System.currentTimeMillis()))
+                    changed++;
             } catch (GeneralSecurityException | IOException | IllegalArgumentException exception) {
                 System.err.println("[sencentra] File receipt rejected: " + exception.getClass().getSimpleName());
             }
         }
-        return new Page(page.size()==RelayStorage.DOWNLOAD_PAGE_SIZE
-                ? page.getLast().header().reservationId() : null, changed);
+        return new Page(page.size() == RelayStorage.DOWNLOAD_PAGE_SIZE
+                ? page.getLast().header().reservationId()
+                : null, changed);
     }
 }

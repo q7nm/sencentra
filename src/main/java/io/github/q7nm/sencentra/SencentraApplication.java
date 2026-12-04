@@ -70,9 +70,11 @@ public final class SencentraApplication {
                 }
                 case "--bind" -> {
                     networkOptions = true;
-                    if (i + 1 >= args.length) throw new IllegalArgumentException("Missing value for --bind");
+                    if (i + 1 >= args.length)
+                        throw new IllegalArgumentException("Missing value for --bind");
                     bindHost = args[++i];
-                    if (bindHost.isBlank()) throw new IllegalArgumentException("Bind address must not be empty");
+                    if (bindHost.isBlank())
+                        throw new IllegalArgumentException("Bind address must not be empty");
                 }
                 case "--host" -> {
                     networkOptions = true;
@@ -91,15 +93,17 @@ public final class SencentraApplication {
                     networkDefaults = true;
                 }
                 case "--restore" -> {
-                    if (restore!=null || i+1>=args.length) throw new IllegalArgumentException("Usage: --restore <archive>");
-                    restore=Path.of(args[++i]);
+                    if (restore != null || i + 1 >= args.length)
+                        throw new IllegalArgumentException("Usage: --restore <archive>");
+                    restore = Path.of(args[++i]);
                 }
                 case "--recovery-key" -> {
-                    if (recoveryKey!=null || i+1>=args.length) throw new IllegalArgumentException("Usage: --recovery-key <file>");
-                    recoveryKey=Path.of(args[++i]);
+                    if (recoveryKey != null || i + 1 >= args.length)
+                        throw new IllegalArgumentException("Usage: --recovery-key <file>");
+                    recoveryKey = Path.of(args[++i]);
                 }
-                case "--replace" -> replace=true;
-                case "--gui" -> gui=true;
+                case "--replace" -> replace = true;
+                case "--gui" -> gui = true;
                 case "--help", "-h" -> {
                     return new Options(port, bindHost, advertisedHost, true, null, null, false, false, networkDefaults);
                 }
@@ -108,8 +112,10 @@ public final class SencentraApplication {
             }
         }
 
-        if (restore==null && (replace || recoveryKey!=null)) throw new IllegalArgumentException("Restore options require --restore");
-        if (restore!=null && (networkOptions || gui)) throw new IllegalArgumentException("Restore does not start the network or GUI");
+        if (restore == null && (replace || recoveryKey != null))
+            throw new IllegalArgumentException("Restore options require --restore");
+        if (restore != null && (networkOptions || gui))
+            throw new IllegalArgumentException("Restore does not start the network or GUI");
         return new Options(port, bindHost, advertisedHost, false, restore, recoveryKey, replace, gui, networkDefaults);
     }
 

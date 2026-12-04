@@ -1,7 +1,7 @@
 package io.github.q7nm.sencentra.security.session;
 
 public record SessionKeys(byte[] sendKey, byte[] receiveKey) {
-    
+
     public SessionKeys {
         if (sendKey == null || sendKey.length != 32
                 || receiveKey == null || receiveKey.length != 32) {

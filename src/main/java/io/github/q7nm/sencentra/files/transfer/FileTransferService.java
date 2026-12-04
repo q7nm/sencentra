@@ -62,10 +62,11 @@ public final class FileTransferService implements AutoCloseable {
     private void maintain(long now) throws SQLException {
         int changedCount = messages.expireFileOffers(localId, now);
         changedCount += spool.discardTerminalTransfers();
-        changedCount += messages.retireTerminalAttachmentKeys(localId,now);
+        changedCount += messages.retireTerminalAttachmentKeys(localId, now);
         changedCount += messages.pruneTerminalFileOffers(localId, now);
         changedCount += spool.cleanupExpired(now);
-        if (changedCount > 0) changed.run();
+        if (changedCount > 0)
+            changed.run();
         nextCleanup = now + 60_000;
     }
 
@@ -80,11 +81,12 @@ public final class FileTransferService implements AutoCloseable {
         return offer(peerId, source, "", null);
     }
 
-    public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId) throws Exception {
-        return offer(peerId,source,caption,replyToMessageId,FileWorkProgress.NONE);
+    public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId)
+            throws Exception {
+        return offer(peerId, source, caption, replyToMessageId, FileWorkProgress.NONE);
     }
 
-    public synchronized FileManifest offer(String peerId,Path source,String caption,String replyToMessageId,
+    public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId,
             FileWorkProgress progress) throws Exception {
         validateRecipient(peerId);
         Objects.requireNonNull(progress);
@@ -92,41 +94,44 @@ public final class FileTransferService implements AutoCloseable {
         if (mediaType == null || !mediaType.matches("[A-Za-z0-9!#$&^_.+\\-]{1,63}/[A-Za-z0-9!#$&^_.+\\-]{1,63}")) {
             mediaType = "application/octet-stream";
         }
-        return publish(spool.prepareOutgoing(source,peerId,mediaType,progress),caption,replyToMessageId,progress);
+        return publish(spool.prepareOutgoing(source, peerId, mediaType, progress), caption, replyToMessageId, progress);
     }
 
     public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode,
             String caption, String replyToMessageId) throws Exception {
-        return offerImage(peerId,source,mode,caption,replyToMessageId,FileWorkProgress.NONE);
+        return offerImage(peerId, source, mode, caption, replyToMessageId, FileWorkProgress.NONE);
     }
 
-    public synchronized FileManifest offerImage(String peerId,Path source,ImageCompression.Mode mode,
-            String caption,String replyToMessageId,FileWorkProgress progress) throws Exception {
+    public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode,
+            String caption, String replyToMessageId, FileWorkProgress progress) throws Exception {
         validateRecipient(peerId);
         Objects.requireNonNull(mode);
         Objects.requireNonNull(progress);
-        if(mode==ImageCompression.Mode.ORIGINAL) return offer(peerId,source,caption,replyToMessageId,progress);
-        FileWorkProgress.report(progress,FileWorkProgress.Phase.COMPRESSING,0,-1);
-        try(var image=ImageCompression.compress(source)) {
-            return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType(),progress),
-                    caption,replyToMessageId,progress,false,
+        if (mode == ImageCompression.Mode.ORIGINAL)
+            return offer(peerId, source, caption, replyToMessageId, progress);
+        FileWorkProgress.report(progress, FileWorkProgress.Phase.COMPRESSING, 0, -1);
+        try (var image = ImageCompression.compress(source)) {
+            return publish(spool.prepareOutgoing(image.bytes(), image.fileName(), peerId, image.mediaType(), progress),
+                    caption, replyToMessageId, progress, false,
                     FileAttachmentMetadata.Presentation.PHOTO);
         }
     }
 
-    public synchronized FileManifest offerClipboardImage(String peerId,byte[] png,ImageCompression.Mode mode,
-            String caption,String replyToMessageId,FileWorkProgress progress)throws Exception{
+    public synchronized FileManifest offerClipboardImage(String peerId, byte[] png, ImageCompression.Mode mode,
+            String caption, String replyToMessageId, FileWorkProgress progress) throws Exception {
         validateRecipient(peerId);
-        Objects.requireNonNull(mode);Objects.requireNonNull(progress);
-        if(png==null||png.length<8||png.length>ImageCompression.MAX_INPUT_BYTES
-                ||!Arrays.equals(Arrays.copyOf(png,8),new byte[]{(byte)137,80,78,71,13,10,26,10}))
+        Objects.requireNonNull(mode);
+        Objects.requireNonNull(progress);
+        if (png == null || png.length < 8 || png.length > ImageCompression.MAX_INPUT_BYTES
+                || !Arrays.equals(Arrays.copyOf(png, 8), new byte[] { (byte) 137, 80, 78, 71, 13, 10, 26, 10 }))
             throw new IllegalArgumentException("Invalid clipboard PNG");
-        FileWorkProgress.report(progress,FileWorkProgress.Phase.COMPRESSING,0,-1);
-        try(var image=ImageCompression.compress(png,"clipboard.png")){
-            if(mode==ImageCompression.Mode.ORIGINAL)
-                return publish(spool.prepareOutgoing(png,"clipboard.png",peerId,"image/png",progress),caption,replyToMessageId,progress);
-            return publish(spool.prepareOutgoing(image.bytes(),image.fileName(),peerId,image.mediaType(),progress),
-                    caption,replyToMessageId,progress,false,
+        FileWorkProgress.report(progress, FileWorkProgress.Phase.COMPRESSING, 0, -1);
+        try (var image = ImageCompression.compress(png, "clipboard.png")) {
+            if (mode == ImageCompression.Mode.ORIGINAL)
+                return publish(spool.prepareOutgoing(png, "clipboard.png", peerId, "image/png", progress), caption,
+                        replyToMessageId, progress);
+            return publish(spool.prepareOutgoing(image.bytes(), image.fileName(), peerId, image.mediaType(), progress),
+                    caption, replyToMessageId, progress, false,
                     FileAttachmentMetadata.Presentation.PHOTO);
         }
     }
@@ -137,63 +142,75 @@ public final class FileTransferService implements AutoCloseable {
             throw new IllegalArgumentException("Invalid file recipient");
     }
 
-    public synchronized FileManifest copyAttachment(String peer,String id,String destination,boolean retry,FileWorkProgress progress) throws Exception {
+    public synchronized FileManifest copyAttachment(String peer, String id, String destination, boolean retry,
+            FileWorkProgress progress) throws Exception {
         validateRecipient(destination);
-        var original=messaging.messageForCopy(peer,id);
-        if(original.attachment()==null) throw new IllegalArgumentException("Not a file attachment");
-        if(retry && (!peer.equals(destination) || !original.outgoing()
+        var original = messaging.messageForCopy(peer, id);
+        if (original.attachment() == null)
+            throw new IllegalArgumentException("Not a file attachment");
+        if (retry && (!peer.equals(destination) || !original.outgoing()
                 || !"EXPIRED".equals(original.attachment().state())))
             throw new IllegalArgumentException("Only expired outgoing attachments can be retried");
-        var manifest=spool.copyOutgoing(id,destination,progress);
+        var manifest = spool.copyOutgoing(id, destination, progress);
         try {
-            messaging.messageForCopy(peer,id);
-            return publish(manifest,original.text(),null,progress,!retry||original.forwarded(),original.attachment().presentation());
-        } catch(Exception e) {
-            try { spool.discard(manifest.transferId()); }
-            catch(SQLException cleanup) { e.addSuppressed(cleanup); }
+            messaging.messageForCopy(peer, id);
+            return publish(manifest, original.text(), null, progress, !retry || original.forwarded(),
+                    original.attachment().presentation());
+        } catch (Exception e) {
+            try {
+                spool.discard(manifest.transferId());
+            } catch (SQLException cleanup) {
+                e.addSuppressed(cleanup);
+            }
             throw e;
         }
     }
 
-    private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress) throws Exception {
-        return publish(manifest,caption,replyToMessageId,progress,false,
+    private FileManifest publish(FileManifest manifest, String caption, String replyToMessageId,
+            FileWorkProgress progress) throws Exception {
+        return publish(manifest, caption, replyToMessageId, progress, false,
                 FileAttachmentMetadata.Presentation.DOCUMENT);
     }
 
-    private FileManifest publish(FileManifest manifest,String caption,String replyToMessageId,FileWorkProgress progress,
-            boolean forwarded,FileAttachmentMetadata.Presentation presentation) throws Exception {
+    private FileManifest publish(FileManifest manifest, String caption, String replyToMessageId,
+            FileWorkProgress progress,
+            boolean forwarded, FileAttachmentMetadata.Presentation presentation) throws Exception {
         byte[] key = null;
         try {
-            FileWorkProgress.report(progress,FileWorkProgress.Phase.PUBLISHING,0,-1);
+            FileWorkProgress.report(progress, FileWorkProgress.Phase.PUBLISHING, 0, -1);
             key = spool.copyFileKey(manifest.transferId());
-            messaging.queueFileOffer(manifest,key,caption,replyToMessageId,forwarded,presentation);
+            messaging.queueFileOffer(manifest, key, caption, replyToMessageId, forwarded, presentation);
             return manifest;
         } catch (Exception exception) {
-            try { spool.discard(manifest.transferId()); }
-            catch (SQLException cleanup) { exception.addSuppressed(cleanup); }
+            try {
+                spool.discard(manifest.transferId());
+            } catch (SQLException cleanup) {
+                exception.addSuppressed(cleanup);
+            }
             throw exception;
         } finally {
-            if (key != null) Arrays.fill(key, (byte) 0);
+            if (key != null)
+                Arrays.fill(key, (byte) 0);
         }
     }
 
-    public synchronized byte[] previewImage(String peer,String transferId) throws Exception {
-        return previewImage(peer,transferId,768);
+    public synchronized byte[] previewImage(String peer, String transferId) throws Exception {
+        return previewImage(peer, transferId, 768);
     }
 
-    public synchronized byte[] previewImage(String peer,String transferId,int maxEdge) throws Exception {
+    public synchronized byte[] previewImage(String peer, String transferId, int maxEdge) throws Exception {
         ensureOpen();
         var original = messaging.messageForCopy(peer, transferId);
         var attachment = original.attachment();
         if (attachment == null || !attachment.localCopyAvailable()
                 || (!attachment.outgoing() && !attachment.delivered()))
             throw new IllegalArgumentException("Verified image copy unavailable");
-        return spool.previewImage(transferId,maxEdge);
+        return spool.previewImage(transferId, maxEdge);
     }
 
     public Optional<FileAttachment> attachment(String transferId) throws Exception {
         ensureOpen();
-        if(transferId==null || !UUID.fromString(transferId).toString().equals(transferId))
+        if (transferId == null || !UUID.fromString(transferId).toString().equals(transferId))
             throw new IllegalArgumentException("Invalid file transfer ID");
         return messaging.findFileAttachment(transferId);
     }
@@ -216,9 +233,11 @@ public final class FileTransferService implements AutoCloseable {
         }
         var row = messages.findFileOffer(transferId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
-        if (!localId.equals(row.destinationId())) throw new SecurityException("Only recipient can decide");
+        if (!localId.equals(row.destinationId()))
+            throw new SecurityException("Only recipient can decide");
         if (row.state() != FileOffer.State.PENDING) {
-            if ((row.state() == FileOffer.State.ACCEPTED) == accepted) return false;
+            if ((row.state() == FileOffer.State.ACCEPTED) == accepted)
+                return false;
             throw new IllegalStateException("File offer already decided");
         }
         if (accepted) {
@@ -232,34 +251,43 @@ public final class FileTransferService implements AutoCloseable {
             }
         }
         messaging.queueFileDecision(row.sourceId(), transferId, accepted);
-        if (!accepted) spool.discard(transferId);
+        if (!accepted)
+            spool.discard(transferId);
         return true;
     }
 
     public synchronized boolean lifecycle(String transferId, FileControl.Type type) throws Exception {
         ensureOpen();
-        if (!FileControl.isLifecycle(type)) throw new IllegalArgumentException("Invalid lifecycle command");
-        var row = messages.findFileOffer(transferId).orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
+        if (!FileControl.isLifecycle(type))
+            throw new IllegalArgumentException("Invalid lifecycle command");
+        var row = messages.findFileOffer(transferId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
         boolean outgoing = localId.equals(row.sourceId());
-        if (!outgoing && !localId.equals(row.destinationId())) throw new SecurityException("Foreign file");
-        if (row.delivered() || row.state() == FileOffer.State.CANCELLED || row.state() == FileOffer.State.REJECTED || row.state() == FileOffer.State.EXPIRED)
+        if (!outgoing && !localId.equals(row.destinationId()))
+            throw new SecurityException("Foreign file");
+        if (row.delivered() || row.state() == FileOffer.State.CANCELLED || row.state() == FileOffer.State.REJECTED
+                || row.state() == FileOffer.State.EXPIRED)
             return false;
         if (type != FileControl.Type.CANCEL) {
-            if (row.state() != FileOffer.State.ACCEPTED) throw new IllegalStateException("File not accepted");
-            if ((outgoing ? row.sourcePaused() : row.destinationPaused()) == (type == FileControl.Type.PAUSE)) return false;
+            if (row.state() != FileOffer.State.ACCEPTED)
+                throw new IllegalStateException("File not accepted");
+            if ((outgoing ? row.sourcePaused() : row.destinationPaused()) == (type == FileControl.Type.PAUSE))
+                return false;
         }
         long revision = Math.incrementExact(outgoing ? row.sourceRevision() : row.destinationRevision());
         messaging.queueFileLifecycle(outgoing ? row.destinationId() : row.sourceId(), transferId, type, revision);
-        if (type == FileControl.Type.CANCEL) spool.discardTerminalTransfers();
+        if (type == FileControl.Type.CANCEL)
+            spool.discardTerminalTransfers();
         changed.run();
         return true;
     }
 
     public synchronized boolean removeLocalCopy(String transferId) throws Exception {
         ensureOpen();
-        var row=messages.findFileOffer(transferId).orElse(null);
-        if(row!=null && !row.delivered() && (row.state()==FileOffer.State.PENDING || row.state()==FileOffer.State.ACCEPTED))
-            return lifecycle(transferId,FileControl.Type.CANCEL);
+        var row = messages.findFileOffer(transferId).orElse(null);
+        if (row != null && !row.delivered()
+                && (row.state() == FileOffer.State.PENDING || row.state() == FileOffer.State.ACCEPTED))
+            return lifecycle(transferId, FileControl.Type.CANCEL);
         boolean removed = messages.removeDeliveredFileCopy(localId, transferId);
         if (removed) {
             messaging.notifyConversationsChanged();
@@ -279,11 +307,12 @@ public final class FileTransferService implements AutoCloseable {
         changed.run();
     }
 
-    public synchronized FileStoragePolicy configureStorage(long quotaBytes,long retentionMillis) throws SQLException {
-        var old=policy();
-        if(quotaBytes< -1 || retentionMillis< -1) throw new IllegalArgumentException("Invalid local storage settings");
-        var next=new FileStoragePolicy(old.autoAcceptBytes(),quotaBytes==-1?old.quotaBytes():quotaBytes,
-                retentionMillis==-1?old.retentionMillis():retentionMillis);
+    public synchronized FileStoragePolicy configureStorage(long quotaBytes, long retentionMillis) throws SQLException {
+        var old = policy();
+        if (quotaBytes < -1 || retentionMillis < -1)
+            throw new IllegalArgumentException("Invalid local storage settings");
+        var next = new FileStoragePolicy(old.autoAcceptBytes(), quotaBytes == -1 ? old.quotaBytes() : quotaBytes,
+                retentionMillis == -1 ? old.retentionMillis() : retentionMillis);
         setPolicy(next);
         return next;
     }
@@ -294,16 +323,21 @@ public final class FileTransferService implements AutoCloseable {
     }
 
     private synchronized void process() {
-        if (closed) return;
+        if (closed)
+            return;
         try {
             long now = System.currentTimeMillis();
-            if (now >= nextCleanup) maintain(now);
-            else if (spool.discardTerminalTransfers() + messages.retireTerminalAttachmentKeys(localId,now) > 0) changed.run();
+            if (now >= nextCleanup)
+                maintain(now);
+            else if (spool.discardTerminalTransfers() + messages.retireTerminalAttachmentKeys(localId, now) > 0)
+                changed.run();
             var pending = messages.findFileOffers(localId, true, 64, scanOffset);
             scanOffset = pending.size() < 64 ? 0 : scanOffset + pending.size();
             for (var row : pending) {
-                if (closed) return;
-                if (contacts.find(row.sourceId()).isEmpty()) continue;
+                if (closed)
+                    return;
+                if (contacts.find(row.sourceId()).isEmpty())
+                    continue;
                 try (var offer = messaging.readFileOffer(row.transferId())) {
                     if (spool.policy().shouldAutoAccept(offer.manifest(), true)) {
                         try {
@@ -314,12 +348,14 @@ public final class FileTransferService implements AutoCloseable {
                 }
             }
         } catch (Exception exception) {
-            if (!closed) System.err.println("[sencentra] File offer processing failed: " + exception.getMessage());
+            if (!closed)
+                System.err.println("[sencentra] File offer processing failed: " + exception.getMessage());
         }
     }
 
     private void ensureOpen() {
-        if (closed) throw new IllegalStateException("File transfer service is closed");
+        if (closed)
+            throw new IllegalStateException("File transfer service is closed");
     }
 
     public void stop() {
@@ -327,7 +363,8 @@ public final class FileTransferService implements AutoCloseable {
         worker.shutdownNow();
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         stop();
         ShutdownWait.finish("file offer worker", ShutdownWait.executor(worker));
         synchronized (this) {

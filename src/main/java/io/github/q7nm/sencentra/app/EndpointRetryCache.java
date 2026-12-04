@@ -6,7 +6,10 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
-/** Local, temporary evidence about dial attempts, never an identity-to-address binding. */
+/**
+ * Local, temporary evidence about dial attempts, never an identity-to-address
+ * binding.
+ */
 final class EndpointRetryCache {
     static final int CAPACITY = 4096;
     static final long FIRST_DELAY = 15_000;
@@ -23,7 +26,9 @@ final class EndpointRetryCache {
         }
     }
 
-    private record Failure(int count, long retryAt) {}
+    private record Failure(int count, long retryAt) {
+    }
+
     private final LinkedHashMap<Key, Failure> failures = new LinkedHashMap<>(16, 0.75f, true);
 
     static long now() {
@@ -39,7 +44,8 @@ final class EndpointRetryCache {
         var key = Key.of(address);
         var previous = failures.get(key);
         int count = previous == null || now - previous.retryAt() >= FORGET_AFTER
-                ? 1 : Math.min(4, previous.count() + 1);
+                ? 1
+                : Math.min(4, previous.count() + 1);
         long delay = Math.min(MAX_DELAY, FIRST_DELAY << (count - 1));
         failures.put(key, new Failure(count, now + delay));
         while (failures.size() > CAPACITY) {

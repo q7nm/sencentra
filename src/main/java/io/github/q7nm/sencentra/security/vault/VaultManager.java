@@ -235,7 +235,8 @@ public final class VaultManager implements AutoCloseable {
 
         validatePassword(currentPassword);
         validatePassword(newPassword);
-        if (masterKey == null) throw new IllegalStateException("Vault is locked");
+        if (masterKey == null)
+            throw new IllegalStateException("Vault is locked");
 
         byte[] verified = readMasterKey(currentPassword);
         try {
@@ -292,21 +293,23 @@ public final class VaultManager implements AutoCloseable {
         }
     }
 
-
     public synchronized byte[] snapshotForBackup() throws IOException {
-        if (masterKey == null) throw new IllegalStateException("Vault is locked");
+        if (masterKey == null)
+            throw new IllegalStateException("Vault is locked");
         if (!Files.isRegularFile(vaultFile, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Missing backup vault");
         try (var input = Files.newInputStream(vaultFile, LinkOption.NOFOLLOW_LINKS)) {
             byte[] data = input.readNBytes(513);
-            if (data.length != 108) throw new IOException("Invalid vault snapshot size");
+            if (data.length != 108)
+                throw new IOException("Invalid vault snapshot size");
             return data;
         }
     }
 
     public synchronized byte[] sealBackupRecovery(byte[] recoveryKey, byte[] archiveId)
             throws GeneralSecurityException {
-        if (masterKey == null) throw new IllegalStateException("Vault is locked");
+        if (masterKey == null)
+            throw new IllegalStateException("Vault is locked");
         validateRecoveryInputs(recoveryKey, archiveId);
         byte[] nonce = new byte[NONCE_SIZE];
         random.nextBytes(nonce);
@@ -317,7 +320,7 @@ public final class VaultManager implements AutoCloseable {
     }
 
     public synchronized void restoreBackupRecovery(byte[] recoveryKey, byte[] archiveId,
-                                                    byte[] sealed, char[] newPassword)
+            byte[] sealed, char[] newPassword)
             throws IOException, GeneralSecurityException {
         validateRecoveryInputs(recoveryKey, archiveId);
         validatePassword(newPassword);
@@ -328,7 +331,8 @@ public final class VaultManager implements AutoCloseable {
         byte[] recovered = decrypt(recoveryKey, Arrays.copyOf(sealed, NONCE_SIZE),
                 recoveryAad(archiveId), Arrays.copyOfRange(sealed, NONCE_SIZE, sealed.length));
         try {
-            if (recovered.length != KEY_SIZE) throw new GeneralSecurityException("Invalid recovered key");
+            if (recovered.length != KEY_SIZE)
+                throw new GeneralSecurityException("Invalid recovered key");
             masterKey = recovered.clone();
             try {
                 createReplacementVault(newPassword);

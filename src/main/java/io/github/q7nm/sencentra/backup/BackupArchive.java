@@ -25,7 +25,8 @@ public final class BackupArchive {
     public static final long MAX_PAYLOAD_BYTES = 64L * 1024 * 1024 * 1024;
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private BackupArchive() {}
+    private BackupArchive() {
+    }
 
     public static byte[] generateRecoveryKey() {
         byte[] key = new byte[32];
@@ -57,7 +58,7 @@ public final class BackupArchive {
                 throw new FileAlreadyExistsException(destination.toString());
             temporary = privateTemp(parent);
             try (var input = new BufferedInputStream(Files.newInputStream(payload, LinkOption.NOFOLLOW_LINKS));
-                 var output = new BufferedOutputStream(Files.newOutputStream(temporary))) {
+                    var output = new BufferedOutputStream(Files.newOutputStream(temporary))) {
                 byte[] encoded = header.encode();
                 output.write(encoded);
                 transform(input, output, header, key, true);
@@ -68,7 +69,8 @@ public final class BackupArchive {
             Files.createLink(destination, temporary);
         } finally {
             Arrays.fill(key, (byte) 0);
-            if (temporary != null) Files.deleteIfExists(temporary);
+            if (temporary != null)
+                Files.deleteIfExists(temporary);
         }
     }
 
@@ -79,12 +81,13 @@ public final class BackupArchive {
 
     public static void restoreWithRecovery(Path archive, Path staging, byte[] recoveryKey, char[] newPassword)
             throws IOException, GeneralSecurityException {
-        if (recoveryKey == null) throw new IllegalArgumentException("Missing recovery key");
+        if (recoveryKey == null)
+            throw new IllegalArgumentException("Missing recovery key");
         restoreInternal(archive, staging, null, recoveryKey, newPassword);
     }
 
     private static void restoreInternal(Path archive, Path staging, char[] password,
-                                        byte[] recoveryKey, char[] newPassword)
+            byte[] recoveryKey, char[] newPassword)
             throws IOException, GeneralSecurityException {
         archive = archive.toAbsolutePath().normalize();
         staging = staging.toAbsolutePath().normalize();
@@ -97,7 +100,7 @@ public final class BackupArchive {
         try {
             try (var input = new DataInputStream(new BufferedInputStream(
                     Files.newInputStream(archive, LinkOption.NOFOLLOW_LINKS)));
-                 var vault = new VaultManager(vaultPath)) {
+                    var vault = new VaultManager(vaultPath)) {
                 Header header = Header.read(input);
                 if (recoveryKey == null) {
                     createPrivateFile(vaultPath);
@@ -146,7 +149,7 @@ public final class BackupArchive {
     }
 
     private static void transform(InputStream input, OutputStream output, Header header,
-                                  byte[] key, boolean encrypt)
+            byte[] key, boolean encrypt)
             throws IOException, GeneralSecurityException {
         byte[] aad = MessageDigest.getInstance("SHA-256").digest(header.encode());
         long remaining = header.size();
@@ -159,7 +162,8 @@ public final class BackupArchive {
             byte[] data = input.readNBytes(length);
             byte[] result = null;
             try {
-                if (data.length != length) throw new EOFException("Truncated backup payload");
+                if (data.length != length)
+                    throw new EOFException("Truncated backup payload");
                 byte[] nonce = ByteBuffer.allocate(12).putInt(0).putLong(index).array();
                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
                 cipher.init(encrypt ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE,
@@ -169,16 +173,19 @@ public final class BackupArchive {
                 output.write(result);
             } finally {
                 Arrays.fill(data, (byte) 0);
-                if (result != null) Arrays.fill(result, (byte) 0);
+                if (result != null)
+                    Arrays.fill(result, (byte) 0);
             }
             remaining -= plainLength;
             index++;
         } while (remaining > 0);
-        if (input.read() != -1) throw new IOException("Unexpected trailing backup data");
+        if (input.read() != -1)
+            throw new IOException("Unexpected trailing backup data");
     }
 
     private static void validateSize(long size) throws IOException {
-        if (size < 0 || size > MAX_PAYLOAD_BYTES) throw new IOException("Invalid backup payload size");
+        if (size < 0 || size > MAX_PAYLOAD_BYTES)
+            throw new IOException("Invalid backup payload size");
     }
 
     private static boolean posix(Path path) throws IOException {
@@ -195,13 +202,16 @@ public final class BackupArchive {
     private static void createPrivateFile(Path path) throws IOException {
         if (posix(path.getParent()))
             Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        else Files.createFile(path);
+        else
+            Files.createFile(path);
     }
 
     private static void createPrivateDirectory(Path path) throws IOException {
         if (posix(path.getParent()))
-            Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        else Files.createDirectory(path);
+            Files.createDirectory(path,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        else
+            Files.createDirectory(path);
     }
 
     private record Header(byte[] id, long size, byte[] vault, byte[] recovery) {

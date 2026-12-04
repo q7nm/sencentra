@@ -69,58 +69,69 @@ public class MessagingService {
     private volatile io.github.q7nm.sencentra.app.privacy.PrivacyService privacy;
 
     public void setPrivacy(io.github.q7nm.sencentra.app.privacy.PrivacyService value) {
-        privacy=Objects.requireNonNull(value);
+        privacy = Objects.requireNonNull(value);
     }
 
-    public synchronized void configurePrivacy(io.github.q7nm.sencentra.app.privacy.PrivacyService.Preferences next) throws Exception {
-        if(!next.readReceipts() || !privacy.preferences().readReceipts()) discardReads(null);
+    public synchronized void configurePrivacy(io.github.q7nm.sencentra.app.privacy.PrivacyService.Preferences next)
+            throws Exception {
+        if (!next.readReceipts() || !privacy.preferences().readReceipts())
+            discardReads(null);
         privacy.configure(next);
     }
 
-    public synchronized void blockPeer(String peer,boolean blocked) throws Exception {
-        if(blocked || privacy.isBlocked(peer)) discardReads(peer);
-        privacy.setBlocked(peer,blocked);
+    public synchronized void blockPeer(String peer, boolean blocked) throws Exception {
+        if (blocked || privacy.isBlocked(peer))
+            discardReads(peer);
+        privacy.setBlocked(peer, blocked);
     }
 
     private boolean readAllowed(String peer) {
-        return privacy==null || privacy.readAllowed(peer);
+        return privacy == null || privacy.readAllowed(peer);
     }
 
     private boolean isReadControl(Message message) throws Exception {
-        if(!message.control() || message.fileOffer() || message.localPayload()==null) return false;
-        byte[] sealed=message.localPayload(),plain=null;
+        if (!message.control() || message.fileOffer() || message.localPayload() == null)
+            return false;
+        byte[] sealed = message.localPayload(), plain = null;
         try {
-            plain=historyEncryptionService.decrypt(sealed,message.messageId(),message.sourceId(),message.destinationId());
+            plain = historyEncryptionService.decrypt(sealed, message.messageId(), message.sourceId(),
+                    message.destinationId());
             return !FileControl.matches(plain) && MessageContent.decode(plain).isReadReceipt();
         } finally {
-            Arrays.fill(sealed,(byte)0);
-            if(plain!=null) Arrays.fill(plain,(byte)0);
+            Arrays.fill(sealed, (byte) 0);
+            if (plain != null)
+                Arrays.fill(plain, (byte) 0);
         }
     }
 
     private void discardReads(String peer) throws Exception {
-        var ids=new ArrayList<String>();
-        for(var message:messageStorage.pendingControls(identity.nodeId(),peer))
-            if(isReadControl(message)) ids.add(message.messageId());
-        messageStorage.discardPendingReads(identity.nodeId(),peer,ids);
+        var ids = new ArrayList<String>();
+        for (var message : messageStorage.pendingControls(identity.nodeId(), peer))
+            if (isReadControl(message))
+                ids.add(message.messageId());
+        messageStorage.discardPendingReads(identity.nodeId(), peer, ids);
     }
 
     public synchronized boolean allowPendingSend(Message message) throws Exception {
-        if(!readAllowed(message.destinationId()) && isReadControl(message)) {
-            messageStorage.discardPendingReads(identity.nodeId(),message.destinationId(),List.of(message.messageId()));
+        if (!readAllowed(message.destinationId()) && isReadControl(message)) {
+            messageStorage.discardPendingReads(identity.nodeId(), message.destinationId(),
+                    List.of(message.messageId()));
             return false;
         }
-        var current=messageStorage.findMessageById(message.messageId());
-        return current.isPresent() && ("QUEUED".equals(current.get().status()) || "SENT".equals(current.get().status()));
+        var current = messageStorage.findMessageById(message.messageId());
+        return current.isPresent()
+                && ("QUEUED".equals(current.get().status()) || "SENT".equals(current.get().status()));
     }
 
     private void requireIncoming(String peer) {
-        if(privacy!=null && !privacy.incomingAllowed(peer))
+        if (privacy != null && !privacy.incomingAllowed(peer))
             throw new SecurityException("Incoming message not permitted");
     }
 
-    private volatile Runnable fileOffersChanged = () -> {};
-    private volatile Consumer<io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer> incomingFileHandler = file -> {};
+    private volatile Runnable fileOffersChanged = () -> {
+    };
+    private volatile Consumer<io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer> incomingFileHandler = file -> {
+    };
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
     };
     private volatile Consumer<String> deliveryHandler = messageId -> {
@@ -207,19 +218,24 @@ public class MessagingService {
         queueFileOffer(manifest, key, "", null);
     }
 
-    public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId) throws Exception {
-        queueFileOffer(manifest,key,caption,replyToMessageId,false);
+    public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId)
+            throws Exception {
+        queueFileOffer(manifest, key, caption, replyToMessageId, false);
     }
 
-    public synchronized void queueFileOffer(FileManifest manifest,byte[] key,String caption,String replyToMessageId,boolean forwarded) throws Exception {
-        queueFileOffer(manifest,key,caption,replyToMessageId,forwarded,FileAttachmentMetadata.Presentation.DOCUMENT);
+    public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId,
+            boolean forwarded) throws Exception {
+        queueFileOffer(manifest, key, caption, replyToMessageId, forwarded,
+                FileAttachmentMetadata.Presentation.DOCUMENT);
     }
 
-    public synchronized void queueFileOffer(FileManifest manifest,byte[] key,String caption,String replyToMessageId,
-            boolean forwarded,FileAttachmentMetadata.Presentation presentation) throws Exception {
-        if (!identity.nodeId().equals(manifest.sourceId())) throw new SecurityException("Wrong file author");
+    public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId,
+            boolean forwarded, FileAttachmentMetadata.Presentation presentation) throws Exception {
+        if (!identity.nodeId().equals(manifest.sourceId()))
+            throw new SecurityException("Wrong file author");
         validateReplyTarget(manifest.destinationId(), replyToMessageId);
-        try (var control = FileControl.offer(new FileAttachmentMetadata(manifest,caption,replyToMessageId,forwarded,presentation), key)) {
+        try (var control = FileControl
+                .offer(new FileAttachmentMetadata(manifest, caption, replyToMessageId, forwarded, presentation), key)) {
             queueFileControl(manifest.destinationId(), manifest.transferId(), control);
         }
     }
@@ -230,7 +246,8 @@ public class MessagingService {
         }
     }
 
-    public void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision) throws Exception {
+    public void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision)
+            throws Exception {
         try (var control = FileControl.lifecycle(type, transferId, revision)) {
             queueFileControl(peerId, UUID.randomUUID().toString(), control);
         }
@@ -238,20 +255,24 @@ public class MessagingService {
 
     public boolean queueFileCompletion(String transferId) throws Exception {
         var row = messageStorage.findFileOffer(transferId).orElseThrow();
-        if (!identity.nodeId().equals(row.destinationId())) throw new SecurityException("Only recipient may complete file");
+        if (!identity.nodeId().equals(row.destinationId()))
+            throw new SecurityException("Only recipient may complete file");
         try (var offer = readFileOffer(transferId)) {
             byte[] key = offer.copyKey();
             byte[] proof = null;
             try {
                 proof = io.github.q7nm.sencentra.files.crypto.FileProof.create(offer.manifest(), key, true, -1);
-                String id = UUID.nameUUIDFromBytes(("SENCENTRA-FILE-COMPLETE-V1:" + transferId + ":" + identity.nodeId())
-                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII)).toString();
+                String id = UUID
+                        .nameUUIDFromBytes(("SENCENTRA-FILE-COMPLETE-V1:" + transferId + ":" + identity.nodeId())
+                                .getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+                        .toString();
                 try (var control = FileControl.completion(transferId, proof)) {
                     return queueFileControl(row.sourceId(), id, control);
                 }
             } finally {
                 Arrays.fill(key, (byte) 0);
-                if (proof != null) Arrays.fill(proof, (byte) 0);
+                if (proof != null)
+                    Arrays.fill(proof, (byte) 0);
             }
         }
     }
@@ -266,7 +287,8 @@ public class MessagingService {
                     System.currentTimeMillis(), "QUEUED", false, true);
             if (control.type() == FileControl.Type.COMPLETE) {
                 boolean inserted = recordFileCompletion(queued, control);
-                if (inserted) notifyFileOffersChanged();
+                if (inserted)
+                    notifyFileOffersChanged();
                 return inserted;
             }
             if (control.type() == FileControl.Type.OFFER) {
@@ -282,7 +304,8 @@ public class MessagingService {
             return true;
         } finally {
             Arrays.fill(plain, (byte) 0);
-            if (sealed != null) Arrays.fill(sealed, (byte) 0);
+            if (sealed != null)
+                Arrays.fill(sealed, (byte) 0);
         }
     }
 
@@ -290,22 +313,26 @@ public class MessagingService {
         byte[] metadata = offer.attachment().encode();
         byte[] sealed = null;
         try {
-            sealed = historyEncryptionService.encrypt(metadata, message.messageId(), message.sourceId(), message.destinationId());
+            sealed = historyEncryptionService.encrypt(metadata, message.messageId(), message.sourceId(),
+                    message.destinationId());
             return messageStorage.recordFileOffer(message, offer.manifest().createdAt(), sealed);
         } finally {
             Arrays.fill(metadata, (byte) 0);
-            if (sealed != null) Arrays.fill(sealed, (byte) 0);
+            if (sealed != null)
+                Arrays.fill(sealed, (byte) 0);
         }
     }
 
     private boolean recordFileCompletion(Message message, FileControl completion) throws Exception {
         var row = messageStorage.findFileOffer(completion.transferId());
         if (row.isEmpty() || ("RECEIVED".equals(message.status())
-                && (row.get().delivered() || row.get().state() != io.github.q7nm.sencentra.files.model.FileOffer.State.ACCEPTED)))
+                && (row.get().delivered()
+                        || row.get().state() != io.github.q7nm.sencentra.files.model.FileOffer.State.ACCEPTED)))
             return messageStorage.recordFileCompletion(message, completion.transferId(), -1);
         try (var offer = readFileOffer(completion.transferId())) {
             var manifest = offer.manifest();
-            if (!manifest.destinationId().equals(message.sourceId()) || !manifest.sourceId().equals(message.destinationId()))
+            if (!manifest.destinationId().equals(message.sourceId())
+                    || !manifest.sourceId().equals(message.destinationId()))
                 throw new SecurityException("Invalid file completion participants");
             byte[] key = offer.copyKey();
             byte[] proof = completion.copyProof();
@@ -323,7 +350,9 @@ public class MessagingService {
     public FileManifest readFileManifest(String transferId) throws Exception {
         var message = messageStorage.findMessageById(transferId).orElseThrow();
         if (!message.fileOffer()) {
-            try (var offer = readFileOffer(transferId)) { return offer.manifest(); }
+            try (var offer = readFileOffer(transferId)) {
+                return offer.manifest();
+            }
         }
         if (!(identity.nodeId().equals(message.sourceId()) || identity.nodeId().equals(message.destinationId())))
             throw new SecurityException("Foreign attachment");
@@ -339,7 +368,8 @@ public class MessagingService {
             return manifest;
         } finally {
             Arrays.fill(sealed, (byte) 0);
-            if (plain != null) Arrays.fill(plain, (byte) 0);
+            if (plain != null)
+                Arrays.fill(plain, (byte) 0);
         }
     }
 
@@ -353,21 +383,26 @@ public class MessagingService {
             throw new SecurityException("Invalid file offer ownership");
         }
         byte[] local = message.localPayload();
-        if (local == null) throw new IllegalStateException("File key no longer retained");
+        if (local == null)
+            throw new IllegalStateException("File key no longer retained");
         byte[] plain = null;
         FileControl control = null;
         try {
             plain = historyEncryptionService.decrypt(local, transferId, row.sourceId(), row.destinationId());
             control = FileControl.decode(plain);
-            if (control.type() != FileControl.Type.OFFER) throw new SecurityException("Not a file offer");
+            if (control.type() != FileControl.Type.OFFER)
+                throw new SecurityException("Not a file offer");
             control.validateFor(transferId, row.sourceId(), row.destinationId());
             FileControl result = control;
             control = null;
             return result;
         } finally {
-            if (control != null) control.close();
-            if (plain != null) Arrays.fill(plain, (byte) 0);
-            if (local != null) Arrays.fill(local, (byte) 0);
+            if (control != null)
+                control.close();
+            if (plain != null)
+                Arrays.fill(plain, (byte) 0);
+            if (local != null)
+                Arrays.fill(local, (byte) 0);
         }
     }
 
@@ -377,25 +412,26 @@ public class MessagingService {
 
     public synchronized String enqueueMessage(String destinationId, String text, String replyToMessageId)
             throws Exception {
-        return enqueueMessage(destinationId,text,replyToMessageId,false);
+        return enqueueMessage(destinationId, text, replyToMessageId, false);
     }
 
     public synchronized String enqueueMessage(String destinationId, String text, String replyToMessageId,
-                                               boolean markEarlierRead) throws Exception {
+            boolean markEarlierRead) throws Exception {
         if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
                 || identity.nodeId().equals(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }
-        return enqueueContent(destinationId,new MessageContent(text,replyToMessageId),markEarlierRead);
+        return enqueueContent(destinationId, new MessageContent(text, replyToMessageId), markEarlierRead);
     }
 
-    private String enqueueContent(String destinationId,MessageContent content) throws Exception {
-        return enqueueContent(destinationId,content,false);
+    private String enqueueContent(String destinationId, MessageContent content) throws Exception {
+        return enqueueContent(destinationId, content, false);
     }
 
-    private String enqueueContent(String destinationId,MessageContent content,boolean markEarlierRead) throws Exception {
+    private String enqueueContent(String destinationId, MessageContent content, boolean markEarlierRead)
+            throws Exception {
         validateConversationPeer(destinationId);
-        validateReplyTarget(destinationId,content.replyToMessageId());
+        validateReplyTarget(destinationId, content.replyToMessageId());
 
         String messageId = UUID.randomUUID().toString();
         long createdAt = System.currentTimeMillis();
@@ -405,42 +441,48 @@ public class MessagingService {
         try {
             localPayload = historyEncryptionService.encrypt(
                     plaintext, messageId, identity.nodeId(), destinationId);
-            var message=new Message(messageId, identity.nodeId(), destinationId,
+            var message = new Message(messageId, identity.nodeId(), destinationId,
                     new byte[0], localPayload, createdAt, "QUEUED");
-            if(markEarlierRead) messageStorage.saveOutgoingAndMarkRead(message,readAllowed(destinationId));
-            else messageStorage.saveMessage(message);
+            if (markEarlierRead)
+                messageStorage.saveOutgoingAndMarkRead(message, readAllowed(destinationId));
+            else
+                messageStorage.saveMessage(message);
             notifyConversationsChanged();
             return messageId;
         } finally {
             Arrays.fill(plaintext, (byte) 0);
-            if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+            if (localPayload != null)
+                Arrays.fill(localPayload, (byte) 0);
         }
     }
 
-    public synchronized ConversationMessage messageForCopy(String peer,String id) throws Exception {
+    public synchronized ConversationMessage messageForCopy(String peer, String id) throws Exception {
         validateConversationPeer(peer);
-        var original=messageStorage.findMessageById(id).orElseThrow(()->new IllegalArgumentException("Message not found"));
-        boolean belongs=identity.nodeId().equals(original.sourceId()) && peer.equals(original.destinationId())
+        var original = messageStorage.findMessageById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Message not found"));
+        boolean belongs = identity.nodeId().equals(original.sourceId()) && peer.equals(original.destinationId())
                 || identity.nodeId().equals(original.destinationId()) && peer.equals(original.sourceId());
-        if(!belongs || !original.visible() || original.deleted()) throw new IllegalArgumentException("Message not in conversation");
-        return toConversationMessage(original,peer);
+        if (!belongs || !original.visible() || original.deleted())
+            throw new IllegalArgumentException("Message not in conversation");
+        return toConversationMessage(original, peer);
     }
 
-    public synchronized String forwardText(String peer,String id,String destination) throws Exception {
-        var original=messageForCopy(peer,id);
-        if(original.attachment()!=null) throw new IllegalArgumentException("Use file-forward for attachments");
-        return enqueueContent(destination,MessageContent.forwarded(original.text()));
+    public synchronized String forwardText(String peer, String id, String destination) throws Exception {
+        var original = messageForCopy(peer, id);
+        if (original.attachment() != null)
+            throw new IllegalArgumentException("Use file-forward for attachments");
+        return enqueueContent(destination, MessageContent.forwarded(original.text()));
     }
 
-    public synchronized String retryText(String peer,String id) throws Exception {
-        var original=messageForCopy(peer,id);
-        if(!original.outgoing() || !"EXPIRED".equals(original.status()) || original.attachment()!=null)
+    public synchronized String retryText(String peer, String id) throws Exception {
+        var original = messageForCopy(peer, id);
+        if (!original.outgoing() || !"EXPIRED".equals(original.status()) || original.attachment() != null)
             throw new IllegalArgumentException("Only expired outgoing text can be retried");
-        if(original.edited()) {
-            return enqueueContent(peer,original.forwarded()?MessageContent.forwarded(original.text())
-                    :new MessageContent(original.text(),null));
+        if (original.edited()) {
+            return enqueueContent(peer, original.forwarded() ? MessageContent.forwarded(original.text())
+                    : new MessageContent(original.text(), null));
         }
-        if(!messageStorage.retryExpiredText(identity.nodeId(),peer,id))
+        if (!messageStorage.retryExpiredText(identity.nodeId(), peer, id))
             throw new IllegalStateException("Message changed or outbox quota exceeded");
         notifyConversationsChanged();
         return id;
@@ -453,8 +495,9 @@ public class MessagingService {
             boolean sameConversation = (identity.nodeId().equals(original.sourceId())
                     && destinationId.equals(original.destinationId()))
                     || (destinationId.equals(original.sourceId())
-                    && identity.nodeId().equals(original.destinationId()));
-            if (!sameConversation || !original.visible() || original.deleted() || (!original.fileOffer() && original.localPayload() == null)) {
+                            && identity.nodeId().equals(original.destinationId()));
+            if (!sameConversation || !original.visible() || original.deleted()
+                    || (!original.fileOffer() && original.localPayload() == null)) {
                 throw new IllegalArgumentException("Reply target is not in this conversation");
             }
         }
@@ -470,7 +513,8 @@ public class MessagingService {
             throw new IllegalArgumentException("Only your own messages in this conversation can be edited");
         }
 
-        if (original.fileOffer()) FileAttachmentMetadata.validateCaption(text);
+        if (original.fileOffer())
+            FileAttachmentMetadata.validateCaption(text);
         long revision = Math.addExact(messageStorage.findEditRevision(messageId), 1);
         String controlId = UUID.randomUUID().toString();
         byte[] plaintext = MessageContent.edit(messageId, revision, text).encode();
@@ -488,38 +532,46 @@ public class MessagingService {
             return revision;
         } finally {
             Arrays.fill(plaintext, (byte) 0);
-            if (localControl != null) Arrays.fill(localControl, (byte) 0);
-            if (localEdit != null) Arrays.fill(localEdit, (byte) 0);
+            if (localControl != null)
+                Arrays.fill(localControl, (byte) 0);
+            if (localEdit != null)
+                Arrays.fill(localEdit, (byte) 0);
         }
     }
 
     public synchronized boolean deleteMessage(String peerId, String messageId, boolean forEveryone)
             throws Exception {
         if (!forEveryone) {
-            var active=messageStorage.findFileOffer(messageId).filter(row -> !row.delivered()
-                    && (row.state()==io.github.q7nm.sencentra.files.model.FileOffer.State.PENDING
-                        || row.state()==io.github.q7nm.sencentra.files.model.FileOffer.State.ACCEPTED));
-            if(active.isPresent()) {
-                var row=active.get();
-                boolean source=identity.nodeId().equals(row.sourceId()) && peerId.equals(row.destinationId());
-                boolean destination=identity.nodeId().equals(row.destinationId()) && peerId.equals(row.sourceId());
-                if(!source && !destination) throw new SecurityException("Foreign attachment");
-                long revision=Math.incrementExact(source ? row.sourceRevision() : row.destinationRevision());
-                String controlId=UUID.randomUUID().toString();
-                try(var control=FileControl.lifecycle(FileControl.Type.CANCEL,messageId,revision)) {
-                    byte[] plain=control.encode();
-                    byte[] sealed=null;
+            var active = messageStorage.findFileOffer(messageId).filter(row -> !row.delivered()
+                    && (row.state() == io.github.q7nm.sencentra.files.model.FileOffer.State.PENDING
+                            || row.state() == io.github.q7nm.sencentra.files.model.FileOffer.State.ACCEPTED));
+            if (active.isPresent()) {
+                var row = active.get();
+                boolean source = identity.nodeId().equals(row.sourceId()) && peerId.equals(row.destinationId());
+                boolean destination = identity.nodeId().equals(row.destinationId()) && peerId.equals(row.sourceId());
+                if (!source && !destination)
+                    throw new SecurityException("Foreign attachment");
+                long revision = Math.incrementExact(source ? row.sourceRevision() : row.destinationRevision());
+                String controlId = UUID.randomUUID().toString();
+                try (var control = FileControl.lifecycle(FileControl.Type.CANCEL, messageId, revision)) {
+                    byte[] plain = control.encode();
+                    byte[] sealed = null;
                     try {
-                        control.validateFor(controlId,identity.nodeId(),peerId);
-                        sealed=historyEncryptionService.encrypt(plain,controlId,identity.nodeId(),peerId);
-                        var queued=new Message(controlId,identity.nodeId(),peerId,new byte[0],sealed,
-                                System.currentTimeMillis(),"QUEUED",false,true);
-                        boolean changed=messageStorage.recordFileLifecycle(queued,messageId,FileControl.Type.CANCEL,revision,true);
-                        if(changed) { notifyConversationsChanged(); notifyFileOffersChanged(); }
+                        control.validateFor(controlId, identity.nodeId(), peerId);
+                        sealed = historyEncryptionService.encrypt(plain, controlId, identity.nodeId(), peerId);
+                        var queued = new Message(controlId, identity.nodeId(), peerId, new byte[0], sealed,
+                                System.currentTimeMillis(), "QUEUED", false, true);
+                        boolean changed = messageStorage.recordFileLifecycle(queued, messageId, FileControl.Type.CANCEL,
+                                revision, true);
+                        if (changed) {
+                            notifyConversationsChanged();
+                            notifyFileOffersChanged();
+                        }
                         return changed;
                     } finally {
-                        Arrays.fill(plain,(byte)0);
-                        if(sealed!=null) Arrays.fill(sealed,(byte)0);
+                        Arrays.fill(plain, (byte) 0);
+                        if (sealed != null)
+                            Arrays.fill(sealed, (byte) 0);
                     }
                 }
             }
@@ -542,36 +594,43 @@ public class MessagingService {
             }
             return changed;
         } finally {
-            if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
-            if (local != null) Arrays.fill(local, (byte) 0);
+            if (plaintext != null)
+                Arrays.fill(plaintext, (byte) 0);
+            if (local != null)
+                Arrays.fill(local, (byte) 0);
         }
     }
 
     private synchronized boolean importContent(Message received, MessageContent content, byte[] plaintext)
             throws Exception {
-        if(content!=null && (!content.isControl() || content.isEdit())) requireIncoming(received.sourceId());
+        if (content != null && (!content.isControl() || content.isEdit()))
+            requireIncoming(received.sourceId());
         if (content == null) {
             try (var file = FileControl.decode(plaintext)) {
                 file.validateFor(received.messageId(), received.sourceId(), received.destinationId());
-                if(file.type()==FileControl.Type.OFFER) requireIncoming(received.sourceId());
+                if (file.type() == FileControl.Type.OFFER)
+                    requireIncoming(received.sourceId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
                         ? recordAttachmentOffer(received, file)
                         : file.type() == FileControl.Type.COMPLETE
-                        ? recordFileCompletion(received, file)
-                        : FileControl.isLifecycle(file.type())
-                        ? messageStorage.recordFileLifecycle(received, file.transferId(), file.type(), file.revision())
-                        : messageStorage.recordFileDecision(received, file.transferId(),
-                                file.type() == FileControl.Type.ACCEPT);
+                                ? recordFileCompletion(received, file)
+                                : FileControl.isLifecycle(file.type())
+                                        ? messageStorage.recordFileLifecycle(received, file.transferId(), file.type(),
+                                                file.revision())
+                                        : messageStorage.recordFileDecision(received, file.transferId(),
+                                                file.type() == FileControl.Type.ACCEPT);
                 if (inserted) {
                     notifyFileOffersChanged();
-                    if (file.type()==FileControl.Type.OFFER) {
+                    if (file.type() == FileControl.Type.OFFER) {
                         try {
-                            var row=messageStorage.findAttachment(received.messageId());
+                            var row = messageStorage.findAttachment(received.messageId());
                             if (row.isPresent() && "PENDING".equals(row.get().state())) {
-                                incomingFileHandler.accept(new io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer(
-                                        received.messageId(),received.sourceId(),file.manifest().fileName(),
-                                        file.attachment().caption(),
-                                        file.attachment().presentation()==FileAttachmentMetadata.Presentation.PHOTO));
+                                incomingFileHandler
+                                        .accept(new io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer(
+                                                received.messageId(), received.sourceId(), file.manifest().fileName(),
+                                                file.attachment().caption(),
+                                                file.attachment()
+                                                        .presentation() == FileAttachmentMetadata.Presentation.PHOTO));
                             }
                         } catch (SQLException | RuntimeException exception) {
                             System.err.println("[sencentra] Incoming file notification unavailable");
@@ -586,12 +645,15 @@ public class MessagingService {
         }
         if (content.isDelete()) {
             boolean changed = messageStorage.importDeletion(received, content.deleteMessageId());
-            if (changed) notifyFileOffersChanged();
+            if (changed)
+                notifyFileOffersChanged();
             return changed;
         }
-        if (!content.isEdit()) return messageStorage.importVisibleMessage(received);
+        if (!content.isEdit())
+            return messageStorage.importVisibleMessage(received);
 
-        if (messageStorage.findMessageById(content.editMessageId()).filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).fileOffer()).isPresent())
+        if (messageStorage.findMessageById(content.editMessageId())
+                .filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).fileOffer()).isPresent())
             FileAttachmentMetadata.validateCaption(content.text());
         byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(),
                 received.sourceId(), received.destinationId());
@@ -604,10 +666,11 @@ public class MessagingService {
 
     public synchronized void queuePendingReadReceipt() throws Exception {
         var pending = messageStorage.findPendingRead(identity.nodeId());
-        if (pending.isEmpty()) return;
+        if (pending.isEmpty())
+            return;
         var target = pending.get();
-        if(!readAllowed(target.peerId())) {
-            messageStorage.discardPendingReads(identity.nodeId(),target.peerId(),List.of());
+        if (!readAllowed(target.peerId())) {
+            messageStorage.discardPendingReads(identity.nodeId(), target.peerId(), List.of());
             return;
         }
         byte[] plaintext = MessageContent.readReceipt(target.messageId()).encode();
@@ -619,7 +682,8 @@ public class MessagingService {
                     target.peerId(), new byte[0], local, System.currentTimeMillis(), "QUEUED", false, true));
         } finally {
             Arrays.fill(plaintext, (byte) 0);
-            if (local != null) Arrays.fill(local, (byte) 0);
+            if (local != null)
+                Arrays.fill(local, (byte) 0);
         }
     }
 
@@ -632,8 +696,8 @@ public class MessagingService {
         return messageStorage.findNextPending(identity.nodeId(), now, excludedRecipients);
     }
 
-    public void wakePendingRecipients(Set<String> recipients,long now) throws SQLException {
-        messageStorage.wakePendingRecipients(identity.nodeId(),recipients,now);
+    public void wakePendingRecipients(Set<String> recipients, long now) throws SQLException {
+        messageStorage.wakePendingRecipients(identity.nodeId(), recipients, now);
     }
 
     public boolean reserveAttempt(String messageId, long now, long retryAt)
@@ -646,7 +710,8 @@ public class MessagingService {
     }
 
     public void sendQueuedMessage(Message message) throws Exception {
-        if(!allowPendingSend(message)) return;
+        if (!allowPendingSend(message))
+            return;
         if (!identity.nodeId().equals(message.sourceId())
                 || !("QUEUED".equals(message.status()) || "SENT".equals(message.status()))) {
             throw new IllegalArgumentException("Message is not pending");
@@ -661,12 +726,15 @@ public class MessagingService {
         try {
             plaintext = historyEncryptionService.decrypt(localPayload,
                     message.messageId(), message.sourceId(), message.destinationId());
-            if(!message.control())MessageContent.normalizeStoredForward(plaintext);
+            if (!message.control())
+                MessageContent.normalizeStoredForward(plaintext);
             encryptedPayload = encryptionService.encrypt(keys,
                     message.messageId(), message.sourceId(), message.destinationId(), plaintext);
         } finally {
-            if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
-            if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+            if (plaintext != null)
+                Arrays.fill(plaintext, (byte) 0);
+            if (localPayload != null)
+                Arrays.fill(localPayload, (byte) 0);
         }
 
         byte[] signature = signatureService.sign(
@@ -707,7 +775,7 @@ public class MessagingService {
     private void receiveMessage(Packet packet) throws Exception {
         validateDestination(packet);
 
-        DataPayload payload = JsonDecoding.tree(objectMapper, 
+        DataPayload payload = JsonDecoding.tree(objectMapper,
                 packet.payload(),
                 DataPayload.class);
 
@@ -772,13 +840,14 @@ public class MessagingService {
 
             if (newMessage) {
                 notifyConversationsChanged();
-                if (content != null && !control) try {
-                    messageHandler.accept(new ReceivedMessage(
-                            payload.messageId(), packet.sourceId(), content.text(), receivedAt,
-                            content.replyToMessageId()));
-                } catch (RuntimeException exception) {
-                    System.err.println("[sencentra] Message listener failed: " + exception.getMessage());
-                }
+                if (content != null && !control)
+                    try {
+                        messageHandler.accept(new ReceivedMessage(
+                                payload.messageId(), packet.sourceId(), content.text(), receivedAt,
+                                content.replyToMessageId()));
+                    } catch (RuntimeException exception) {
+                        System.err.println("[sencentra] Message listener failed: " + exception.getMessage());
+                    }
             } else {
                 verifyDuplicate(messageStorage.findMessageById(payload.messageId())
                         .orElseThrow(), packet);
@@ -848,7 +917,8 @@ public class MessagingService {
         }
 
         notifyConversationsChanged();
-        if (content == null || control) return;
+        if (content == null || control)
+            return;
         try {
             messageHandler.accept(new ReceivedMessage(envelope.messageId(), envelope.sourceId(),
                     content.text(), receivedAt, content.replyToMessageId()));
@@ -863,7 +933,8 @@ public class MessagingService {
                 || !identity.nodeId().equals(stored.destinationId())) {
             throw new GeneralSecurityException("Offline message ID collision");
         }
-        if (stored.deleted() || (stored.fileOffer() && stored.localPayload()==null)) return;
+        if (stored.deleted() || (stored.fileOffer() && stored.localPayload() == null))
+            return;
         byte[] localPayload = stored.localPayload();
         byte[] original = null;
         try {
@@ -873,8 +944,10 @@ public class MessagingService {
                 throw new GeneralSecurityException("Conflicting offline message content");
             }
         } finally {
-            if (original != null) Arrays.fill(original, (byte) 0);
-            if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+            if (original != null)
+                Arrays.fill(original, (byte) 0);
+            if (localPayload != null)
+                Arrays.fill(localPayload, (byte) 0);
         }
     }
 
@@ -888,15 +961,15 @@ public class MessagingService {
 
     public HistoryExport.Result exportHistory(String peerId, java.nio.file.Path destination,
             HistoryExport.Format format, boolean confirmPlaintext) throws Exception {
-        return new HistoryExport(identity.nodeId(),messageStorage,historyEncryptionService)
-                .export(peerId,destination,format,confirmPlaintext);
+        return new HistoryExport(identity.nodeId(), messageStorage, historyEncryptionService)
+                .export(peerId, destination, format, confirmPlaintext);
     }
 
     public io.github.q7nm.sencentra.messaging.model.HistorySearchPage searchHistory(
             String peerId, String query, int limit,
             io.github.q7nm.sencentra.messaging.model.HistorySearchPage.Cursor before) throws Exception {
-        return new HistorySearch(identity.nodeId(),messageStorage,historyEncryptionService)
-                .search(peerId,query,limit,before);
+        return new HistorySearch(identity.nodeId(), messageStorage, historyEncryptionService)
+                .search(peerId, query, limit, before);
     }
 
     public List<ConversationMessage> getConversationHistory(String peerId, int limit)
@@ -906,35 +979,40 @@ public class MessagingService {
 
     public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
             throws Exception {
-        return toHistory(peerId,messageStorage.findHistoryRows(identity.nodeId(),peerId,limit,offset));
+        return toHistory(peerId, messageStorage.findHistoryRows(identity.nodeId(), peerId, limit, offset));
     }
 
-    public List<ConversationMessage> getConversationHistoryPrefix(String peerId,int limit) throws Exception {
-        return toHistory(peerId,messageStorage.findHistoryRowsPrefix(identity.nodeId(),peerId,limit));
+    public List<ConversationMessage> getConversationHistoryPrefix(String peerId, int limit) throws Exception {
+        return toHistory(peerId, messageStorage.findHistoryRowsPrefix(identity.nodeId(), peerId, limit));
     }
 
     public Optional<ConversationMessage> latestEditableMessage(String peerId) throws Exception {
         validateConversationPeer(peerId);
-        var row=messageStorage.findLatestEditableMessage(identity.nodeId(),peerId);
-        return row.isPresent()?Optional.of(toConversationMessage(row.get(),peerId)):Optional.empty();
+        var row = messageStorage.findLatestEditableMessage(identity.nodeId(), peerId);
+        return row.isPresent() ? Optional.of(toConversationMessage(row.get(), peerId)) : Optional.empty();
     }
 
-    public HistoryWindow getHistoryWindow(String peerId,int limit,String anchor,String fallback,int newerCount) throws Exception {
+    public HistoryWindow getHistoryWindow(String peerId, int limit, String anchor, String fallback, int newerCount)
+            throws Exception {
         validateConversationPeer(peerId);
-        var slice=messageStorage.findHistoryWindow(identity.nodeId(),peerId,limit,anchor,fallback,newerCount);
-        List<ConversationMessage> messages=toHistory(peerId,slice.rows());
-        Set<String> missing=new HashSet<>();
-        for(var message:messages)if(message.replyToMessageId()!=null)missing.add(message.replyToMessageId());
-        for(var message:messages)missing.remove(message.messageId());
-        Map<String,ConversationMessage> references=new HashMap<>();
-        for(var row:messageStorage.findHistoryReferences(identity.nodeId(),peerId,missing)){
-            ConversationMessage original=toConversationMessage(row,peerId);
-            references.put(original.messageId(),original);
+        var slice = messageStorage.findHistoryWindow(identity.nodeId(), peerId, limit, anchor, fallback, newerCount);
+        List<ConversationMessage> messages = toHistory(peerId, slice.rows());
+        Set<String> missing = new HashSet<>();
+        for (var message : messages)
+            if (message.replyToMessageId() != null)
+                missing.add(message.replyToMessageId());
+        for (var message : messages)
+            missing.remove(message.messageId());
+        Map<String, ConversationMessage> references = new HashMap<>();
+        for (var row : messageStorage.findHistoryReferences(identity.nodeId(), peerId, missing)) {
+            ConversationMessage original = toConversationMessage(row, peerId);
+            references.put(original.messageId(), original);
         }
-        return new HistoryWindow(messages,references,slice.older(),slice.newer(),slice.anchorFound());
+        return new HistoryWindow(messages, references, slice.older(), slice.newer(), slice.anchorFound());
     }
 
-    private List<ConversationMessage> toHistory(String peerId,List<MessageStorage.HistoryRow> storedMessages) throws Exception {
+    private List<ConversationMessage> toHistory(String peerId, List<MessageStorage.HistoryRow> storedMessages)
+            throws Exception {
         List<ConversationMessage> history = new ArrayList<>();
         for (var row : storedMessages) {
             history.add(toConversationMessage(row, peerId));
@@ -953,37 +1031,42 @@ public class MessagingService {
     }
 
     public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
-        return getConversations(limit,offset,false);
+        return getConversations(limit, offset, false);
     }
 
-    public List<ConversationSummary> getConversations(int limit,int offset,boolean archived) throws Exception {
-        return conversationSummaries(messageStorage.findConversations(identity.nodeId(),limit,offset,archived));
+    public List<ConversationSummary> getConversations(int limit, int offset, boolean archived) throws Exception {
+        return conversationSummaries(messageStorage.findConversations(identity.nodeId(), limit, offset, archived));
     }
 
-    public List<ConversationSummary> getConversationsPrefix(int limit,boolean archived) throws Exception {
-        return conversationSummaries(messageStorage.findConversationsPrefix(identity.nodeId(),limit,archived));
+    public List<ConversationSummary> getConversationsPrefix(int limit, boolean archived) throws Exception {
+        return conversationSummaries(messageStorage.findConversationsPrefix(identity.nodeId(), limit, archived));
     }
 
-    public List<ConversationSummary> getConversationsPrefix(int limit,boolean archived,Set<String> priority) throws Exception {
-        return conversationSummaries(messageStorage.findConversationsPrefix(identity.nodeId(),limit,archived,priority));
+    public List<ConversationSummary> getConversationsPrefix(int limit, boolean archived, Set<String> priority)
+            throws Exception {
+        return conversationSummaries(
+                messageStorage.findConversationsPrefix(identity.nodeId(), limit, archived, priority));
     }
 
-    public List<ConversationSummary> searchConversations(String query,int limit,int offset) throws Exception {
-        return conversationSummaries(messageStorage.searchConversations(identity.nodeId(),query,limit,offset));
+    public List<ConversationSummary> searchConversations(String query, int limit, int offset) throws Exception {
+        return conversationSummaries(messageStorage.searchConversations(identity.nodeId(), query, limit, offset));
     }
 
-    private List<ConversationSummary> conversationSummaries(List<MessageStorage.ConversationRow> rows) throws Exception {
+    private List<ConversationSummary> conversationSummaries(List<MessageStorage.ConversationRow> rows)
+            throws Exception {
         List<ConversationSummary> conversations = new ArrayList<>();
         for (var row : rows) {
             conversations.add(new ConversationSummary(row.peerId(), row.label(),
-                    toConversationMessage(row.lastHistory(), row.peerId()), row.unreadCount(),row.pinned(),row.archived()));
+                    toConversationMessage(row.lastHistory(), row.peerId()), row.unreadCount(), row.pinned(),
+                    row.archived()));
         }
         return List.copyOf(conversations);
     }
 
-    public synchronized void setConversationState(String peerId,MessageStorage.ConversationState state) throws SQLException {
+    public synchronized void setConversationState(String peerId, MessageStorage.ConversationState state)
+            throws SQLException {
         validateConversationPeer(peerId);
-        messageStorage.setConversationState(identity.nodeId(),peerId,state);
+        messageStorage.setConversationState(identity.nodeId(), peerId, state);
         notifyConversationsChanged();
     }
 
@@ -993,66 +1076,81 @@ public class MessagingService {
     }
 
     private void validateConversationPeer(String peerId) {
-        if(peerId==null || !peerId.matches("[0-9a-f]{64}") || identity.nodeId().equals(peerId))
+        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || identity.nodeId().equals(peerId))
             throw new IllegalArgumentException("Invalid conversation peer");
     }
 
-    public synchronized int clearHistory(String peerId,boolean confirmed) throws Exception {
+    public synchronized int clearHistory(String peerId, boolean confirmed) throws Exception {
         validateConversationPeer(peerId);
-        if(!confirmed) throw new IllegalArgumentException("History clearance requires confirmation");
-        int cancelled=0;
-        for(String id:messageStorage.activeConversationFiles(identity.nodeId(),peerId)) {
-            if(Thread.currentThread().isInterrupted()) throw new InterruptedException();
-            if(deleteMessage(peerId,id,false)) cancelled++;
+        if (!confirmed)
+            throw new IllegalArgumentException("History clearance requires confirmation");
+        int cancelled = 0;
+        for (String id : messageStorage.activeConversationFiles(identity.nodeId(), peerId)) {
+            if (Thread.currentThread().isInterrupted())
+                throw new InterruptedException();
+            if (deleteMessage(peerId, id, false))
+                cancelled++;
         }
-        var discard=new ArrayList<String>();
-        for(var message:messageStorage.pendingControls(identity.nodeId(),peerId)) {
-            if(Thread.currentThread().isInterrupted()) throw new InterruptedException();
-            if(!isCleanupControl(message)) discard.add(message.messageId());
+        var discard = new ArrayList<String>();
+        for (var message : messageStorage.pendingControls(identity.nodeId(), peerId)) {
+            if (Thread.currentThread().isInterrupted())
+                throw new InterruptedException();
+            if (!isCleanupControl(message))
+                discard.add(message.messageId());
         }
-        int cleared=messageStorage.clearConversation(identity.nodeId(),peerId,discard);
+        int cleared = messageStorage.clearConversation(identity.nodeId(), peerId, discard);
         notifyConversationsChanged();
         notifyFileOffersChanged();
-        return Math.addExact(cleared,cancelled);
+        return Math.addExact(cleared, cancelled);
     }
 
     private boolean isCleanupControl(Message message) throws Exception {
-        byte[] sealed=message.localPayload(),plain=null;
+        byte[] sealed = message.localPayload(), plain = null;
         try {
-            plain=historyEncryptionService.decrypt(sealed,message.messageId(),message.sourceId(),message.destinationId());
-            if(FileControl.matches(plain)) {
-                try(var control=FileControl.decode(plain)) { return control.type()==FileControl.Type.CANCEL; }
+            plain = historyEncryptionService.decrypt(sealed, message.messageId(), message.sourceId(),
+                    message.destinationId());
+            if (FileControl.matches(plain)) {
+                try (var control = FileControl.decode(plain)) {
+                    return control.type() == FileControl.Type.CANCEL;
+                }
             }
             return MessageContent.decode(plain).isDelete();
         } finally {
-            if(sealed!=null) Arrays.fill(sealed,(byte)0);
-            if(plain!=null) Arrays.fill(plain,(byte)0);
+            if (sealed != null)
+                Arrays.fill(sealed, (byte) 0);
+            if (plain != null)
+                Arrays.fill(plain, (byte) 0);
         }
     }
 
     public synchronized int markRead(String peerId, List<String> messageIds) throws SQLException {
-        int changed = messageStorage.markRead(identity.nodeId(), peerId, messageIds,readAllowed(peerId));
-        if (changed > 0) notifyConversationsChanged();
+        int changed = messageStorage.markRead(identity.nodeId(), peerId, messageIds, readAllowed(peerId));
+        if (changed > 0)
+            notifyConversationsChanged();
         return changed;
     }
 
     public synchronized int markConversationRead(String peerId) throws SQLException {
-        int changed = messageStorage.markConversationRead(identity.nodeId(), peerId,readAllowed(peerId));
-        if (changed > 0) notifyConversationsChanged();
+        int changed = messageStorage.markConversationRead(identity.nodeId(), peerId, readAllowed(peerId));
+        if (changed > 0)
+            notifyConversationsChanged();
         return changed;
     }
 
     private ConversationMessage toConversationMessage(Message message, String peerId)
             throws Exception {
         return toConversationMessage(new MessageStorage.HistoryRow(message,
-                messageStorage.findEdit(message.messageId()),message.fileOffer()
-                ? messageStorage.findAttachment(message.messageId()) : Optional.empty()),peerId);
+                messageStorage.findEdit(message.messageId()), message.fileOffer()
+                        ? messageStorage.findAttachment(message.messageId())
+                        : Optional.empty()),
+                peerId);
     }
 
     private ConversationMessage toConversationMessage(MessageStorage.HistoryRow stored, String peerId)
             throws Exception {
         Message message = stored.message();
-        if (message.fileOffer()) return toAttachmentMessage(stored, peerId);
+        if (message.fileOffer())
+            return toAttachmentMessage(stored, peerId);
         byte[] localPayload = message.localPayload();
         byte[] plaintext = null;
         try {
@@ -1076,48 +1174,55 @@ public class MessagingService {
                     text = edited.text();
                     revision = edited.revision();
                 } finally {
-                    if (editPlaintext != null) Arrays.fill(editPlaintext, (byte) 0);
+                    if (editPlaintext != null)
+                        Arrays.fill(editPlaintext, (byte) 0);
                     Arrays.fill(localEdit, (byte) 0);
                 }
             }
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(),
                     text, message.createdAt(), message.status(),
                     identity.nodeId().equals(message.sourceId()), message.unread(),
-                    content.replyToMessageId(), revision,null,content.forwarded());
+                    content.replyToMessageId(), revision, null, content.forwarded());
         } finally {
-            if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
-            if (localPayload != null) Arrays.fill(localPayload, (byte) 0);
+            if (plaintext != null)
+                Arrays.fill(plaintext, (byte) 0);
+            if (localPayload != null)
+                Arrays.fill(localPayload, (byte) 0);
         }
     }
 
     public java.util.Optional<FileAttachment> findFileAttachment(String transferId) throws Exception {
-        var found=messageStorage.findAttachment(transferId);
-        if(found.isEmpty()) return java.util.Optional.empty();
-        var row=found.get();
-        if(!(identity.nodeId().equals(row.sourceId()) || identity.nodeId().equals(row.destinationId())))
+        var found = messageStorage.findAttachment(transferId);
+        if (found.isEmpty())
+            return java.util.Optional.empty();
+        var row = found.get();
+        if (!(identity.nodeId().equals(row.sourceId()) || identity.nodeId().equals(row.destinationId())))
             throw new SecurityException("Foreign attachment");
-        byte[] sealed=row.metadata();
-        byte[] plain=null;
+        byte[] sealed = row.metadata();
+        byte[] plain = null;
         try {
-            plain=historyEncryptionService.decrypt(sealed,transferId,row.sourceId(),row.destinationId());
-            var metadata=FileAttachmentMetadata.decode(plain);
-            if(!transferId.equals(metadata.manifest().transferId())) throw new GeneralSecurityException("Invalid attachment context");
-            return java.util.Optional.of(attachmentView(row,metadata));
+            plain = historyEncryptionService.decrypt(sealed, transferId, row.sourceId(), row.destinationId());
+            var metadata = FileAttachmentMetadata.decode(plain);
+            if (!transferId.equals(metadata.manifest().transferId()))
+                throw new GeneralSecurityException("Invalid attachment context");
+            return java.util.Optional.of(attachmentView(row, metadata));
         } finally {
-            Arrays.fill(sealed,(byte)0);
-            if(plain!=null) Arrays.fill(plain,(byte)0);
+            Arrays.fill(sealed, (byte) 0);
+            if (plain != null)
+                Arrays.fill(plain, (byte) 0);
         }
     }
 
-    private FileAttachment attachmentView(MessageStorage.AttachmentRow row,FileAttachmentMetadata metadata) throws GeneralSecurityException {
-        var manifest=metadata.manifest();
-        if(!manifest.sourceId().equals(row.sourceId()) || !manifest.destinationId().equals(row.destinationId()))
+    private FileAttachment attachmentView(MessageStorage.AttachmentRow row, FileAttachmentMetadata metadata)
+            throws GeneralSecurityException {
+        var manifest = metadata.manifest();
+        if (!manifest.sourceId().equals(row.sourceId()) || !manifest.destinationId().equals(row.destinationId()))
             throw new GeneralSecurityException("Invalid attachment participants");
-        boolean outgoing=identity.nodeId().equals(manifest.sourceId());
-        return new FileAttachment(manifest.transferId(),manifest.fileName(),manifest.mediaType(),manifest.size(),
-                row.state(),row.delivered(),outgoing,outgoing?row.sourcePaused():row.destinationPaused(),
-                outgoing?row.destinationPaused():row.sourcePaused(),row.spoolState(),
-                row.confirmedBytes(manifest,outgoing),row.exported(),metadata.presentation());
+        boolean outgoing = identity.nodeId().equals(manifest.sourceId());
+        return new FileAttachment(manifest.transferId(), manifest.fileName(), manifest.mediaType(), manifest.size(),
+                row.state(), row.delivered(), outgoing, outgoing ? row.sourcePaused() : row.destinationPaused(),
+                outgoing ? row.destinationPaused() : row.sourcePaused(), row.spoolState(),
+                row.confirmedBytes(manifest, outgoing), row.exported(), metadata.presentation());
     }
 
     private ConversationMessage toAttachmentMessage(MessageStorage.HistoryRow stored, String peerId) throws Exception {
@@ -1126,7 +1231,8 @@ public class MessagingService {
         byte[] local = row.metadata();
         byte[] plain = null;
         try {
-            plain = historyEncryptionService.decrypt(local, message.messageId(), message.sourceId(), message.destinationId());
+            plain = historyEncryptionService.decrypt(local, message.messageId(), message.sourceId(),
+                    message.destinationId());
             var metadata = FileAttachmentMetadata.decode(plain);
             var manifest = metadata.manifest();
             if (!manifest.transferId().equals(message.messageId()) || !manifest.sourceId().equals(message.sourceId())
@@ -1139,7 +1245,8 @@ public class MessagingService {
                 byte[] encrypted = edit.get().localPayload();
                 byte[] decoded = null;
                 try {
-                    decoded = historyEncryptionService.decrypt(encrypted, message.messageId(), message.sourceId(), message.destinationId());
+                    decoded = historyEncryptionService.decrypt(encrypted, message.messageId(), message.sourceId(),
+                            message.destinationId());
                     var content = MessageContent.decode(decoded);
                     if (!content.isEdit() || !message.messageId().equals(content.editMessageId())
                             || content.revision() != edit.get().revision())
@@ -1148,29 +1255,35 @@ public class MessagingService {
                     caption = content.text();
                     revision = content.revision();
                 } finally {
-                    if (decoded != null) Arrays.fill(decoded, (byte) 0);
+                    if (decoded != null)
+                        Arrays.fill(decoded, (byte) 0);
                     Arrays.fill(encrypted, (byte) 0);
                 }
             }
-            var attachment = attachmentView(row,metadata);
+            var attachment = attachmentView(row, metadata);
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(), caption,
-                    message.createdAt(), message.status(), identity.nodeId().equals(message.sourceId()), message.unread(),
-                    metadata.replyToMessageId(), revision, attachment,metadata.forwarded());
+                    message.createdAt(), message.status(), identity.nodeId().equals(message.sourceId()),
+                    message.unread(),
+                    metadata.replyToMessageId(), revision, attachment, metadata.forwarded());
         } finally {
-            if (plain != null) Arrays.fill(plain, (byte) 0);
+            if (plain != null)
+                Arrays.fill(plain, (byte) 0);
             Arrays.fill(local, (byte) 0);
         }
     }
 
     private void wakeAfterResumeReceipt(Message stored) throws Exception {
-        if (!stored.control()) return;
+        if (!stored.control())
+            return;
         byte[] sealed = stored.localPayload();
-        if (sealed == null) return;
+        if (sealed == null)
+            return;
         byte[] plain = null;
         try {
             plain = historyEncryptionService.decrypt(sealed, stored.messageId(),
                     stored.sourceId(), stored.destinationId());
-            if (!FileControl.matches(plain)) return;
+            if (!FileControl.matches(plain))
+                return;
             try (var control = FileControl.decode(plain)) {
                 if (control.type() == FileControl.Type.RESUME
                         && messageStorage.wakeResumedOutgoing(control.transferId(), stored.sourceId(),
@@ -1180,7 +1293,8 @@ public class MessagingService {
             }
         } finally {
             Arrays.fill(sealed, (byte) 0);
-            if (plain != null) Arrays.fill(plain, (byte) 0);
+            if (plain != null)
+                Arrays.fill(plain, (byte) 0);
         }
     }
 
@@ -1192,7 +1306,8 @@ public class MessagingService {
         }
         receipt.verify();
         var stored = messageStorage.findMessageById(receipt.messageId());
-        if (stored.isEmpty()) return;
+        if (stored.isEmpty())
+            return;
         if (!identity.nodeId().equals(stored.get().sourceId())
                 || !receipt.recipientId().equals(stored.get().destinationId())) {
             throw new GeneralSecurityException("Receipt does not match original message");
@@ -1201,18 +1316,19 @@ public class MessagingService {
                 receipt.recipientId(), receipt.relayId(), receipt.reservationId())) {
             wakeAfterResumeReceipt(stored.get());
             notifyConversationsChanged();
-            if (!stored.get().control()) try {
-                deliveryHandler.accept(receipt.messageId());
-            } catch (RuntimeException exception) {
-                System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
-            }
+            if (!stored.get().control())
+                try {
+                    deliveryHandler.accept(receipt.messageId());
+                } catch (RuntimeException exception) {
+                    System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
+                }
         }
     }
 
     private void receiveDeliveryAck(Packet packet) throws Exception {
         validateDestination(packet);
 
-        DeliveryAckPayload payload = JsonDecoding.tree(objectMapper, 
+        DeliveryAckPayload payload = JsonDecoding.tree(objectMapper,
                 packet.payload(),
                 DeliveryAckPayload.class);
 
@@ -1247,11 +1363,12 @@ public class MessagingService {
         if (messageStorage.markDelivered(payload.messageId())) {
             wakeAfterResumeReceipt(storedMessage);
             notifyConversationsChanged();
-            if (!storedMessage.control()) try {
-                deliveryHandler.accept(payload.messageId());
-            } catch (RuntimeException exception) {
-                System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
-            }
+            if (!storedMessage.control())
+                try {
+                    deliveryHandler.accept(payload.messageId());
+                } catch (RuntimeException exception) {
+                    System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
+                }
         }
     }
 

@@ -33,7 +33,8 @@ public final class OfflineKeyStorage {
                         """)) {
             query.setString(1, nodeId);
             try (var result = query.executeQuery()) {
-                if (!result.next()) return Optional.empty();
+                if (!result.next())
+                    return Optional.empty();
                 var bundle = read(result);
                 OfflineEncryptionService.verifyBundle(bundle, nodeId);
                 return Optional.of(bundle);
@@ -50,7 +51,8 @@ public final class OfflineKeyStorage {
                         """)) {
             query.setString(1, bundle.nodeId());
             try (var result = query.executeQuery()) {
-                if (result.next()) return false;
+                if (result.next())
+                    return false;
             }
         }
 
@@ -83,7 +85,8 @@ public final class OfflineKeyStorage {
             query.setInt(1, NetworkLimits.MAX_GOSSIP_PEERS);
             try (var result = query.executeQuery()) {
                 var bundles = new ArrayList<PublicBundle>();
-                while (result.next()) bundles.add(read(result));
+                while (result.next())
+                    bundles.add(read(result));
                 return List.copyOf(bundles);
             }
         }

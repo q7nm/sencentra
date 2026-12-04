@@ -1,4 +1,5 @@
 package io.github.q7nm.sencentra.gui.widgets;
+
 import org.gnome.adw.AlertDialog;
 import org.gnome.adw.ResponseAppearance;
 import org.gnome.gtk.Align;
@@ -28,7 +29,9 @@ import java.lang.foreign.Arena;
 import java.util.Arrays;
 
 public final class GtkWidgets {
-    private GtkWidgets() {}
+    private GtkWidgets() {
+    }
+
     public static Label label(String text) {
         Label label = new Label(text == null ? "" : text);
         label.setHalign(Align.START);
@@ -55,7 +58,8 @@ public final class GtkWidgets {
     }
 
     public static void clear(Box box) {
-        while (box.getFirstChild() != null) box.remove(box.getFirstChild());
+        while (box.getFirstChild() != null)
+            box.remove(box.getFirstChild());
     }
 
     public static Button button(Box box, String text, Runnable action) {
@@ -66,38 +70,44 @@ public final class GtkWidgets {
         return button;
     }
 
-    public static void mouseBack(Widget widget,BooleanSupplier back){
-        var gesture=new GestureClick();
+    public static void mouseBack(Widget widget, BooleanSupplier back) {
+        var gesture = new GestureClick();
         gesture.setButton(8);
         gesture.setPropagationPhase(PropagationPhase.CAPTURE);
-        gesture.onPressed((count,x,y)->{
-            if(back.getAsBoolean())gesture.setState(EventSequenceState.CLAIMED);
+        gesture.onPressed((count, x, y) -> {
+            if (back.getAsBoolean())
+                gesture.setState(EventSequenceState.CLAIMED);
         });
         widget.addController(gesture);
     }
 
     public static void closeOnEscape(Window window) {
-        closeOnEscape(window,()->false);
+        closeOnEscape(window, () -> false);
     }
 
     public static void closeOnEscape(Window window, BooleanSupplier back) {
-        EventControllerKey keys=new EventControllerKey();
+        EventControllerKey keys = new EventControllerKey();
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
-        keys.onKeyPressed((key,code,modifiers)->{
-            if(key!=0xff1b)return false;
-            if(window instanceof org.gnome.adw.Window adw && adw.getVisibleDialog()!=null)return false;
-            if(window instanceof org.gnome.adw.ApplicationWindow adw && adw.getVisibleDialog()!=null)return false;
-            if(!back.getAsBoolean())window.close();
+        keys.onKeyPressed((key, code, modifiers) -> {
+            if (key != 0xff1b)
+                return false;
+            if (window instanceof org.gnome.adw.Window adw && adw.getVisibleDialog() != null)
+                return false;
+            if (window instanceof org.gnome.adw.ApplicationWindow adw && adw.getVisibleDialog() != null)
+                return false;
+            if (!back.getAsBoolean())
+                window.close();
             return true;
         });
         window.addController(keys);
     }
 
-    public static void confirm(Window parent,String prompt,String accept,Runnable action) {
-        confirm(parent,prompt,accept,action,()->{});
+    public static void confirm(Window parent, String prompt, String accept, Runnable action) {
+        confirm(parent, prompt, accept, action, () -> {
+        });
     }
 
-    public static void confirm(Window parent,String prompt,String accept,Runnable action,Runnable cancelled) {
+    public static void confirm(Window parent, String prompt, String accept, Runnable action, Runnable cancelled) {
         var dialog = new AlertDialog("Confirm action", prompt);
         dialog.addResponse("cancel", "Cancel");
         dialog.addResponse("accept", accept);
@@ -112,20 +122,23 @@ public final class GtkWidgets {
                 cancelled.run();
                 return;
             }
-            if ("accept".equals(response)) action.run();
-            else cancelled.run();
+            if ("accept".equals(response))
+                action.run();
+            else
+                cancelled.run();
         });
     }
 
     public static DropDown choices(String... options) {
-        StringList model=new StringList();
-        for(String option:options) model.append(Objects.requireNonNull(option));
-        return new DropDown(model,null);
+        StringList model = new StringList();
+        for (String option : options)
+            model.append(Objects.requireNonNull(option));
+        return new DropDown(model, null);
     }
 
     public static Entry entry(Box box, String title, String value, int max) {
         box.append(label(title));
-        Entry entry=FormFields.input(value,null,max);
+        Entry entry = FormFields.input(value, null, max);
         box.append(entry);
         return entry;
     }
@@ -136,26 +149,34 @@ public final class GtkWidgets {
             var end = new TextIter(arena);
             view.getBuffer().getStartIter(start);
             view.getBuffer().getEndIter(end);
-            return view.getBuffer().getText(start,end,true);
+            return view.getBuffer().getText(start, end, true);
         }
     }
 
     public static void image(Picture picture, byte[] bytes) {
-        try { picture.setPaintable(bytes == null ? null : Texture.fromBytes(bytes)); }
-        catch (Exception e) { picture.setPaintable(null); }
-        finally { if (bytes != null) Arrays.fill(bytes,(byte)0); }
+        try {
+            picture.setPaintable(bytes == null ? null : Texture.fromBytes(bytes));
+        } catch (Exception e) {
+            picture.setPaintable(null);
+        } finally {
+            if (bytes != null)
+                Arrays.fill(bytes, (byte) 0);
+        }
     }
-
 
     public static void avatar(Picture picture, byte[] bytes, String name, String identity) {
         try {
             String label = name == null || name.equals(identity) || name.matches("[0-9a-fA-F]{64}") ? null : name;
-            image(picture, AvatarImages.render(bytes,label,identity));
-        } catch (Exception error) { picture.setPaintable(null); }
-        finally { if (bytes != null) Arrays.fill(bytes,(byte)0); }
+            image(picture, AvatarImages.render(bytes, label, identity));
+        } catch (Exception error) {
+            picture.setPaintable(null);
+        } finally {
+            if (bytes != null)
+                Arrays.fill(bytes, (byte) 0);
+        }
     }
 
-    public static CheckButton check(Box box,String text,boolean active) {
+    public static CheckButton check(Box box, String text, boolean active) {
         CheckButton control = new CheckButton();
         control.setChild(label(text));
         control.setActive(active);

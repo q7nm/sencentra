@@ -17,7 +17,7 @@ public final class FileCryptoCheck {
         String destination = "b".repeat(64);
         byte[] first = new byte[FileManifest.CHUNK_BYTES];
         byte[] second = new byte[FileManifest.CHUNK_BYTES];
-        byte[] tail = {1, 2, 3};
+        byte[] tail = { 1, 2, 3 };
         Arrays.fill(first, (byte) 5);
         Arrays.fill(second, (byte) 7);
         var hash = MessageDigest.getInstance("SHA-256");
@@ -46,7 +46,8 @@ public final class FileCryptoCheck {
                 destination, 1, "large.bin", "application/octet-stream",
                 FileManifest.MAX_FILE_BYTES + 1, sha256));
         reject(IOException.class, () -> FileManifest.decode(Arrays.copyOf(manifest.encode(), 10)));
-        reject(IOException.class, () -> FileManifest.decode(Arrays.copyOf(manifest.encode(), manifest.encode().length + 1)));
+        reject(IOException.class,
+                () -> FileManifest.decode(Arrays.copyOf(manifest.encode(), manifest.encode().length + 1)));
 
         byte[] key = FileChunkCipher.generateKey();
         byte[] wrongKey = FileChunkCipher.generateKey();
@@ -58,7 +59,8 @@ public final class FileCryptoCheck {
                         manifest.size(), manifest.sha256()), key)) {
             byte[] c0 = sender.encrypt(0, first);
             check(c0[0] == 1, "file chunk format is not v1");
-            byte[] obsoleteChunk = c0.clone(); obsoleteChunk[0] = 2;
+            byte[] obsoleteChunk = c0.clone();
+            obsoleteChunk[0] = 2;
             reject(GeneralSecurityException.class, () -> receiver.decrypt(0, obsoleteChunk));
             byte[] c1 = sender.encrypt(1, second);
             byte[] c2 = sender.encrypt(2, tail);
@@ -83,14 +85,16 @@ public final class FileCryptoCheck {
     }
 
     private static void check(boolean condition, String reason) {
-        if (!condition) throw new AssertionError(reason);
+        if (!condition)
+            throw new AssertionError(reason);
     }
 
     private static void reject(Class<? extends Exception> expected, Action action) throws Exception {
         try {
             action.run();
         } catch (Exception exception) {
-            if (expected.isInstance(exception)) return;
+            if (expected.isInstance(exception))
+                return;
             throw exception;
         }
         throw new AssertionError("Expected " + expected.getSimpleName());

@@ -15,14 +15,16 @@ public final class NettyTestLinks implements AutoCloseable {
     private final LinkedBlockingQueue<PeerConnection> incoming = new LinkedBlockingQueue<>();
 
     public NettyTestLinks(FrameCodec codec, Consumer<Throwable> errors) throws IOException {
-        transport = new NettyTransport(0, InetAddress.getLoopbackAddress(), codec, p -> {},
+        transport = new NettyTransport(0, InetAddress.getLoopbackAddress(), codec, p -> {
+        },
                 errors, peer -> {
                     try {
                         peer.setReadTimeoutMillis(0);
                     } catch (IOException failure) {
                         throw new UncheckedIOException(failure);
                     }
-                    if (!peer.isOutbound()) incoming.add(peer);
+                    if (!peer.isOutbound())
+                        incoming.add(peer);
                 }, 2000, endpoint -> true);
         try {
             transport.start();
@@ -43,9 +45,11 @@ public final class NettyTestLinks implements AutoCloseable {
         return new Link(client, server);
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         transport.close();
     }
 
-    public record Link(PeerConnection client, PeerConnection server) {}
+    public record Link(PeerConnection client, PeerConnection server) {
+    }
 }

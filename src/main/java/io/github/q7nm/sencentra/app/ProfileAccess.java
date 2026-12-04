@@ -45,7 +45,8 @@ public final class ProfileAccess implements AutoCloseable {
     }
 
     private void requireOpen() {
-        if (closed) throw new IllegalStateException("Profile access is closed");
+        if (closed)
+            throw new IllegalStateException("Profile access is closed");
     }
 
     public boolean exists() {
@@ -63,7 +64,8 @@ public final class ProfileAccess implements AutoCloseable {
             boolean networkDefaults, Integer port, String bindHost, String advertisedHost) throws Exception {
         try {
             requireOpen();
-            if (runtime != null) throw new IllegalStateException("Profile runtime already exists");
+            if (runtime != null)
+                throw new IllegalStateException("Profile runtime already exists");
             try {
                 AppPaths.initialize();
                 NodeIdentity identity;
@@ -86,32 +88,39 @@ public final class ProfileAccess implements AutoCloseable {
     }
 
     private static void clearPasswords(char[] password, char[] confirmation) {
-        if (password != null) Arrays.fill(password, '\0');
-        if (confirmation != null) Arrays.fill(confirmation, '\0');
+        if (password != null)
+            Arrays.fill(password, '\0');
+        if (confirmation != null)
+            Arrays.fill(confirmation, '\0');
     }
 
     public synchronized void startRuntime() throws IOException {
         requireOpen();
-        if (runtime == null) throw new IllegalStateException("Profile runtime not created");
+        if (runtime == null)
+            throw new IllegalStateException("Profile runtime not created");
         runtime.start();
     }
 
     public synchronized BackupRestore.Result restore(Path archive, char[] password, Path recovery,
             char[] newPassword, boolean replace) throws Exception {
         requireOpen();
-        if (runtime != null || vaultManager.isUnlocked()) throw new IllegalStateException("Profile is unlocked");
+        if (runtime != null || vaultManager.isUnlocked())
+            throw new IllegalStateException("Profile is unlocked");
         byte[] key = null;
         try {
-            if (recovery != null) key = BackupRecoveryKeyFile.read(recovery);
+            if (recovery != null)
+                key = BackupRecoveryKeyFile.read(recovery);
             return BackupRestore.restoreLocked(archive, profileLock, password, key, newPassword, replace);
         } finally {
-            if (key != null) Arrays.fill(key, (byte)0);
+            if (key != null)
+                Arrays.fill(key, (byte) 0);
         }
     }
 
     public synchronized void closeRuntime() {
         try {
-            if (runtime != null) runtime.close();
+            if (runtime != null)
+                runtime.close();
         } finally {
             runtime = null;
             vaultManager.lock();
@@ -120,7 +129,8 @@ public final class ProfileAccess implements AutoCloseable {
 
     @Override
     public synchronized void close() throws IOException {
-        if (closed) return;
+        if (closed)
+            return;
         closed = true;
         try (profileLock) {
             closeRuntime();
@@ -129,7 +139,8 @@ public final class ProfileAccess implements AutoCloseable {
 
     private void validateIdentityFiles() throws IOException {
         if (vaultManager.exists() != identityStorage.exists()) {
-            throw new IOException("Vault and identity files do not match. Preserve the profile and restore a valid backup.");
+            throw new IOException(
+                    "Vault and identity files do not match. Preserve the profile and restore a valid backup.");
         }
     }
 
@@ -154,7 +165,8 @@ public final class ProfileAccess implements AutoCloseable {
     private static NetworkPreferences networkPreferences(boolean networkDefaults,
             Integer port, String bindHost, String advertisedHost) throws Exception {
         NetworkPreferences saved;
-        if (networkDefaults) saved = NetworkPreferences.defaults();
+        if (networkDefaults)
+            saved = NetworkPreferences.defaults();
         else {
             var database = new DatabaseManager();
             database.initialize();

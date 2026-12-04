@@ -47,22 +47,28 @@ public final class ConsoleLauncher {
         try {
             BackupRestore.Result result;
             if (recoveryKey == null) {
-                password = PasswordInput.read(input,"Backup master password: ");
-                result = BackupRestore.restore(archive,AppPaths.getDataDirectory(),password,replace);
+                password = PasswordInput.read(input, "Backup master password: ");
+                result = BackupRestore.restore(archive, AppPaths.getDataDirectory(), password, replace);
             } else {
                 key = BackupRecoveryKeyFile.read(recoveryKey);
-                password = PasswordInput.read(input,"New master password: ");
-                confirmation = PasswordInput.read(input,"Repeat new master password: ");
-                if (!Arrays.equals(password,confirmation)) throw new IllegalArgumentException("Passwords do not match");
-                result = BackupRestore.restoreWithRecovery(archive,AppPaths.getDataDirectory(),key,password,replace);
+                password = PasswordInput.read(input, "New master password: ");
+                confirmation = PasswordInput.read(input, "Repeat new master password: ");
+                if (!Arrays.equals(password, confirmation))
+                    throw new IllegalArgumentException("Passwords do not match");
+                result = BackupRestore.restoreWithRecovery(archive, AppPaths.getDataDirectory(), key, password,
+                        replace);
             }
             System.out.println("Profile restored. Node ID: " + result.nodeId());
-            if (result.previousProfile()!=null) System.out.println("Previous profile retained: " + result.previousProfile());
+            if (result.previousProfile() != null)
+                System.out.println("Previous profile retained: " + result.previousProfile());
             System.out.println("Start Sencentra normally to use the restored profile.");
         } finally {
-            if (password!=null) Arrays.fill(password,'\0');
-            if (confirmation!=null) Arrays.fill(confirmation,'\0');
-            if (key!=null) Arrays.fill(key,(byte)0);
+            if (password != null)
+                Arrays.fill(password, '\0');
+            if (confirmation != null)
+                Arrays.fill(confirmation, '\0');
+            if (key != null)
+                Arrays.fill(key, (byte) 0);
         }
     }
 
@@ -76,12 +82,15 @@ public final class ConsoleLauncher {
         char[] confirmation = null;
         try {
             password = PasswordInput.read(input, create ? "Create master password: " : "Master password: ");
-            if (create) confirmation = PasswordInput.read(input, "Repeat master password: ");
+            if (create)
+                confirmation = PasswordInput.read(input, "Repeat master password: ");
             return profile.createRuntime(password, confirmation, networkDefaults,
                     port, bindHost, advertisedHost);
         } finally {
-            if (password != null) Arrays.fill(password, '\0');
-            if (confirmation != null) Arrays.fill(confirmation, '\0');
+            if (password != null)
+                Arrays.fill(password, '\0');
+            if (confirmation != null)
+                Arrays.fill(confirmation, '\0');
         }
     }
 

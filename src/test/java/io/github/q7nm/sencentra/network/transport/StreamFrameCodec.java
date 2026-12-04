@@ -28,7 +28,8 @@ public final class StreamFrameCodec extends FrameCodec {
 
         byte[] data = encodePayload(packet);
 
-        if (!admitFrame.test(data.length + HEADER_SIZE)) return 0;
+        if (!admitFrame.test(data.length + HEADER_SIZE))
+            return 0;
 
         synchronized (output) {
             DataOutputStream out = new DataOutputStream(output);

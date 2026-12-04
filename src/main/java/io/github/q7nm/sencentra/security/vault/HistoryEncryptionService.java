@@ -20,8 +20,7 @@ public final class HistoryEncryptionService implements AutoCloseable {
     private static final int TAG_SIZE_BYTES = TAG_SIZE_BITS / 8;
     private static final int HEADER_SIZE = 1 + NONCE_SIZE;
     private static final int MAX_TEXT_SIZE = 512 * 1024;
-    private static final byte[] AAD_DOMAIN =
-            "SENCENTRA-LOCAL-HISTORY-V1".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] AAD_DOMAIN = "SENCENTRA-LOCAL-HISTORY-V1".getBytes(StandardCharsets.UTF_8);
 
     private final SecureRandom random = new SecureRandom();
     private byte[] historyKey;

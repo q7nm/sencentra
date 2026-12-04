@@ -7,7 +7,8 @@ import java.util.concurrent.TimeUnit;
 public final class ShutdownWait {
     private static final long GRACE_MILLIS = 5000;
 
-    private ShutdownWait() {}
+    private ShutdownWait() {
+    }
 
     public static final class Once {
         private final CountDownLatch finished = new CountDownLatch(1);
@@ -28,7 +29,8 @@ public final class ShutdownWait {
             }
             if (!first) {
                 finish("concurrent shutdown", millis -> finished.await(millis, TimeUnit.MILLISECONDS));
-                if (failure != null) throw new IllegalStateException("Shutdown failed", failure);
+                if (failure != null)
+                    throw new IllegalStateException("Shutdown failed", failure);
                 return;
             }
             try {
@@ -62,7 +64,8 @@ public final class ShutdownWait {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
         boolean terminated = true;
         for (Awaiter worker : workers) {
-            if (!worker.awaitTermination(remainingMillis(deadline))) terminated = false;
+            if (!worker.awaitTermination(remainingMillis(deadline)))
+                terminated = false;
         }
         return terminated;
     }
@@ -79,13 +82,15 @@ public final class ShutdownWait {
                     warned = true;
                 }
                 try {
-                    if (awaitAll(warned ? 1000 : remaining, workers)) return;
+                    if (awaitAll(warned ? 1000 : remaining, workers))
+                        return;
                 } catch (InterruptedException exception) {
                     interrupted = true;
                 }
             }
         } finally {
-            if (interrupted) Thread.currentThread().interrupt();
+            if (interrupted)
+                Thread.currentThread().interrupt();
         }
     }
 }

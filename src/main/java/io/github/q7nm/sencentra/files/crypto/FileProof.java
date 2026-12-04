@@ -10,12 +10,14 @@ public final class FileProof {
 
     private static final byte[] DOMAIN = "SENCENTRA-FILE-PROOF-V1".getBytes(StandardCharsets.US_ASCII);
 
-    private FileProof() {}
+    private FileProof() {
+    }
 
     public static byte[] create(FileManifest manifest, byte[] key, boolean acknowledgement, int index)
             throws Exception {
         if (key == null || key.length != 32 || index < -1 || index >= manifest.chunkCount()
-                || (!acknowledgement && index != -1)) throw new IllegalArgumentException("Invalid proof context");
+                || (!acknowledgement && index != -1))
+            throw new IllegalArgumentException("Invalid proof context");
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(key, "HmacSHA256"));
         return mac.doFinal(ByteBuffer.allocate(DOMAIN.length + 32 + 1 + Integer.BYTES)

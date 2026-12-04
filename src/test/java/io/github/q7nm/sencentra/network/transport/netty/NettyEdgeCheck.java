@@ -29,7 +29,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public final class NettyEdgeCheck {
     private static void check(boolean value, String message) {
-        if (!value) throw new AssertionError(message);
+        if (!value)
+            throw new AssertionError(message);
     }
 
     public static void main(String[] args) throws Exception {
@@ -62,11 +63,12 @@ public final class NettyEdgeCheck {
                     .handler(new ChannelInboundHandlerAdapter())
                     .connect(new InetSocketAddress(address, listener.getLocalPort())).sync().channel();
             try (var remote = listener.accept();
-                 var connection = new NettyPeerConnection(channel, codec, p -> {}, errors::add, true)) {
+                    var connection = new NettyPeerConnection(channel, codec, p -> {
+                    }, errors::add, true)) {
                 remote.setReceiveBufferSize(4096);
                 connection.setCloseHandler(peer -> callbacks.incrementAndGet());
                 check(NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND > NetworkLimits.INPUT_BYTES_PER_SECOND
-                                && NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND < NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND,
+                        && NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND < NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND,
                         "Authenticated/direct rate separation");
                 for (int i = 0; i < 8; i++)
                     check(connection.admitInboundFrame(1024 * 1024), "Pre-auth byte burst");
@@ -86,7 +88,7 @@ public final class NettyEdgeCheck {
                         } catch (IOException expected) {
                             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
                             check(elapsed >= NetworkLimits.WRITE_DEADLINE_MILLIS - 2000
-                                            && elapsed <= NetworkLimits.WRITE_DEADLINE_MILLIS + 5000,
+                                    && elapsed <= NetworkLimits.WRITE_DEADLINE_MILLIS + 5000,
                                     "Unexpected stalled write failure at " + elapsed + " ms: " + expected
                                             + "; network error=" + errors.peek());
                             return successful;
@@ -100,7 +102,7 @@ public final class NettyEdgeCheck {
                 check(connection.terminationFuture().awaitUninterruptibly(5000), "Stalled peer worker not stopped");
                 check(connection.isClosed() && callbacks.get() == 1, "Stalled peer close callback");
                 check(statistics.snapshot().sentFrames() == successful
-                                && statistics.snapshot().sentBytes() == (long) successful * frameBytes,
+                        && statistics.snapshot().sentBytes() == (long) successful * frameBytes,
                         "Failed frame counted as sent");
             } finally {
                 channel.close().awaitUninterruptibly(5000);
@@ -120,7 +122,8 @@ public final class NettyEdgeCheck {
         var callbacks = new AtomicInteger();
         var pending = new AtomicReference<NettyPeerConnection>();
 
-        try (var server = new NettyTransport(0, address, codec, p -> {}, errors::add, peer -> {
+        try (var server = new NettyTransport(0, address, codec, p -> {
+        }, errors::add, peer -> {
             pending.set((NettyPeerConnection) peer);
             peer.setCloseHandler(closed -> callbacks.incrementAndGet());
             entered.countDown();
@@ -132,7 +135,7 @@ public final class NettyEdgeCheck {
                 throw new IllegalStateException("Preparation interrupted", stopped);
             }
         }, 2000, endpoint -> true);
-             var remote = new Socket()) {
+                var remote = new Socket()) {
             server.start();
             remote.connect(new InetSocketAddress(address, server.getPort()), 2000);
             try {

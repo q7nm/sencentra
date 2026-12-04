@@ -29,7 +29,8 @@ public class EndToEndHandshakeService {
     private final KeyAgreementService keyAgreementService;
     private final KeyConfirmationService keyConfirmationService;
     private final PeerStorage peerStorage;
-    private volatile Runnable peerChangeHandler = () -> {};
+    private volatile Runnable peerChangeHandler = () -> {
+    };
 
     private final ConcurrentHashMap<String, E2EHandshakeState> handshakes;
     private final ConcurrentHashMap<String, PendingSession> pendingSessions;

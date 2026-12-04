@@ -9,7 +9,8 @@ public record TypingPayload(byte[] ciphertext) {
         ciphertext = ciphertext.clone();
     }
 
-    @Override public byte[] ciphertext() {
+    @Override
+    public byte[] ciphertext() {
         return ciphertext.clone();
     }
 }

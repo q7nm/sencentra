@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public final class NettyConnectionCheck {
     private static void check(boolean value, String message) {
-        if (!value) throw new AssertionError(message);
+        if (!value)
+            throw new AssertionError(message);
     }
 
     private static Packet packet(String request) {
@@ -67,7 +68,8 @@ public final class NettyConnectionCheck {
                     .connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), listener.getLocalPort()))
                     .sync().channel();
             try (var remote = listener.accept();
-                 var connection = new NettyPeerConnection(channel, codec, p -> {}, errors::add, true)) {
+                    var connection = new NettyPeerConnection(channel, codec, p -> {
+                    }, errors::add, true)) {
                 reference.set(connection);
                 remote.setSoTimeout(5000);
                 connection.setCloseHandler(peer -> {
@@ -118,7 +120,8 @@ public final class NettyConnectionCheck {
                 int readsWhileBlocked = readCount.get();
                 rawCodec.write(remote.getOutputStream(), packet("queued-during-handler"));
                 connection.setReadTimeoutMillis(200);
-                channel.eventLoop().submit(() -> {}).get(2, TimeUnit.SECONDS);
+                channel.eventLoop().submit(() -> {
+                }).get(2, TimeUnit.SECONDS);
                 Thread.sleep(500);
                 check(connection.isOpen() && errors.isEmpty(), "Application work counted as read idle");
                 check(readCount.get() == readsWhileBlocked, "Socket read while previous batch was processing");
@@ -149,7 +152,8 @@ public final class NettyConnectionCheck {
                 check("large".equals(received.poll(5, TimeUnit.SECONDS)),
                         "Frame spanning multiple manual reads was lost");
                 var adjacent = new ByteArrayOutputStream();
-                for (int i = 0; i < 32; i++) rawCodec.write(adjacent, packet("batch-" + i));
+                for (int i = 0; i < 32; i++)
+                    rawCodec.write(adjacent, packet("batch-" + i));
                 rawCodec.write(adjacent, large);
                 remote.getOutputStream().write(adjacent.toByteArray());
                 remote.getOutputStream().flush();
@@ -176,7 +180,8 @@ public final class NettyConnectionCheck {
                 try {
                     connection.send(packet("closed"));
                     throw new AssertionError("Closed connection accepted write");
-                } catch (IOException expected) {}
+                } catch (IOException expected) {
+                }
             } finally {
                 release.countDown();
                 channel.close().awaitUninterruptibly(5000);

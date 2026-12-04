@@ -21,7 +21,8 @@ public final class ProfileLock implements AutoCloseable {
 
     public static ProfileLock acquire(Path path) throws IOException {
         Path absolute = path.toAbsolutePath().normalize();
-        if (absolute.getParent() == null) throw new IOException("Invalid profile directory");
+        if (absolute.getParent() == null)
+            throw new IOException("Invalid profile directory");
         Files.createDirectories(absolute.getParent());
         Path profile = absolute.getParent().toRealPath().resolve(absolute.getFileName());
         if (Files.exists(profile, LinkOption.NOFOLLOW_LINKS)
@@ -32,7 +33,7 @@ public final class ProfileLock implements AutoCloseable {
                 LinkOption.NOFOLLOW_LINKS);
         FileChannel channel = Files.getFileStore(profile.getParent()).supportsFileAttributeView("posix")
                 ? FileChannel.open(lockPath, options,
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
                 : FileChannel.open(lockPath, options);
         try {
             FileLock lock;
@@ -41,7 +42,8 @@ public final class ProfileLock implements AutoCloseable {
             } catch (OverlappingFileLockException e) {
                 throw new IOException("Sencentra profile is already in use", e);
             }
-            if (lock == null) throw new IOException("Sencentra profile is already in use");
+            if (lock == null)
+                throw new IOException("Sencentra profile is already in use");
             return new ProfileLock(profile, channel, lock);
         } catch (IOException | RuntimeException e) {
             channel.close();
@@ -58,7 +60,8 @@ public final class ProfileLock implements AutoCloseable {
     }
 
     public void recoverInterruptedReplacement() throws IOException {
-        if (!lock.isValid()) throw new IOException("Profile lock is not held");
+        if (!lock.isValid())
+            throw new IOException("Profile lock is not held");
         Path previous = previousProfile();
         if (!Files.exists(profile, LinkOption.NOFOLLOW_LINKS)
                 && Files.exists(previous, LinkOption.NOFOLLOW_LINKS)) {
@@ -68,7 +71,8 @@ public final class ProfileLock implements AutoCloseable {
         }
     }
 
-    @Override public void close() throws IOException {
+    @Override
+    public void close() throws IOException {
         try {
             lock.release();
         } finally {

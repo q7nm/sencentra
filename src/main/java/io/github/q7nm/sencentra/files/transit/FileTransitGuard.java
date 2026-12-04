@@ -20,9 +20,14 @@ public final class FileTransitGuard {
     static final long IDLE_NANOS = TimeUnit.MINUTES.toNanos(10);
     private static final long MIB = 1024L * 1024;
 
-    private record TransferKey(String sourceId, String destinationId, String transferId) {}
-    private record Geometry(String transferId, long fileBytes, int index, int ciphertextBytes) {}
-    record Usage(long uniqueCiphertextBytes, long wireBytes, int uniqueChunks) {}
+    private record TransferKey(String sourceId, String destinationId, String transferId) {
+    }
+
+    private record Geometry(String transferId, long fileBytes, int index, int ciphertextBytes) {
+    }
+
+    record Usage(long uniqueCiphertextBytes, long wireBytes, int uniqueChunks) {
+    }
 
     private static final class Transfer {
         final long fileBytes;
@@ -69,7 +74,9 @@ public final class FileTransitGuard {
         return type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH || type == PacketType.FILE_ACK;
     }
 
-    public enum Decision { ALLOW, INVALID, POLICY, CAPACITY, RATE }
+    public enum Decision {
+        ALLOW, INVALID, POLICY, CAPACITY, RATE
+    }
 
     public boolean admit(Packet packet, String authenticatedPeerId, long maxFileBytes, int wireBytes) {
         return decide(packet, authenticatedPeerId, maxFileBytes, wireBytes) == Decision.ALLOW;
@@ -79,18 +86,22 @@ public final class FileTransitGuard {
         if (packet == null || !handles(packet.type()) || authenticatedPeerId == null
                 || !authenticatedPeerId.matches("[0-9a-f]{64}")
                 || packet.destinationId() == null || wireBytes <= 0
-                || wireBytes > NetworkLimits.MAX_FRAME_BYTES + 4) return Decision.INVALID;
+                || wireBytes > NetworkLimits.MAX_FRAME_BYTES + 4)
+            return Decision.INVALID;
 
         Geometry geometry = geometry(packet);
-        if (geometry == null) return Decision.INVALID;
+        if (geometry == null)
+            return Decision.INVALID;
         boolean ack = packet.type() == PacketType.FILE_ACK;
-        if (!ack && Math.max(1, geometry.fileBytes()) > maxFileBytes) return Decision.POLICY;
+        if (!ack && Math.max(1, geometry.fileBytes()) > maxFileBytes)
+            return Decision.POLICY;
 
         long now = clock.getAsLong();
         sweep(now);
         PeerBudget peer = peers.get(authenticatedPeerId);
         if (peer == null) {
-            if (peers.size() >= MAX_PEERS) return Decision.CAPACITY;
+            if (peers.size() >= MAX_PEERS)
+                return Decision.CAPACITY;
             peer = new PeerBudget(now);
             peers.put(authenticatedPeerId, peer);
         }
@@ -99,14 +110,20 @@ public final class FileTransitGuard {
         TransferKey key = new TransferKey(packet.sourceId(), packet.destinationId(), geometry.transferId());
         Transfer transfer = ack ? null : peer.transfers.get(key);
         if (!ack && transfer == null && (transferCount >= MAX_TRANSFERS
-                || peer.transfers.size() >= MAX_TRANSFERS_PER_PEER)) return Decision.CAPACITY;
-        if (transfer != null && transfer.fileBytes != geometry.fileBytes()) return Decision.INVALID;
+                || peer.transfers.size() >= MAX_TRANSFERS_PER_PEER))
+            return Decision.CAPACITY;
+        if (transfer != null && transfer.fileBytes != geometry.fileBytes())
+            return Decision.INVALID;
         boolean repeated = transfer != null && (geometry.index() < 0
-                ? transfer.finishSeen : transfer.chunks.get(geometry.index()));
+                ? transfer.finishSeen
+                : transfer.chunks.get(geometry.index()));
 
-        if (!peer.wire.tryConsume(wireBytes) || !wire.tryConsume(wireBytes)) return Decision.RATE;
-        if (repeated && (!peer.retries.tryConsume(wireBytes) || !retries.tryConsume(wireBytes))) return Decision.RATE;
-        if (ack) return Decision.ALLOW;
+        if (!peer.wire.tryConsume(wireBytes) || !wire.tryConsume(wireBytes))
+            return Decision.RATE;
+        if (repeated && (!peer.retries.tryConsume(wireBytes) || !retries.tryConsume(wireBytes)))
+            return Decision.RATE;
+        if (ack)
+            return Decision.ALLOW;
 
         if (transfer == null) {
             transfer = new Transfer(geometry.fileBytes(), now);
@@ -125,7 +142,8 @@ public final class FileTransitGuard {
     }
 
     private void sweep(long now) {
-        if (now - lastSweep < TimeUnit.SECONDS.toNanos(1)) return;
+        if (now - lastSweep < TimeUnit.SECONDS.toNanos(1))
+            return;
         lastSweep = now;
         var iterator = peers.values().iterator();
         while (iterator.hasNext()) {
@@ -133,16 +151,19 @@ public final class FileTransitGuard {
             int before = peer.transfers.size();
             peer.transfers.values().removeIf(t -> now - t.lastSeen >= IDLE_NANOS);
             transferCount -= before - peer.transfers.size();
-            if (peer.transfers.isEmpty() && now - peer.lastSeen >= IDLE_NANOS) iterator.remove();
+            if (peer.transfers.isEmpty() && now - peer.lastSeen >= IDLE_NANOS)
+                iterator.remove();
         }
     }
 
     synchronized Usage usage(String peerId, String sourceId, String destinationId, String transferId) {
         PeerBudget peer = peers.get(peerId);
-        if (peer == null) return null;
+        if (peer == null)
+            return null;
         Transfer transfer = peer.transfers.get(new TransferKey(sourceId, destinationId, transferId));
-        return transfer == null ? null : new Usage(transfer.uniqueCiphertextBytes,
-                transfer.wireBytes, transfer.chunks.cardinality());
+        return transfer == null ? null
+                : new Usage(transfer.uniqueCiphertextBytes,
+                        transfer.wireBytes, transfer.chunks.cardinality());
     }
 
     private static Geometry geometry(Packet packet) {
@@ -150,25 +171,30 @@ public final class FileTransitGuard {
         if (payload == null || !payload.isObject() || payload.size() != 4
                 || !payload.path("transferId").isTextual()
                 || !payload.path("fileBytes").isIntegralNumber() || !payload.path("fileBytes").canConvertToLong()
-                || !payload.path("index").isIntegralNumber() || !payload.path("index").canConvertToInt()) return null;
+                || !payload.path("index").isIntegralNumber() || !payload.path("index").canConvertToInt())
+            return null;
 
         String id = payload.path("transferId").textValue();
         long bytes = payload.path("fileBytes").longValue();
         int index = payload.path("index").intValue();
         try {
             if (id.length() != 36 || !UUID.fromString(id).toString().equals(id)
-                    || bytes < 0 || bytes > FileManifest.MAX_FILE_BYTES) return null;
+                    || bytes < 0 || bytes > FileManifest.MAX_FILE_BYTES)
+                return null;
             if (packet.type() == PacketType.FILE_CHUNK) {
                 long offset = (long) index * FileManifest.CHUNK_BYTES;
-                if (index < 0 || offset >= bytes) return null;
+                if (index < 0 || offset >= bytes)
+                    return null;
                 int expected = (int) Math.min(FileManifest.CHUNK_BYTES, bytes - offset) + FileManifest.CHUNK_OVERHEAD;
                 byte[] ciphertext = decode(payload.path("ciphertext"), expected);
-                if (ciphertext == null) return null;
+                if (ciphertext == null)
+                    return null;
                 return new Geometry(id, bytes, index, ciphertext.length);
             }
             if (index < -1 || index >= (bytes + FileManifest.CHUNK_BYTES - 1) / FileManifest.CHUNK_BYTES
                     || (packet.type() == PacketType.FILE_FINISH && index != -1)
-                    || decode(payload.path("proof"), 32) == null) return null;
+                    || decode(payload.path("proof"), 32) == null)
+                return null;
             return new Geometry(id, bytes, index, 0);
         } catch (IllegalArgumentException | IOException exception) {
             return null;
@@ -181,7 +207,8 @@ public final class FileTransitGuard {
             decoded = value.binaryValue();
         } else if (value.isTextual()) {
             String encoded = value.textValue();
-            if (encoded.length() != 4 * ((expected + 2) / 3)) return null;
+            if (encoded.length() != 4 * ((expected + 2) / 3))
+                return null;
             decoded = Base64.getDecoder().decode(encoded);
         } else {
             return null;

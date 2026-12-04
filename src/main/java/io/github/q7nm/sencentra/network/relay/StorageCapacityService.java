@@ -59,19 +59,20 @@ public final class StorageCapacityService {
 
     public CompletableFuture<StorageCapacityPayload> query(String peerId) {
         var connection = peers.getConnection(peerId).orElse(null);
-        if (connection == null) return CompletableFuture.failedFuture(
-                new IOException("Storage query requires a directly connected peer"));
+        if (connection == null)
+            return CompletableFuture.failedFuture(
+                    new IOException("Storage query requires a directly connected peer"));
 
         String id = UUID.randomUUID().toString();
         var result = new CompletableFuture<StorageCapacityPayload>();
         var request = new Pending(peerId, result);
         synchronized (pending) {
-            if (pending.size() >= 128) return CompletableFuture.failedFuture(
-                    new IOException("Too many pending storage queries"));
+            if (pending.size() >= 128)
+                return CompletableFuture.failedFuture(
+                        new IOException("Too many pending storage queries"));
             pending.put(id, request);
         }
-        result.orTimeout(5, TimeUnit.SECONDS).whenComplete((value, error) ->
-                pending.remove(id, request));
+        result.orTimeout(5, TimeUnit.SECONDS).whenComplete((value, error) -> pending.remove(id, request));
         try {
             connection.send(new Packet(PacketType.STORAGE_QUERY, identity.nodeId(), peerId,
                     id, 0, List.of(), 0, null));
@@ -119,7 +120,8 @@ public final class StorageCapacityService {
         }
 
         Pending request = pending.get(packet.requestId());
-        if (request == null || !request.peerId().equals(peerId)) return;
+        if (request == null || !request.peerId().equals(peerId))
+            return;
         var response = JsonDecoding.tree(mapper, packet.payload(), StorageCapacityPayload.class);
         Signature verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(peerKey);

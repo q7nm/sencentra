@@ -48,7 +48,8 @@ public final class NettyPeerConnection implements PeerConnection {
             NetworkLimits.AUTH_INPUT_BYTE_BURST, NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND);
     private volatile boolean authenticated;
     private volatile Consumer<Packet> packetHandler;
-    private volatile Consumer<PeerConnection> closeHandler = connection -> {};
+    private volatile Consumer<PeerConnection> closeHandler = connection -> {
+    };
 
     public NettyPeerConnection(SocketChannel channel, FrameCodec codec,
             Consumer<Packet> packetHandler, Consumer<Throwable> errorHandler, boolean outbound) {
@@ -61,8 +62,10 @@ public final class NettyPeerConnection implements PeerConnection {
             throw new IllegalArgumentException("Expected active channel with manual reads");
         worker = new DefaultEventExecutor(new DefaultThreadFactory("sencentra-netty-peer", true));
         try {
-            if (channel.eventLoop().inEventLoop()) configurePipeline();
-            else channel.eventLoop().submit(this::configurePipeline).syncUninterruptibly();
+            if (channel.eventLoop().inEventLoop())
+                configurePipeline();
+            else
+                channel.eventLoop().submit(this::configurePipeline).syncUninterruptibly();
         } catch (RuntimeException failure) {
             channel.close();
             worker.shutdownGracefully(0, 5, TimeUnit.SECONDS);
@@ -71,7 +74,8 @@ public final class NettyPeerConnection implements PeerConnection {
     }
 
     private void configurePipeline() {
-        if (!channel.isActive()) throw new IllegalStateException("Connection closed during setup");
+        if (!channel.isActive())
+            throw new IllegalStateException("Connection closed during setup");
         var allocator = new FixedRecvByteBufAllocator(64 * 1024);
         allocator.maxMessagesPerRead(1);
         channel.config().setRecvByteBufAllocator(allocator);
@@ -89,32 +93,56 @@ public final class NettyPeerConnection implements PeerConnection {
         return worker.terminationFuture();
     }
 
-    @Override public boolean isOutbound() { return outbound; }
-    @Override public InetAddress remoteIpAddress() { return remoteAddress().getAddress(); }
-    @Override public InetSocketAddress remoteAddress() { return channel.remoteAddress(); }
-    @Override public void enableKeepAlive() { channel.config().setKeepAlive(true); }
+    @Override
+    public boolean isOutbound() {
+        return outbound;
+    }
+
+    @Override
+    public InetAddress remoteIpAddress() {
+        return remoteAddress().getAddress();
+    }
+
+    @Override
+    public InetSocketAddress remoteAddress() {
+        return channel.remoteAddress();
+    }
+
+    @Override
+    public void enableKeepAlive() {
+        channel.config().setKeepAlive(true);
+    }
 
     @Override
     public void setReadTimeoutMillis(int timeoutMillis) {
-        if (timeoutMillis < 0) throw new IllegalArgumentException("Invalid read timeout");
+        if (timeoutMillis < 0)
+            throw new IllegalArgumentException("Invalid read timeout");
         Runnable update = () -> {
             if (isOpen() && channel.pipeline().context(READ_TIMEOUT) != null)
                 channel.pipeline().replace(READ_TIMEOUT, READ_TIMEOUT,
                         new ApplicationReadTimeout(timeoutMillis));
         };
-        if (channel.eventLoop().inEventLoop()) update.run();
-        else channel.eventLoop().execute(update);
+        if (channel.eventLoop().inEventLoop())
+            update.run();
+        else
+            channel.eventLoop().execute(update);
     }
 
-    @Override public void setPacketHandler(Consumer<Packet> handler) {
+    @Override
+    public void setPacketHandler(Consumer<Packet> handler) {
         packetHandler = Objects.requireNonNull(handler);
     }
 
-    @Override public void setCloseHandler(Consumer<PeerConnection> handler) {
-        closeHandler = handler == null ? connection -> {} : handler;
+    @Override
+    public void setCloseHandler(Consumer<PeerConnection> handler) {
+        closeHandler = handler == null ? connection -> {
+        } : handler;
     }
 
-    @Override public void markAuthenticated() { authenticated = true; }
+    @Override
+    public void markAuthenticated() {
+        authenticated = true;
+    }
 
     boolean admitInboundFrame(int length) {
         return inboundFrames.tryConsume(1)
@@ -123,14 +151,18 @@ public final class NettyPeerConnection implements PeerConnection {
 
     @Override
     public void start() {
-        if (!isOpen()) throw new IllegalStateException("Connection is closed");
-        if (!started.compareAndSet(false, true)) throw new IllegalStateException("Connection already started");
+        if (!isOpen())
+            throw new IllegalStateException("Connection is closed");
+        if (!started.compareAndSet(false, true))
+            throw new IllegalStateException("Connection already started");
         channel.eventLoop().execute(() -> {
-            if (isOpen()) channel.read();
+            if (isOpen())
+                channel.read();
         });
     }
 
-    @Override public int send(Packet packet) throws IOException {
+    @Override
+    public int send(Packet packet) throws IOException {
         return send(packet, length -> true);
     }
 
@@ -139,16 +171,20 @@ public final class NettyPeerConnection implements PeerConnection {
         if (channel.eventLoop().inEventLoop())
             throw new IOException("Synchronous send on network event loop");
         synchronized (sendLock) {
-            if (!isOpen()) throw new IOException("Connection is closed");
+            if (!isOpen())
+                throw new IOException("Connection is closed");
             byte[] data = codec.encodePayload(packet);
             int length = data.length + FrameCodec.HEADER_SIZE;
-            if (!admitFrame.test(length)) return 0;
-            if (!isOpen()) throw new IOException("Connection is closed");
+            if (!admitFrame.test(length))
+                return 0;
+            if (!isOpen())
+                throw new IOException("Connection is closed");
             var write = channel.writeAndFlush(Unpooled.wrappedBuffer(data), channel.newPromise());
             try {
                 if (!write.await(NetworkLimits.WRITE_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
                     throw new SocketTimeoutException("Frame write deadline exceeded");
-                if (!write.isSuccess()) throw new IOException("Frame write failed", write.cause());
+                if (!write.isSuccess())
+                    throw new IOException("Frame write failed", write.cause());
                 codec.recordSent(data.length);
                 return length;
             } catch (InterruptedException interrupted) {
@@ -162,12 +198,20 @@ public final class NettyPeerConnection implements PeerConnection {
         }
     }
 
-    @Override public boolean isOpen() { return !closing.get() && channel.isActive(); }
-    @Override public boolean isClosed() { return closing.get() || !channel.isOpen(); }
+    @Override
+    public boolean isOpen() {
+        return !closing.get() && channel.isActive();
+    }
+
+    @Override
+    public boolean isClosed() {
+        return closing.get() || !channel.isOpen();
+    }
 
     @Override
     public void close() {
-        if (closing.compareAndSet(false, true)) channel.close();
+        if (closing.compareAndSet(false, true))
+            channel.close();
     }
 
     private void notifyClosed() {
@@ -190,8 +234,10 @@ public final class NettyPeerConnection implements PeerConnection {
 
         @Override
         protected void readTimedOut(ChannelHandlerContext ctx) throws Exception {
-            if (processing) resetReadTimeout();
-            else super.readTimedOut(ctx);
+            if (processing)
+                resetReadTimeout();
+            else
+                super.readTimedOut(ctx);
         }
     }
 
@@ -200,7 +246,8 @@ public final class NettyPeerConnection implements PeerConnection {
 
         @Override
         protected void channelRead0(ChannelHandlerContext ctx, byte[] payload) {
-            if (started.get() && !closing.get()) batch.add(payload);
+            if (started.get() && !closing.get())
+                batch.add(payload);
         }
 
         @Override
@@ -217,24 +264,28 @@ public final class NettyPeerConnection implements PeerConnection {
         private void process(List<byte[]> received) {
             try {
                 for (byte[] payload : received) {
-                    if (closing.get()) break;
+                    if (closing.get())
+                        break;
                     packetHandler.accept(codec.decodePayload(payload));
                 }
             } catch (Throwable failure) {
                 try {
-                    if (!closing.get()) errorHandler.accept(failure);
+                    if (!closing.get())
+                        errorHandler.accept(failure);
                 } finally {
                     close();
                 }
             } finally {
-                if (isOpen()) channel.eventLoop().execute(() -> {
-                    processing = false;
-                    if (isOpen()) {
-                        var timeout = (ReadTimeoutHandler) channel.pipeline().get(READ_TIMEOUT);
-                        if (timeout != null) timeout.resetReadTimeout();
-                        channel.read();
-                    }
-                });
+                if (isOpen())
+                    channel.eventLoop().execute(() -> {
+                        processing = false;
+                        if (isOpen()) {
+                            var timeout = (ReadTimeoutHandler) channel.pipeline().get(READ_TIMEOUT);
+                            if (timeout != null)
+                                timeout.resetReadTimeout();
+                            channel.read();
+                        }
+                    });
             }
         }
 

@@ -25,9 +25,11 @@ public final class FileShardPlanner {
         }
     }
 
-    public record Plan(String relayId, FileShardHeader.Range range, long retentionMillis, boolean replica) {}
+    public record Plan(String relayId, FileShardHeader.Range range, long retentionMillis, boolean replica) {
+    }
 
-    private FileShardPlanner() {}
+    private FileShardPlanner() {
+    }
 
     public static Optional<Plan> choose(FileManifest manifest, BitSet confirmed,
             List<FileShardPlacementStorage.Placement> placements, List<Candidate> candidates, long now) {
@@ -36,7 +38,8 @@ public final class FileShardPlanner {
         int chunks = manifest.chunkCount();
         if (confirmed.length() > chunks || candidates.size() > MAX_CANDIDATES || now <= 0)
             throw new IllegalArgumentException("Invalid planning context");
-        if (chunks == 0 || confirmed.cardinality() == chunks) return Optional.empty();
+        if (chunks == 0 || confirmed.cardinality() == chunks)
+            return Optional.empty();
         int[] occupied = new int[chunks], stored = new int[chunks];
         var byRelay = new HashMap<String, BitSet>();
         var allocated = new HashMap<String, Long>();
@@ -45,26 +48,34 @@ public final class FileShardPlanner {
             if (!manifest.transferId().equals(h.transferId()) || !manifest.sourceId().equals(h.sourceId())
                     || !manifest.destinationId().equals(h.destinationId()) || h.range().fileBytes() != manifest.size())
                 throw new IllegalArgumentException("Foreign placement");
-            if (placement.retryAfter() <= now) continue;
+            if (placement.retryAfter() <= now)
+                continue;
             byRelay.computeIfAbsent(h.relayId(), ignored -> new BitSet(chunks))
                     .set(h.range().firstChunk(), h.range().endExclusive());
-            allocated.merge(h.relayId(), h.range().objectBytes(), (left, right) -> Objects.requireNonNull(left) + Objects.requireNonNull(right));
+            allocated.merge(h.relayId(), h.range().objectBytes(),
+                    (left, right) -> Objects.requireNonNull(left) + Objects.requireNonNull(right));
             for (int i = h.range().firstChunk(); i < h.range().endExclusive(); i++) {
                 occupied[i]++;
-                if (placement.state() == FileShardPlacementStorage.State.STORED && h.expiresAt() > now) stored[i]++;
+                if (placement.state() == FileShardPlacementStorage.State.STORED && h.expiresAt() > now)
+                    stored[i]++;
             }
         }
 
         boolean primaryComplete = true;
         for (int i = 0; i < chunks; i++) {
-            if (!confirmed.get(i) && stored[i] == 0) { primaryComplete = false; break; }
+            if (!confirmed.get(i) && stored[i] == 0) {
+                primaryComplete = false;
+                break;
+            }
         }
         int target = primaryComplete ? 1 : 0;
         var seen = new HashSet<String>();
         var ranked = new ArrayList<Candidate>();
         for (var candidate : candidates) {
-            if (!seen.add(candidate.relayId())) throw new IllegalArgumentException("Duplicate relay candidate");
-            if (!candidate.relayId().equals(manifest.sourceId()) && !candidate.relayId().equals(manifest.destinationId())
+            if (!seen.add(candidate.relayId()))
+                throw new IllegalArgumentException("Duplicate relay candidate");
+            if (!candidate.relayId().equals(manifest.sourceId())
+                    && !candidate.relayId().equals(manifest.destinationId())
                     && candidate.capacity().availableSlots() > 0
                     && candidate.capacity().maxRetentionMillis() >= MIN_RETENTION + LEASE_MARGIN)
                 ranked.add(candidate);
@@ -74,19 +85,24 @@ public final class FileShardPlanner {
                 .thenComparing(nonnullValue -> Objects.requireNonNull(nonnullValue).relayId()));
 
         for (int first = 0; first < chunks; first++) {
-            if (confirmed.get(first) || occupied[first] != target) continue;
+            if (confirmed.get(first) || occupied[first] != target)
+                continue;
             for (var candidate : ranked) {
                 int count = 0;
                 BitSet onRelay = byRelay.get(candidate.relayId());
                 for (int i = first; i < chunks && count < FileShardHeader.MAX_CHUNKS; i++) {
-                    if (confirmed.get(i) || occupied[i] != target || (onRelay != null && onRelay.get(i))) break;
+                    if (confirmed.get(i) || occupied[i] != target || (onRelay != null && onRelay.get(i)))
+                        break;
                     var range = new FileShardHeader.Range(manifest.size(), first, count + 1);
-                    if (range.objectBytes() > candidate.capacity().availableFileBytes()) break;
+                    if (range.objectBytes() > candidate.capacity().availableFileBytes())
+                        break;
                     count++;
                 }
-                if (count > 0) return Optional.<Plan>of(new Plan(candidate.relayId(),
-                        new FileShardHeader.Range(manifest.size(), first, count),
-                        Math.min(FileShardHeader.DEFAULT_RETENTION, candidate.capacity().maxRetentionMillis()), primaryComplete));
+                if (count > 0)
+                    return Optional.<Plan>of(new Plan(candidate.relayId(),
+                            new FileShardHeader.Range(manifest.size(), first, count),
+                            Math.min(FileShardHeader.DEFAULT_RETENTION, candidate.capacity().maxRetentionMillis()),
+                            primaryComplete));
             }
         }
         return Optional.empty();

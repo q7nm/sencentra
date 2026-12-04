@@ -15,12 +15,14 @@ public final class RouteQuality {
 
     public static double score(Route route, RouteMetrics metrics, long now) {
         double base = HOP_COST * route.hopCount();
-        if (metrics == null) return base + UNKNOWN_RTT;
+        if (metrics == null)
+            return base + UNKNOWN_RTT;
 
         long age = Math.max(0, now - metrics.lastMeasuredAt());
         double weight = Math.max(0, 1.0 - (double) age / METRICS_LIFETIME_MILLIS);
         double rtt = Double.isFinite(metrics.smoothedRttMillis())
-                ? metrics.smoothedRttMillis() : UNKNOWN_RTT;
+                ? metrics.smoothedRttMillis()
+                : UNKNOWN_RTT;
         double failure = FAILURE_COST * metrics.recentFailureRate()
                 + CONSECUTIVE_FAILURE_COST * Math.min(3, metrics.consecutiveFailures());
 

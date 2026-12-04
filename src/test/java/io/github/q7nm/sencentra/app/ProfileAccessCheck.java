@@ -14,7 +14,8 @@ import java.util.Arrays;
 
 public final class ProfileAccessCheck {
     private static void check(boolean value, String message) {
-        if (!value) throw new AssertionError(message);
+        if (!value)
+            throw new AssertionError(message);
     }
 
     private static char[] password() {
@@ -34,7 +35,8 @@ public final class ProfileAccessCheck {
         try {
             operation.run();
         } catch (Exception failure) {
-            if (!type.isInstance(failure)) throw failure;
+            if (!type.isInstance(failure))
+                throw failure;
             return;
         }
         throw new AssertionError("Expected " + type.getSimpleName());
@@ -70,20 +72,20 @@ public final class ProfileAccessCheck {
             var database = new DatabaseManager();
             new SettingsStorage(database).saveSetting("lan_discovery_enabled", "false");
             char[] wrong = "sencentra-wrong-test-password".toCharArray();
-            reject(GeneralSecurityException.class, () ->
-                    profile.createRuntime(wrong, null, true, port, "127.0.0.1", "127.0.0.1"));
+            reject(GeneralSecurityException.class,
+                    () -> profile.createRuntime(wrong, null, true, port, "127.0.0.1", "127.0.0.1"));
             check(cleared(wrong), "Rejected password not cleared");
 
             running = profile.createRuntime(password(), null, true, port, "127.0.0.1", "127.0.0.1");
             check(running.getNodeId().equals(nodeId), "Identity changed after retry");
             char[] repeated = password();
-            reject(IllegalStateException.class, () ->
-                    profile.createRuntime(repeated, null, true, port, "127.0.0.1", "127.0.0.1"));
+            reject(IllegalStateException.class,
+                    () -> profile.createRuntime(repeated, null, true, port, "127.0.0.1", "127.0.0.1"));
             check(cleared(repeated), "Duplicate runtime password not cleared");
             profile.startRuntime();
             check(running.isRunning(), "Runtime did not start after retry");
-            reject(IllegalStateException.class, () ->
-                    profile.restore(expected.resolve("unused"), null, null, null, false));
+            reject(IllegalStateException.class,
+                    () -> profile.restore(expected.resolve("unused"), null, null, null, false));
         }
         check(!running.isRunning(), "Profile close did not stop runtime");
         try (ProfileAccess reopened = ProfileAccess.open()) {

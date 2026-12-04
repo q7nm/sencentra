@@ -57,9 +57,9 @@ public class PeerStorage {
             throws SQLException {
         try (var connection = databaseManager.getConnection();
                 var statement = connection.prepareStatement("""
-                    INSERT INTO peers (node_id, public_key, first_seen, last_seen)
-                    VALUES (?, ?, ?, ?) ON CONFLICT(node_id) DO NOTHING
-                    """)) {
+                        INSERT INTO peers (node_id, public_key, first_seen, last_seen)
+                        VALUES (?, ?, ?, ?) ON CONFLICT(node_id) DO NOTHING
+                        """)) {
             long now = System.currentTimeMillis();
             statement.setString(1, nodeId);
             statement.setBytes(2, publicKey);
@@ -96,56 +96,62 @@ public class PeerStorage {
 
     public List<DirectoryEntry> directoryPage(String localId, boolean saved,
             String query, int limit, int offset) throws SQLException {
-        if (limit<1 || limit>500 || offset<0)
+        if (limit < 1 || limit > 500 || offset < 0)
             throw new IllegalArgumentException("Invalid directory page");
-        return readDirectory(localId,saved,query,limit,offset);
+        return readDirectory(localId, saved, query, limit, offset);
     }
 
-    public List<DirectoryEntry> contactsPrefix(String localId,String query,int limit) throws SQLException {
-        if(limit<1)throw new IllegalArgumentException("Invalid directory limit");
-        return readDirectory(localId,true,query,limit,0);
+    public List<DirectoryEntry> contactsPrefix(String localId, String query, int limit) throws SQLException {
+        if (limit < 1)
+            throw new IllegalArgumentException("Invalid directory limit");
+        return readDirectory(localId, true, query, limit, 0);
     }
 
-    public List<DirectoryEntry> discoveredPrefix(String localId,String query,int limit) throws SQLException {
-        if(limit<1)throw new IllegalArgumentException("Invalid directory limit");
-        return readDirectory(localId,false,query,limit,0);
+    public List<DirectoryEntry> discoveredPrefix(String localId, String query, int limit) throws SQLException {
+        if (limit < 1)
+            throw new IllegalArgumentException("Invalid directory limit");
+        return readDirectory(localId, false, query, limit, 0);
     }
 
-    private List<DirectoryEntry> readDirectory(String localId,boolean saved,
-            String query,int limit,int offset) throws SQLException {
-        if(query!=null&&query.length()>256)throw new IllegalArgumentException("Invalid directory query");
-        String term=query==null?"":query.strip().toLowerCase(Locale.ROOT);
-        String source=saved
+    private List<DirectoryEntry> readDirectory(String localId, boolean saved,
+            String query, int limit, int offset) throws SQLException {
+        if (query != null && query.length() > 256)
+            throw new IllegalArgumentException("Invalid directory query");
+        String term = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
+        String source = saved
                 ? "contacts c LEFT JOIN peers p ON p.node_id=c.node_id"
                 : "peers p LEFT JOIN contacts c ON c.node_id=p.node_id";
-        String id=saved?"c.node_id":"p.node_id";
-        String sql="SELECT "+id+" AS id,p.display_name,c.nickname,c.node_id IS NOT NULL AS saved,"
-                +"p.node_id IS NOT NULL AS discovered,c.manual_host,c.manual_port FROM "+source
-                +" WHERE "+id+"<>? "+(saved?"":"AND c.node_id IS NULL ")
-                +"AND (?='' OR instr(sencentra_fold("+id+"),?)>0 OR instr(sencentra_fold(p.display_name),?)>0"
-                +" OR instr(sencentra_fold(c.nickname),?)>0)"
-                +" ORDER BY sencentra_fold(COALESCE(NULLIF(trim(c.nickname),''),NULLIF(trim(p.display_name),''),"+id+")),"
-                +id+" LIMIT ? OFFSET ?";
-        var entries=new ArrayList<DirectoryEntry>();
-        try(var connection=databaseManager.getConnection()) {
-            Function.create(connection,"sencentra_fold",new Function() {
-                @Override protected void xFunc() throws SQLException {
-                    String value=value_text(0);
-                    result(value==null?"":value.toLowerCase(Locale.ROOT));
+        String id = saved ? "c.node_id" : "p.node_id";
+        String sql = "SELECT " + id + " AS id,p.display_name,c.nickname,c.node_id IS NOT NULL AS saved,"
+                + "p.node_id IS NOT NULL AS discovered,c.manual_host,c.manual_port FROM " + source
+                + " WHERE " + id + "<>? " + (saved ? "" : "AND c.node_id IS NULL ")
+                + "AND (?='' OR instr(sencentra_fold(" + id + "),?)>0 OR instr(sencentra_fold(p.display_name),?)>0"
+                + " OR instr(sencentra_fold(c.nickname),?)>0)"
+                + " ORDER BY sencentra_fold(COALESCE(NULLIF(trim(c.nickname),''),NULLIF(trim(p.display_name),'')," + id
+                + ")),"
+                + id + " LIMIT ? OFFSET ?";
+        var entries = new ArrayList<DirectoryEntry>();
+        try (var connection = databaseManager.getConnection()) {
+            Function.create(connection, "sencentra_fold", new Function() {
+                @Override
+                protected void xFunc() throws SQLException {
+                    String value = value_text(0);
+                    result(value == null ? "" : value.toLowerCase(Locale.ROOT));
                 }
             });
-            try(var statement=connection.prepareStatement(sql)) {
-                statement.setString(1,localId);
-                for(int i=2;i<=5;i++) statement.setString(i,term);
-                statement.setInt(6,limit);
-                statement.setInt(7,offset);
-                try(var rows=statement.executeQuery()) {
-                    while(rows.next()) {
-                        int port=rows.getInt(7);
-                        Integer manualPort=rows.wasNull()?null:port;
-                        entries.add(new DirectoryEntry(rows.getString(1),rows.getString(2),
-                                rows.getString(3),rows.getBoolean(4),rows.getBoolean(5),false,
-                                rows.getString(6),manualPort));
+            try (var statement = connection.prepareStatement(sql)) {
+                statement.setString(1, localId);
+                for (int i = 2; i <= 5; i++)
+                    statement.setString(i, term);
+                statement.setInt(6, limit);
+                statement.setInt(7, offset);
+                try (var rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        int port = rows.getInt(7);
+                        Integer manualPort = rows.wasNull() ? null : port;
+                        entries.add(new DirectoryEntry(rows.getString(1), rows.getString(2),
+                                rows.getString(3), rows.getBoolean(4), rows.getBoolean(5), false,
+                                rows.getString(6), manualPort));
                     }
                 }
             }
@@ -301,7 +307,8 @@ public class PeerStorage {
         return addresses;
     }
 
-    public record AnnouncedAddress(PeerInfo peer, PeerAddress address) {}
+    public record AnnouncedAddress(PeerInfo peer, PeerAddress address) {
+    }
 
     public List<AnnouncedAddress> findAnnouncedAddresses(String localId) throws SQLException {
         String sql = """
@@ -324,7 +331,8 @@ public class PeerStorage {
             query.setLong(2, System.currentTimeMillis() - PeerAddress.ADDRESS_TTL_MILLIS);
             query.setInt(3, NetworkLimits.MAX_ADDRESSES_PER_PEER);
             try (var rows = query.executeQuery()) {
-                while (rows.next()) addresses.add(new AnnouncedAddress(mapPeer(rows), mapAddress(rows)));
+                while (rows.next())
+                    addresses.add(new AnnouncedAddress(mapPeer(rows), mapAddress(rows)));
             }
         }
         return addresses;

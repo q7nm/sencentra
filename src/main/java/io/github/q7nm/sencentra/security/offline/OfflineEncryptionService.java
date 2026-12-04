@@ -38,9 +38,20 @@ public final class OfflineEncryptionService {
             signature = copy(signature, 64, 64);
         }
 
-        @Override public byte[] identityKey() { return identityKey.clone(); }
-        @Override public byte[] encryptionKey() { return encryptionKey.clone(); }
-        @Override public byte[] signature() { return signature.clone(); }
+        @Override
+        public byte[] identityKey() {
+            return identityKey.clone();
+        }
+
+        @Override
+        public byte[] encryptionKey() {
+            return encryptionKey.clone();
+        }
+
+        @Override
+        public byte[] signature() {
+            return signature.clone();
+        }
     }
 
     public record Envelope(String messageId, String sourceId, String destinationId,
@@ -60,11 +71,30 @@ public final class OfflineEncryptionService {
             signature = copy(signature, 64, 64);
         }
 
-        @Override public byte[] senderIdentityKey() { return senderIdentityKey.clone(); }
-        @Override public byte[] recipientKeyId() { return recipientKeyId.clone(); }
-        @Override public byte[] encapsulation() { return encapsulation.clone(); }
-        @Override public byte[] ciphertext() { return ciphertext.clone(); }
-        @Override public byte[] signature() { return signature.clone(); }
+        @Override
+        public byte[] senderIdentityKey() {
+            return senderIdentityKey.clone();
+        }
+
+        @Override
+        public byte[] recipientKeyId() {
+            return recipientKeyId.clone();
+        }
+
+        @Override
+        public byte[] encapsulation() {
+            return encapsulation.clone();
+        }
+
+        @Override
+        public byte[] ciphertext() {
+            return ciphertext.clone();
+        }
+
+        @Override
+        public byte[] signature() {
+            return signature.clone();
+        }
     }
 
     private final NodeIdentity identity;

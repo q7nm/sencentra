@@ -23,7 +23,8 @@ import java.util.function.IntPredicate;
 
 public final class NettyFrameCheck {
     private static void check(boolean value, String message) {
-        if (!value) throw new AssertionError(message);
+        if (!value)
+            throw new AssertionError(message);
     }
 
     private static void expectFailure(Runnable action, Class<? extends Throwable> type) {
@@ -31,7 +32,8 @@ public final class NettyFrameCheck {
             action.run();
         } catch (Exception exception) {
             for (Throwable cause = exception; cause != null; cause = cause.getCause())
-                if (type.isInstance(cause)) return;
+                if (type.isInstance(cause))
+                    return;
             throw new AssertionError("Unexpected frame failure", exception);
         }
         throw new AssertionError("Expected failure: " + type.getSimpleName());
@@ -88,7 +90,7 @@ public final class NettyFrameCheck {
         }, 1000));
         try {
             for (int i = 0; i < wire.length - 1; i++) {
-                check(!channel.writeInbound(Unpooled.wrappedBuffer(new byte[]{wire[i]})),
+                check(!channel.writeInbound(Unpooled.wrappedBuffer(new byte[] { wire[i] })),
                         "Partial frame emitted");
                 check(admissions.get() == (i >= 3 ? 1 : 0), "Admission not at header");
             }
@@ -108,10 +110,16 @@ public final class NettyFrameCheck {
             channel.finishAndReleaseAll();
         }
 
-        rejectHeader(0, n -> { throw new AssertionError("Invalid length admitted"); });
-        rejectHeader(-1, n -> { throw new AssertionError("Negative length admitted"); });
+        rejectHeader(0, n -> {
+            throw new AssertionError("Invalid length admitted");
+        });
+        rejectHeader(-1, n -> {
+            throw new AssertionError("Negative length admitted");
+        });
         rejectHeader(NetworkLimits.MAX_FRAME_BYTES + 1,
-                n -> { throw new AssertionError("Oversize length admitted"); });
+                n -> {
+                    throw new AssertionError("Oversize length admitted");
+                });
         rejectHeader(64, n -> false);
 
         var slow = new EmbeddedChannel(new NettyFrameDecoder(codec, n -> true, 1000));
@@ -147,7 +155,7 @@ public final class NettyFrameCheck {
 
         var invalid = new EmbeddedChannel(new NettyFrameDecoder(codec, n -> true, 1000));
         try {
-            check(invalid.writeInbound(Unpooled.buffer(8).writeInt(4).writeBytes(new byte[]{'n','u','l','l'})),
+            check(invalid.writeInbound(Unpooled.buffer(8).writeInt(4).writeBytes(new byte[] { 'n', 'u', 'l', 'l' })),
                     "Raw frame missing");
             try {
                 codec.decodePayload(invalid.readInbound());

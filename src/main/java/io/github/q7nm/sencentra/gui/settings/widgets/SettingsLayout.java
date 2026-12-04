@@ -19,12 +19,15 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
 public final class SettingsLayout {
     private static CssProvider styles;
-    private SettingsLayout() {}
 
-    public static NavigationSplitView create(Window window,Box navigation,Box body,Box outer,ScrolledWindow contentScroll) {
+    private SettingsLayout() {
+    }
+
+    public static NavigationSplitView create(Window window, Box navigation, Box body, Box outer,
+            ScrolledWindow contentScroll) {
         FormFields.install(window);
         installStyle(window);
-        var split=new NavigationSplitView();
+        var split = new NavigationSplitView();
         split.addCssClass("sencentra-settings");
         split.setMinSidebarWidth(228);
         split.setMaxSidebarWidth(300);
@@ -33,47 +36,47 @@ public final class SettingsLayout {
         navigation.setMarginBottom(12);
         navigation.setMarginStart(10);
         navigation.setMarginEnd(10);
-        var navScroll=scroll(navigation);
-        navScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+        var navScroll = scroll(navigation);
+        navScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
         navScroll.setMinContentWidth(228);
 
-        var sidebarToolbar=new ToolbarView();
+        var sidebarToolbar = new ToolbarView();
         sidebarToolbar.addTopBar(new HeaderBar());
         sidebarToolbar.setContent(navScroll);
-        split.setSidebar(new NavigationPage(sidebarToolbar,"Settings"));
+        split.setSidebar(new NavigationPage(sidebarToolbar, "Settings"));
 
-        configurePage(body,contentScroll);
-        var contentToolbar=new ToolbarView();
-        var header=new HeaderBar();
-        var progress=new Spinner();
+        configurePage(body, contentScroll);
+        var contentToolbar = new ToolbarView();
+        var header = new HeaderBar();
+        var progress = new Spinner();
         header.packStart(progress);
         contentToolbar.addTopBar(header);
         contentToolbar.setContent(outer);
-        var contentPage=new NavigationPage(contentToolbar,"Settings");
+        var contentPage = new NavigationPage(contentToolbar, "Settings");
         split.setContent(contentPage);
-        navigation.onNotify("sensitive",ignored->{
-            boolean ready=navigation.getSensitive();
+        navigation.onNotify("sensitive", ignored -> {
+            boolean ready = navigation.getSensitive();
             contentPage.setCanPop(ready);
             progress.setSpinning(!ready);
         });
 
-        var narrow=new Breakpoint(BreakpointCondition.parse("max-width: 760sp"));
-        narrow.onApply(()->split.setCollapsed(true));
-        narrow.onUnapply(()->split.setCollapsed(false));
+        var narrow = new Breakpoint(BreakpointCondition.parse("max-width: 760sp"));
+        narrow.onApply(() -> split.setCollapsed(true));
+        narrow.onUnapply(() -> split.setCollapsed(false));
         window.addBreakpoint(narrow);
-        window.setSizeRequest(480,440);
+        window.setSizeRequest(480, 440);
         return split;
     }
 
-    public static void configurePage(Box body,ScrolledWindow contentScroll){
-        contentScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+    public static void configurePage(Box body, ScrolledWindow contentScroll) {
+        contentScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
         contentScroll.setMinContentWidth(480);
         contentScroll.setHexpand(true);
         body.setMarginTop(24);
         body.setMarginBottom(24);
         body.setMarginStart(24);
         body.setMarginEnd(30);
-        body.setSizeRequest(420,-1);
+        body.setSizeRequest(420, -1);
         body.setHalign(Align.FILL);
         body.setHexpand(true);
         body.addCssClass("sencentra-settings-page");
@@ -81,8 +84,9 @@ public final class SettingsLayout {
     }
 
     private static void installStyle(Window window) {
-        if(styles!=null)return;
-        styles=new CssProvider();
+        if (styles != null)
+            return;
+        styles = new CssProvider();
         styles.loadFromString("""
                 .sencentra-settings .sencentra-settings-nav {
                     border: none;
@@ -122,6 +126,6 @@ public final class SettingsLayout {
                     background-color: #d34b4b;
                 }
                 """);
-        Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
+        Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
     }
 }

@@ -31,13 +31,13 @@ public final class ContactService {
     }
 
     public void addContact(String nodeId, String nickname) throws SQLException {
-        addContact(nodeId,nickname,null,null);
+        addContact(nodeId, nickname, null, null);
     }
 
-    public void addContact(String nodeId,String nickname,String host,Integer port) throws SQLException {
+    public void addContact(String nodeId, String nickname, String host, Integer port) throws SQLException {
         validateId(nodeId);
-        String address=validatedHost(host,port);
-        contacts.add(nodeId,normalizeName(nickname),address,port);
+        String address = validatedHost(host, port);
+        contacts.add(nodeId, normalizeName(nickname), address, port);
         notifyChanged();
     }
 
@@ -61,11 +61,11 @@ public final class ContactService {
 
     public void setManualAddress(String nodeId, String host, Integer port) throws SQLException {
         validateId(nodeId);
-        contacts.setAddress(nodeId,validatedHost(host,port),port);
+        contacts.setAddress(nodeId, validatedHost(host, port), port);
         notifyChanged();
     }
 
-    private static String validatedHost(String host,Integer port) {
+    private static String validatedHost(String host, Integer port) {
         if (host != null) {
             host = host.strip();
             if (host.isEmpty() || host.length() > 255
@@ -86,29 +86,31 @@ public final class ContactService {
     }
 
     public List<DirectoryEntry> getContacts(String query, int limit, int offset) throws SQLException {
-        return directoryPage(true,query,limit,offset);
+        return directoryPage(true, query, limit, offset);
     }
 
     public List<DirectoryEntry> searchDiscovered(String query, int limit, int offset) throws SQLException {
-        return directoryPage(false,query,limit,offset);
+        return directoryPage(false, query, limit, offset);
     }
 
-    public List<DirectoryEntry> contactsPrefix(String query,int limit) throws SQLException {
-        return withConnectionState(peers.contactsPrefix(localNodeId,query,limit));
+    public List<DirectoryEntry> contactsPrefix(String query, int limit) throws SQLException {
+        return withConnectionState(peers.contactsPrefix(localNodeId, query, limit));
     }
 
-    public List<DirectoryEntry> discoveredPrefix(String query,int limit) throws SQLException {
-        return withConnectionState(peers.discoveredPrefix(localNodeId,query,limit));
+    public List<DirectoryEntry> discoveredPrefix(String query, int limit) throws SQLException {
+        return withConnectionState(peers.discoveredPrefix(localNodeId, query, limit));
     }
 
-    private List<DirectoryEntry> directoryPage(boolean saved,String query,int limit,int offset) throws SQLException {
-        return withConnectionState(peers.directoryPage(localNodeId,saved,query,limit,offset));
+    private List<DirectoryEntry> directoryPage(boolean saved, String query, int limit, int offset) throws SQLException {
+        return withConnectionState(peers.directoryPage(localNodeId, saved, query, limit, offset));
     }
 
     private List<DirectoryEntry> withConnectionState(List<DirectoryEntry> entries) {
         return entries.stream()
-                .<DirectoryEntry>map(e->new DirectoryEntry(e.nodeId(),e.displayName(),e.nickname(),e.contact(),e.discovered(),
-                        connected.test(e.nodeId()),e.manualHost(),e.manualPort())).toList();
+                .<DirectoryEntry>map(
+                        e -> new DirectoryEntry(e.nodeId(), e.displayName(), e.nickname(), e.contact(), e.discovered(),
+                                connected.test(e.nodeId()), e.manualHost(), e.manualPort()))
+                .toList();
     }
 
     public DirectoryEntry getEntry(String nodeId) throws SQLException {
@@ -151,7 +153,8 @@ public final class ContactService {
     }
 
     private String normalizeName(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || value.isBlank())
+            return null;
         String name = value.strip();
         if (name.length() > 64 || name.chars().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Invalid contact name");

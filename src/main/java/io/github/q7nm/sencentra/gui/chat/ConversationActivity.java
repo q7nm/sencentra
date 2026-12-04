@@ -25,7 +25,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 final class ConversationActivity {
-    static final String TYPING_LABEL="Typing…";
+    static final String TYPING_LABEL = "Typing…";
     private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final AtomicBoolean closed;
@@ -48,25 +48,33 @@ final class ConversationActivity {
     private long preparationAt;
     private CompletableFuture<Void> typingPreparation;
 
-    ConversationActivity(NodeRuntime runtime,ExecutorService worker,AtomicBoolean closed,
-                         Supplier<String> selectedPeer,Label typing,Consumer<Set<String>> typingChanged) {
-        this.runtime=runtime;this.worker=worker;this.closed=closed;
-        this.selectedPeer=selectedPeer;this.typing=typing;this.typingChanged=typingChanged;
+    ConversationActivity(NodeRuntime runtime, ExecutorService worker, AtomicBoolean closed,
+            Supplier<String> selectedPeer, Label typing, Consumer<Set<String>> typingChanged) {
+        this.runtime = runtime;
+        this.worker = worker;
+        this.closed = closed;
+        this.selectedPeer = selectedPeer;
+        this.typing = typing;
+        this.typingChanged = typingChanged;
     }
-    void select(String peer,boolean active) {
-        previouslyVisibleUnread=Set.of();
-        conversationIntent.set(active?peer:null);
+
+    void select(String peer, boolean active) {
+        previouslyVisibleUnread = Set.of();
+        conversationIntent.set(active ? peer : null);
         profileIntent.set(peer);
-        nextProfilePoll=0;
+        nextProfilePoll = 0;
         requestConversationWork();
     }
+
     void clearFocus() {
         conversationIntent.set(null);
         profileIntent.set(null);
         runtime.getNotificationService().setFocusedPeer(null);
     }
+
     void tick(String selected, boolean active, boolean currentPage,
-              ScrolledWindow historyScroll,Widget content,List<ConversationMessage> history,Map<String,Box> messageWidgets) {
+            ScrolledWindow historyScroll, Widget content, List<ConversationMessage> history,
+            Map<String, Box> messageWidgets) {
         conversationIntent.set(active ? selected : null);
         if (selected != null && System.nanoTime() - nextProfilePoll >= 0) {
             nextProfilePoll = System.nanoTime() + 5_000_000_000L;
@@ -82,28 +90,33 @@ final class ConversationActivity {
             previouslyVisibleUnread = Set.of();
             return;
         }
-        if (!content.getMapped() || content.getHeight()<=0) {
-            previouslyVisibleUnread=Set.of();
+        if (!content.getMapped() || content.getHeight() <= 0) {
+            previouslyVisibleUnread = Set.of();
             return;
         }
-        var visible=new HashSet<String>();
-        try(Arena arena=Arena.ofConfined()) {
-            var bounds=new Rect(arena);
-            double height=content.getHeight(),top=0;
-            double width=content.getWidth(),left=0;
-            for(var message:history){
-                if(!message.unread()||message.outgoing())continue;
-                var widget=messageWidgets.get(message.messageId());
-                if(widget==null||!widget.getMapped()||!widget.computeBounds(content,bounds))continue;
-                double overlap=Math.min(top+height,bounds.getY()+bounds.getHeight())-Math.max(top,bounds.getY());
-                double horizontal=Math.min(left+width,bounds.getX()+bounds.getWidth())-Math.max(left,bounds.getX());
-                if(horizontal>0&&bounds.getHeight()>0&&overlap>=Math.min(height,bounds.getHeight())*0.6)
+        var visible = new HashSet<String>();
+        try (Arena arena = Arena.ofConfined()) {
+            var bounds = new Rect(arena);
+            double height = content.getHeight(), top = 0;
+            double width = content.getWidth(), left = 0;
+            for (var message : history) {
+                if (!message.unread() || message.outgoing())
+                    continue;
+                var widget = messageWidgets.get(message.messageId());
+                if (widget == null || !widget.getMapped() || !widget.computeBounds(content, bounds))
+                    continue;
+                double overlap = Math.min(top + height, bounds.getY() + bounds.getHeight())
+                        - Math.max(top, bounds.getY());
+                double horizontal = Math.min(left + width, bounds.getX() + bounds.getWidth())
+                        - Math.max(left, bounds.getX());
+                if (horizontal > 0 && bounds.getHeight() > 0 && overlap >= Math.min(height, bounds.getHeight()) * 0.6)
                     visible.add(message.messageId());
             }
         }
         List<String> read = visible.stream().filter(previouslyVisibleUnread::contains).toList();
         previouslyVisibleUnread = Set.copyOf(visible);
-        if (readPending || read.isEmpty() || System.nanoTime() - nextReadAt < 0) return;
+        if (readPending || read.isEmpty() || System.nanoTime() - nextReadAt < 0)
+            return;
         String peer = selected;
         readPending = true;
         try {
@@ -112,36 +125,49 @@ final class ConversationActivity {
                 try {
                     if (!closed.get() && peer.equals(conversationIntent.get()))
                         runtime.getChatService().markRead(peer, read);
-                } catch (Exception exception) { failed = true; }
+                } catch (Exception exception) {
+                    failed = true;
+                }
                 boolean retry = failed;
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                     readPending = false;
-                    if (!closed.get() && retry) nextReadAt = System.nanoTime() + 2_000_000_000L;
+                    if (!closed.get() && retry)
+                        nextReadAt = System.nanoTime() + 2_000_000_000L;
                     return false;
                 });
             });
-        } catch (RejectedExecutionException exception) { readPending = false; }
+        } catch (RejectedExecutionException exception) {
+            readPending = false;
+        }
     }
 
     private void requestConversationWork() {
-        if (closed.get() || !conversationWork.compareAndSet(false,true)) return;
+        if (closed.get() || !conversationWork.compareAndSet(false, true))
+            return;
         try {
             worker.execute(() -> {
                 try {
                     String peer = profileIntent.get();
-                    if (closed.get() || peer == null || runtime.getBlockedPeers().contains(peer)) return;
-                    if (conversationPreparation != null && !conversationPreparation.toCompletableFuture().isDone()) return;
+                    if (closed.get() || peer == null || runtime.getBlockedPeers().contains(peer))
+                        return;
+                    if (conversationPreparation != null && !conversationPreparation.toCompletableFuture().isDone())
+                        return;
                     long now = System.nanoTime();
                     Long previous = conversationAttempts.get(peer);
-                    if (previous != null && now - previous < 60_000_000_000L) return;
+                    if (previous != null && now - previous < 60_000_000_000L)
+                        return;
                     if (conversationAttempts.size() >= 128 && !conversationAttempts.containsKey(peer))
                         conversationAttempts.remove(conversationAttempts.keySet().iterator().next());
                     conversationAttempts.put(peer, now);
                     conversationPreparation = runtime.requestPeerProfile(peer);
                 } catch (RuntimeException ignored) {
-                } finally { conversationWork.set(false); }
+                } finally {
+                    conversationWork.set(false);
+                }
             });
-        } catch (RejectedExecutionException exception) { conversationWork.set(false); }
+        } catch (RejectedExecutionException exception) {
+            conversationWork.set(false);
+        }
     }
 
     void updateTyping(String peer) {
@@ -150,7 +176,8 @@ final class ConversationActivity {
     }
 
     void requestTypingWork() {
-        if (closed.get() || !typingWork.compareAndSet(false, true)) return;
+        if (closed.get() || !typingWork.compareAndSet(false, true))
+            return;
         try {
             worker.execute(() -> {
                 try {
@@ -165,14 +192,16 @@ final class ConversationActivity {
     }
 
     private void processTyping() {
-        if (closed.get()) return;
+        if (closed.get())
+            return;
         String peer = typingIntent.get();
         var chat = runtime.getChatService();
         if (peer != null && (!runtime.getPrivacyPreferences().typing()
                 || runtime.getBlockedPeers().contains(peer))) {
             peer = null;
         }
-        if (typingPeer != null && !typingPeer.equals(peer)) stopTypingOnWorker();
+        if (typingPeer != null && !typingPeer.equals(peer))
+            stopTypingOnWorker();
 
         if (peer != null) {
             if (!chat.hasSecureSession(peer) || chat.findRoute(peer).isEmpty()) {
@@ -190,13 +219,14 @@ final class ConversationActivity {
         }
 
         Set<String> incoming = Set.copyOf(chat.getTypingPeers());
-        if (closed.get()) return;
+        if (closed.get())
+            return;
         GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
             if (!closed.get()) {
                 String peerId = selectedPeer.get();
                 boolean visible = peerId != null && incoming.contains(peerId);
-                UiUpdates.text(typing,visible ? TYPING_LABEL : "");
-                UiUpdates.visible(typing,visible);
+                UiUpdates.text(typing, visible ? TYPING_LABEL : "");
+                UiUpdates.visible(typing, visible);
                 typingChanged.accept(incoming);
             }
             return false;
@@ -209,6 +239,5 @@ final class ConversationActivity {
             typingPeer = null;
         }
     }
-
 
 }

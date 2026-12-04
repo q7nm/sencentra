@@ -53,7 +53,7 @@ public class KeyAgreementService {
                 .digest(transcript);
 
         byte[] pseudoRandomKey = null;
-        byte[] firstToSecond=null,secondToFirst=null;
+        byte[] firstToSecond = null, secondToFirst = null;
 
         try {
             pseudoRandomKey = hkdfExtract(salt, sharedSecret);
@@ -85,8 +85,10 @@ public class KeyAgreementService {
 
         } finally {
             Arrays.fill(sharedSecret, (byte) 0);
-            if(firstToSecond!=null) Arrays.fill(firstToSecond,(byte)0);
-            if(secondToFirst!=null) Arrays.fill(secondToFirst,(byte)0);
+            if (firstToSecond != null)
+                Arrays.fill(firstToSecond, (byte) 0);
+            if (secondToFirst != null)
+                Arrays.fill(secondToFirst, (byte) 0);
 
             if (pseudoRandomKey != null) {
                 Arrays.fill(pseudoRandomKey, (byte) 0);

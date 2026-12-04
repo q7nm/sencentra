@@ -54,7 +54,8 @@ public final class TypingCheck {
     }
 
     private static void check(boolean condition, String reason) {
-        if (!condition) throw new AssertionError(reason);
+        if (!condition)
+            throw new AssertionError(reason);
     }
 
     private static void reject(Action action) throws Exception {

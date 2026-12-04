@@ -34,7 +34,8 @@ public class ConnectionManager implements AutoCloseable {
             throw new IllegalStateException("Connection manager is closed");
         }
 
-        if (connections.contains(connection)) return;
+        if (connections.contains(connection))
+            return;
         connections.removeIf(existing -> !existing.isOpen());
 
         if (connections.size() >= NetworkLimits.MAX_CONNECTIONS) {
@@ -65,7 +66,8 @@ public class ConnectionManager implements AutoCloseable {
         if (admission == null) {
             if (admissions.size() >= NetworkLimits.MAX_RATE_LIMIT_ADDRESSES) {
                 admissions.entrySet().removeIf(entry -> now - entry.getValue().lastSeen >= idle);
-                if (admissions.size() >= NetworkLimits.MAX_RATE_LIMIT_ADDRESSES) return false;
+                if (admissions.size() >= NetworkLimits.MAX_RATE_LIMIT_ADDRESSES)
+                    return false;
             }
             admission = new Admission();
             admissions.put(address, admission);

@@ -30,7 +30,9 @@ public final class RelayDownloadService {
     private static final long CLOCK_TOLERANCE = 5_000;
     private static final int MAX_PENDING = 32;
 
-    public enum Operation { LIST, FETCH }
+    public enum Operation {
+        LIST, FETCH
+    }
 
     public record Request(Operation operation, String objectId, int index,
             long expiresAt, byte[] signature) {
@@ -106,7 +108,8 @@ public final class RelayDownloadService {
         validateUuid(packet.requestId());
         if (packet.type() == PacketType.STORAGE_DOWNLOAD_RESULT) {
             var entry = pending.get(packet.requestId());
-            if (entry == null || !entry.peerId().equals(peerId)) return;
+            if (entry == null || !entry.peerId().equals(peerId))
+                return;
             var reply = JsonDecoding.tree(mapper, packet.payload(), Reply.class);
             validateReply(entry.request(), reply);
             if (!verify(peerKey, replyData(peerId, identity.nodeId(), packet.requestId(), reply),
@@ -128,9 +131,11 @@ public final class RelayDownloadService {
             throw new SecurityException("Invalid or expired relay download request");
         }
         List<RelayStorage.StoredObject> objects = request.operation() == Operation.LIST
-                ? storage.listForRecipient(peerId, request.objectId()) : List.of();
+                ? storage.listForRecipient(peerId, request.objectId())
+                : List.of();
         byte[] ciphertext = request.operation() == Operation.FETCH
-                ? storage.readChunk(peerId, request.objectId(), request.index()).orElse(null) : null;
+                ? storage.readChunk(peerId, request.objectId(), request.index()).orElse(null)
+                : null;
         var unsigned = new Reply(request.operation(), request.objectId(), request.index(),
                 objects, ciphertext, null);
         var reply = new Reply(unsigned.operation(), unsigned.objectId(), unsigned.index(),
@@ -144,8 +149,10 @@ public final class RelayDownloadService {
             throw new IllegalArgumentException("Invalid download request");
         }
         if (request.operation() == Operation.LIST) {
-            if (request.objectId() != null) validateUuid(request.objectId());
-            if (request.index() != 0) throw new IllegalArgumentException("Invalid list request");
+            if (request.objectId() != null)
+                validateUuid(request.objectId());
+            if (request.index() != 0)
+                throw new IllegalArgumentException("Invalid list request");
         } else {
             validateUuid(request.objectId());
             if (request.index() < 0 || request.index() >= RelayStorage.MAX_CHUNKS) {
@@ -162,7 +169,8 @@ public final class RelayDownloadService {
             throw new SecurityException("Unexpected download response");
         }
         if (request.operation() == Operation.LIST) {
-            if (reply.ciphertext() != null) throw new SecurityException("Unexpected ciphertext");
+            if (reply.ciphertext() != null)
+                throw new SecurityException("Unexpected ciphertext");
             String previous = request.objectId() == null ? "" : request.objectId();
             for (var object : reply.objects()) {
                 if (object == null || object.id().compareTo(previous) <= 0) {
@@ -172,7 +180,7 @@ public final class RelayDownloadService {
             }
         } else if (!reply.objects().isEmpty() || (reply.ciphertext() != null
                 && (reply.ciphertext().length == 0
-                    || reply.ciphertext().length > RelayStorage.MAX_CHUNK_BYTES))) {
+                        || reply.ciphertext().length > RelayStorage.MAX_CHUNK_BYTES))) {
             throw new SecurityException("Invalid chunk response");
         }
     }
@@ -191,7 +199,8 @@ public final class RelayDownloadService {
     }
 
     private static boolean verify(PublicKey key, byte[] data, byte[] signed) throws Exception {
-        if (signed == null || signed.length != 64) return false;
+        if (signed == null || signed.length != 64)
+            return false;
         Signature signature = Signature.getInstance("Ed25519");
         signature.initVerify(key);
         signature.update(data);
@@ -238,7 +247,8 @@ public final class RelayDownloadService {
             }
             byte[] chunk = reply.ciphertext();
             out.writeInt(chunk == null ? 0 : chunk.length);
-            if (chunk != null) out.write(chunk);
+            if (chunk != null)
+                out.write(chunk);
         }
         return buffer.toByteArray();
     }

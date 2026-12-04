@@ -44,168 +44,232 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class ChatHistory {
     interface Actions extends AttachmentWidgets.Actions {
         void restoreFocus();
+
         void retry(ConversationMessage message);
+
         void delete(ConversationMessage message);
+
         void jumpToReply(ConversationMessage message);
     }
+
     private final AtomicBoolean closed;
     private final Actions actions;
     private final FileOperations files;
     private final PhotoCache photos;
-    private static final String SPACER="spacer",OPERATIONS="operations",MESSAGE_PREFIX="message:";
-    private static final int BASE_PADDING=12;
-    private final StringList model=new StringList();
-    private final List<String> modelKeys=new ArrayList<>();
+    private static final String SPACER = "spacer", OPERATIONS = "operations", MESSAGE_PREFIX = "message:";
+    private static final int BASE_PADDING = 12;
+    private final StringList model = new StringList();
+    private final List<String> modelKeys = new ArrayList<>();
     private final ListView messages;
-    private final Box spacer=new Box(Orientation.VERTICAL,0);
-    private final Label empty=new Label("");
-    private final Map<String,RowBinding> rows=new LinkedHashMap<>();
-    private final Map<ListItem,RowBinding> bound=new HashMap<>();
-    private Map<String,RowState> states=Map.of();
-    private final Set<String> animateIds=new HashSet<>();
-    private int topPadding=BASE_PADDING;
+    private final Box spacer = new Box(Orientation.VERTICAL, 0);
+    private final Label empty = new Label("");
+    private final Map<String, RowBinding> rows = new LinkedHashMap<>();
+    private final Map<ListItem, RowBinding> bound = new HashMap<>();
+    private Map<String, RowState> states = Map.of();
+    private final Set<String> animateIds = new HashSet<>();
+    private int topPadding = BASE_PADDING;
     private final Box operationCards = new Box(Orientation.VERTICAL, 4);
-    private final Map<String,ProgressBar> operationBars = new LinkedHashMap<>();
+    private final Map<String, ProgressBar> operationBars = new LinkedHashMap<>();
     private final ScrolledWindow historyScroll;
-    private final Overlay panel=new Overlay();
-    private final Button latest=new Button();
+    private final Overlay panel = new Overlay();
+    private final Button latest = new Button();
 
-    private static final int MAX_RESTORE_FRAMES=60;
+    private static final int MAX_RESTORE_FRAMES = 60;
     private ScrollRestore pendingRestore;
     private int restoreTick;
-    private boolean initialized,historyNavigation;
-    private String forceBottomPeer,jumpMessage;
-    private String lastPeer,unreadBoundary;
-    private List<ConversationMessage> lastHistory=List.of();
-    private Map<String,ConversationMessage> lastReferences=Map.of();
+    private boolean initialized, historyNavigation;
+    private String forceBottomPeer, jumpMessage;
+    private String lastPeer, unreadBoundary;
+    private List<ConversationMessage> lastHistory = List.of();
+    private Map<String, ConversationMessage> lastReferences = Map.of();
 
-    ChatHistory(AtomicBoolean closed,Actions actions,FileOperations files) {
-        this.closed=closed;this.actions=actions;this.files=files;
-        photos=new PhotoCache(files,closed);
-        historyScroll=new ScrolledWindow();
-        historyScroll.setPolicy(PolicyType.NEVER,PolicyType.AUTOMATIC);
+    ChatHistory(AtomicBoolean closed, Actions actions, FileOperations files) {
+        this.closed = closed;
+        this.actions = actions;
+        this.files = files;
+        photos = new PhotoCache(files, closed);
+        historyScroll = new ScrolledWindow();
+        historyScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
         historyScroll.setOverlayScrolling(false);
         historyScroll.setVexpand(true);
         historyScroll.addCssClass("sencentra-chat-history");
-        spacer.setSizeRequest(-1,BASE_PADDING);
+        spacer.setSizeRequest(-1, BASE_PADDING);
         spacer.setCanTarget(false);
-        var factory=new SignalListItemFactory();
-        factory.onBind(object->{if(object instanceof ListItem item)bind(item);});
-        factory.onUnbind(object->{if(object instanceof ListItem item)unbind(item);});
-        factory.onTeardown(object->{if(object instanceof ListItem item)unbind(item);});
-        messages=new ListView(new NoSelection<>(model),factory);
+        var factory = new SignalListItemFactory();
+        factory.onBind(object -> {
+            if (object instanceof ListItem item)
+                bind(item);
+        });
+        factory.onUnbind(object -> {
+            if (object instanceof ListItem item)
+                unbind(item);
+        });
+        factory.onTeardown(object -> {
+            if (object instanceof ListItem item)
+                unbind(item);
+        });
+        messages = new ListView(new NoSelection<>(model), factory);
         messages.addCssClass("sencentra-history-list");
         messages.setShowSeparators(false);
         messages.setSingleClickActivate(false);
         messages.setVexpand(true);
-        UiUpdates.visible(operationCards,false);
+        UiUpdates.visible(operationCards, false);
         operationCards.setMarginStart(8);
         operationCards.setMarginEnd(8);
         operationCards.setMarginTop(8);
         historyScroll.setChild(messages);
-        EventControllerKey arrows=new EventControllerKey();
+        EventControllerKey arrows = new EventControllerKey();
         arrows.setPropagationPhase(PropagationPhase.CAPTURE);
-        arrows.onKeyPressed((key,code,modifiers)->{
-            boolean arrow=key==0xff52||key==0xff54;
-            boolean page=key==0xff50||key==0xff55||key==0xff56||key==0xff57;
-            if(!arrow&&!page)return false;
-            if(modifiers.contains(ModifierType.SHIFT_MASK)||
-                    modifiers.contains(ModifierType.CONTROL_MASK)||
-                    modifiers.contains(ModifierType.ALT_MASK)||
-                    menuOpen())return false;
+        arrows.onKeyPressed((key, code, modifiers) -> {
+            boolean arrow = key == 0xff52 || key == 0xff54;
+            boolean page = key == 0xff50 || key == 0xff55 || key == 0xff56 || key == 0xff57;
+            if (!arrow && !page)
+                return false;
+            if (modifiers.contains(ModifierType.SHIFT_MASK) ||
+                    modifiers.contains(ModifierType.CONTROL_MASK) ||
+                    modifiers.contains(ModifierType.ALT_MASK) ||
+                    menuOpen())
+                return false;
             userScroll();
-            if(!arrow)return false;
-            var value=historyScroll.getVadjustment();
-            double max=Math.max(value.getLower(),value.getUpper()-value.getPageSize());
-            value.setValue(Math.max(value.getLower(),Math.min(max,value.getValue()+(key==0xff52?-48:48))));
+            if (!arrow)
+                return false;
+            var value = historyScroll.getVadjustment();
+            double max = Math.max(value.getLower(), value.getUpper() - value.getPageSize());
+            value.setValue(Math.max(value.getLower(), Math.min(max, value.getValue() + (key == 0xff52 ? -48 : 48))));
             return true;
         });
         historyScroll.addController(arrows);
-        var wheel=new EventControllerScroll(EventControllerScrollFlags.VERTICAL);
+        var wheel = new EventControllerScroll(EventControllerScrollFlags.VERTICAL);
         wheel.setPropagationPhase(PropagationPhase.CAPTURE);
         wheel.onScrollBegin(this::userScroll);
-        wheel.onScroll((dx,dy)->{if(dy!=0)userScroll();return false;});
+        wheel.onScroll((dx, dy) -> {
+            if (dy != 0)
+                userScroll();
+            return false;
+        });
         historyScroll.addController(wheel);
-        var touch=new EventControllerLegacy();
+        var touch = new EventControllerLegacy();
         touch.setPropagationPhase(PropagationPhase.CAPTURE);
-        touch.onEvent(event->{
-            if(event!=null)switch(event.getEventType()){
-                case TOUCH_BEGIN, TOUCH_UPDATE -> userScroll();
-                default -> {}
-            }
+        touch.onEvent(event -> {
+            if (event != null)
+                switch (event.getEventType()) {
+                    case TOUCH_BEGIN, TOUCH_UPDATE -> userScroll();
+                    default -> {
+                    }
+                }
             return false;
         });
         historyScroll.addController(touch);
-        var scrollbar=new EventControllerLegacy();
+        var scrollbar = new EventControllerLegacy();
         scrollbar.setPropagationPhase(PropagationPhase.CAPTURE);
-        scrollbar.onEvent(event->{
-            if(event!=null)switch(event.getEventType()){
-                case BUTTON_PRESS, TOUCH_BEGIN, TOUCH_UPDATE -> userScroll();
-                case MOTION_NOTIFY -> {
-                    if(event.getModifierState().contains(ModifierType.BUTTON1_MASK))userScroll();
+        scrollbar.onEvent(event -> {
+            if (event != null)
+                switch (event.getEventType()) {
+                    case BUTTON_PRESS, TOUCH_BEGIN, TOUCH_UPDATE -> userScroll();
+                    case MOTION_NOTIFY -> {
+                        if (event.getModifierState().contains(ModifierType.BUTTON1_MASK))
+                            userScroll();
+                    }
+                    default -> {
+                    }
                 }
-                default -> {}
-            }
             return false;
         });
         historyScroll.getVscrollbar().addController(scrollbar);
         messages.onMap(this::startRestore);
         messages.onUnmap(this::stopRestore);
-        panel.setVexpand(true);panel.setChild(historyScroll);
-        empty.addCssClass("dim-label");empty.setHalign(Align.CENTER);empty.setValign(Align.CENTER);
-        empty.setCanTarget(false);empty.setVisible(false);
-        panel.addOverlay(empty);panel.setMeasureOverlay(empty,false);
+        panel.setVexpand(true);
+        panel.setChild(historyScroll);
+        empty.addCssClass("dim-label");
+        empty.setHalign(Align.CENTER);
+        empty.setValign(Align.CENTER);
+        empty.setCanTarget(false);
+        empty.setVisible(false);
+        panel.addOverlay(empty);
+        panel.setMeasureOverlay(empty, false);
         latest.addCssClass("sencentra-chat-latest");
         latest.setChild(SencentraIcons.create(SencentraIcons.Kind.DOWN));
         latest.setTooltipText("Go to latest message");
-        latest.setHalign(Align.END);latest.setValign(Align.END);
-        latest.setMarginEnd(18);latest.setMarginBottom(18);
-        latest.setSizeRequest(42,42);latest.setFocusOnClick(false);
-        latest.setVisible(false);panel.addOverlay(latest);panel.setMeasureOverlay(latest,false);
+        latest.setHalign(Align.END);
+        latest.setValign(Align.END);
+        latest.setMarginEnd(18);
+        latest.setMarginBottom(18);
+        latest.setSizeRequest(42, 42);
+        latest.setFocusOnClick(false);
+        latest.setVisible(false);
+        panel.addOverlay(latest);
+        panel.setMeasureOverlay(latest, false);
     }
 
-    Overlay panel(){return panel;}
-    void latestAction(Runnable action){latest.onClicked(action::run);}
-    boolean nearTop(){
-        var value=historyScroll.getVadjustment();
-        return historyNavigation&&historyScroll.getMapped()&&value.getPageSize()>0&&value.getValue()-value.getLower()<=160;
-    }
-    boolean nearBottom(){
-        var value=historyScroll.getVadjustment();
-        return historyScroll.getMapped()&&value.getPageSize()>0&&value.getUpper()-value.getPageSize()-value.getValue()<=160;
-    }
-    void updateLatest(boolean selected,boolean newer){
-        var value=historyScroll.getVadjustment();
-        boolean show=selected&&initialized&&(newer||value.getUpper()-value.getPageSize()-value.getValue()>100);
-        boolean wasVisible=latest.getVisible();
-        UiUpdates.visible(latest,show);
-        if(show&&!wasVisible)GtkMotion.fadeIn(latest,GtkMotion.SHORT);
+    Overlay panel() {
+        return panel;
     }
 
-    ScrolledWindow widget(){return historyScroll;}
-    Widget content(){return messages;}
-    Map<String,Box> messages(){
-        Map<String,Box> visible=new LinkedHashMap<>();
-        rows.forEach((id,binding)->visible.put(id,binding.bubble.bubble));
+    void latestAction(Runnable action) {
+        latest.onClicked(action::run);
+    }
+
+    boolean nearTop() {
+        var value = historyScroll.getVadjustment();
+        return historyNavigation && historyScroll.getMapped() && value.getPageSize() > 0
+                && value.getValue() - value.getLower() <= 160;
+    }
+
+    boolean nearBottom() {
+        var value = historyScroll.getVadjustment();
+        return historyScroll.getMapped() && value.getPageSize() > 0
+                && value.getUpper() - value.getPageSize() - value.getValue() <= 160;
+    }
+
+    void updateLatest(boolean selected, boolean newer) {
+        var value = historyScroll.getVadjustment();
+        boolean show = selected && initialized
+                && (newer || value.getUpper() - value.getPageSize() - value.getValue() > 100);
+        boolean wasVisible = latest.getVisible();
+        UiUpdates.visible(latest, show);
+        if (show && !wasVisible)
+            GtkMotion.fadeIn(latest, GtkMotion.SHORT);
+    }
+
+    ScrolledWindow widget() {
+        return historyScroll;
+    }
+
+    Widget content() {
+        return messages;
+    }
+
+    Map<String, Box> messages() {
+        Map<String, Box> visible = new LinkedHashMap<>();
+        rows.forEach((id, binding) -> visible.put(id, binding.bubble.bubble));
         return visible;
     }
-    boolean scrollPending(){return pendingRestore!=null;}
-    boolean ready(String peer){return initialized&&Objects.equals(lastPeer,peer);}
 
-    void renderOperations(String peer,List<ConversationMessage> history,List<FileOperations.Snapshot> operations) {
+    boolean scrollPending() {
+        return pendingRestore != null;
+    }
+
+    boolean ready(String peer) {
+        return initialized && Objects.equals(lastPeer, peer);
+    }
+
+    void renderOperations(String peer, List<ConversationMessage> history, List<FileOperations.Snapshot> operations) {
         Set<String> transfers = new HashSet<>();
-        for (var message : history) if (message.attachment()!=null)
-            transfers.add(message.attachment().transferId());
-        var visible = operations.stream().filter(operation -> peer!=null && switch(operation.kind()) {
+        for (var message : history)
+            if (message.attachment() != null)
+                transfers.add(message.attachment().transferId());
+        var visible = operations.stream().filter(operation -> peer != null && switch (operation.kind()) {
             case OFFER, IMAGE -> peer.equals(operation.target());
-            case FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE -> transfers.contains(operation.target());
+            case FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE ->
+                transfers.contains(operation.target());
             default -> false;
         }).toList();
         Set<String> ids = new HashSet<>();
-        for (var operation : visible) ids.add(operation.operationId());
+        for (var operation : visible)
+            ids.add(operation.operationId());
         var iterator = operationBars.entrySet().iterator();
         while (iterator.hasNext()) {
-            var entry=iterator.next();
+            var entry = iterator.next();
             if (!ids.contains(entry.getKey())) {
                 operationCards.remove(entry.getValue());
                 iterator.remove();
@@ -213,414 +277,499 @@ final class ChatHistory {
         }
         for (var operation : visible) {
             ProgressBar bar = operationBars.get(operation.operationId());
-            if (bar==null) {
-                bar=new ProgressBar();
+            if (bar == null) {
+                bar = new ProgressBar();
                 bar.setShowText(true);
-                operationBars.put(operation.operationId(),bar);
+                operationBars.put(operation.operationId(), bar);
                 operationCards.append(bar);
             }
-            if (operation.determinate() && operation.totalBytes()>0)
-                bar.setFraction((double)operation.processedBytes()/operation.totalBytes());
-            else bar.pulse();
-            bar.setText(operation.kind()+" · "+operation.phase()
-                    +(operation.determinate()?" · "+AttachmentWidgets.bytes(operation.processedBytes())
-                        +" / "+AttachmentWidgets.bytes(operation.totalBytes()):""));
+            if (operation.determinate() && operation.totalBytes() > 0)
+                bar.setFraction((double) operation.processedBytes() / operation.totalBytes());
+            else
+                bar.pulse();
+            bar.setText(operation.kind() + " · " + operation.phase()
+                    + (operation.determinate() ? " · " + AttachmentWidgets.bytes(operation.processedBytes())
+                            + " / " + AttachmentWidgets.bytes(operation.totalBytes()) : ""));
         }
-        UiUpdates.visible(operationCards,!visible.isEmpty());
+        UiUpdates.visible(operationCards, !visible.isEmpty());
     }
 
     void reset() {
         cancelRestore();
         clearPhotos();
         clearMessages();
-        initialized=false;historyNavigation=false;lastHistory=List.of();lastReferences=Map.of();forceBottomPeer=null;jumpMessage=null;unreadBoundary=null;
-        UiUpdates.visible(latest,false);
-        UiUpdates.visible(empty,false);
+        initialized = false;
+        historyNavigation = false;
+        lastHistory = List.of();
+        lastReferences = Map.of();
+        forceBottomPeer = null;
+        jumpMessage = null;
+        unreadBoundary = null;
+        UiUpdates.visible(latest, false);
+        UiUpdates.visible(empty, false);
     }
 
-    boolean followingLatest(String peer){
-        return peer!=null&&(peer.equals(forceBottomPeer)||ready(peer)&&!historyNavigation);
+    boolean followingLatest(String peer) {
+        return peer != null && (peer.equals(forceBottomPeer) || ready(peer) && !historyNavigation);
     }
 
     void followNextRender(String peer) {
         cancelRestore();
-        historyNavigation=false;
-        forceBottomPeer=peer;
-        jumpMessage=null;
+        historyNavigation = false;
+        forceBottomPeer = peer;
+        jumpMessage = null;
     }
 
-    void jumpOnNextRender(String message){
+    void jumpOnNextRender(String message) {
         cancelRestore();
-        historyNavigation=true;
-        jumpMessage=message;
-        forceBottomPeer=null;
+        historyNavigation = true;
+        jumpMessage = message;
+        forceBottomPeer = null;
     }
 
-    void updatePhotos(){
-        if(closed.get()||!initialized||!historyScroll.getMapped())return;
+    void updatePhotos() {
+        if (closed.get() || !initialized || !historyScroll.getMapped())
+            return;
         alignShortHistory();
-        if(scrollPending())return;
-        double height=messages.getHeight();
-        if(height<=0)return;
-        try(var arena=Arena.ofConfined()){
-            var bounds=new Rect(arena);
-            for(RowBinding binding:rows.values()){
-                AttachmentWidgets attachment=binding.attachment;
-                if(attachment==null||!attachment.photoEligible())continue;
-                MessageBubble bubble=binding.bubble;
-                boolean visible=bubble.bubble.getMapped()&&bubble.bubble.computeBounds(messages,bounds)
-                        &&bounds.getY()+bounds.getHeight()>=-160&&bounds.getY()<=height+160;
-                attachment.displayPhoto(photos,visible);
+        if (scrollPending())
+            return;
+        double height = messages.getHeight();
+        if (height <= 0)
+            return;
+        try (var arena = Arena.ofConfined()) {
+            var bounds = new Rect(arena);
+            for (RowBinding binding : rows.values()) {
+                AttachmentWidgets attachment = binding.attachment;
+                if (attachment == null || !attachment.photoEligible())
+                    continue;
+                MessageBubble bubble = binding.bubble;
+                boolean visible = bubble.bubble.getMapped() && bubble.bubble.computeBounds(messages, bounds)
+                        && bounds.getY() + bounds.getHeight() >= -160 && bounds.getY() <= height + 160;
+                attachment.displayPhoto(photos, visible);
             }
         }
     }
 
-    void clearPhotos(){
+    void clearPhotos() {
         photos.clear();
-        for(RowBinding binding:rows.values())binding.releasePhoto();
+        for (RowBinding binding : rows.values())
+            binding.releasePhoto();
     }
 
-    private record RowState(ConversationMessage message,ConversationMessage previous,
-                            ConversationMessage original,boolean unread,boolean highlighted,boolean last){}
+    private record RowState(ConversationMessage message, ConversationMessage previous,
+            ConversationMessage original, boolean unread, boolean highlighted, boolean last) {
+    }
 
-    void render(String peer,List<ConversationMessage> history,Map<String,ConversationMessage> references,String highlight,boolean preserve) {
-        boolean force=peer!=null&&peer.equals(forceBottomPeer);
-        boolean newConversation=!initialized||!Objects.equals(lastPeer,peer);
-        String firstUnread=history.stream().filter(item->!item.outgoing()&&item.unread())
+    void render(String peer, List<ConversationMessage> history, Map<String, ConversationMessage> references,
+            String highlight, boolean preserve) {
+        boolean force = peer != null && peer.equals(forceBottomPeer);
+        boolean newConversation = !initialized || !Objects.equals(lastPeer, peer);
+        String firstUnread = history.stream().filter(item -> !item.outgoing() && item.unread())
                 .map(ConversationMessage::messageId).findFirst().orElse(null);
-        boolean boundaryChanged=!Objects.equals(unreadBoundary,firstUnread);
-        boolean layout=force||newConversation||boundaryChanged||!sameLayout(history,lastHistory)
-                ||!lastReferences.equals(references);
-        var adjustment=historyScroll.getVadjustment();
-        ScrollRestore prior=newConversation?null:pendingRestore;
-        double position=prior!=null?prior.fallback:adjustment.getValue();
-        boolean bottom=force||(!preserve&&(newConversation||!historyNavigation||(prior!=null?prior.bottom:
-                adjustment.getUpper()-adjustment.getPageSize()-position<=24)));
-        String anchor=null;
-        double anchorDelta=0;
-        boolean center=false;
-        Set<String> nextIds=new HashSet<>();
-        for(var message:history)nextIds.add(message.messageId());
-        if(layout&&!newConversation&&!force&&prior!=null&&prior.anchor!=null&&nextIds.contains(prior.anchor)){
-            anchor=prior.anchor;anchorDelta=prior.delta;center=prior.center;bottom=false;
+        boolean boundaryChanged = !Objects.equals(unreadBoundary, firstUnread);
+        boolean layout = force || newConversation || boundaryChanged || !sameLayout(history, lastHistory)
+                || !lastReferences.equals(references);
+        var adjustment = historyScroll.getVadjustment();
+        ScrollRestore prior = newConversation ? null : pendingRestore;
+        double position = prior != null ? prior.fallback : adjustment.getValue();
+        boolean bottom = force || (!preserve && (newConversation || !historyNavigation
+                || (prior != null ? prior.bottom : adjustment.getUpper() - adjustment.getPageSize() - position <= 24)));
+        String anchor = null;
+        double anchorDelta = 0;
+        boolean center = false;
+        Set<String> nextIds = new HashSet<>();
+        for (var message : history)
+            nextIds.add(message.messageId());
+        if (layout && !newConversation && !force && prior != null && prior.anchor != null
+                && nextIds.contains(prior.anchor)) {
+            anchor = prior.anchor;
+            anchorDelta = prior.delta;
+            center = prior.center;
+            bottom = false;
         }
-        if(layout&&!newConversation&&!bottom&&anchor==null){
-            try(var arena=Arena.ofConfined()){
-                var bounds=new Rect(arena);
-                for(var message:lastHistory){
-                    if(!nextIds.contains(message.messageId()))continue;
-                    RowBinding binding=rows.get(message.messageId());
-                    if(binding==null||!binding.bubble.bubble.getMapped())continue;
-                    if(binding.bubble.bubble.computeBounds(messages,bounds)
-                            &&bounds.getY()+bounds.getHeight()>0&&bounds.getY()<messages.getHeight()){
-                        anchor=message.messageId();
-                        anchorDelta=-bounds.getY();
+        if (layout && !newConversation && !bottom && anchor == null) {
+            try (var arena = Arena.ofConfined()) {
+                var bounds = new Rect(arena);
+                for (var message : lastHistory) {
+                    if (!nextIds.contains(message.messageId()))
+                        continue;
+                    RowBinding binding = rows.get(message.messageId());
+                    if (binding == null || !binding.bubble.bubble.getMapped())
+                        continue;
+                    if (binding.bubble.bubble.computeBounds(messages, bounds)
+                            && bounds.getY() + bounds.getHeight() > 0 && bounds.getY() < messages.getHeight()) {
+                        anchor = message.messageId();
+                        anchorDelta = -bounds.getY();
                         break;
                     }
                 }
             }
         }
-        if(layout){
+        if (layout) {
             stopRestore();
-            pendingRestore=new ScrollRestore(anchor,anchorDelta,center,bottom,newConversation?0.0:position);
+            pendingRestore = new ScrollRestore(anchor, anchorDelta, center, bottom, newConversation ? 0.0 : position);
         }
-        if(newConversation)clearMessages();
-        unreadBoundary=firstUnread;
-        var byId=new HashMap<String,ConversationMessage>(references);
-        for(var message:history)byId.put(message.messageId(),message);
-        var next=new LinkedHashMap<String,RowState>();
-        ConversationMessage previous=null;
-        Set<String> eligible=new HashSet<>();
+        if (newConversation)
+            clearMessages();
+        unreadBoundary = firstUnread;
+        var byId = new HashMap<String, ConversationMessage>(references);
+        for (var message : history)
+            byId.put(message.messageId(), message);
+        var next = new LinkedHashMap<String, RowState>();
+        ConversationMessage previous = null;
+        Set<String> eligible = new HashSet<>();
         animateIds.clear();
-        for(int i=0;i<history.size();i++){
-            var message=history.get(i);
-            String id=message.messageId();
-            next.put(id,new RowState(message,previous,byId.get(message.replyToMessageId()),
-                    id.equals(unreadBoundary),id.equals(highlight),i==history.size()-1));
-            if(!newConversation&&!preserve&&!states.containsKey(id)
-                    &&(lastHistory.isEmpty()||message.createdAt()>=lastHistory.getLast().createdAt()))animateIds.add(id);
-            if(message.attachment()!=null&&message.attachment().photo()&&GtkPanels.previewable(message.attachment()))
+        for (int i = 0; i < history.size(); i++) {
+            var message = history.get(i);
+            String id = message.messageId();
+            next.put(id, new RowState(message, previous, byId.get(message.replyToMessageId()),
+                    id.equals(unreadBoundary), id.equals(highlight), i == history.size() - 1));
+            if (!newConversation && !preserve && !states.containsKey(id)
+                    && (lastHistory.isEmpty() || message.createdAt() >= lastHistory.getLast().createdAt()))
+                animateIds.add(id);
+            if (message.attachment() != null && message.attachment().photo()
+                    && GtkPanels.previewable(message.attachment()))
                 eligible.add(message.attachment().transferId());
-            previous=message;
+            previous = message;
         }
-        states=next;
+        states = next;
         photos.retain(eligible);
-        lastHistory=List.copyOf(history);
-        lastReferences=Map.copyOf(references);
-        lastPeer=peer;initialized=true;
-        UiUpdates.text(empty,peer==null?"Select a conversation":"No messages yet");
-        UiUpdates.visible(empty,history.isEmpty());
-        if(layout){
-            var keys=new ArrayList<String>(history.size()+2);
+        lastHistory = List.copyOf(history);
+        lastReferences = Map.copyOf(references);
+        lastPeer = peer;
+        initialized = true;
+        UiUpdates.text(empty, peer == null ? "Select a conversation" : "No messages yet");
+        UiUpdates.visible(empty, history.isEmpty());
+        if (layout) {
+            var keys = new ArrayList<String>(history.size() + 2);
             keys.add(SPACER);
-            for(var message:history)keys.add(MESSAGE_PREFIX+message.messageId());
+            for (var message : history)
+                keys.add(MESSAGE_PREFIX + message.messageId());
             keys.add(OPERATIONS);
             syncModel(keys);
         }
-        for(RowBinding binding:List.copyOf(bound.values())){
-            RowState state=states.get(binding.id);
-            if(state!=null)refreshBinding(binding,state);
+        for (RowBinding binding : List.copyOf(bound.values())) {
+            RowState state = states.get(binding.id);
+            if (state != null)
+                refreshBinding(binding, state);
         }
-        if(force)forceBottomPeer=null;
-        if(jumpMessage!=null){
-            String target=jumpMessage;jumpMessage=null;
-            if(states.containsKey(target)){
-                restoreScroll(new ScrollRestore(target,0,true,false,position));
+        if (force)
+            forceBottomPeer = null;
+        if (jumpMessage != null) {
+            String target = jumpMessage;
+            jumpMessage = null;
+            if (states.containsKey(target)) {
+                restoreScroll(new ScrollRestore(target, 0, true, false, position));
                 return;
             }
         }
-        if(layout&&pendingRestore!=null)restoreScroll(pendingRestore);
+        if (layout && pendingRestore != null)
+            restoreScroll(pendingRestore);
     }
 
-    private void bind(ListItem item){
+    private void bind(ListItem item) {
         item.setActivatable(false);
         item.setSelectable(false);
         item.setFocusable(false);
-        if(!(item.getItem() instanceof StringObject value))return;
-        String key=value.getString();
-        if(SPACER.equals(key)){item.setChild(spacer);return;}
-        if(OPERATIONS.equals(key)){item.setChild(operationCards);return;}
-        if(!key.startsWith(MESSAGE_PREFIX))return;
-        String id=key.substring(MESSAGE_PREFIX.length());
-        RowState state=states.get(id);
-        if(state==null)return;
-        RowBinding binding=new RowBinding(item,state.message(),actions,files);
-        bound.put(item,binding);
-        rows.put(id,binding);
+        if (!(item.getItem() instanceof StringObject value))
+            return;
+        String key = value.getString();
+        if (SPACER.equals(key)) {
+            item.setChild(spacer);
+            return;
+        }
+        if (OPERATIONS.equals(key)) {
+            item.setChild(operationCards);
+            return;
+        }
+        if (!key.startsWith(MESSAGE_PREFIX))
+            return;
+        String id = key.substring(MESSAGE_PREFIX.length());
+        RowState state = states.get(id);
+        if (state == null)
+            return;
+        RowBinding binding = new RowBinding(item, state.message(), actions, files);
+        bound.put(item, binding);
+        rows.put(id, binding);
         item.setChild(binding.widget());
         binding.apply(state);
-        if(animateIds.remove(id)){
-            if(binding.widget().getMapped())GtkMotion.fadeIn(binding.widget(),GtkMotion.SHORT);
-            else{
-                boolean[] first={true};
-                binding.widget().onMap(()->{
-                    if(first[0]){
-                        first[0]=false;
-                        if(bound.get(item)==binding)GtkMotion.fadeIn(binding.widget(),GtkMotion.SHORT);
+        if (animateIds.remove(id)) {
+            if (binding.widget().getMapped())
+                GtkMotion.fadeIn(binding.widget(), GtkMotion.SHORT);
+            else {
+                boolean[] first = { true };
+                binding.widget().onMap(() -> {
+                    if (first[0]) {
+                        first[0] = false;
+                        if (bound.get(item) == binding)
+                            GtkMotion.fadeIn(binding.widget(), GtkMotion.SHORT);
                     }
                 });
             }
         }
     }
 
-    private void unbind(ListItem item){
-        RowBinding binding=bound.remove(item);
-        if(binding!=null){
-            rows.remove(binding.id,binding);
+    private void unbind(ListItem item) {
+        RowBinding binding = bound.remove(item);
+        if (binding != null) {
+            rows.remove(binding.id, binding);
             binding.dispose();
         }
         item.setChild(null);
     }
 
-    private void refreshBinding(RowBinding binding,RowState state){
-        if(!canReuse(binding.message,state.message())){
+    private void refreshBinding(RowBinding binding, RowState state) {
+        if (!canReuse(binding.message, state.message())) {
             binding.dispose();
-            var replacement=new RowBinding(binding.item,state.message(),actions,files);
-            bound.put(binding.item,replacement);
-            rows.put(binding.id,replacement);
+            var replacement = new RowBinding(binding.item, state.message(), actions, files);
+            bound.put(binding.item, replacement);
+            rows.put(binding.id, replacement);
             binding.item.setChild(replacement.widget());
             replacement.apply(state);
-        }else binding.apply(state);
+        } else
+            binding.apply(state);
     }
 
-    private void syncModel(List<String> next){
-        if(modelKeys.equals(next))return;
-        Set<String> retained=new HashSet<>(next);
-        for(int i=modelKeys.size()-1;i>=0;){
-            if(retained.contains(modelKeys.get(i))){i--;continue;}
-            int end=i+1;
-            while(i>=0&&!retained.contains(modelKeys.get(i)))i--;
-            int start=i+1;
-            modelKeys.subList(start,end).clear();
-            model.splice(start,end-start,new String[0]);
-        }
-        for(int i=0;i<next.size();){
-            String key=next.get(i);
-            if(i<modelKeys.size()&&key.equals(modelKeys.get(i))){i++;continue;}
-            int old=modelKeys.indexOf(key);
-            if(old>=0){
-                modelKeys.remove(old);
-                model.splice(old,1,new String[0]);
+    private void syncModel(List<String> next) {
+        if (modelKeys.equals(next))
+            return;
+        Set<String> retained = new HashSet<>(next);
+        for (int i = modelKeys.size() - 1; i >= 0;) {
+            if (retained.contains(modelKeys.get(i))) {
+                i--;
+                continue;
             }
-            int end=i+1;
-            while(end<next.size()&&!modelKeys.contains(next.get(end)))end++;
-            List<String> additions=next.subList(i,end);
-            modelKeys.addAll(i,additions);
-            model.splice(i,0,additions.toArray(String[]::new));
-            i=end;
+            int end = i + 1;
+            while (i >= 0 && !retained.contains(modelKeys.get(i)))
+                i--;
+            int start = i + 1;
+            modelKeys.subList(start, end).clear();
+            model.splice(start, end - start, new String[0]);
+        }
+        for (int i = 0; i < next.size();) {
+            String key = next.get(i);
+            if (i < modelKeys.size() && key.equals(modelKeys.get(i))) {
+                i++;
+                continue;
+            }
+            int old = modelKeys.indexOf(key);
+            if (old >= 0) {
+                modelKeys.remove(old);
+                model.splice(old, 1, new String[0]);
+            }
+            int end = i + 1;
+            while (end < next.size() && !modelKeys.contains(next.get(end)))
+                end++;
+            List<String> additions = next.subList(i, end);
+            modelKeys.addAll(i, additions);
+            model.splice(i, 0, additions.toArray(String[]::new));
+            i = end;
         }
     }
 
-    private void setTopPadding(int height){
-        if(topPadding==height)return;
-        topPadding=height;
-        spacer.setSizeRequest(-1,height);
+    private void setTopPadding(int height) {
+        if (topPadding == height)
+            return;
+        topPadding = height;
+        spacer.setSizeRequest(-1, height);
     }
 
-    private void alignShortHistory(){
-        if(states.isEmpty()||rows.size()!=states.size()||!spacer.getMapped()||messages.getHeight()<=0){
-            setTopPadding(BASE_PADDING);return;
+    private void alignShortHistory() {
+        if (states.isEmpty() || rows.size() != states.size() || !spacer.getMapped() || messages.getHeight() <= 0) {
+            setTopPadding(BASE_PADDING);
+            return;
         }
-        RowBinding last=rows.get(lastHistory.getLast().messageId());
-        Widget firstRow=spacer.getParent();
-        Widget lastRow=operationCards.getVisible()?operationCards.getParent():
-                last==null?null:last.widget().getParent();
-        if(firstRow==null||lastRow==null||!lastRow.getMapped()){setTopPadding(BASE_PADDING);return;}
-        try(var arena=Arena.ofConfined()){
-            var first=new Rect(arena);
-            var end=new Rect(arena);
-            if(!firstRow.computeBounds(messages,first)||!lastRow.computeBounds(messages,end)||end.getHeight()<=0)return;
-            double rest=end.getY()+end.getHeight()-first.getY()-first.getHeight();
-            int padding=Math.max(BASE_PADDING,(int)Math.floor(messages.getHeight()-rest));
+        RowBinding last = rows.get(lastHistory.getLast().messageId());
+        Widget firstRow = spacer.getParent();
+        Widget lastRow = operationCards.getVisible() ? operationCards.getParent()
+                : last == null ? null : last.widget().getParent();
+        if (firstRow == null || lastRow == null || !lastRow.getMapped()) {
+            setTopPadding(BASE_PADDING);
+            return;
+        }
+        try (var arena = Arena.ofConfined()) {
+            var first = new Rect(arena);
+            var end = new Rect(arena);
+            if (!firstRow.computeBounds(messages, first) || !lastRow.computeBounds(messages, end)
+                    || end.getHeight() <= 0)
+                return;
+            double rest = end.getY() + end.getHeight() - first.getY() - first.getHeight();
+            int padding = Math.max(BASE_PADDING, (int) Math.floor(messages.getHeight() - rest));
             setTopPadding(padding);
         }
     }
 
-    private int positionOf(String id){return modelKeys.indexOf(MESSAGE_PREFIX+id);}
+    private int positionOf(String id) {
+        return modelKeys.indexOf(MESSAGE_PREFIX + id);
+    }
 
     private static final class ScrollRestore {
         final String anchor;
-        final double delta,fallback;
-        final boolean center,bottom;
-        int frames,stable;
+        final double delta, fallback;
+        final boolean center, bottom;
+        int frames, stable;
         boolean requested;
         ScrollGeometry previous;
 
-        ScrollRestore(String anchor,double delta,boolean center,boolean bottom,double fallback){
-            this.anchor=anchor;this.delta=delta;this.center=center;this.bottom=bottom;this.fallback=fallback;
+        ScrollRestore(String anchor, double delta, boolean center, boolean bottom, double fallback) {
+            this.anchor = anchor;
+            this.delta = delta;
+            this.center = center;
+            this.bottom = bottom;
+            this.fallback = fallback;
         }
     }
 
-    private record ScrollGeometry(double lower,double upper,double page,double position,double target){
-        boolean stableAgainst(ScrollGeometry other){
-            return other!=null&&close(lower,other.lower)&&close(upper,other.upper)
-                    &&close(page,other.page)&&close(position,other.position)&&close(target,other.target);
+    private record ScrollGeometry(double lower, double upper, double page, double position, double target) {
+        boolean stableAgainst(ScrollGeometry other) {
+            return other != null && close(lower, other.lower) && close(upper, other.upper)
+                    && close(page, other.page) && close(position, other.position) && close(target, other.target);
         }
-        private static boolean close(double a,double b){return Math.abs(a-b)<=0.5;}
+
+        private static boolean close(double a, double b) {
+            return Math.abs(a - b) <= 0.5;
+        }
     }
 
-    private void userScroll(){
-        historyNavigation=true;
+    private void userScroll() {
+        historyNavigation = true;
         cancelRestore();
-        forceBottomPeer=null;
-        jumpMessage=null;
+        forceBottomPeer = null;
+        jumpMessage = null;
     }
 
-    private void stopRestore(){
-        if(restoreTick!=0){
-            int id=restoreTick;
-            restoreTick=0;
+    private void stopRestore() {
+        if (restoreTick != 0) {
+            int id = restoreTick;
+            restoreTick = 0;
             messages.removeTickCallback(id);
         }
     }
 
-    private void cancelRestore(){
+    private void cancelRestore() {
         stopRestore();
-        pendingRestore=null;
+        pendingRestore = null;
     }
 
-    private void restoreScroll(ScrollRestore request){
+    private void restoreScroll(ScrollRestore request) {
         stopRestore();
-        pendingRestore=request;
+        pendingRestore = request;
         startRestore();
     }
 
-    private void startRestore(){
-        if(pendingRestore==null||restoreTick!=0||closed.get()||!messages.getMapped())return;
-        ScrollRestore request=pendingRestore;
-        request.frames=0;request.stable=0;request.previous=null;request.requested=false;
+    private void startRestore() {
+        if (pendingRestore == null || restoreTick != 0 || closed.get() || !messages.getMapped())
+            return;
+        ScrollRestore request = pendingRestore;
+        request.frames = 0;
+        request.stable = 0;
+        request.previous = null;
+        request.requested = false;
         messages.queueAllocate();
-        restoreTick=messages.addTickCallback((widget,clock)->{
-            if(closed.get()||pendingRestore!=request){
-                restoreTick=0;
+        restoreTick = messages.addTickCallback((widget, clock) -> {
+            if (closed.get() || pendingRestore != request) {
+                restoreTick = 0;
                 return false;
             }
-            if(++request.frames>MAX_RESTORE_FRAMES){
-                if(request.bottom){
-                    var value=historyScroll.getVadjustment();
-                    value.setValue(Math.max(value.getLower(),value.getUpper()-value.getPageSize()));
+            if (++request.frames > MAX_RESTORE_FRAMES) {
+                if (request.bottom) {
+                    var value = historyScroll.getVadjustment();
+                    value.setValue(Math.max(value.getLower(), value.getUpper() - value.getPageSize()));
                 }
-                pendingRestore=null;restoreTick=0;
+                pendingRestore = null;
+                restoreTick = 0;
                 return false;
             }
-            if(messages.getHeight()<=0)return true;
-            if(!request.requested){
-                request.requested=true;
-                int target=request.anchor==null?-1:positionOf(request.anchor);
-                if(request.bottom&&!lastHistory.isEmpty())
-                    target=operationCards.getVisible()?modelKeys.indexOf(OPERATIONS):
-                            positionOf(lastHistory.getLast().messageId());
-                if(target>=0){
-                    RowBinding binding=request.anchor==null?null:rows.get(request.anchor);
-                    if(request.bottom||binding==null||!binding.bubble.bubble.getMapped())
-                        messages.scrollTo(target,ListScrollFlags.NONE,null);
+            if (messages.getHeight() <= 0)
+                return true;
+            if (!request.requested) {
+                request.requested = true;
+                int target = request.anchor == null ? -1 : positionOf(request.anchor);
+                if (request.bottom && !lastHistory.isEmpty())
+                    target = operationCards.getVisible() ? modelKeys.indexOf(OPERATIONS)
+                            : positionOf(lastHistory.getLast().messageId());
+                if (target >= 0) {
+                    RowBinding binding = request.anchor == null ? null : rows.get(request.anchor);
+                    if (request.bottom || binding == null || !binding.bubble.bubble.getMapped())
+                        messages.scrollTo(target, ListScrollFlags.NONE, null);
                 }
                 return true;
             }
-            int padding=topPadding;
+            int padding = topPadding;
             alignShortHistory();
-            if(topPadding!=padding){
-                request.previous=null;request.stable=0;
+            if (topPadding != padding) {
+                request.previous = null;
+                request.stable = 0;
                 return true;
             }
-            var value=historyScroll.getVadjustment();
-            if(value.getPageSize()<=0)return true;
-            double target=request.fallback;
-            if(request.bottom)target=value.getUpper()-value.getPageSize();
-            else if(request.anchor!=null&&states.containsKey(request.anchor)){
-                RowBinding binding=rows.get(request.anchor);
-                if(binding==null||!binding.bubble.bubble.getMapped())return true;
-                try(var arena=Arena.ofConfined()){
-                    var bounds=new Rect(arena);
-                    if(!binding.bubble.bubble.computeBounds(messages,bounds)||bounds.getHeight()<=0)return true;
-                    target=value.getValue()+bounds.getY()+
-                            (request.center?(bounds.getHeight()-value.getPageSize())/2:request.delta);
+            var value = historyScroll.getVadjustment();
+            if (value.getPageSize() <= 0)
+                return true;
+            double target = request.fallback;
+            if (request.bottom)
+                target = value.getUpper() - value.getPageSize();
+            else if (request.anchor != null && states.containsKey(request.anchor)) {
+                RowBinding binding = rows.get(request.anchor);
+                if (binding == null || !binding.bubble.bubble.getMapped())
+                    return true;
+                try (var arena = Arena.ofConfined()) {
+                    var bounds = new Rect(arena);
+                    if (!binding.bubble.bubble.computeBounds(messages, bounds) || bounds.getHeight() <= 0)
+                        return true;
+                    target = value.getValue() + bounds.getY() +
+                            (request.center ? (bounds.getHeight() - value.getPageSize()) / 2 : request.delta);
                 }
             }
-            double lower=value.getLower(),upper=value.getUpper(),page=value.getPageSize();
-            target=Math.max(lower,Math.min(target,Math.max(lower,upper-page)));
-            var geometry=new ScrollGeometry(lower,upper,page,value.getValue(),target);
-            if(!geometry.stableAgainst(request.previous)){
-                request.stable=0;request.previous=geometry;
+            double lower = value.getLower(), upper = value.getUpper(), page = value.getPageSize();
+            target = Math.max(lower, Math.min(target, Math.max(lower, upper - page)));
+            var geometry = new ScrollGeometry(lower, upper, page, value.getValue(), target);
+            if (!geometry.stableAgainst(request.previous)) {
+                request.stable = 0;
+                request.previous = geometry;
                 return true;
             }
-            if(++request.stable<2)return true;
-            if(Math.abs(value.getValue()-target)>0.5){
+            if (++request.stable < 2)
+                return true;
+            if (Math.abs(value.getValue() - target) > 0.5) {
                 value.setValue(target);
-                request.stable=0;request.previous=null;
+                request.stable = 0;
+                request.previous = null;
                 return true;
             }
-            pendingRestore=null;restoreTick=0;
+            pendingRestore = null;
+            restoreTick = 0;
             return false;
         });
     }
 
-    private static boolean sameLayout(List<ConversationMessage> a,List<ConversationMessage> b){
-        if(a.size()!=b.size())return false;
-        for(int i=0;i<a.size();i++){
-            ConversationMessage next=a.get(i),old=b.get(i);
-            if(!sameContent(next,old)||!Objects.equals(next.attachment(),old.attachment()))return false;
+    private static boolean sameLayout(List<ConversationMessage> a, List<ConversationMessage> b) {
+        if (a.size() != b.size())
+            return false;
+        for (int i = 0; i < a.size(); i++) {
+            ConversationMessage next = a.get(i), old = b.get(i);
+            if (!sameContent(next, old) || !Objects.equals(next.attachment(), old.attachment()))
+                return false;
         }
         return true;
     }
 
-    private static boolean sameContent(ConversationMessage a,ConversationMessage b){
-        return sameStructure(a,b)&&Objects.equals(a.text(),b.text())&&a.revision()==b.revision();
+    private static boolean sameContent(ConversationMessage a, ConversationMessage b) {
+        return sameStructure(a, b) && Objects.equals(a.text(), b.text()) && a.revision() == b.revision();
     }
 
-    private static boolean sameStructure(ConversationMessage a,ConversationMessage b){
-        return a!=null&&b!=null&&Objects.equals(a.messageId(),b.messageId())
-                &&Objects.equals(a.peerId(),b.peerId())&&Objects.equals(a.sourceId(),b.sourceId())
-                &&a.createdAt()==b.createdAt()&&a.outgoing()==b.outgoing()
-                &&Objects.equals(a.replyToMessageId(),b.replyToMessageId())
-                &&a.forwarded()==b.forwarded();
+    private static boolean sameStructure(ConversationMessage a, ConversationMessage b) {
+        return a != null && b != null && Objects.equals(a.messageId(), b.messageId())
+                && Objects.equals(a.peerId(), b.peerId()) && Objects.equals(a.sourceId(), b.sourceId())
+                && a.createdAt() == b.createdAt() && a.outgoing() == b.outgoing()
+                && Objects.equals(a.replyToMessageId(), b.replyToMessageId())
+                && a.forwarded() == b.forwarded();
     }
 
-    private static boolean canReuse(ConversationMessage old,ConversationMessage next){
-        return sameStructure(old,next)&&(old.attachment()==null&&next.attachment()==null
-                ||old.attachment()!=null&&next.attachment()!=null
-                &&old.attachment().transferId().equals(next.attachment().transferId())
-                &&old.attachment().presentation()==next.attachment().presentation());
+    private static boolean canReuse(ConversationMessage old, ConversationMessage next) {
+        return sameStructure(old, next) && (old.attachment() == null && next.attachment() == null
+                || old.attachment() != null && next.attachment() != null
+                        && old.attachment().transferId().equals(next.attachment().transferId())
+                        && old.attachment().presentation() == next.attachment().presentation());
     }
 
     private static final class RowBinding {
@@ -631,62 +780,76 @@ final class ChatHistory {
         ConversationMessage message;
         private RowState applied;
 
-        RowBinding(ListItem item,ConversationMessage message,Actions actions,FileOperations files){
-            this.item=item;this.message=message;id=message.messageId();
-            attachment=message.attachment()==null?null:new AttachmentWidgets(message,actions,files);
-            bubble=new MessageBubble(message,attachment,actions);
-            widget().setMarginStart(14);widget().setMarginEnd(14);
+        RowBinding(ListItem item, ConversationMessage message, Actions actions, FileOperations files) {
+            this.item = item;
+            this.message = message;
+            id = message.messageId();
+            attachment = message.attachment() == null ? null : new AttachmentWidgets(message, actions, files);
+            bubble = new MessageBubble(message, attachment, actions);
+            widget().setMarginStart(14);
+            widget().setMarginEnd(14);
         }
 
-        Box widget(){return bubble.row;}
+        Box widget() {
+            return bubble.row;
+        }
 
-        void apply(RowState state){
-            if(state.equals(applied))return;
-            if(!message.equals(state.message())){
-                message=state.message();
-                if(attachment!=null)attachment.updateMessage(message);
+        void apply(RowState state) {
+            if (state.equals(applied))
+                return;
+            if (!message.equals(state.message())) {
+                message = state.message();
+                if (attachment != null)
+                    attachment.updateMessage(message);
                 bubble.update(message);
             }
-            if(applied==null||!Objects.equals(applied.previous(),state.previous())
-                    ||!Objects.equals(applied.original(),state.original())||applied.unread()!=state.unread())
-                bubble.context(state.previous(),state.original(),state.unread());
+            if (applied == null || !Objects.equals(applied.previous(), state.previous())
+                    || !Objects.equals(applied.original(), state.original()) || applied.unread() != state.unread())
+                bubble.context(state.previous(), state.original(), state.unread());
             bubble.highlight(state.highlighted());
-            int margin=state.last()?12:4;
-            if(widget().getMarginBottom()!=margin)widget().setMarginBottom(margin);
-            applied=state;
+            int margin = state.last() ? 12 : 4;
+            if (widget().getMarginBottom() != margin)
+                widget().setMarginBottom(margin);
+            applied = state;
         }
 
-        void releasePhoto(){
-            if(attachment!=null)attachment.releasePhoto();
+        void releasePhoto() {
+            if (attachment != null)
+                attachment.releasePhoto();
         }
 
-        void dispose(){
+        void dispose() {
             bubble.menu.dispose();
             bubble.clearSelection();
             releasePhoto();
         }
     }
 
-    void clearSelections(){
-        for(RowBinding binding:rows.values())binding.bubble.clearSelection();
+    void clearSelections() {
+        for (RowBinding binding : rows.values())
+            binding.bubble.clearSelection();
     }
 
-    boolean menuOpen(){
-        return rows.values().stream().anyMatch(binding->binding.bubble.menu.isOpen());
+    boolean menuOpen() {
+        return rows.values().stream().anyMatch(binding -> binding.bubble.menu.isOpen());
     }
 
-    boolean dismissMenu(){
-        for(RowBinding binding:rows.values())if(binding.bubble.menu.dismiss())return true;
+    boolean dismissMenu() {
+        for (RowBinding binding : rows.values())
+            if (binding.bubble.menu.dismiss())
+                return true;
         return false;
     }
 
-    private void clearMessages(){
-        states=Map.of();
+    private void clearMessages() {
+        states = Map.of();
         animateIds.clear();
-        int count=modelKeys.size();
+        int count = modelKeys.size();
         modelKeys.clear();
-        if(count>0)model.splice(0,count,new String[0]);
-        for(RowBinding binding:List.copyOf(bound.values()))unbind(binding.item);
+        if (count > 0)
+            model.splice(0, count, new String[0]);
+        for (RowBinding binding : List.copyOf(bound.values()))
+            unbind(binding.item);
         rows.clear();
         setTopPadding(BASE_PADDING);
     }

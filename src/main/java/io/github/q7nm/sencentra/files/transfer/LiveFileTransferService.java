@@ -44,14 +44,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class LiveFileTransferService implements AutoCloseable {
 
     public record Snapshot(String transferId, long totalBytes, long confirmedBytes,
-            boolean outgoing, boolean delivered, boolean localCopyAvailable, boolean paused) {}
+            boolean outgoing, boolean delivered, boolean localCopyAvailable, boolean paused) {
+    }
 
-    private record Search(FileProgressStorage.Progress row, long retryAt, CompletableFuture<List<Route>> future) {}
+    private record Search(FileProgressStorage.Progress row, long retryAt, CompletableFuture<List<Route>> future) {
+    }
+
     private static final int MAX_SEARCHES = 8;
     private long nextPoll;
     private long activeUntil;
-    private static final long DIRECT_FRAME_ESTIMATE =
-            4L * ((FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD + 2L) / 3) + 4096;
+    private static final long DIRECT_FRAME_ESTIMATE = 4L
+            * ((FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD + 2L) / 3) + 4096;
+
     private static final class DirectBudget {
         final TokenBucket bytes = new TokenBucket(NetworkLimits.DIRECT_FILE_BYTE_BURST,
                 NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND);
@@ -59,6 +63,7 @@ public final class LiveFileTransferService implements AutoCloseable {
                 NetworkLimits.DIRECT_FILE_FRAMES_PER_SECOND);
         long touched;
     }
+
     private final Map<String, DirectBudget> directBudgets = new LinkedHashMap<>();
 
     private final String localId;
@@ -107,16 +112,20 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     public void start() {
-        if (closed) throw new IllegalStateException("File transfer closed");
-        if (started.compareAndSet(false, true)) sender.scheduleWithFixedDelay(this::sendNext, 0, 25, TimeUnit.MILLISECONDS);
+        if (closed)
+            throw new IllegalStateException("File transfer closed");
+        if (started.compareAndSet(false, true))
+            sender.scheduleWithFixedDelay(this::sendNext, 0, 25, TimeUnit.MILLISECONDS);
     }
 
     private void wakeSender() {
-        if (closed || !started.get() || !wakePending.compareAndSet(false, true)) return;
+        if (closed || !started.get() || !wakePending.compareAndSet(false, true))
+            return;
         try {
             sender.execute(() -> {
                 wakePending.set(false);
-                if (closed) return;
+                if (closed)
+                    return;
                 nextPoll = 0;
                 sendNext();
             });
@@ -132,7 +141,8 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     private void allowOffline(String transferId) {
         long now = System.nanoTime();
-        if (offlineUntil.size() >= 1024) offlineUntil.entrySet().removeIf(entry -> entry.getValue() - now <= 0);
+        if (offlineUntil.size() >= 1024)
+            offlineUntil.entrySet().removeIf(entry -> entry.getValue() - now <= 0);
         if (offlineUntil.size() < 1024 || offlineUntil.containsKey(transferId))
             offlineUntil.put(transferId, now + TimeUnit.SECONDS.toNanos(60));
     }
@@ -143,7 +153,8 @@ public final class LiveFileTransferService implements AutoCloseable {
         if (budget == null) {
             if (directBudgets.size() >= 1024) {
                 directBudgets.values().removeIf(value -> now - value.touched >= TimeUnit.MINUTES.toNanos(5));
-                if (directBudgets.size() >= 1024) return false;
+                if (directBudgets.size() >= 1024)
+                    return false;
             }
             budget = new DirectBudget();
             directBudgets.put(peer, budget);
@@ -153,9 +164,11 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void sendNext() {
-        if (closed) return;
+        if (closed)
+            return;
         long tick = System.nanoTime();
-        if (nextPoll != 0 && tick - nextPoll < 0) return;
+        if (nextPoll != 0 && tick - nextPoll < 0)
+            return;
         try {
             finishSearches();
             long now = System.currentTimeMillis();
@@ -168,9 +181,11 @@ public final class LiveFileTransferService implements AutoCloseable {
             activeUntil = tick + TimeUnit.SECONDS.toNanos(2);
             nextPoll = 0;
             var row = candidate.get();
-            if (searches.containsKey(row.transferId())) return;
+            if (searches.containsKey(row.transferId()))
+                return;
             long retryAt = now + 30_000;
-            if (!progress.reserveAttempt(row, now, retryAt)) return;
+            if (!progress.reserveAttempt(row, now, retryAt))
+                return;
             var previous = attempts.takeDue(row.transferId(), row.nextChunk(), now);
             if (previous != null) {
                 planner.failed(row.transferId(), previous.attempt().path());
@@ -178,9 +193,11 @@ public final class LiveFileTransferService implements AutoCloseable {
             }
 
             var available = spool.outgoingManifest(row.transferId());
-            if (available.isEmpty()) return;
+            if (available.isEmpty())
+                return;
             FileManifest manifest = available.get();
-            if (!manifest.sourceId().equals(localId) || !manifest.destinationId().equals(row.destinationId())) return;
+            if (!manifest.sourceId().equals(localId) || !manifest.destinationId().equals(row.destinationId()))
+                return;
 
             Route route = planner.select(row.transferId());
             if (route == null) {
@@ -188,9 +205,11 @@ public final class LiveFileTransferService implements AutoCloseable {
                 return;
             }
             offlineUntil.remove(row.transferId());
-            if (closed || !progress.find(row.transferId()).filter(row::equals).isPresent()) return;
+            if (closed || !progress.find(row.transferId()).filter(row::equals).isPresent())
+                return;
             if (route.path().size() == 2 && !admitDirectWindow(row.destinationId(),
-                    Math.max(1, FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount()) - row.nextChunk()))) {
+                    Math.max(1, FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount())
+                            - row.nextChunk()))) {
                 progress.retryRejected(row, retryAt, System.currentTimeMillis() + 50);
                 return;
             }
@@ -201,13 +220,17 @@ public final class LiveFileTransferService implements AutoCloseable {
                 var chunks = spool.readCiphertextBatch(row.transferId(), row.nextChunk(), end - row.nextChunk());
                 for (int index = row.nextChunk(); index < end; index++) {
                     var current = progress.find(row.transferId()).orElse(null);
-                    if (closed || current == null || current.delivered() || current.paused()) break;
-                    if (index < current.nextChunk()) continue;
+                    if (closed || current == null || current.delivered() || current.paused())
+                        break;
+                    if (index < current.nextChunk())
+                        continue;
                     var chunk = new FileChunkPayload(row.transferId(), manifest.size(), index,
                             chunks.get(index - row.nextChunk()));
                     Packet packet = packet(PacketType.FILE_CHUNK, row.destinationId(), chunk);
-                    if (index == row.nextChunk()) sendAttempt(packet, route, row, retryAt);
-                    else routing.sendAlongPath(packet, route.path());
+                    if (index == row.nextChunk())
+                        sendAttempt(packet, route, row, retryAt);
+                    else
+                        routing.sendAlongPath(packet, route.path());
                 }
             } else if (row.nextChunk() == manifest.chunkCount()) {
                 byte[] key = spool.copyFileKey(row.transferId());
@@ -220,7 +243,8 @@ public final class LiveFileTransferService implements AutoCloseable {
                 }
             }
         } catch (Exception exception) {
-            if (exception instanceof InterruptedException) Thread.currentThread().interrupt();
+            if (exception instanceof InterruptedException)
+                Thread.currentThread().interrupt();
         }
     }
 
@@ -244,7 +268,8 @@ public final class LiveFileTransferService implements AutoCloseable {
         var iterator = searches.entrySet().iterator();
         while (iterator.hasNext()) {
             var search = iterator.next().getValue();
-            if (!search.future().isDone()) continue;
+            if (!search.future().isDone())
+                continue;
             iterator.remove();
             var row = search.row();
             long now = System.currentTimeMillis();
@@ -258,8 +283,10 @@ public final class LiveFileTransferService implements AutoCloseable {
             }
             planner.update(row.transferId(), found);
             boolean usable = planner.select(row.transferId()) != null;
-            if (usable) offlineUntil.remove(row.transferId());
-            else allowOffline(row.transferId());
+            if (usable)
+                offlineUntil.remove(row.transferId());
+            else
+                allowOffline(row.transferId());
             progress.retryRejected(row, search.retryAt(), usable ? now : now + 5_000);
         }
     }
@@ -267,20 +294,23 @@ public final class LiveFileTransferService implements AutoCloseable {
     private void sendAttempt(Packet packet, Route route, FileProgressStorage.Progress row, long retryAt)
             throws Exception {
         var attempt = attempts.register(FileRouteRefusal.Attempt.from(packet, route.path()), row.nextChunk(), retryAt);
-        if (attempt == null) return;
+        if (attempt == null)
+            return;
         try {
             routing.sendAlongPath(packet, route.path());
         } catch (Exception exception) {
             attempts.discard(attempt);
             planner.failed(row.transferId(), route.path());
-            if (planner.select(row.transferId()) == null) allowOffline(row.transferId());
+            if (planner.select(row.transferId()) == null)
+                allowOffline(row.transferId());
             progress.retryRejected(row, retryAt, System.currentTimeMillis() + 2_000);
             throw exception;
         }
     }
 
     public void receive(Packet packet) {
-        if (closed || !handles(packet.type()) || !localId.equals(packet.destinationId())) return;
+        if (closed || !handles(packet.type()) || !localId.equals(packet.destinationId()))
+            return;
         try {
             receiver.execute(new ReceiveTask(packet));
         } catch (RejectedExecutionException ignored) {
@@ -289,7 +319,10 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     private final class ReceiveTask implements Runnable {
         private final Packet packet;
-        ReceiveTask(Packet packet) { this.packet = packet; }
+
+        ReceiveTask(Packet packet) {
+            this.packet = packet;
+        }
 
         private boolean directChunk() {
             return packet.type() == PacketType.FILE_CHUNK && packet.path().size() == 2;
@@ -300,17 +333,21 @@ public final class LiveFileTransferService implements AutoCloseable {
                     && packet.payload().path("transferId").equals(other.packet.payload().path("transferId"));
         }
 
-        @Override public void run() {
-            if (closed) return;
+        @Override
+        public void run() {
+            if (closed)
+                return;
             try {
                 if (directChunk()) {
-                    if (receiver.getQueue().isEmpty()) Thread.sleep(3);
+                    if (receiver.getQueue().isEmpty())
+                        Thread.sleep(3);
                     var batch = new ArrayList<Packet>();
                     batch.add(packet);
                     while (batch.size() < FileProgressStorage.DIRECT_WINDOW) {
                         Runnable next = receiver.getQueue().peek();
                         if (!(next instanceof ReceiveTask task) || !sameBatch(task)
-                                || !receiver.getQueue().remove(task)) break;
+                                || !receiver.getQueue().remove(task))
+                            break;
                         batch.add(task.packet);
                     }
                     receiveDirectBatch(batch);
@@ -320,13 +357,15 @@ public final class LiveFileTransferService implements AutoCloseable {
                         case FILE_FINISH -> receiveFinish(packet);
                         case FILE_ACK -> receiveAck(packet);
                         case FILE_REJECT -> receiveRefusal(packet);
-                        default -> {}
+                        default -> {
+                        }
                     }
                 }
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             } catch (Exception exception) {
-                if (!closed) System.err.println("[sencentra] File packet rejected: " + exception.getClass().getSimpleName());
+                if (!closed)
+                    System.err.println("[sencentra] File packet rejected: " + exception.getClass().getSimpleName());
             }
         }
     }
@@ -340,12 +379,16 @@ public final class LiveFileTransferService implements AutoCloseable {
                 throw new SecurityException("Inconsistent direct file batch");
             chunks.add(new FileSpool.IncomingChunk(chunk.index(), chunk.ciphertext()));
         }
-        var result = spool.appendDirectBatch(first.transferId(), packets.getFirst().sourceId(), first.fileBytes(), chunks);
-        if (result.inserted() > 0) changed.run();
-        if (result.proofs().isEmpty()) return;
+        var result = spool.appendDirectBatch(first.transferId(), packets.getFirst().sourceId(), first.fileBytes(),
+                chunks);
+        if (result.inserted() > 0)
+            changed.run();
+        if (result.proofs().isEmpty())
+            return;
         for (int i = 0; i < packets.size(); i++) {
             Packet original = packets.get(i);
-            var proof = new FileProofPayload(first.transferId(), first.fileBytes(), chunks.get(i).index(), result.proofs().get(i));
+            var proof = new FileProofPayload(first.transferId(), first.fileBytes(), chunks.get(i).index(),
+                    result.proofs().get(i));
             routing.sendAlongPath(packet(PacketType.FILE_ACK, original.sourceId(), proof),
                     List.of(localId, original.sourceId()));
         }
@@ -364,15 +407,18 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     private void receiveRefusal(Packet packet) throws Exception {
         var accepted = attempts.accept(packet, mapper);
-        if (accepted == null) return;
+        if (accepted == null)
+            return;
         var pending = accepted.pending();
         var attempt = pending.attempt();
         var row = progress.find(attempt.transferId()).orElse(null);
         if (row == null || row.delivered() || !localId.equals(row.sourceId())
-                || !attempt.path().getLast().equals(row.destinationId()) || row.nextChunk() != pending.nextChunk()) return;
+                || !attempt.path().getLast().equals(row.destinationId()) || row.nextChunk() != pending.nextChunk())
+            return;
         if (progress.retryRejected(row, pending.retryAt(), System.currentTimeMillis() + 2_000)) {
             planner.refused(row.transferId(), accepted.relayId(), accepted.reason(), attempt.path());
-            if (planner.select(row.transferId()) == null) allowOffline(row.transferId());
+            if (planner.select(row.transferId()) == null)
+                allowOffline(row.transferId());
             changed.run();
         }
     }
@@ -380,10 +426,13 @@ public final class LiveFileTransferService implements AutoCloseable {
     private void receiveChunk(Packet packet) throws Exception {
         var chunk = JsonDecoding.tree(mapper, packet.payload(), FileChunkPayload.class);
         var row = authorize(packet, chunk.transferId(), false);
-        if (row.paused() && !row.delivered()) return;
+        if (row.paused() && !row.delivered())
+            return;
         FileManifest manifest = spool.incomingManifest(row.transferId()).orElseThrow();
-        if (chunk.fileBytes() != manifest.size()) throw new SecurityException("File size mismatch");
-        if (spool.appendIncoming(row.transferId(), chunk.index(), chunk.ciphertext())) changed.run();
+        if (chunk.fileBytes() != manifest.size())
+            throw new SecurityException("File size mismatch");
+        if (spool.appendIncoming(row.transferId(), chunk.index(), chunk.ciphertext()))
+            changed.run();
         byte[] key = spool.copyFileKey(row.transferId());
         try {
             acknowledge(packet, manifest, key, chunk.index());
@@ -395,8 +444,10 @@ public final class LiveFileTransferService implements AutoCloseable {
     private void receiveFinish(Packet packet) throws Exception {
         var finish = JsonDecoding.tree(mapper, packet.payload(), FileProofPayload.class);
         var row = authorize(packet, finish.transferId(), false);
-        if (row.paused() && !row.delivered()) return;
-        if (finish.index() != -1) throw new SecurityException("Invalid finish proof");
+        if (row.paused() && !row.delivered())
+            return;
+        if (finish.index() != -1)
+            throw new SecurityException("Invalid finish proof");
         try (var offer = messaging.readFileOffer(row.transferId())) {
             FileManifest manifest = offer.manifest();
             byte[] key = offer.copyKey();
@@ -408,7 +459,10 @@ public final class LiveFileTransferService implements AutoCloseable {
                 if (!row.delivered()) {
                     spool.complete(row.transferId());
                     messaging.queueFileCompletion(row.transferId());
-                    if (!progress.find(row.transferId()).filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).delivered()).isPresent()) return;
+                    if (!progress.find(row.transferId())
+                            .filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).delivered())
+                            .isPresent())
+                        return;
                 }
                 acknowledge(packet, manifest, key, -1);
             } finally {
@@ -420,7 +474,8 @@ public final class LiveFileTransferService implements AutoCloseable {
     private void receiveAck(Packet packet) throws Exception {
         var ack = JsonDecoding.tree(mapper, packet.payload(), FileProofPayload.class);
         var row = authorize(packet, ack.transferId(), true);
-        if (row.delivered()) return;
+        if (row.delivered())
+            return;
         FileManifest manifest = spool.outgoingManifest(row.transferId()).orElseThrow();
         byte[] key = spool.copyFileKey(row.transferId());
         try {
@@ -429,12 +484,15 @@ public final class LiveFileTransferService implements AutoCloseable {
                 throw new SecurityException("Invalid file acknowledgement");
             }
             boolean accepted = packet.path().size() == 2
-                    ? progress.acknowledgeDirect(row.transferId(), localId, packet.sourceId(), ack.index(), manifest.chunkCount())
-                    : progress.acknowledge(row.transferId(), localId, packet.sourceId(), ack.index(), manifest.chunkCount());
+                    ? progress.acknowledgeDirect(row.transferId(), localId, packet.sourceId(), ack.index(),
+                            manifest.chunkCount())
+                    : progress.acknowledge(row.transferId(), localId, packet.sourceId(), ack.index(),
+                            manifest.chunkCount());
             if (accepted) {
                 offlineUntil.remove(row.transferId());
                 attempts.acknowledged(row.transferId(), ack.index() == -1 ? row.nextChunk() : ack.index());
-                if (ack.index() == -1) planner.complete(row.transferId());
+                if (ack.index() == -1)
+                    planner.complete(row.transferId());
                 wakeSender();
                 changed.run();
             }
@@ -458,29 +516,35 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     public Snapshot snapshot(String transferId) throws Exception {
         var row = progress.find(transferId).orElseThrow(() -> new IllegalArgumentException("File not accepted"));
-        if (!localId.equals(row.sourceId()) && !localId.equals(row.destinationId())) throw new SecurityException("Foreign file");
+        if (!localId.equals(row.sourceId()) && !localId.equals(row.destinationId()))
+            throw new SecurityException("Foreign file");
         var manifest = messaging.readFileManifest(transferId);
         long total = manifest.size();
         var local = spool.snapshot(transferId);
         boolean outgoing = localId.equals(row.sourceId());
         long confirmed = outgoing ? progress.confirmedBytes(manifest)
-                : row.delivered() ? total : local.map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).confirmedPlaintextBytes()).orElse(0L);
+                : row.delivered() ? total
+                        : local.map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue)
+                                .confirmedPlaintextBytes()).orElse(0L);
         return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
     }
 
     public void export(String transferId, Path path) throws Exception {
-        export(transferId,path,FileWorkProgress.NONE);
+        export(transferId, path, FileWorkProgress.NONE);
     }
 
-    public void export(String transferId,Path path,FileWorkProgress work) throws Exception {
-        if(closed) throw new IllegalStateException("File transfer closed");
+    public void export(String transferId, Path path, FileWorkProgress work) throws Exception {
+        if (closed)
+            throw new IllegalStateException("File transfer closed");
         var row = progress.find(transferId).orElseThrow(() -> new IllegalArgumentException("File not accepted"));
-        if (!localId.equals(row.destinationId()) || !row.delivered()) throw new IllegalStateException("File not received");
-        spool.export(transferId,path,work);
+        if (!localId.equals(row.destinationId()) || !row.delivered())
+            throw new IllegalStateException("File not received");
+        spool.export(transferId, path, work);
         changed.run();
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         closed = true;
         sender.shutdownNow();
         receiver.shutdownNow();

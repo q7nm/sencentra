@@ -30,8 +30,15 @@ public record OfflineReceipt(String relayId, String reservationId, String messag
         signature = signature.clone();
     }
 
-    @Override public byte[] recipientKey() { return recipientKey.clone(); }
-    @Override public byte[] signature() { return signature.clone(); }
+    @Override
+    public byte[] recipientKey() {
+        return recipientKey.clone();
+    }
+
+    @Override
+    public byte[] signature() {
+        return signature.clone();
+    }
 
     public static OfflineReceipt create(NodeIdentity identity, String relayId,
             String reservationId, String messageId, String senderId)
@@ -55,7 +62,8 @@ public record OfflineReceipt(String relayId, String reservationId, String messag
         Signature verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(key);
         verifier.update(signedData());
-        if (!verifier.verify(signature)) throw new GeneralSecurityException("Invalid offline receipt signature");
+        if (!verifier.verify(signature))
+            throw new GeneralSecurityException("Invalid offline receipt signature");
     }
 
     public byte[] signedData() throws IOException {

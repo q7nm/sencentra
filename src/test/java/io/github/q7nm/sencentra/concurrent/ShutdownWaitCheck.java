@@ -9,7 +9,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public final class ShutdownWaitCheck {
     private static void check(boolean value, String message) {
-        if (!value) throw new AssertionError(message);
+        if (!value)
+            throw new AssertionError(message);
     }
 
     private static void checkOnce() throws Exception {
@@ -67,7 +68,9 @@ public final class ShutdownWaitCheck {
         var failed = new ShutdownWait.Once();
         var cause = new IllegalArgumentException("cleanup failure");
         try {
-            failed.run(() -> { throw cause; });
+            failed.run(() -> {
+                throw cause;
+            });
             throw new AssertionError("Cleanup failure was lost");
         } catch (IllegalArgumentException expected) {
             check(expected == cause, "Original cleanup failure was replaced");
@@ -93,8 +96,14 @@ public final class ShutdownWaitCheck {
         checkOnce();
         var calls = new AtomicInteger();
         check(!ShutdownWait.awaitAll(0,
-                millis -> { calls.incrementAndGet(); return false; },
-                millis -> { calls.incrementAndGet(); return true; }),
+                millis -> {
+                    calls.incrementAndGet();
+                    return false;
+                },
+                millis -> {
+                    calls.incrementAndGet();
+                    return true;
+                }),
                 "An unfinished worker was reported as stopped");
         check(calls.get() == 2, "A timeout skipped the next worker");
 
@@ -103,7 +112,8 @@ public final class ShutdownWaitCheck {
         try {
             ShutdownWait.finish("test workers", millis -> {
                 check(!Thread.currentThread().isInterrupted(), "Wait entered with interrupt set");
-                if (attempts.getAndIncrement() == 0) throw new InterruptedException();
+                if (attempts.getAndIncrement() == 0)
+                    throw new InterruptedException();
                 return true;
             });
             check(attempts.get() == 2, "Interrupted wait was not retried");

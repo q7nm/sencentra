@@ -18,10 +18,12 @@ import java.util.concurrent.TimeoutException;
 public final class FileShardImporter {
     private static final long MAX_OBJECT_BYTES = FileShardHeader.ENCODED_BYTES
             + (long) FileShardHeader.MAX_CHUNKS * (FileManifest.CHUNK_BYTES
-            + FileManifest.CHUNK_OVERHEAD);
+                    + FileManifest.CHUNK_OVERHEAD);
     private static final long LEASE_MARGIN = 45_000;
 
-    public enum Outcome { IMPORTED, DEFERRED, RECEIPT_PENDING }
+    public enum Outcome {
+        IMPORTED, DEFERRED, RECEIPT_PENDING
+    }
 
     private final NodeIdentity identity;
     private final FileSpool spool;
@@ -39,10 +41,12 @@ public final class FileShardImporter {
     }
 
     public synchronized Outcome importObject(String relayId, RelayStorage.StoredObject object) throws Exception {
-        return importObject(relayId,object,()->{});
+        return importObject(relayId, object, () -> {
+        });
     }
 
-    public synchronized Outcome importObject(String relayId,RelayStorage.StoredObject object,Runnable changed) throws Exception {
+    public synchronized Outcome importObject(String relayId, RelayStorage.StoredObject object, Runnable changed)
+            throws Exception {
         Objects.requireNonNull(changed);
         long now = System.currentTimeMillis();
         imports.cleanup(now);
@@ -57,7 +61,8 @@ public final class FileShardImporter {
         if (existing.isPresent()) {
             var receipt = existing.get();
             validateObject(receipt.header(), relayId, object);
-            if (!imports.canSubmit(receipt, now)) return Outcome.DEFERRED;
+            if (!imports.canSubmit(receipt, now))
+                return Outcome.DEFERRED;
             return submit(receipt);
         }
 
@@ -65,28 +70,36 @@ public final class FileShardImporter {
         validateObject(header, relayId, object);
         var snapshot = spool.snapshot(header.transferId());
         if (snapshot.isEmpty() || snapshot.get().direction() != FileSpool.Direction.IN
-                || !imports.eligible(header)) return Outcome.DEFERRED;
+                || !imports.eligible(header))
+            return Outcome.DEFERRED;
         var manifest = snapshot.get().manifest();
         header.verifyFor(manifest, relayId, object.id(), System.currentTimeMillis());
         var digest = new FileShardHeader.Digest(header.range());
         for (int i = header.range().firstChunk(); i < header.range().endExclusive(); i++) {
-            if (!active(header)) return Outcome.DEFERRED;
+            if (!active(header))
+                return Outcome.DEFERRED;
             byte[] data = fetch(relayId, object.id(), i - header.range().firstChunk() + 1);
             digest.add(i, data);
-            if (!active(header)) return Outcome.DEFERRED;
-            if(spool.appendIncoming(header.transferId(),i,data)) changed.run();
+            if (!active(header))
+                return Outcome.DEFERRED;
+            if (spool.appendIncoming(header.transferId(), i, data))
+                changed.run();
         }
-        if (!digest.verifies(header)) throw new GeneralSecurityException("Offline shard hash mismatch");
-        if (!active(header)) return Outcome.DEFERRED;
+        if (!digest.verifies(header))
+            throw new GeneralSecurityException("Offline shard hash mismatch");
+        if (!active(header))
+            return Outcome.DEFERRED;
         if (spool.receivedChunks(header.transferId()).cardinality() == manifest.chunkCount())
             spool.complete(header.transferId());
         var receipt = FileShardReceipt.create(identity, header);
-        if (!imports.remember(receipt, System.currentTimeMillis())) return Outcome.DEFERRED;
+        if (!imports.remember(receipt, System.currentTimeMillis()))
+            return Outcome.DEFERRED;
         return submit(receipt);
     }
 
     private boolean active(FileShardHeader header) throws Exception {
-        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        if (Thread.currentThread().isInterrupted())
+            throw new InterruptedException();
         return header.expiresAt() > System.currentTimeMillis() && imports.eligible(header);
     }
 
@@ -101,16 +114,19 @@ public final class FileShardImporter {
     }
 
     private byte[] fetch(String relayId, String id, int index) throws Exception {
-        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        if (Thread.currentThread().isInterrupted())
+            throw new InterruptedException();
         return downloads.fetch(relayId, id, index).get(12, TimeUnit.SECONDS)
                 .orElseThrow(() -> new IOException("Missing offline file chunk"));
     }
 
     private Outcome submit(FileShardReceipt receipt) throws Exception {
-        if (!imports.canSubmit(receipt, System.currentTimeMillis())) return Outcome.DEFERRED;
+        if (!imports.canSubmit(receipt, System.currentTimeMillis()))
+            return Outcome.DEFERRED;
         try {
             return receipts.submitFile(receipt.header().relayId(), receipt).get(12, TimeUnit.SECONDS)
-                    ? Outcome.IMPORTED : Outcome.RECEIPT_PENDING;
+                    ? Outcome.IMPORTED
+                    : Outcome.RECEIPT_PENDING;
         } catch (ExecutionException | TimeoutException exception) {
             return Outcome.RECEIPT_PENDING;
         }

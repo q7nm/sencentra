@@ -19,96 +19,106 @@ import java.util.Comparator;
 import java.util.List;
 
 public final class TransportHardeningCheck {
-    private static void check(boolean value,String message) {
-        if(!value) throw new AssertionError(message);
+    private static void check(boolean value, String message) {
+        if (!value)
+            throw new AssertionError(message);
     }
 
     private static byte[] frame(byte[] body) throws IOException {
-        var bytes=new ByteArrayOutputStream();
-        try(var output=new DataOutputStream(bytes)) {
-            output.writeInt(body.length);output.write(body);
+        var bytes = new ByteArrayOutputStream();
+        try (var output = new DataOutputStream(bytes)) {
+            output.writeInt(body.length);
+            output.write(body);
         }
         return bytes.toByteArray();
     }
 
-    private static void reject(StreamFrameCodec codec,byte[] bytes) throws Exception {
+    private static void reject(StreamFrameCodec codec, byte[] bytes) throws Exception {
         try {
             codec.read(new ByteArrayInputStream(bytes));
             throw new AssertionError("Invalid frame accepted");
-        } catch(IOException expected) {}
+        } catch (IOException expected) {
+        }
     }
 
     public static void main(String[] args) throws Exception {
-        var statistics=new NetworkStatistics();
-        var codec=new StreamFrameCodec(statistics);
-        var mapper=new ObjectMapper();
-        var packet=new Packet(PacketType.PING,"a".repeat(64),"b".repeat(64),"test",0,List.of(),0,mapper.createObjectNode());
-        byte[] valid=mapper.writeValueAsBytes(packet);
-        byte[] expectedFrame=frame(valid);
-        var encoded=new ByteArrayOutputStream();
-        check(codec.write(encoded,packet)==expectedFrame.length,"Wire byte count changed");
-        check(Arrays.equals(encoded.toByteArray(),expectedFrame),"Wire bytes changed");
-        check(codec.write(encoded,packet,size->false)==0,"Denied write returned bytes");
-        check(Arrays.equals(encoded.toByteArray(),expectedFrame),"Denied write emitted bytes");
-        check(statistics.snapshot().sentFrames()==1 && statistics.snapshot().sentBytes()==expectedFrame.length,
+        var statistics = new NetworkStatistics();
+        var codec = new StreamFrameCodec(statistics);
+        var mapper = new ObjectMapper();
+        var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), "test", 0, List.of(), 0,
+                mapper.createObjectNode());
+        byte[] valid = mapper.writeValueAsBytes(packet);
+        byte[] expectedFrame = frame(valid);
+        var encoded = new ByteArrayOutputStream();
+        check(codec.write(encoded, packet) == expectedFrame.length, "Wire byte count changed");
+        check(Arrays.equals(encoded.toByteArray(), expectedFrame), "Wire bytes changed");
+        check(codec.write(encoded, packet, size -> false) == 0, "Denied write returned bytes");
+        check(Arrays.equals(encoded.toByteArray(), expectedFrame), "Denied write emitted bytes");
+        check(statistics.snapshot().sentFrames() == 1 && statistics.snapshot().sentBytes() == expectedFrame.length,
                 "Sent frame accounting changed");
-        var concatenated=new ByteArrayOutputStream();
+        var concatenated = new ByteArrayOutputStream();
         concatenated.write(expectedFrame);
         concatenated.write(expectedFrame);
-        var input=new ByteArrayInputStream(concatenated.toByteArray()) {
-            @Override public synchronized int read(byte[] b,int off,int len) {
-                return super.read(b,off,Math.min(len,1));
+        var input = new ByteArrayInputStream(concatenated.toByteArray()) {
+            @Override
+            public synchronized int read(byte[] b, int off, int len) {
+                return super.read(b, off, Math.min(len, 1));
             }
         };
-        check(codec.read(input).equals(packet),"Fragmented frame changed");
-        check(codec.read(input).equals(packet),"Adjacent frame changed");
-        check(codec.read(input)==null,"Frame boundary changed");
-        check(statistics.snapshot().receivedFrames()==2 && statistics.snapshot().receivedBytes()==2L*expectedFrame.length,
+        check(codec.read(input).equals(packet), "Fragmented frame changed");
+        check(codec.read(input).equals(packet), "Adjacent frame changed");
+        check(codec.read(input) == null, "Frame boundary changed");
+        check(statistics.snapshot().receivedFrames() == 2
+                && statistics.snapshot().receivedBytes() == 2L * expectedFrame.length,
                 "Received frame accounting changed");
-        check(codec.read(new ByteArrayInputStream(new byte[0]))==null,"EOF changed");
-        reject(codec,new byte[]{0,0,0,0});
-        reject(codec,new byte[]{-1,-1,-1,-1});
-        reject(codec,new byte[]{0,16,0,1});
-        reject(codec,new byte[]{0,0});
-        reject(codec,new byte[]{0,0,0,2,123});
-        reject(codec,frame("null".getBytes(StandardCharsets.UTF_8)));
-        reject(codec,frame((new String(valid,StandardCharsets.UTF_8)+" {}").getBytes(StandardCharsets.UTF_8)));
-        String duplicate=new String(valid,StandardCharsets.UTF_8).replaceFirst("\\{","{\\\"type\\\":\\\"PING\\\",");
-        reject(codec,frame(duplicate.getBytes(StandardCharsets.UTF_8)));
-        var denied=new ByteArrayInputStream(frame(valid));
+        check(codec.read(new ByteArrayInputStream(new byte[0])) == null, "EOF changed");
+        reject(codec, new byte[] { 0, 0, 0, 0 });
+        reject(codec, new byte[] { -1, -1, -1, -1 });
+        reject(codec, new byte[] { 0, 16, 0, 1 });
+        reject(codec, new byte[] { 0, 0 });
+        reject(codec, new byte[] { 0, 0, 0, 2, 123 });
+        reject(codec, frame("null".getBytes(StandardCharsets.UTF_8)));
+        reject(codec, frame((new String(valid, StandardCharsets.UTF_8) + " {}").getBytes(StandardCharsets.UTF_8)));
+        String duplicate = new String(valid, StandardCharsets.UTF_8).replaceFirst("\\{", "{\\\"type\\\":\\\"PING\\\",");
+        reject(codec, frame(duplicate.getBytes(StandardCharsets.UTF_8)));
+        var denied = new ByteArrayInputStream(frame(valid));
         try {
-            codec.read(denied,bytes->false);
+            codec.read(denied, bytes -> false);
             throw new AssertionError("Denied frame accepted");
-        } catch(IOException expected) {
-            check(denied.available()==valid.length,"Body read before admission");
+        } catch (IOException expected) {
+            check(denied.available() == valid.length, "Body read before admission");
         }
         var loopback4 = InetAddress.getByName("127.0.0.1");
         var loopback6 = InetAddress.getByName("::1");
-        check(NetworkAddresses.isLocalListener(loopback4,57725,null,57725),"IPv4 own listener");
-        check(NetworkAddresses.isLocalListener(loopback6,57725,null,57725),"IPv6 own listener");
-        check(!NetworkAddresses.isLocalListener(loopback4,57726,null,57725),"Another local profile");
-        check(!NetworkAddresses.isLocalListener(loopback4,57725,loopback6,57725),"Different explicit bind");
-        check(NetworkAddresses.isLocalListener(loopback6,57725,loopback6,57725),"Matching explicit bind");
+        check(NetworkAddresses.isLocalListener(loopback4, 57725, null, 57725), "IPv4 own listener");
+        check(NetworkAddresses.isLocalListener(loopback6, 57725, null, 57725), "IPv6 own listener");
+        check(!NetworkAddresses.isLocalListener(loopback4, 57726, null, 57725), "Another local profile");
+        check(!NetworkAddresses.isLocalListener(loopback4, 57725, loopback6, 57725), "Different explicit bind");
+        check(NetworkAddresses.isLocalListener(loopback6, 57725, loopback6, 57725), "Matching explicit bind");
         for (var iface : NetworkInterface.networkInterfaces().toList()) {
             for (var address : iface.inetAddresses().toList()) {
-                check(NetworkAddresses.isLocalListener(address,57725,null,57725),"Local interface listener");
-                check(!NetworkAddresses.isLocalListener(address,57726,null,57725),"Other local port");
+                check(NetworkAddresses.isLocalListener(address, 57725, null, 57725), "Local interface listener");
+                check(!NetworkAddresses.isLocalListener(address, 57726, null, 57725), "Other local port");
             }
         }
-        try (var own = new ServerSocket(0,8,loopback4);
-                var other = new ServerSocket(0,8,loopback4);
-                var tcp = new NettyTransport(0,loopback4,codec,p->{},e->{},c->{},1000,
-                    ep -> !NetworkAddresses.isLocalListener(ep.getAddress(),ep.getPort(),null,own.getLocalPort()))) {
+        try (var own = new ServerSocket(0, 8, loopback4);
+                var other = new ServerSocket(0, 8, loopback4);
+                var tcp = new NettyTransport(0, loopback4, codec, p -> {
+                }, e -> {
+                }, c -> {
+                }, 1000,
+                        ep -> !NetworkAddresses.isLocalListener(ep.getAddress(), ep.getPort(), null,
+                                own.getLocalPort()))) {
             try {
-                tcp.connect("127.0.0.1",own.getLocalPort()).close();
+                tcp.connect("127.0.0.1", own.getLocalPort()).close();
                 throw new AssertionError("Own listener was dialed");
             } catch (IOException expected) {
-                check(expected.getMessage().startsWith("No permitted endpoint"),"Unexpected rejection");
+                check(expected.getMessage().startsWith("No permitted endpoint"), "Unexpected rejection");
             }
             other.setSoTimeout(2000);
-            try (var connected = tcp.connect("127.0.0.1",other.getLocalPort());
+            try (var connected = tcp.connect("127.0.0.1", other.getLocalPort());
                     var accepted = other.accept()) {
-                check(connected.isOpen() && accepted.isConnected(),"Other profile connection was rejected");
+                check(connected.isOpen() && accepted.isConnected(), "Other profile connection was rejected");
             }
         }
         var settingsRoot = Files.createTempDirectory("sencentra-network-settings-");
@@ -117,36 +127,40 @@ public final class TransportHardeningCheck {
             database.initialize();
             var settings = new SettingsStorage(database);
             var defaults = NetworkPreferences.defaults();
-            check(NetworkPreferences.load(settings).equals(defaults),"network defaults");
-            var saved = new NetworkPreferences(57726,"::1","localhost");
+            check(NetworkPreferences.load(settings).equals(defaults), "network defaults");
+            var saved = new NetworkPreferences(57726, "::1", "localhost");
             saved.save(settings);
             var loaded = NetworkPreferences.load(
                     new SettingsStorage(database));
-            check(loaded.equals(saved),"network settings persisted");
-            check(loaded.override(57727,null,null).port()==57727
-                    && loaded.override(57727,null,null).bindHost().equals("::1"),"explicit port override");
-            check(defaults.override(57728,"127.0.0.1",null).advertisedHost()==null,"default recovery override");
+            check(loaded.equals(saved), "network settings persisted");
+            check(loaded.override(57727, null, null).port() == 57727
+                    && loaded.override(57727, null, null).bindHost().equals("::1"), "explicit port override");
+            check(defaults.override(57728, "127.0.0.1", null).advertisedHost() == null, "default recovery override");
             try {
-                new NetworkPreferences(0,null,null);
+                new NetworkPreferences(0, null, null);
                 throw new AssertionError("Invalid port accepted");
-            } catch (IllegalArgumentException expected) {}
+            } catch (IllegalArgumentException expected) {
+            }
             try {
-                new NetworkPreferences(57725,"bad host",null);
+                new NetworkPreferences(57725, "bad host", null);
                 throw new AssertionError("Invalid address accepted");
-            } catch (IllegalArgumentException expected) {}
-            settings.saveSetting("network_startup_v1","broken");
+            } catch (IllegalArgumentException expected) {
+            }
+            settings.saveSetting("network_startup_v1", "broken");
             try {
                 NetworkPreferences.load(settings);
                 throw new AssertionError("Malformed preferences accepted");
-            } catch (SQLException expected) {}
+            } catch (SQLException expected) {
+            }
             defaults.save(settings);
-            check(NetworkPreferences.load(settings).equals(defaults),"network defaults restored");
+            check(NetworkPreferences.load(settings).equals(defaults), "network defaults restored");
         } finally {
             try (var files = Files.walk(settingsRoot)) {
                 for (var file : files.sorted(Comparator.reverseOrder()).toList())
                     Files.deleteIfExists(file);
             }
         }
-        System.out.println("Sencentra adversarial frame parsing, endpoint filtering and network settings checks passed");
+        System.out
+                .println("Sencentra adversarial frame parsing, endpoint filtering and network settings checks passed");
     }
 }

@@ -155,7 +155,7 @@ public class RouteProbeService {
             throw new SecurityException("Unauthenticated PROBE sender");
         }
 
-        ProbePayload payload = JsonDecoding.tree(objectMapper, 
+        ProbePayload payload = JsonDecoding.tree(objectMapper,
                 packet.payload(),
                 ProbePayload.class);
 
@@ -185,13 +185,15 @@ public class RouteProbeService {
             throw new IllegalArgumentException("Invalid PROBE TTL");
         }
 
-        if (!payload.requirements().permitsPath(path) || !relayPolicy.permitsPath(path)) return;
+        if (!payload.requirements().permitsPath(path) || !relayPolicy.permitsPath(path))
+            return;
         if (currentIndex == path.size() - 1) {
             sendProbeAck(packet, payload);
             return;
         }
 
-        if (!relayPolicy.allows(localNodeId, payload.requirements(),path.getFirst())) return;
+        if (!relayPolicy.allows(localNodeId, payload.requirements(), path.getFirst()))
+            return;
 
         if (packet.ttl() <= 1) {
             throw new IllegalArgumentException("PROBE TTL expired");
@@ -251,7 +253,7 @@ public class RouteProbeService {
             throw new SecurityException("Unauthenticated PROBE_ACK sender");
         }
 
-        ProbeAckPayload payload = JsonDecoding.tree(objectMapper, 
+        ProbeAckPayload payload = JsonDecoding.tree(objectMapper,
                 packet.payload(),
                 ProbeAckPayload.class);
 
@@ -261,7 +263,8 @@ public class RouteProbeService {
 
         List<String> path = packet.path();
 
-        if (path.size() < 2) throw new IllegalArgumentException("Invalid acknowledgment path");
+        if (path.size() < 2)
+            throw new IllegalArgumentException("Invalid acknowledgment path");
         validatePath(path, path.getLast());
 
         int currentIndex = packet.hopIndex();
@@ -286,8 +289,10 @@ public class RouteProbeService {
             throw new IllegalArgumentException("Invalid PROBE_ACK TTL");
         }
 
-        if (!payload.requirements().permitsPath(path) || !relayPolicy.permitsPath(path)) return false;
-        if (currentIndex > 0 && !relayPolicy.allows(localNodeId, payload.requirements(),path.getFirst())) return false;
+        if (!payload.requirements().permitsPath(path) || !relayPolicy.permitsPath(path))
+            return false;
+        if (currentIndex > 0 && !relayPolicy.allows(localNodeId, payload.requirements(), path.getFirst()))
+            return false;
 
         if (currentIndex == 0) {
             PendingProbe pending = pendingProbes.remove(packet.requestId());

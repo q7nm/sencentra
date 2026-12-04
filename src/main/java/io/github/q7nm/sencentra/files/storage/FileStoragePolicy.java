@@ -34,9 +34,11 @@ public record FileStoragePolicy(long autoAcceptBytes, long quotaBytes, long rete
 
     public static FileStoragePolicy load(SettingsStorage settings) throws SQLException {
         var value = settings.findSetting(SETTING);
-        if (value.isEmpty()) return defaults();
+        if (value.isEmpty())
+            return defaults();
         String[] parts = value.get().split(":", -1);
-        if (parts.length != 3) throw new SQLException("Invalid file storage policy");
+        if (parts.length != 3)
+            throw new SQLException("Invalid file storage policy");
         try {
             return new FileStoragePolicy(Long.parseLong(parts[0]), Long.parseLong(parts[1]),
                     Long.parseLong(parts[2]));

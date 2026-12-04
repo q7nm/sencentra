@@ -53,11 +53,16 @@ public final class TypingService implements AutoCloseable {
     private volatile PrivacyService privacy;
 
     public void setPrivacy(PrivacyService value) {
-        privacy=Objects.requireNonNull(value);
+        privacy = Objects.requireNonNull(value);
     }
 
-    private boolean maySend(String peer) { return privacy==null || privacy.typingAllowed(peer); }
-    private boolean mayReceive(String peer) { return privacy==null || privacy.incomingAllowed(peer); }
+    private boolean maySend(String peer) {
+        return privacy == null || privacy.typingAllowed(peer);
+    }
+
+    private boolean mayReceive(String peer) {
+        return privacy == null || privacy.incomingAllowed(peer);
+    }
 
     public TypingService(String localId, E2ESessionAccess sessions, DataRoutingService routing,
             ObjectMapper mapper, Runnable changed) {
@@ -80,8 +85,7 @@ public final class TypingService implements AutoCloseable {
         outgoing.entrySet().removeIf(entry -> entry.getValue().timestamp() <= now - TypingState.TTL_MILLIS);
         Sent old = outgoing.get(peerId);
         if ((!active && (old == null || !old.active()))
-                || (active && old != null && now - old.timestamp()
-                    < (old.active() ? REFRESH_MILLIS : MIN_START_MILLIS))
+                || (active && old != null && now - old.timestamp() < (old.active() ? REFRESH_MILLIS : MIN_START_MILLIS))
                 || (old == null && outgoing.size() >= MAX_OUTGOING_PEERS)) {
             return CompletableFuture.completedFuture(false);
         }
@@ -127,21 +131,27 @@ public final class TypingService implements AutoCloseable {
 
     public synchronized void receive(Packet packet) {
         if (closed || packet.type() != PacketType.TYPING || !localId.equals(packet.destinationId())
-                || localId.equals(packet.sourceId())) return;
+                || localId.equals(packet.sourceId()))
+            return;
         try {
             String requestId = packet.requestId();
-            if (requestId == null || !UUID.fromString(requestId).toString().equals(requestId)) return;
+            if (requestId == null || !UUID.fromString(requestId).toString().equals(requestId))
+                return;
             var keys = sessions.findSession(packet.sourceId());
-            if (keys.isEmpty()) return;
+            if (keys.isEmpty())
+                return;
             var payload = JsonDecoding.tree(mapper, packet.payload(), TypingPayload.class);
             byte[] plaintext = encryption.decrypt(keys.get(), "typing:" + requestId,
                     packet.sourceId(), localId, payload.ciphertext());
-            if (plaintext.length != 9) return;
+            if (plaintext.length != 9)
+                return;
             ByteBuffer data = ByteBuffer.wrap(plaintext);
             long timestamp = data.getLong();
             byte flag = data.get();
-            if (flag != 0 && flag != 1) return;
-            if (!closed && mayReceive(packet.sourceId()) && state.receive(packet.sourceId(), timestamp, flag == 1, System.currentTimeMillis())) {
+            if (flag != 0 && flag != 1)
+                return;
+            if (!closed && mayReceive(packet.sourceId())
+                    && state.receive(packet.sourceId(), timestamp, flag == 1, System.currentTimeMillis())) {
                 changed.run();
             }
         } catch (Exception ignored) {
@@ -149,16 +159,19 @@ public final class TypingService implements AutoCloseable {
     }
 
     public Set<String> activePeers() {
-        return state.activePeers(System.currentTimeMillis()).stream().filter(this::mayReceive).collect(Collectors.toUnmodifiableSet());
+        return state.activePeers(System.currentTimeMillis()).stream().filter(this::mayReceive)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public void expire() {
-        if (!closed && state.expire(System.currentTimeMillis())) changed.run();
+        if (!closed && state.expire(System.currentTimeMillis()))
+            changed.run();
     }
 
     public synchronized void clearPeer(String peerId) {
         outgoing.remove(peerId);
-        if (state.clearPeer(peerId)) changed.run();
+        if (state.clearPeer(peerId))
+            changed.run();
     }
 
     @Override

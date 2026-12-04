@@ -63,6 +63,7 @@ public final class FileFailoverCheck {
     }
 
     private static void require(boolean value, String reason) {
-        if (!value) throw new AssertionError(reason);
+        if (!value)
+            throw new AssertionError(reason);
     }
 }

@@ -60,26 +60,30 @@ public final class OfflineInboxService implements AutoCloseable {
     }
 
     public void start() {
-        if (closed) throw new IllegalStateException("Offline inbox is closed");
+        if (closed)
+            throw new IllegalStateException("Offline inbox is closed");
         if (started.compareAndSet(false, true)) {
             worker.scheduleWithFixedDelay(this::poll, 2, 10, TimeUnit.SECONDS);
         }
     }
 
     private void poll() {
-        if (closed) return;
+        if (closed)
+            return;
         try {
             imports.cleanupExpired(System.currentTimeMillis());
             List<String> connected = peers.getConnectedPeerIds().stream().sorted().toList();
             cursors.keySet().retainAll(connected);
             receiptCursors.keySet().retainAll(connected);
-            if (connected.isEmpty()) return;
+            if (connected.isEmpty())
+                return;
             int start = 0;
             while (start < connected.size() && connected.get(start).compareTo(lastPeerId) <= 0) {
                 start++;
             }
             for (int i = 0; i < Math.min(MAX_PEERS_PER_POLL, connected.size()); i++) {
-                if (closed || Thread.currentThread().isInterrupted()) return;
+                if (closed || Thread.currentThread().isInterrupted())
+                    return;
                 String relayId = connected.get((start + i) % connected.size());
                 lastPeerId = relayId;
                 try {
@@ -110,10 +114,13 @@ public final class OfflineInboxService implements AutoCloseable {
         var objects = downloads.list(relayId, cursors.get(relayId)).get(12, TimeUnit.SECONDS);
         int processed = 0;
         for (var object : objects) {
-            if (closed || Thread.currentThread().isInterrupted()) return;
-            if (processed >= MAX_OBJECTS_PER_PEER) return;
+            if (closed || Thread.currentThread().isInterrupted())
+                return;
+            if (processed >= MAX_OBJECTS_PER_PEER)
+                return;
             cursors.put(relayId, object.id());
-            if (object.kind() != RelayStorage.Kind.MESSAGE) continue;
+            if (object.kind() != RelayStorage.Kind.MESSAGE)
+                continue;
             processed++;
             try {
                 var imported = imports.find(relayId, object.id(), System.currentTimeMillis());
@@ -132,7 +139,8 @@ public final class OfflineInboxService implements AutoCloseable {
                         + exception.getClass().getSimpleName());
             }
         }
-        if (objects.size() < RelayStorage.DOWNLOAD_PAGE_SIZE) cursors.remove(relayId);
+        if (objects.size() < RelayStorage.DOWNLOAD_PAGE_SIZE)
+            cursors.remove(relayId);
     }
 
     private void importObject(String relayId, RelayStorage.StoredObject object) throws Exception {
@@ -151,11 +159,13 @@ public final class OfflineInboxService implements AutoCloseable {
         byte[] data = new byte[length];
         int offset = 0;
         for (int i = 0; i < expectedChunks; i++) {
-            if (closed || Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            if (closed || Thread.currentThread().isInterrupted())
+                throw new InterruptedException();
             byte[] chunk = downloads.fetch(relayId, object.id(), i).get(12, TimeUnit.SECONDS)
                     .orElseThrow(() -> new IOException("Missing offline chunk"));
             int expected = Math.min(RelayStorage.MAX_CHUNK_BYTES, length - offset);
-            if (chunk.length != expected) throw new IOException("Invalid offline chunk length");
+            if (chunk.length != expected)
+                throw new IOException("Invalid offline chunk length");
             System.arraycopy(chunk, 0, data, offset, expected);
             offset += expected;
         }
@@ -164,7 +174,8 @@ public final class OfflineInboxService implements AutoCloseable {
         if (!object.ownerId().equals(envelope.sourceId())) {
             throw new SecurityException("Offline sender does not match reservation owner");
         }
-        if (closed || Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        if (closed || Thread.currentThread().isInterrupted())
+            throw new InterruptedException();
         messaging.importOfflineMessage(envelope, encryption);
         imports.remember(relayId, object.id(), envelope.messageId(), envelope.sourceId(),
                 object.expiresAt() + CLOCK_TOLERANCE);
@@ -181,7 +192,8 @@ public final class OfflineInboxService implements AutoCloseable {
     private void pollReceipts(String relayId) throws Exception {
         var page = receipts.list(relayId, receiptCursors.get(relayId)).get(12, TimeUnit.SECONDS);
         for (var receipt : page) {
-            if (closed || Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            if (closed || Thread.currentThread().isInterrupted())
+                throw new InterruptedException();
             receiptCursors.put(relayId, receipt.reservationId());
             try {
                 messaging.acceptOfflineReceipt(receipt, relayId);
@@ -189,7 +201,8 @@ public final class OfflineInboxService implements AutoCloseable {
                 System.err.println("[sencentra] Offline receipt rejected: " + exception.getClass().getSimpleName());
             }
         }
-        if (page.size() < RelayStorage.DOWNLOAD_PAGE_SIZE) receiptCursors.remove(relayId);
+        if (page.size() < RelayStorage.DOWNLOAD_PAGE_SIZE)
+            receiptCursors.remove(relayId);
     }
 
     @Override

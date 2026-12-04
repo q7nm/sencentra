@@ -1,4 +1,5 @@
 package io.github.q7nm.sencentra.security.session;
+
 import java.util.Arrays;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;

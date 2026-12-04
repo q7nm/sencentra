@@ -61,8 +61,10 @@ public final class LanDiscoveryService implements AutoCloseable {
     }
 
     public synchronized void start() throws IOException {
-        if (closed) throw new IllegalStateException("LAN discovery is closed");
-        if (active != null) return;
+        if (closed)
+            throw new IllegalStateException("LAN discovery is closed");
+        if (active != null)
+            return;
         retired.removeIf(Run::terminated);
 
         InetAddress ipv4Group = InetAddress.getByName(GROUP_IPV4);
@@ -76,13 +78,17 @@ public final class LanDiscoveryService implements AutoCloseable {
 
             for (NetworkInterface iface : NetworkInterface.networkInterfaces().toList()) {
                 try {
-                    if (!iface.isUp() || iface.isLoopback() || !iface.supportsMulticast()) continue;
-                    if (bindAddress != null && iface.inetAddresses().noneMatch(bindAddress::equals)) continue;
+                    if (!iface.isUp() || iface.isLoopback() || !iface.supportsMulticast())
+                        continue;
+                    if (bindAddress != null && iface.inetAddresses().noneMatch(bindAddress::equals))
+                        continue;
                     for (InetAddress group : List.of(ipv6Group, ipv4Group)) {
                         boolean v6 = group instanceof Inet6Address;
-                        if (bindAddress != null && v6 != (bindAddress instanceof Inet6Address)) continue;
-                        if (iface.inetAddresses().noneMatch(address ->
-                                v6 ? address instanceof Inet6Address : address instanceof Inet4Address)) continue;
+                        if (bindAddress != null && v6 != (bindAddress instanceof Inet6Address))
+                            continue;
+                        if (iface.inetAddresses().noneMatch(
+                                address -> v6 ? address instanceof Inet6Address : address instanceof Inet4Address))
+                            continue;
                         try {
                             InetAddress scoped = v6 ? Inet6Address.getByAddress(null,
                                     group.getAddress(), iface.getIndex()) : group;
@@ -95,7 +101,8 @@ public final class LanDiscoveryService implements AutoCloseable {
                 }
             }
 
-            if (memberships.isEmpty()) throw new IOException("No multicast interface available");
+            if (memberships.isEmpty())
+                throw new IOException("No multicast interface available");
             Run run = new Run(socket, List.copyOf(memberships));
             run.reader = new Thread(() -> receive(run), "sencentra-lan-reader");
             run.reader.setDaemon(true);
@@ -104,8 +111,10 @@ public final class LanDiscoveryService implements AutoCloseable {
             run.worker.scheduleWithFixedDelay(() -> announce(run), 0, 10, TimeUnit.SECONDS);
             run.worker.scheduleWithFixedDelay(() -> connectNext(run), 1, 2, TimeUnit.SECONDS);
         } catch (IOException | RuntimeException exception) {
-            if (active != null && active.socket == socket) stop();
-            else socket.close();
+            if (active != null && active.socket == socket)
+                stop();
+            else
+                socket.close();
             throw exception;
         }
     }
@@ -116,12 +125,14 @@ public final class LanDiscoveryService implements AutoCloseable {
 
     public List<LanPeer> getPeers() {
         Run run = active;
-        if (run == null) return List.of();
+        if (run == null)
+            return List.of();
         synchronized (run) {
             long now = System.currentTimeMillis();
             return run.peers.values().stream()
                     .filter(peer -> now - peer.seenAt() <= LanBeacon.MAX_AGE_MILLIS)
-                    .sorted(Comparator.comparing((LanPeer nonnullValue) -> Objects.requireNonNull(nonnullValue).nodeId())
+                    .sorted(Comparator
+                            .comparing((LanPeer nonnullValue) -> Objects.requireNonNull(nonnullValue).nodeId())
                             .thenComparingInt(peer -> NetworkAddresses.familyPriority(peer.host())))
                     .toList();
         }
@@ -129,7 +140,8 @@ public final class LanDiscoveryService implements AutoCloseable {
 
     public void suppress(String nodeId) {
         Run run = active;
-        if (run == null) return;
+        if (run == null)
+            return;
         synchronized (run) {
             if (run.peers.values().stream().anyMatch(peer -> peer.nodeId().equals(nodeId))
                     && run.suppressed.size() < MAX_PEERS) {
@@ -159,7 +171,8 @@ public final class LanDiscoveryService implements AutoCloseable {
     public boolean awaitTermination(long millis) throws InterruptedException {
         List<Run> runs;
         synchronized (this) {
-            if (!closed) return false;
+            if (!closed)
+                return false;
             retired.removeIf(Run::terminated);
             runs = List.copyOf(retired);
         }
@@ -172,7 +185,8 @@ public final class LanDiscoveryService implements AutoCloseable {
     }
 
     private void announce(Run run) {
-        if (active != run) return;
+        if (active != run)
+            return;
         try {
             byte[] bytes = LanBeacon.encode(identity, tcpPort);
             for (Membership membership : run.memberships) {
@@ -193,7 +207,8 @@ public final class LanDiscoveryService implements AutoCloseable {
                 }
             }
         } catch (Exception exception) {
-            if (active == run) System.err.println("[sencentra] LAN announcement failed");
+            if (active == run)
+                System.err.println("[sencentra] LAN announcement failed");
         }
     }
 
@@ -207,36 +222,45 @@ public final class LanDiscoveryService implements AutoCloseable {
                 if (active == run) {
                     System.err.println("[sencentra] LAN discovery receiver stopped");
                     synchronized (this) {
-                        if (active == run) stop();
+                        if (active == run)
+                            stop();
                     }
                 }
                 return;
             }
 
-            if (!run.incoming.tryConsume(1) || packet.getLength() > LanBeacon.MAX_BYTES) continue;
+            if (!run.incoming.tryConsume(1) || packet.getLength() > LanBeacon.MAX_BYTES)
+                continue;
             try {
                 InetAddress source = onLinkSource(packet.getAddress(), run.memberships);
-                if (source == null || !admitSource(run, source)) continue;
+                if (source == null || !admitSource(run, source))
+                    continue;
                 var ad = LanBeacon.decode(packet.getData(), packet.getLength());
-                if (identity.nodeId().equals(ad.nodeId())) continue;
+                if (identity.nodeId().equals(ad.nodeId()))
+                    continue;
 
                 boolean updated;
                 synchronized (run) {
-                    if (active != run) return;
+                    if (active != run)
+                        return;
                     Endpoint endpoint = new Endpoint(ad.nodeId(), source.getHostAddress(), ad.port());
                     LanPeer previous = run.peers.get(endpoint);
-                    if (previous != null && previous.announcedAt() >= ad.timestamp()) continue;
-                    if (previous == null && run.peers.size() >= MAX_PEERS) continue;
+                    if (previous != null && previous.announcedAt() >= ad.timestamp())
+                        continue;
+                    if (previous == null && run.peers.size() >= MAX_PEERS)
+                        continue;
 
                     if (previous == null && run.peers.values().stream()
-                            .filter(peer -> peer.nodeId().equals(ad.nodeId())).count() >= 8) continue;
+                            .filter(peer -> peer.nodeId().equals(ad.nodeId())).count() >= 8)
+                        continue;
                     var peer = new LanPeer(ad.nodeId(), source.getHostAddress(),
                             ad.port(), ad.timestamp(), System.currentTimeMillis());
                     run.peers.put(endpoint, peer);
                     updated = previous == null || !previous.host().equals(peer.host())
                             || previous.port() != peer.port();
                 }
-                if (updated) changed.run();
+                if (updated)
+                    changed.run();
             } catch (Exception ignored) {
             }
         }
@@ -248,7 +272,8 @@ public final class LanDiscoveryService implements AutoCloseable {
             run.sources.entrySet().removeIf(entry -> now - entry.getValue().lastSeen > 120_000);
             Source source = run.sources.get(address);
             if (source == null) {
-                if (run.sources.size() >= MAX_PEERS) return false;
+                if (run.sources.size() >= MAX_PEERS)
+                    return false;
                 source = new Source();
                 run.sources.put(address, source);
             }
@@ -258,14 +283,16 @@ public final class LanDiscoveryService implements AutoCloseable {
     }
 
     private void connectNext(Run run) {
-        if (active != run) return;
+        if (active != run)
+            return;
         try {
             LanPeer candidate;
             boolean expired;
             synchronized (run) {
                 expired = prune(run);
                 run.autoLinks.removeIf(id -> !connected.test(id));
-                if (run.autoLinks.size() >= MAX_AUTO_LINKS) candidate = null;
+                if (run.autoLinks.size() >= MAX_AUTO_LINKS)
+                    candidate = null;
                 else {
                     long now = System.currentTimeMillis();
                     candidate = run.peers.values().stream()
@@ -274,21 +301,24 @@ public final class LanDiscoveryService implements AutoCloseable {
                             .filter(peer -> !run.suppressed.contains(peer.nodeId()))
                             .filter(peer -> now - peer.seenAt() <= LanBeacon.MAX_AGE_MILLIS)
                             .filter(peer -> now >= run.retryAt.getOrDefault(key(peer), 0L))
-                            .min(Comparator.<LanPeer>comparingInt(peer ->
-                                    NetworkAddresses.familyPriority(peer.host()))
+                            .min(Comparator.<LanPeer>comparingInt(peer -> NetworkAddresses.familyPriority(peer.host()))
                                     .thenComparingLong(peer -> run.retryAt.getOrDefault(key(peer), 0L)))
                             .orElse(null);
-                    if (candidate != null) run.retryAt.put(key(candidate), now + RETRY_MILLIS);
+                    if (candidate != null)
+                        run.retryAt.put(key(candidate), now + RETRY_MILLIS);
                 }
             }
-            if (expired) changed.run();
+            if (expired)
+                changed.run();
             if (candidate != null && connect.test(candidate, () -> permitted(run, candidate))) {
                 synchronized (run) {
-                    if (active == run) run.autoLinks.add(candidate.nodeId());
+                    if (active == run)
+                        run.autoLinks.add(candidate.nodeId());
                 }
             }
         } catch (RuntimeException exception) {
-            if (active == run) System.err.println("[sencentra] LAN connection attempt failed");
+            if (active == run)
+                System.err.println("[sencentra] LAN connection attempt failed");
         }
     }
 
@@ -304,8 +334,8 @@ public final class LanDiscoveryService implements AutoCloseable {
 
     private boolean prune(Run run) {
         long now = System.currentTimeMillis();
-        boolean changed = run.peers.entrySet().removeIf(entry ->
-                now - entry.getValue().seenAt() > LanBeacon.MAX_AGE_MILLIS);
+        boolean changed = run.peers.entrySet()
+                .removeIf(entry -> now - entry.getValue().seenAt() > LanBeacon.MAX_AGE_MILLIS);
         run.retryAt.keySet().retainAll(run.peers.keySet());
         return changed;
     }
@@ -322,21 +352,28 @@ public final class LanDiscoveryService implements AutoCloseable {
         byte[] remote = source.getAddress();
         Set<Integer> matchingInterfaces = new HashSet<>();
         for (Membership membership : memberships) {
-            if ((membership.group() instanceof Inet6Address) != (source instanceof Inet6Address)) continue;
+            if ((membership.group() instanceof Inet6Address) != (source instanceof Inet6Address))
+                continue;
             NetworkInterface iface = membership.iface();
             if (source instanceof Inet6Address v6 && v6.getScopeId() != 0
-                    && v6.getScopeId() != iface.getIndex()) continue;
+                    && v6.getScopeId() != iface.getIndex())
+                continue;
             for (InterfaceAddress entry : iface.getInterfaceAddresses()) {
                 byte[] local = entry.getAddress().getAddress();
-                if (local.length != remote.length) continue;
+                if (local.length != remote.length)
+                    continue;
                 int prefix = entry.getNetworkPrefixLength();
-                if (prefix < 1 || prefix > local.length * 8) continue;
-                if (samePrefix(remote, local, prefix)) matchingInterfaces.add(iface.getIndex());
+                if (prefix < 1 || prefix > local.length * 8)
+                    continue;
+                if (samePrefix(remote, local, prefix))
+                    matchingInterfaces.add(iface.getIndex());
             }
         }
-        if (matchingInterfaces.isEmpty()) return null;
+        if (matchingInterfaces.isEmpty())
+            return null;
         if (source instanceof Inet6Address v6 && v6.isLinkLocalAddress() && v6.getScopeId() == 0) {
-            if (matchingInterfaces.size() != 1) return null;
+            if (matchingInterfaces.size() != 1)
+                return null;
             return Inet6Address.getByAddress(null, remote, matchingInterfaces.iterator().next());
         }
         return source;
@@ -345,10 +382,12 @@ public final class LanDiscoveryService implements AutoCloseable {
     private static boolean samePrefix(byte[] first, byte[] second, int prefix) {
         int whole = prefix / 8;
         for (int i = 0; i < whole; i++) {
-            if (first[i] != second[i]) return false;
+            if (first[i] != second[i])
+                return false;
         }
         int remaining = prefix % 8;
-        if (remaining == 0) return true;
+        if (remaining == 0)
+            return true;
         int mask = (0xff << (8 - remaining)) & 0xff;
         return (first[whole] & mask) == (second[whole] & mask);
     }
@@ -385,7 +424,8 @@ public final class LanDiscoveryService implements AutoCloseable {
         }
 
         boolean awaitReader(long millis) throws InterruptedException {
-            if (millis > 0) reader.join(millis);
+            if (millis > 0)
+                reader.join(millis);
             return !reader.isAlive();
         }
     }

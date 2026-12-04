@@ -92,7 +92,8 @@ public final class FileRefusalCheck {
             peers.registerAuthenticatedPeer(A, a.server());
             peers.registerAuthenticatedPeer(B, b.server());
             var routing = new DataRoutingService(relay.nodeId(), peers,
-                    new RoutingTable(relay.nodeId(), statistics), p -> {}, statistics);
+                    new RoutingTable(relay.nodeId(), statistics), p -> {
+                    }, statistics);
             routing.setFileRefusalIdentity(relay);
             List<String> path = List.of(A, relay.nodeId(), B);
             Packet original = chunk(path);
@@ -111,7 +112,7 @@ public final class FileRefusalCheck {
     private static Packet chunk(List<String> path) {
         return new Packet(PacketType.FILE_CHUNK, path.getFirst(), path.getLast(), UUID.randomUUID().toString(),
                 path.size() - 1, path, 1, MAPPER.valueToTree(
-                    new FileChunkPayload(UUID.randomUUID().toString(), 1, 0, new byte[30])));
+                        new FileChunkPayload(UUID.randomUUID().toString(), 1, 0, new byte[30])));
     }
 
     private static NodeIdentity identity() throws Exception {
@@ -138,6 +139,7 @@ public final class FileRefusalCheck {
     }
 
     private static void require(boolean value, String reason) {
-        if (!value) throw new AssertionError(reason);
+        if (!value)
+            throw new AssertionError(reason);
     }
 }

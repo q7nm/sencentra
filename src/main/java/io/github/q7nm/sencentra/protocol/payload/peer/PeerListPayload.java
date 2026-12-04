@@ -14,8 +14,10 @@ public record PeerListPayload(List<PeerAnnouncePayload> peers, List<PublicBundle
     }
 
     public PeerListPayload {
-        if (peers == null) throw new IllegalArgumentException("Missing peer list");
-        if (offlineKeys == null) throw new IllegalArgumentException("Missing offline key list");
+        if (peers == null)
+            throw new IllegalArgumentException("Missing peer list");
+        if (offlineKeys == null)
+            throw new IllegalArgumentException("Missing offline key list");
         if (peers.size() > MAX_PEERS || offlineKeys.size() > MAX_PEERS
                 || (peers.isEmpty() && offlineKeys.isEmpty())) {
             throw new IllegalArgumentException("Invalid peer list size");
@@ -24,11 +26,12 @@ public record PeerListPayload(List<PeerAnnouncePayload> peers, List<PublicBundle
         peers = List.copyOf(peers);
         offlineKeys = List.copyOf(offlineKeys);
 
-        if (peers.stream().map(peer -> new Endpoint(peer.nodeId(), peer.host(), peer.port())).distinct().count()
-                != peers.size()) {
+        if (peers.stream().map(peer -> new Endpoint(peer.nodeId(), peer.host(), peer.port())).distinct()
+                .count() != peers.size()) {
             throw new IllegalArgumentException("Peer list contains duplicates");
         }
-        if (offlineKeys.stream().map(nonnullValue -> Objects.requireNonNull(nonnullValue).nodeId()).distinct().count() != offlineKeys.size()) {
+        if (offlineKeys.stream().map(nonnullValue -> Objects.requireNonNull(nonnullValue).nodeId()).distinct()
+                .count() != offlineKeys.size()) {
             throw new IllegalArgumentException("Offline key list contains duplicates");
         }
     }

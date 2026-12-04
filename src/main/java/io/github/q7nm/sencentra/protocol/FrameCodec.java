@@ -1,4 +1,5 @@
 package io.github.q7nm.sencentra.protocol;
+
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 

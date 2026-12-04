@@ -21,12 +21,11 @@ public final class ReconnectService implements AutoCloseable {
     private final Predicate<Neighbor> reconnect;
     private final ConcurrentHashMap<String, Neighbor> neighbors = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Retry> retries = new ConcurrentHashMap<>();
-    private final ScheduledExecutorService worker =
-            Executors.newSingleThreadScheduledExecutor(task -> {
-                Thread thread = new Thread(task, "sencentra-reconnect");
-                thread.setDaemon(true);
-                return thread;
-            });
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "sencentra-reconnect");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private volatile boolean closed;
 
@@ -45,7 +44,8 @@ public final class ReconnectService implements AutoCloseable {
     }
 
     public synchronized void remember(Neighbor neighbor) throws SQLException {
-        if (closed) return;
+        if (closed)
+            return;
         storage.save(neighbor);
         neighbors.put(neighbor.nodeId(), neighbor);
         retries.remove(neighbor.nodeId());
@@ -74,11 +74,13 @@ public final class ReconnectService implements AutoCloseable {
 
     public List<Neighbor> getNeighbors() {
         return neighbors.values().stream()
-                .sorted(Comparator.comparing((Neighbor nonnullValue) -> Objects.requireNonNull(nonnullValue).nodeId())).toList();
+                .sorted(Comparator.comparing((Neighbor nonnullValue) -> Objects.requireNonNull(nonnullValue).nodeId()))
+                .toList();
     }
 
     private void tick() {
-        if (closed) return;
+        if (closed)
+            return;
         try {
             long now = System.nanoTime();
             for (Neighbor neighbor : getNeighbors()) {
@@ -100,7 +102,8 @@ public final class ReconnectService implements AutoCloseable {
                     }))
                     .orElse(null);
 
-            if (target == null || !isEnabled(target)) return;
+            if (target == null || !isEnabled(target))
+                return;
 
             String id = target.nodeId();
             if (reconnect.test(target) || connected.test(id)) {

@@ -9,17 +9,21 @@ import java.security.GeneralSecurityException;
 import java.util.*;
 
 public final class BackupArchiveCheck {
-    private interface Checked { void run() throws Exception; }
+    private interface Checked {
+        void run() throws Exception;
+    }
 
     private static void check(boolean value, String message) {
-        if (!value) throw new AssertionError(message);
+        if (!value)
+            throw new AssertionError(message);
     }
 
     private static void rejected(Checked action) throws Exception {
         try {
             action.run();
             throw new AssertionError("Invalid archive or operation accepted");
-        } catch (IOException | GeneralSecurityException expected) {}
+        } catch (IOException | GeneralSecurityException expected) {
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -57,14 +61,14 @@ public final class BackupArchiveCheck {
             try (var restoredVault = new VaultManager(byRecovery.resolve("vault.bin"))) {
                 rejected(() -> restoredVault.unlock(original));
             }
-            for (int position : new int[]{0, 8, 24, 40, 145, 210, encoded.length - 1}) {
+            for (int position : new int[] { 0, 8, 24, 40, 145, 210, encoded.length - 1 }) {
                 byte[] damaged = encoded.clone();
                 damaged[position] ^= 1;
                 Path broken = Files.write(dir.resolve("broken"), damaged);
                 rejected(() -> BackupArchive.restore(broken, failure, original));
                 check(!Files.exists(failure), "Tampered archive left staging");
             }
-            for (int length : new int[]{20, encoded.length - 1, encoded.length + 1}) {
+            for (int length : new int[] { 20, encoded.length - 1, encoded.length + 1 }) {
                 Path broken = Files.write(dir.resolve("broken"), Arrays.copyOf(encoded, length));
                 rejected(() -> BackupArchive.restore(broken, failure, original));
                 check(!Files.exists(failure), "Invalid length left staging");
@@ -93,7 +97,8 @@ public final class BackupArchiveCheck {
             Arrays.fill(recovery, (byte) 0);
             Arrays.fill(wrong, (byte) 0);
             try (var paths = Files.walk(dir)) {
-                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList())
+                    Files.deleteIfExists(path);
             }
         }
     }

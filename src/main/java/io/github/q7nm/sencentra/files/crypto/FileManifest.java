@@ -22,8 +22,7 @@ public record FileManifest(String transferId, String sourceId, String destinatio
     public static final int CHUNK_OVERHEAD = 29;
     public static final int MAX_MANIFEST_BYTES = 1024;
     private static final int MAGIC = 0x534E4631;
-    private static final String EMPTY_SHA256 =
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    private static final String EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     public FileManifest {
         if (transferId == null || !UUID.fromString(transferId).toString().equals(transferId)) {
@@ -54,8 +53,8 @@ public record FileManifest(String transferId, String sourceId, String destinatio
                 || !StandardCharsets.UTF_8.newEncoder().canEncode(name)
                 || name.getBytes(StandardCharsets.UTF_8).length > 255
                 || name.codePoints().anyMatch(c -> Character.isISOControl(c)
-                    || Character.getType(c) == Character.FORMAT
-                    || "/\\:<>\"|?*".indexOf(c) >= 0)) {
+                        || Character.getType(c) == Character.FORMAT
+                        || "/\\:<>\"|?*".indexOf(c) >= 0)) {
             throw new IllegalArgumentException("Invalid portable file name");
         }
         String base = name.split("\\.", 2)[0].stripTrailing().toUpperCase(Locale.ROOT);
@@ -110,7 +109,8 @@ public record FileManifest(String transferId, String sourceId, String destinatio
             throw new IOException("Invalid file manifest length");
         }
         try (var in = new DataInputStream(new ByteArrayInputStream(encoded))) {
-            if (in.readInt() != MAGIC) throw new IOException("Unknown file manifest format");
+            if (in.readInt() != MAGIC)
+                throw new IOException("Unknown file manifest format");
             String id = new UUID(in.readLong(), in.readLong()).toString();
             String source = HexFormat.of().formatHex(readBytes(in, 32));
             String destination = HexFormat.of().formatHex(readBytes(in, 32));
@@ -119,7 +119,8 @@ public record FileManifest(String transferId, String sourceId, String destinatio
             String sha256 = HexFormat.of().formatHex(readBytes(in, 32));
             String name = readText(in, 255);
             String mediaType = readText(in, 127);
-            if (in.read() != -1) throw new IOException("Trailing file manifest data");
+            if (in.read() != -1)
+                throw new IOException("Trailing file manifest data");
             return new FileManifest(id, source, destination, createdAt, name, mediaType, size, sha256);
         } catch (IllegalArgumentException exception) {
             throw new IOException("Invalid file manifest", exception);
@@ -134,13 +135,15 @@ public record FileManifest(String transferId, String sourceId, String destinatio
 
     private static String readText(DataInputStream in, int maxBytes) throws IOException {
         int length = in.readUnsignedShort();
-        if (length == 0 || length > maxBytes) throw new IOException("Invalid file manifest text length");
+        if (length == 0 || length > maxBytes)
+            throw new IOException("Invalid file manifest text length");
         return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(readBytes(in, length))).toString();
     }
 
     private static byte[] readBytes(DataInputStream in, int length) throws IOException {
         byte[] bytes = in.readNBytes(length);
-        if (bytes.length != length) throw new EOFException("Truncated file manifest");
+        if (bytes.length != length)
+            throw new EOFException("Truncated file manifest");
         return bytes;
     }
 }

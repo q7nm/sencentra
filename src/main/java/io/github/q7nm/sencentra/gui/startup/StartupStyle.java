@@ -4,11 +4,14 @@ import org.gnome.gtk.*;
 
 public final class StartupStyle {
     private static CssProvider styles;
-    private StartupStyle(){}
 
-    public static void install(Window window){
-        if(styles!=null)return;
-        styles=new CssProvider();
+    private StartupStyle() {
+    }
+
+    public static void install(Window window) {
+        if (styles != null)
+            return;
+        styles = new CssProvider();
         styles.loadFromString("""
                 .sencentra-startup-emblem {
                     background-color: alpha(#4879c5,0.22);
@@ -30,6 +33,6 @@ public final class StartupStyle {
                 .sencentra-startup-secondary:hover { background-color: alpha(currentColor,0.075); }
                 .sencentra-startup-secondary:active { background-color: alpha(currentColor,0.15); }
                 """);
-        Gtk.styleContextAddProviderForDisplay(window.getDisplay(),styles,600);
+        Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
     }
 }
