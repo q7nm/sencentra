@@ -260,7 +260,7 @@ def run_backup_cli(classpath):
             ok=restore(a,["--restore",str(archive),"--replace","--recovery-key",str(key)],
                        recovered_password+"\n"+recovered_password+"\n")
             assert ok.returncode==0 and "Profile restored. Node ID: "+a.node_id in ok.stdout,ok.stdout
-            assert "SPARK is running." not in ok.stdout
+            assert "Vojplekto is running." not in ok.stdout
             assert a.db.parent.with_name(".spark.restore-previous").is_dir()
             assert a.scalar("SELECT COUNT(*) FROM settings WHERE setting_key LIKE 'backup_%'")==0
             a.password=recovered_password

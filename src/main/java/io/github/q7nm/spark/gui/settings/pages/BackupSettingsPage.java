@@ -56,7 +56,7 @@ public final class BackupSettingsPage {
                     return path;
                 },saved -> { panel.toast("Recovery key saved."); panel.status.setText("Keep the recovery key separate from backups."); })));
         form.section("Restore");
-        form.append(label("To restore a backup, close SPARK and reopen it. Choose Restore from backup on the unlock screen. The current profile is retained separately if replaced."));
+        form.append(label("To restore a backup, close Vojplekto and reopen it. Choose Restore from backup on the unlock screen. The current profile is retained separately if replaced."));
         Label status = label("");
         form.append(status);
         Runnable update = () -> {
@@ -175,7 +175,7 @@ public final class BackupSettingsPage {
         BackupPolicy old=service.policy();
         form.section("Schedule");
         SwitchRow enabled=form.toggle("Enable scheduled backups",old.enabled());
-        form.append(label("Archives are created while SPARK is running. Only its own older automatic backups are rotated."));
+        form.append(label("Archives are created while Vojplekto is running. Only its own older automatic backups are rotated."));
         Path[] directory={old.directory()}, key={null};
         Label directoryLabel=label(pathText(directory[0]));
         form.append(directoryLabel);

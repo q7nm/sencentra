@@ -28,7 +28,7 @@ public final class ApplicationMenu {
         });
         var model = new Menu();
         model.append("Settings", "win.settings");
-        model.append("About SPARK", "win.about");
+        model.append("About Vojplekto", "win.about");
         var button = new MenuButton();
         button.setIconName("open-menu-symbolic");
         button.setTooltipText("Main Menu");
@@ -46,12 +46,12 @@ public final class ApplicationMenu {
 
     private static void showAbout(ApplicationWindow window) {
         var dialog = new AboutDialog();
-        dialog.setApplicationName("SPARK");
+        dialog.setApplicationName("Vojplekto");
         dialog.setApplicationIcon(ApplicationIcon.resolve(window));
         dialog.setDeveloperName("q7nm");
         dialog.setDevelopers(new String[]{"q7nm"});
         dialog.setVersion(version());
-        dialog.setComments("Secure Peer-to-peer Adaptive Routing Kernel. Secure peer-to-peer messaging.");
+        dialog.setComments("Decentralized peer-to-peer messaging.");
         dialog.setWebsite(PROJECT_URL);
         dialog.setIssueUrl(PROJECT_URL + "/issues");
         dialog.setLicenseType(License.GPL_3_0_ONLY);

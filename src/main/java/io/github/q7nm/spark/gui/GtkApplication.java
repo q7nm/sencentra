@@ -97,7 +97,7 @@ public final class GtkApplication {
                 String iconName = ApplicationIcon.resolve(window);
                 Window.setDefaultIconName(iconName);
                 window.setIconName(iconName);
-                window.setTitle("SPARK");
+                window.setTitle("Vojplekto");
                 window.setDefaultSize(440,440);
                 ToolbarView toolbar = new ToolbarView();
                 var header = new HeaderBar();
@@ -129,7 +129,7 @@ public final class GtkApplication {
         var icon=SparkIcons.create(SparkIcons.Kind.SECURITY,34);
         icon.setHalign(Align.CENTER);icon.setValign(Align.CENTER);icon.setVexpand(true);
         emblem.append(icon);heading.append(emblem);
-        Label title=new Label("SPARK");title.addCssClass("title-1");
+        Label title=new Label("Vojplekto");title.addCssClass("title-1");
         heading.append(title);
         Label prompt=new Label("");
         prompt.setWrap(true);prompt.addCssClass("heading");heading.append(prompt);
@@ -231,7 +231,7 @@ public final class GtkApplication {
             restoreButton.setSensitive(false);
             password.setSensitive(false);
             confirmation.setSensitive(false);
-            feedback.accept("Starting SPARK…",false);
+            feedback.accept("Starting Vojplekto…",false);
             try {
                 worker.execute(() -> {
                 Session opened = null;
@@ -241,7 +241,7 @@ public final class GtkApplication {
                     opened = startup.open(secret, repeated);
                 } catch (Exception | LinkageError failure) {
                     existing = vaultExists.getAsBoolean();
-                    error = "Could not unlock or start SPARK. Check the password and local network settings.";
+                    error = "Could not unlock or start Vojplekto. Check the password and local network settings.";
                 } finally {
                     Arrays.fill(secret, '\0');
                     if (repeated != null) Arrays.fill(repeated, '\0');
@@ -277,7 +277,7 @@ public final class GtkApplication {
                 submit.setSensitive(true);
                 quit.setSensitive(true);
                 restoreButton.setSensitive(true);
-                feedback.accept("Could not start SPARK.",true);
+                feedback.accept("Could not start Vojplekto.",true);
                 password.grabFocus();
             }
         };

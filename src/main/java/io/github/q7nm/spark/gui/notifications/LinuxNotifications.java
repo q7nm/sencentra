@@ -19,7 +19,7 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
             var pixbuf=SymbolLookup.libraryLookup("libgdk_pixbuf-2.0.so.0",libraries);
             var init=bind(notify,"notify_init",FunctionDescriptor.of(JAVA_INT,ADDRESS));
             try(var call=Arena.ofConfined()){
-                if((int)init.invokeExact(call.allocateFrom("SPARK"))==0)throw new IOException("libnotify init failed");
+                if((int)init.invokeExact(call.allocateFrom("Vojplekto"))==0)throw new IOException("libnotify init failed");
             }
             create=bind(notify,"notify_notification_new",FunctionDescriptor.of(ADDRESS,ADDRESS,ADDRESS,ADDRESS));
             show=bind(notify,"notify_notification_show",FunctionDescriptor.of(JAVA_INT,ADDRESS,ADDRESS));

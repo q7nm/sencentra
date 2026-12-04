@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=SPARK
+Name=Vojplekto
 Comment=Secure peer-to-peer messaging
 Exec=spark-p2p
 Icon=io.github.q7nm.spark-p2p
