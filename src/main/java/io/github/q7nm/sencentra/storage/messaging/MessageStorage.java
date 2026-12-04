@@ -804,7 +804,7 @@ public class MessageStorage {
         Message message = mapMessage(row);
         byte[] editPayload = row.getBytes("edit_payload");
         Optional<Edit> edit = editPayload == null ? Optional.empty()
-                : Optional.of(new Edit(row.getLong("edit_revision"), editPayload));
+                : Optional.<Edit>of(new Edit(row.getLong("edit_revision"), editPayload));
         Optional<AttachmentRow> attachment = message.fileOffer()
                 ? Optional.of(mapAttachment(row))
                 : Optional.empty();
@@ -969,12 +969,12 @@ public class MessageStorage {
     public List<Message> findMessagesWithPeer(String localId, String peerId,
             int limit, int offset) throws SQLException {
         return new ArrayList<>(findHistoryRows(localId, peerId, limit, offset).stream()
-                .map(HistoryRow::message).toList());
+                .map(row -> Objects.requireNonNull(row).message()).toList());
     }
 
     public List<Message> findMessagesWithPeerPrefix(String localId, String peerId, int limit) throws SQLException {
         return new ArrayList<>(findHistoryRowsPrefix(localId, peerId, limit).stream()
-                .map(HistoryRow::message).toList());
+                .map(row -> Objects.requireNonNull(row).message()).toList());
     }
 
     public List<HistoryRow> findHistoryRows(String localId, String peerId, int limit, int offset) throws SQLException {

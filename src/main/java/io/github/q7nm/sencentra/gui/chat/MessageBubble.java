@@ -304,8 +304,12 @@ final class MessageBubble {
             var offsetX = new Out<Integer>();
             var offsetY = new Out<Integer>();
             selectableText.getLayoutOffsets(offsetX, offsetY);
-            int px = (int) Math.floor((x - bounds.getX() - offsetX.get()) * Pango.SCALE);
-            int py = (int) Math.floor((y - bounds.getY() - offsetY.get()) * Pango.SCALE);
+            Integer layoutX = offsetX.get();
+            Integer layoutY = offsetY.get();
+            if (layoutX == null || layoutY == null)
+                return false;
+            int px = (int) Math.floor((x - bounds.getX() - layoutX) * Pango.SCALE);
+            int py = (int) Math.floor((y - bounds.getY() - layoutY) * Pango.SCALE);
             return selectableText.getLayout().xyToIndex(px, py, new Out<Integer>(), new Out<Integer>());
         }
     }

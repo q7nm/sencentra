@@ -108,8 +108,11 @@ final class ChatSnapshotLoader {
         if (request.mode() == Mode.CONTACTS) {
             List<DirectoryEntry> found = runtime.getContactService().contactsPrefix(request.query(),
                     request.limit() + 1);
-            entries = found.stream().map(entry -> new Row(entry.nodeId(), entry.label(),
-                    "Checking…", 0, false, 0, false, avatars.peer(runtime, entry.nodeId(), entry.label()))).toList();
+            entries = new ArrayList<>(found.size());
+            for (DirectoryEntry entry : found) {
+                entries.add(new Row(entry.nodeId(), entry.label(), "Checking…", 0, false, 0, false,
+                        avatars.peer(runtime, entry.nodeId(), entry.label())));
+            }
         } else {
             boolean archived = request.mode() == Mode.ARCHIVE;
             var drafts = request.drafts();
@@ -140,7 +143,7 @@ final class ChatSnapshotLoader {
                 ordered.add(new Row(peer, label, "No messages yet", 0, state == ConversationState.PINNED, 0,
                         false, avatars.peer(runtime, peer, label), entry.getValue().text()));
             }
-            ordered.sort(Comparator.comparing(Row::pinned).reversed()
+            ordered.sort(Comparator.comparing((Row row) -> Objects.requireNonNull(row).pinned()).reversed()
                     .thenComparing(Comparator.comparingLong((Row row) -> {
                         Preview draft = drafts.get(row.peerId());
                         return draft == null ? 0 : draft.order();

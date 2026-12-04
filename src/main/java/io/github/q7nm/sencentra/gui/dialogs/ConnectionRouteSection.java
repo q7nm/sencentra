@@ -11,7 +11,6 @@ import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;

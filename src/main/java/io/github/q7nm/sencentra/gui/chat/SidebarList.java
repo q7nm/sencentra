@@ -204,7 +204,7 @@ final class SidebarList {
     }
 
     void render(List<Row> data, String selected, Consumer<Row> action, boolean enabled, boolean animateReorder) {
-        List<String> target = data.stream().map(Row::peerId).toList();
+        List<String> target = data.stream().map(row -> Objects.requireNonNull(row).peerId()).toList();
         var ids = new HashSet<>(target);
         boolean animate = animateReorder && initialized && rows.getMapped() && !"CONTACTS".equals(mode)
                 && order.size() == target.size() && views.size() == target.size()

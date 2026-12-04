@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import org.jspecify.annotations.Nullable;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
@@ -365,7 +366,7 @@ final class ChatHistory {
         boolean force = peer != null && peer.equals(forceBottomPeer);
         boolean newConversation = !initialized || !Objects.equals(lastPeer, peer);
         String firstUnread = history.stream().filter(item -> !item.outgoing() && item.unread())
-                .map(ConversationMessage::messageId).findFirst().orElse(null);
+                .map(message -> Objects.requireNonNull(message).messageId()).findFirst().orElse(null);
         boolean boundaryChanged = !Objects.equals(unreadBoundary, firstUnread);
         boolean layout = force || newConversation || boundaryChanged || !sameLayout(history, lastHistory)
                 || !lastReferences.equals(references);
@@ -562,7 +563,10 @@ final class ChatHistory {
                 end++;
             List<String> additions = next.subList(i, end);
             modelKeys.addAll(i, additions);
-            model.splice(i, 0, additions.toArray(String[]::new));
+            @Nullable String[] items = new @Nullable String[additions.size()];
+            for (int j = 0; j < additions.size(); j++)
+                items[j] = additions.get(j);
+            model.splice(i, 0, items);
             i = end;
         }
     }

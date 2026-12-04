@@ -403,8 +403,8 @@ public final class GtkMainWindow {
         EventControllerKey searchKeys = new EventControllerKey();
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key, code, modifiers) -> {
-            if (window.getVisibleDialog() != null
-                    || (menu.getPopover() != null && menu.getPopover().getVisible()))
+            var popover = menu.getPopover();
+            if (window.getVisibleDialog() != null || (popover != null && popover.getVisible()))
                 return false;
             if (key == 0xff1b && historyView.dismissMenu())
                 return true;
@@ -809,7 +809,7 @@ public final class GtkMainWindow {
                     return;
                 select(row);
             });
-        chatRoute.visiblePeers(snapshot.rows().stream().map(Row::peerId).toList());
+        chatRoute.visiblePeers(snapshot.rows().stream().map(row -> Objects.requireNonNull(row).peerId()).toList());
         lastSidebar = snapshot;
         lastSidebarRequest = request;
     }
@@ -870,7 +870,10 @@ public final class GtkMainWindow {
         updateComposer();
         showActionError("");
         try {
-            enqueue.get().whenComplete((value, error) -> finishAction(error == null,
+            var stage = enqueue.get();
+            if (stage == null)
+                throw new IllegalStateException("File offer did not return a completion stage");
+            stage.whenComplete((value, error) -> finishAction(error == null,
                     "File offer queued.", () -> {
                         drafts.remove(peer);
                         setComposer("");

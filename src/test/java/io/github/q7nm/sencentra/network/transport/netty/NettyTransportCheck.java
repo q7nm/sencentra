@@ -102,7 +102,8 @@ public final class NettyTransportCheck {
                 PeerConnection connection;
                 do {
                     connection = tracked.poll(5, TimeUnit.SECONDS);
-                    check(connection != null, "Shutdown test connection missing");
+                    if (connection == null)
+                        throw new AssertionError("Shutdown test connection missing");
                 } while (connection.isOutbound() != outboundPreparation);
                 closing = CompletableFuture.runAsync(target::close, command -> Thread.ofVirtual().start(command));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);

@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import org.jspecify.annotations.Nullable;
 import io.github.q7nm.sencentra.gui.settings.GtkSettings;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsLayout;
 import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
@@ -64,10 +65,6 @@ public final class GtkPanels {
 
     public boolean isOpen() {
         return active != null;
-    }
-
-    private Panel open(String title) {
-        return open(title, false);
     }
 
     private Panel open(String title, boolean settings) {
@@ -226,7 +223,9 @@ public final class GtkPanels {
             if (settingsSplit != null) {
                 if (!Objects.equals(settingsTitle, title))
                     settingsToasts.dismiss();
-                settingsSplit.getContent().setTitle(title);
+                var content = settingsSplit.getContent();
+                if (content != null)
+                    content.setTitle(title);
                 settingsSplit.setShowContent(true);
             }
             if (settingsPages == null || settingsTitle == null || Objects.equals(settingsTitle, title)) {
@@ -473,7 +472,8 @@ public final class GtkPanels {
             });
         }
 
-        private <T> void finishBackground(Widget anchor, long expected, T value, Throwable error, Consumer<T> render,
+        private <T> void finishBackground(Widget anchor, long expected, @Nullable T value, @Nullable Throwable error,
+                Consumer<T> render,
                 Runnable unavailable) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                 backgroundPending = false;

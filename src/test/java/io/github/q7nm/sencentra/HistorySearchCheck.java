@@ -349,10 +349,10 @@ public final class HistorySearchCheck {
                 var first = storage.findConversationsPrefix(LOCAL, 50, false);
                 var all = storage.findConversationsPrefix(LOCAL, 601, false);
                 check(all.size() == 512, "Conversation prefix truncated");
-                check(all.stream().map(MessageStorage.ConversationRow::peerId).distinct().count() == 512,
+                check(all.stream().map(row -> Objects.requireNonNull(row).peerId()).distinct().count() == 512,
                                 "Duplicate conversation prefix");
-                check(first.stream().map(MessageStorage.ConversationRow::peerId).toList().equals(
-                                all.subList(0, 50).stream().map(MessageStorage.ConversationRow::peerId).toList()),
+                check(first.stream().map(row -> Objects.requireNonNull(row).peerId()).toList().equals(
+                                all.subList(0, 50).stream().map(row -> Objects.requireNonNull(row).peerId()).toList()),
                                 "Conversation prefix ordering");
                 try {
                         storage.findConversations(LOCAL, 501, 0);
@@ -369,7 +369,7 @@ public final class HistorySearchCheck {
                                 && prioritized.get(1).peerId().equals(draft),
                                 "Pinned and draft priority before prefix limit");
                 check(storage.findConversationsPrefix(LOCAL, 2, true, Set.of(draft, archived)).stream()
-                                .map(MessageStorage.ConversationRow::peerId).toList().equals(List.of(archived)),
+                                .map(row -> Objects.requireNonNull(row).peerId()).toList().equals(List.of(archived)),
                                 "Draft priority must preserve archive scope");
                 check(storage.findConversationsPrefix(LOCAL, 2, false).get(1).peerId()
                                 .equals(first.getFirst().peerId()),

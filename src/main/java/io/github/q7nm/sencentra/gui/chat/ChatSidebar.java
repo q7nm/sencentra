@@ -21,7 +21,6 @@ import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.Separator;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
-import org.gnome.gtk.Widget;
 import org.gnome.gtk.Window;
 import org.gnome.pango.EllipsizeMode;
 import java.util.LinkedHashMap;

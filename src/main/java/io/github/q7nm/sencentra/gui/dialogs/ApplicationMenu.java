@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import org.jspecify.annotations.Nullable;
 import io.github.q7nm.sencentra.gui.widgets.ApplicationIcon;
 import org.gnome.adw.AboutDialog;
 import org.gnome.adw.ApplicationWindow;
@@ -52,7 +53,8 @@ public final class ApplicationMenu {
         dialog.setApplicationName("Sencentra");
         dialog.setApplicationIcon(ApplicationIcon.resolve(window));
         dialog.setDeveloperName("q7nm");
-        dialog.setDevelopers(new String[] { "q7nm" });
+        @Nullable String[] developers = { "q7nm" };
+        dialog.setDevelopers(developers);
         dialog.setVersion(version());
         dialog.setComments(
                 "Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption.");

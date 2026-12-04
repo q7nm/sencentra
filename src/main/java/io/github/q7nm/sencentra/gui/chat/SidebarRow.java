@@ -145,7 +145,7 @@ final class SidebarRow {
         } else {
             boolean connected = state != null && (state.kind() == ConnectionRoute.Kind.DIRECT
                     || state.kind() == ConnectionRoute.Kind.RELAYED);
-            if (connected) {
+            if (state != null && connected) {
                 String mark = state.kind() == ConnectionRoute.Kind.DIRECT ? "direct" : "relayed";
                 if (!mark.equals(connectionDot.getVisibleChildName()))
                     connectionDot.setVisibleChildName(mark);

@@ -65,7 +65,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             throw new IllegalStateException("LAN discovery is closed");
         if (active != null)
             return;
-        retired.removeIf(Run::terminated);
+        retired.removeIf(run -> Objects.requireNonNull(run).terminated());
 
         InetAddress ipv4Group = InetAddress.getByName(GROUP_IPV4);
         InetAddress ipv6Group = InetAddress.getByName(GROUP_IPV6);
@@ -157,7 +157,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             run.socket.close();
             run.worker.shutdownNow();
             retired.add(run);
-            retired.removeIf(Run::terminated);
+            retired.removeIf(run -> Objects.requireNonNull(run).terminated());
             changed.run();
         }
     }
@@ -173,7 +173,7 @@ public final class LanDiscoveryService implements AutoCloseable {
         synchronized (this) {
             if (!closed)
                 return false;
-            retired.removeIf(Run::terminated);
+            retired.removeIf(run -> Objects.requireNonNull(run).terminated());
             runs = List.copyOf(retired);
         }
         List<ShutdownWait.Awaiter> workers = new ArrayList<>();
