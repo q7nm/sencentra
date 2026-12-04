@@ -28,14 +28,14 @@ public final class AppPaths {
             String localAppData = System.getenv("LOCALAPPDATA");
 
             if (localAppData != null && !localAppData.isBlank()) {
-                return Path.of(localAppData, "Sencentra");
+                return Path.of(localAppData, APP_NAME);
             }
 
-            return Path.of(home, "AppData", "Local", "Sencentra");
+            return Path.of(home, "AppData", "Local", APP_NAME);
         }
 
         if (MACOS) {
-            return Path.of(home, "Library", "Application Support", "Sencentra");
+            return Path.of(home, "Library", "Application Support", APP_NAME);
         }
 
         String xdgDataHome = System.getenv("XDG_DATA_HOME");

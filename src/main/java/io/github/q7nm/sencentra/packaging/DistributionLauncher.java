@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.packaging;
 
-import io.github.q7nm.sencentra.config.AppPaths;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -109,13 +107,7 @@ public final class DistributionLauncher {
             if(guiCheck)command.add("--gui");
             if(!check&&!guiCheck)command.addAll(options);
             process.command(command);
-            if(windows&&desktop&&bundle!=null){
-                // Keep open launcher logs outside the profile directory replaced by backup restore.
-                Path logDirectory=AppPaths.getDataDirectory().resolveSibling("Sencentra-logs");
-                Files.createDirectories(logDirectory);
-                process.redirectErrorStream(true);
-                process.redirectOutput(logDirectory.resolve("desktop.log").toFile());
-            }else process.inheritIO();
+            process.inheritIO();
             child=process.start();
             Process running=child;
             shutdown=new Thread(()->{

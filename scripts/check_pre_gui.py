@@ -1893,9 +1893,9 @@ def run_suites(suites, classpath):
             env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                        LOCALAPPDATA=str(root / "data"), APPDATA=str(root / "config"))
             if sys.platform == "win32":
-                profile_path = root / "data" / "Sencentra"
+                profile_path = root / "data" / "sencentra"
             elif sys.platform == "darwin":
-                profile_path = root / "Library" / "Application Support" / "Sencentra"
+                profile_path = root / "Library" / "Application Support" / "sencentra"
             else:
                 profile_path = root / "data" / "sencentra"
             subprocess.run(["java", "-Duser.home=" + str(root), "-cp", classpath,
