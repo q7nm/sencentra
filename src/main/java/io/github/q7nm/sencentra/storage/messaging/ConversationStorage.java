@@ -2,6 +2,7 @@ package io.github.q7nm.sencentra.storage.messaging;
 
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationRow;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
 
@@ -154,77 +155,82 @@ final class ConversationStorage {
     private List<ConversationRow> readConversations(String localId, int limit, int offset, boolean archived,
             String term, List<String> priority)
             throws SQLException {
-        String priorityOrder = priority.isEmpty() ? ""
-                : "(r.peer_id IN (" + String.join(",", Collections.nCopies(priority.size(), "?")) + ")) DESC,";
-        String sql = """
-                WITH ranked AS (
-                    SELECT m.created_at,
-                           CASE WHEN source_id = ? THEN destination_id ELSE source_id END AS peer_id,
-                           ROW_NUMBER() OVER (
-                               PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
-                               ORDER BY created_at DESC, m.rowid DESC
-                           ) AS position,
-                           SUM(unread) OVER (
-                               PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
-                           ) AS unread_count,
-                           m.rowid AS sequence
-                    FROM messages m
-                    WHERE (control=0 OR attachment_metadata IS NOT NULL) AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
-                      AND (source_id = ? OR destination_id = ?)
-                )
-                SELECT %s,
-                       r.peer_id, r.unread_count,
-                       COALESCE(NULLIF(c.nickname, ''),
-                       NULLIF(p.display_name, ''), r.peer_id) AS label,
-                       COALESCE(settings_state.setting_value,'NORMAL') AS conversation_state
-                FROM ranked r
-                JOIN messages m ON m.rowid = r.sequence
-                LEFT JOIN contacts c ON c.node_id = r.peer_id
-                LEFT JOIN peers p ON p.node_id = r.peer_id
-                LEFT JOIN settings settings_state ON settings_state.setting_key='conversation_state_'||r.peer_id
-                %s
-                WHERE r.position = 1 AND %s
-                ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,%s r.created_at DESC, r.sequence DESC
-                LIMIT ? OFFSET ?
-                """
-                .formatted(HistoryStorage.HISTORY_COLUMNS, HistoryStorage.HISTORY_JOINS, term == null
-                        ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
-                        : "(instr(r.peer_id,?)>0 OR instr(sencentra_fold(p.display_name),?)>0 OR instr(sencentra_fold(c.nickname),?)>0)",
-                        priorityOrder);
+        var event = SQLiteOperationEvent.start("ConversationStorage.readConversations");
+        try {
+            String priorityOrder = priority.isEmpty() ? ""
+                    : "(r.peer_id IN (" + String.join(",", Collections.nCopies(priority.size(), "?")) + ")) DESC,";
+            String sql = """
+                    WITH ranked AS (
+                        SELECT m.created_at,
+                               CASE WHEN source_id = ? THEN destination_id ELSE source_id END AS peer_id,
+                               ROW_NUMBER() OVER (
+                                   PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
+                                   ORDER BY created_at DESC, m.rowid DESC
+                               ) AS position,
+                               SUM(unread) OVER (
+                                   PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
+                               ) AS unread_count,
+                               m.rowid AS sequence
+                        FROM messages m
+                        WHERE (control=0 OR attachment_metadata IS NOT NULL) AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
+                          AND (source_id = ? OR destination_id = ?)
+                    )
+                    SELECT %s,
+                           r.peer_id, r.unread_count,
+                           COALESCE(NULLIF(c.nickname, ''),
+                           NULLIF(p.display_name, ''), r.peer_id) AS label,
+                           COALESCE(settings_state.setting_value,'NORMAL') AS conversation_state
+                    FROM ranked r
+                    JOIN messages m ON m.rowid = r.sequence
+                    LEFT JOIN contacts c ON c.node_id = r.peer_id
+                    LEFT JOIN peers p ON p.node_id = r.peer_id
+                    LEFT JOIN settings settings_state ON settings_state.setting_key='conversation_state_'||r.peer_id
+                    %s
+                    WHERE r.position = 1 AND %s
+                    ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,%s r.created_at DESC, r.sequence DESC
+                    LIMIT ? OFFSET ?
+                    """
+                    .formatted(HistoryStorage.HISTORY_COLUMNS, HistoryStorage.HISTORY_JOINS, term == null
+                            ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
+                            : "(instr(r.peer_id,?)>0 OR instr(sencentra_fold(p.display_name),?)>0 OR instr(sencentra_fold(c.nickname),?)>0)",
+                            priorityOrder);
 
-        List<ConversationRow> conversations = new ArrayList<>();
-        try (Connection connection = databaseManager.getConnection()) {
-            if (term != null)
-                Function.create(connection, "sencentra_fold", new Function() {
-                    @Override
-                    protected void xFunc() throws SQLException {
-                        String value = value_text(0);
-                        result(value == null ? "" : value.toLowerCase(Locale.ROOT));
-                    }
-                });
-            try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                for (int parameter = 1; parameter <= 5; parameter++)
-                    statement.setString(parameter, localId);
-                int parameter = 6;
-                if (term == null)
-                    statement.setInt(parameter++, archived ? 1 : 0);
-                else
-                    for (int i = 0; i < 3; i++)
-                        statement.setString(parameter++, term);
-                for (String peer : priority)
-                    statement.setString(parameter++, peer);
-                statement.setInt(parameter++, limit);
-                statement.setInt(parameter, offset);
-                try (ResultSet result = statement.executeQuery()) {
-                    while (result.next()) {
-                        String state = result.getString("conversation_state");
-                        conversations.add(new ConversationRow(result.getString("peer_id"),
-                                result.getString("label"), HistoryStorage.mapHistoryRow(result),
-                                result.getLong("unread_count"), "PINNED".equals(state), "ARCHIVED".equals(state)));
+            List<ConversationRow> conversations = new ArrayList<>();
+            try (Connection connection = databaseManager.getConnection()) {
+                if (term != null)
+                    Function.create(connection, "sencentra_fold", new Function() {
+                        @Override
+                        protected void xFunc() throws SQLException {
+                            String value = value_text(0);
+                            result(value == null ? "" : value.toLowerCase(Locale.ROOT));
+                        }
+                    });
+                try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                    for (int parameter = 1; parameter <= 5; parameter++)
+                        statement.setString(parameter, localId);
+                    int parameter = 6;
+                    if (term == null)
+                        statement.setInt(parameter++, archived ? 1 : 0);
+                    else
+                        for (int i = 0; i < 3; i++)
+                            statement.setString(parameter++, term);
+                    for (String peer : priority)
+                        statement.setString(parameter++, peer);
+                    statement.setInt(parameter++, limit);
+                    statement.setInt(parameter, offset);
+                    try (ResultSet result = statement.executeQuery()) {
+                        while (result.next()) {
+                            String state = result.getString("conversation_state");
+                            conversations.add(new ConversationRow(result.getString("peer_id"),
+                                    result.getString("label"), HistoryStorage.mapHistoryRow(result),
+                                    result.getLong("unread_count"), "PINNED".equals(state), "ARCHIVED".equals(state)));
+                        }
                     }
                 }
             }
+            return List.copyOf(conversations);
+        } finally {
+            event.commit();
         }
-        return List.copyOf(conversations);
     }
 }

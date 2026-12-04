@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 from contextlib import closing
+from datetime import datetime
 
 from check_pre_gui import ROOT, Node, ports, wait
 
@@ -70,6 +71,39 @@ def describe(values):
     return {"count": len(values), "median_ms": statistics.median(values),
             "p95_ms": ordered[math.ceil(0.95 * len(values)) - 1], "max_ms": max(values),
             "samples_ms": values}
+
+
+def duration_ms(value):
+    duration = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(\d+(?:\.\d+)?)?S?", value)
+    if duration is None:
+        raise RuntimeError("Unexpected JFR duration: " + value)
+    hours, minutes, seconds = duration.groups()
+    return 1000 * (3600 * int(hours or 0) + 60 * int(minutes or 0) + float(seconds or 0))
+
+
+def operation_recording(recording, accept_wall, delivery_wall):
+    raw = json.loads(command("jfr", "print", "--json", "--events",
+                             "sencentra.SQLiteOperation", str(recording)))
+    groups = {"whole_recording": {}, "accept_to_observed_delivery": {}}
+    for event in raw["recording"]["events"]:
+        value = event["values"]
+        operation = value["operation"]
+        if not operation:
+            continue
+        elapsed = duration_ms(value["duration"])
+        groups["whole_recording"].setdefault(operation, []).append(elapsed)
+        start = datetime.fromisoformat(value["startTime"]).timestamp()
+        if accept_wall <= start and start + elapsed / 1000 <= delivery_wall:
+            groups["accept_to_observed_delivery"].setdefault(operation, []).append(elapsed)
+    result = {}
+    for phase, operations in groups.items():
+        result[phase] = {}
+        for name, durations in sorted(operations.items()):
+            stats = describe(durations)
+            del stats["samples_ms"]
+            stats["total_ms"] = sum(durations)
+            result[phase][name] = stats
+    return result
 
 
 def sqlite_recording(recording, elapsed):
@@ -130,10 +164,15 @@ def digest(path):
 
 
 def scenario(root, output, classpath, args):
-    a, r, b = [Node(root, name, port, classpath, advertised_host=host)
-               for name, port, host in zip(("sender", "relay", "recipient"), ports(3),
-                                           ("127.0.0.2", "127.0.0.1", "127.0.0.2"))]
-    nodes = (a, r, b)
+    if args.topology == "relay":
+        a, r, b = [Node(root, name, port, classpath, advertised_host=host)
+                   for name, port, host in zip(("sender", "relay", "recipient"), ports(3),
+                                               ("127.0.0.2", "127.0.0.1", "127.0.0.2"))]
+        nodes = (a, r, b)
+    else:
+        a, b = [Node(root, name, port, classpath)
+                for name, port in zip(("sender", "recipient"), ports(2))]
+        nodes = (a, b)
     stop = threading.Event()
     sampler = None
     samples = {node.name: [] for node in nodes}
@@ -141,25 +180,33 @@ def scenario(root, output, classpath, args):
     recordings = []
     recording_starts = {}
     sqlite_metrics = {}
+    operation_metrics = {}
+    observation_stop = threading.Event()
+    observer = None
     try:
         for node in nodes:
             node.start()
-        r.command("storage-limit 0 0")
-        wait("relay storage disabled", lambda: r.scalar(
-            "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "0:0")
-        a.command("connect 127.0.0.1 " + str(r.port))
-        b.command("connect 127.0.0.1 " + str(r.port))
+        if args.topology == "relay":
+            r.command("storage-limit 0 0")
+            wait("relay storage disabled", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "0:0")
+            a.command("connect 127.0.0.1 " + str(r.port))
+            b.command("connect 127.0.0.1 " + str(r.port))
+        else:
+            a.command("connect 127.0.0.1 " + str(b.port))
         for source, target in ((a, b), (b, a)):
             wait("peer key", lambda: source.scalar(
                 "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", target.node_id) == 1)
-            wait("relay-only advertised address", lambda: source.rows(
-                "SELECT DISTINCT host,port FROM peer_addresses WHERE node_id=?", target.node_id)
-                == [(target.advertised_host, target.port)])
+            if args.topology == "relay":
+                wait("relay-only advertised address", lambda: source.rows(
+                    "SELECT DISTINCT host,port FROM peer_addresses WHERE node_id=?", target.node_id)
+                    == [(target.advertised_host, target.port)])
         send_pair(a, b, args.history // 2)
         for node in nodes:
             pid = str(node.process.pid)
             command("jcmd", pid, "JFR.start", "name=baseline", "settings=profile",
-                    "+sencentra.SQLiteConnection#enabled=true", "+sencentra.SQLiteConnection#threshold=0ns")
+                    "+sencentra.SQLiteConnection#enabled=true", "+sencentra.SQLiteConnection#threshold=0ns",
+                    "+sencentra.SQLiteOperation#enabled=true", "+sencentra.SQLiteOperation#threshold=0ns")
             recordings.append(node)
             recording_starts[node.name] = time.monotonic()
         sampler = threading.Thread(target=sample_processes, args=(nodes, samples, stop, errors))
@@ -177,23 +224,56 @@ def scenario(root, output, classpath, args):
             "SELECT state FROM file_offers WHERE transfer_id=?", transfer) == "PENDING")
         preparation = time.monotonic() - start
 
-        def delivered():
-            return a.scalar("SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 1
+        observed = {}
+        progress = []
+        observation_errors = []
+        done = threading.Event()
 
-        start = time.monotonic()
+        def observe():
+            previous = None
+            try:
+                while not observation_stop.is_set():
+                    with closing(sqlite3.connect(a.db, timeout=2)) as db:
+                        row = db.execute(
+                            "SELECT next_chunk,delivered,next_attempt_at FROM file_offers WHERE transfer_id=?",
+                            (transfer,)).fetchone()
+                    now = time.monotonic()
+                    if row is not None and row != previous:
+                        progress.append({"seconds_after_accept": now - accepted,
+                                         "next_chunk": row[0], "delivered": bool(row[1]),
+                                         "next_attempt_at": row[2]})
+                        previous = row
+                    if row is not None and row[1] == 1:
+                        observed["monotonic"] = now
+                        observed["wall"] = time.time()
+                        return
+                    if now - accepted >= args.file_timeout:
+                        raise RuntimeError("File delivery timed out")
+                    observation_stop.wait(0.02)
+            except Exception as error:
+                observation_errors.append(str(error))
+            finally:
+                done.set()
+
+        accept_wall = time.time()
+        accepted = time.monotonic()
         b.command("file-accept " + transfer)
+        observer = threading.Thread(target=observe)
+        observer.start()
         active = []
         ambiguous = []
         for _ in range(args.pairs):
-            if delivered():
+            if done.is_set():
                 break
             values = send_pair(a, b, 1)
-            if delivered():
+            if done.is_set():
                 ambiguous.extend(values)
                 break
             active.extend(values)
-        poll("file delivered", delivered, timeout=600)
-        transfer_seconds = time.monotonic() - start
+        observer.join()
+        if observation_errors or not observed:
+            raise RuntimeError("Delivery observation failed: " + "; ".join(observation_errors))
+        transfer_seconds = observed["monotonic"] - accepted
         poll("recipient verified", lambda: b.scalar(
             "SELECT delivered FROM file_offers WHERE transfer_id=?", transfer) == 1)
         export = root / "export.bin"
@@ -214,15 +294,33 @@ def scenario(root, output, classpath, args):
             elapsed = time.monotonic() - recording_starts[node.name]
             (output / (node.name + ".jfr-summary.txt")).write_text(command("jfr", "summary", str(recording)) + "\n")
             sqlite_metrics[node.name] = sqlite_recording(recording, elapsed)
-        return {"history_requested_total": args.history, "baseline_messages": describe(baseline),
+            operation_metrics[node.name] = operation_recording(recording, accept_wall, observed["wall"])
+        sender_ops = operation_metrics[a.name]["whole_recording"]
+        recipient_ops = operation_metrics[b.name]["whole_recording"]
+        direct_count = sender_ops.get("FileProgressStorage.acknowledgeDirect", {}).get("count", 0)
+        ack_count = sender_ops.get("FileProgressStorage.acknowledge", {}).get("count", 0)
+        direct_batches = recipient_ops.get("FileSpool.appendDirectBatch", {}).get("count", 0)
+        single_appends = recipient_ops.get("FileSpool.append", {}).get("count", 0)
+        if args.topology == "direct" and not (direct_count and direct_batches):
+            raise RuntimeError("No direct data/acknowledgement evidence")
+        if args.topology == "relay" and (direct_count or direct_batches or not ack_count or not single_appends):
+            raise RuntimeError("Unexpected or missing relayed data/acknowledgement evidence")
+        return {"topology": args.topology,
+                "path_evidence": {"direct_ack_calls": direct_count, "ack_calls": ack_count,
+                                  "direct_append_batches": direct_batches, "single_append_calls": single_appends},
+                "history_requested_total": args.history, "baseline_messages": describe(baseline),
                 "messages_before_file_completion_observed": describe(active),
                 "messages_straddling_completion": describe(ambiguous),
                 "file": {"bytes": source.stat().st_size, "offer_to_pending_seconds": preparation,
                          "accept_to_observed_delivery_seconds": transfer_seconds,
-                         "effective_mib_per_second": args.file_mib / transfer_seconds, "sha256_verified": True},
-                "sqlite_connection_setup": sqlite_metrics,
+                         "effective_mib_per_second": args.file_mib / transfer_seconds, "sha256_verified": True,
+                         "progress_observed": progress},
+                "sqlite_connection_setup": sqlite_metrics, "sqlite_operations": operation_metrics,
                 "processes": {name: summarize_process(rows) for name, rows in samples.items()}}
     finally:
+        observation_stop.set()
+        if observer is not None:
+            observer.join()
         stop.set()
         if sampler is not None:
             sampler.join()
@@ -249,14 +347,17 @@ def main():
     parser.add_argument("--history", type=int, default=100)
     parser.add_argument("--pairs", type=int, default=20)
     parser.add_argument("--file-mib", type=int, default=16)
+    parser.add_argument("--topology", choices=("direct", "relay"), default="relay")
+    parser.add_argument("--matrix", action="store_true", help="Run both topologies at 16, 64 and 256 MiB")
+    parser.add_argument("--file-timeout", type=int, default=600)
     parser.add_argument("--idle-seconds", type=int, default=10)
     parser.add_argument("--repeat", type=int, default=3)
     args = parser.parse_args()
     if platform.system() != "Linux":
         parser.error("Linux /proc is required")
-    if args.history < 2 or args.history % 2 or args.pairs < 1 or not 1 <= args.file_mib <= 64 \
-            or args.idle_seconds < 2 or args.repeat < 1:
-        parser.error("Invalid workload (history must be positive and even; file 1-64 MiB)")
+    if args.history < 2 or args.history % 2 or args.pairs < 1 or not 1 <= args.file_mib <= 256 \
+            or args.idle_seconds < 2 or args.repeat < 1 or args.file_timeout < 1:
+        parser.error("Invalid workload (history must be positive and even; file 1-256 MiB)")
     for tool in ("git", "mvn", "java", "jcmd", "jfr"):
         if shutil.which(tool) is None:
             parser.error("Missing " + tool)
@@ -267,7 +368,9 @@ def main():
                 "platform": platform.platform(), "cpu_count": os.cpu_count(),
                 "settings": {key: value for key, value in vars(args).items() if key != "output"},
                 "notes": "Loopback CLI; poll-observed SQLite receipt and file completion; polling and JFR add overhead. "
-                         "No GUI, individual SQL query timing or production performance claims."}
+                         "Storage operation events include non-SQL work and may overlap; BEGIN IMMEDIATE events measure "
+                         "statement wall time including contention. Phase filtering uses wall timestamps. "
+                         "No GUI or production performance claims."}
     (args.output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     with tempfile.TemporaryDirectory(prefix="sencentra-baseline-build-") as directory:
         build = pathlib.Path(directory)
@@ -275,13 +378,21 @@ def main():
         subprocess.run(["mvn", "-B", "-Dsencentra.build.directory=" + str(build), "test-compile",
                         "dependency:build-classpath", "-Dmdep.outputFile=" + str(deps)], cwd=ROOT, check=True)
         classpath = os.pathsep.join((str(build / "classes"), str(build / "test-classes"), deps.read_text().strip()))
-        for i in range(args.repeat):
-            output = args.output / ("run-" + str(i + 1))
-            output.mkdir()
-            with tempfile.TemporaryDirectory(prefix="sencentra-baseline-profile-") as profile:
-                result = scenario(pathlib.Path(profile), output, classpath, args)
-            (output / "metrics.json").write_text(json.dumps(result, indent=2) + "\n")
-            print("Recorded", output, flush=True)
+        cases = ([(topology, size) for topology in ("direct", "relay") for size in (16, 64, 256)]
+                 if args.matrix else [(args.topology, args.file_mib)])
+        for topology, size in cases:
+            case = argparse.Namespace(**vars(args))
+            case.topology = topology
+            case.file_mib = size
+            case_output = args.output / (topology + "-" + str(size) + "mib") if args.matrix else args.output
+            case_output.mkdir(exist_ok=True)
+            for i in range(args.repeat):
+                output = case_output / ("run-" + str(i + 1))
+                output.mkdir()
+                with tempfile.TemporaryDirectory(prefix="sencentra-baseline-profile-") as profile:
+                    result = scenario(pathlib.Path(profile), output, classpath, case)
+                (output / "metrics.json").write_text(json.dumps(result, indent=2) + "\n")
+                print("Recorded", output, flush=True)
 
 
 if __name__ == "__main__":

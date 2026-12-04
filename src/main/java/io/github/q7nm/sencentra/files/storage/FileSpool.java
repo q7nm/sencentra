@@ -9,6 +9,7 @@ import io.github.q7nm.sencentra.files.model.FileWorkProgress.Phase;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 import java.io.ByteArrayInputStream;
@@ -604,97 +605,102 @@ public final class FileSpool implements AutoCloseable {
 
     private boolean append(String transferId, int index, byte[] ciphertext, boolean requireAccepted)
             throws SQLException, IOException, GeneralSecurityException {
-        ensureOpen();
-        Row row = requireRow(transferId);
-        if (requireAccepted && row.direction() != Direction.IN)
-            throw new SecurityException("Not an incoming file");
-        if (ciphertext == null || ciphertext.length > FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD) {
-            throw new IllegalArgumentException("Invalid file chunk length");
-        }
-        ciphertext = ciphertext.clone();
-        try (var secret = openSecret(transferId, row);
-                var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
-            byte[] plaintext = cipher.decrypt(index, ciphertext);
-            try {
-                byte[] existing;
-                try (var connection = database.getConnection()) {
-                    existing = readChunk(connection, transferId, index);
-                }
-                if (existing != null) {
-                    byte[] previous = cipher.decrypt(index, existing);
-                    try {
-                        if (!MessageDigest.isEqual(previous, plaintext)) {
-                            throw new GeneralSecurityException("Conflicting file chunk");
-                        }
-                        return false;
-                    } finally {
-                        Arrays.fill(previous, (byte) 0);
-                    }
-                }
-                if (row.state() == State.COMPLETE)
-                    throw new GeneralSecurityException("Completed file has missing chunk");
-            } finally {
-                Arrays.fill(plaintext, (byte) 0);
+        var event = SQLiteOperationEvent.start("FileSpool.append");
+        try {
+            ensureOpen();
+            Row row = requireRow(transferId);
+            if (requireAccepted && row.direction() != Direction.IN)
+                throw new SecurityException("Not an incoming file");
+            if (ciphertext == null || ciphertext.length > FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD) {
+                throw new IllegalArgumentException("Invalid file chunk length");
             }
-        }
-        try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
-            transaction.execute("BEGIN IMMEDIATE");
-            try {
-                if (requireAccepted) {
-                    try (var query = connection.prepareStatement("""
-                            SELECT 1 FROM file_offers WHERE transfer_id=? AND destination_id=?
-                                AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0
-                            """)) {
-                        query.setString(1, transferId);
-                        query.setString(2, localId);
-                        try (var allowed = query.executeQuery()) {
-                            if (!allowed.next())
-                                throw new IOException("Incoming file is no longer active");
-                        }
-                    }
-                }
-                byte[] existing = readChunk(connection, transferId, index);
-                if (existing != null)
-                    throw new SQLException("Concurrent file spool writer");
-                if (!hasDiskSpace(ciphertext.length))
-                    throw new IOException("Insufficient free disk space");
-                try (var update = connection.prepareStatement("""
-                        UPDATE file_spools SET stored_bytes=stored_bytes+?
-                        WHERE transfer_id=? AND state<>'COMPLETE' AND stored_bytes+?<=reserved_bytes
-                        """)) {
-                    update.setInt(1, ciphertext.length);
-                    update.setString(2, transferId);
-                    update.setInt(3, ciphertext.length);
-                    if (update.executeUpdate() != 1)
-                        throw new SQLException("File reservation unavailable");
-                }
-                try (var insert = connection.prepareStatement("""
-                        INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
-                        """)) {
-                    insert.setString(1, transferId);
-                    insert.setInt(2, index);
-                    insert.setBytes(3, ciphertext);
-                    insert.executeUpdate();
-                }
-                try (var progress = connection.prepareStatement("""
-                        UPDATE file_offers SET last_progress_at=?
-                        WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
-                        """)) {
-                    progress.setLong(1, System.currentTimeMillis());
-                    progress.setString(2, transferId);
-                    progress.setString(3, localId);
-                    progress.executeUpdate();
-                }
-                transaction.execute("COMMIT");
-                return true;
-            } catch (IOException | SQLException | RuntimeException exception) {
+            ciphertext = ciphertext.clone();
+            try (var secret = openSecret(transferId, row);
+                    var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
+                byte[] plaintext = cipher.decrypt(index, ciphertext);
                 try {
-                    transaction.execute("ROLLBACK");
-                } catch (SQLException rollback) {
-                    exception.addSuppressed(rollback);
+                    byte[] existing;
+                    try (var connection = database.getConnection()) {
+                        existing = readChunk(connection, transferId, index);
+                    }
+                    if (existing != null) {
+                        byte[] previous = cipher.decrypt(index, existing);
+                        try {
+                            if (!MessageDigest.isEqual(previous, plaintext)) {
+                                throw new GeneralSecurityException("Conflicting file chunk");
+                            }
+                            return false;
+                        } finally {
+                            Arrays.fill(previous, (byte) 0);
+                        }
+                    }
+                    if (row.state() == State.COMPLETE)
+                        throw new GeneralSecurityException("Completed file has missing chunk");
+                } finally {
+                    Arrays.fill(plaintext, (byte) 0);
                 }
-                throw exception;
             }
+            try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
+                SQLiteOperationEvent.beginImmediate(transaction);
+                try {
+                    if (requireAccepted) {
+                        try (var query = connection.prepareStatement("""
+                                SELECT 1 FROM file_offers WHERE transfer_id=? AND destination_id=?
+                                    AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0
+                                """)) {
+                            query.setString(1, transferId);
+                            query.setString(2, localId);
+                            try (var allowed = query.executeQuery()) {
+                                if (!allowed.next())
+                                    throw new IOException("Incoming file is no longer active");
+                            }
+                        }
+                    }
+                    byte[] existing = readChunk(connection, transferId, index);
+                    if (existing != null)
+                        throw new SQLException("Concurrent file spool writer");
+                    if (!hasDiskSpace(ciphertext.length))
+                        throw new IOException("Insufficient free disk space");
+                    try (var update = connection.prepareStatement("""
+                            UPDATE file_spools SET stored_bytes=stored_bytes+?
+                            WHERE transfer_id=? AND state<>'COMPLETE' AND stored_bytes+?<=reserved_bytes
+                            """)) {
+                        update.setInt(1, ciphertext.length);
+                        update.setString(2, transferId);
+                        update.setInt(3, ciphertext.length);
+                        if (update.executeUpdate() != 1)
+                            throw new SQLException("File reservation unavailable");
+                    }
+                    try (var insert = connection.prepareStatement("""
+                            INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
+                            """)) {
+                        insert.setString(1, transferId);
+                        insert.setInt(2, index);
+                        insert.setBytes(3, ciphertext);
+                        insert.executeUpdate();
+                    }
+                    try (var progress = connection.prepareStatement("""
+                            UPDATE file_offers SET last_progress_at=?
+                            WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
+                            """)) {
+                        progress.setLong(1, System.currentTimeMillis());
+                        progress.setString(2, transferId);
+                        progress.setString(3, localId);
+                        progress.executeUpdate();
+                    }
+                    transaction.execute("COMMIT");
+                    return true;
+                } catch (IOException | SQLException | RuntimeException exception) {
+                    try {
+                        transaction.execute("ROLLBACK");
+                    } catch (SQLException rollback) {
+                        exception.addSuppressed(rollback);
+                    }
+                    throw exception;
+                }
+            }
+        } finally {
+            event.commit();
         }
     }
 
@@ -717,118 +723,123 @@ public final class FileSpool implements AutoCloseable {
 
     public IncomingBatch appendDirectBatch(String transferId, String sourceId, long fileBytes,
             List<IncomingChunk> chunks) throws Exception {
-        var operation = beginOperation(transferId);
+        var event = SQLiteOperationEvent.start("FileSpool.appendDirectBatch");
         try {
-            if (chunks == null || chunks.isEmpty() || chunks.size() > FileProgressStorage.DIRECT_WINDOW)
-                throw new IllegalArgumentException("Invalid incoming batch");
-            try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
-                transaction.execute("BEGIN IMMEDIATE");
-                try {
-                    Row row = findRow(connection, transferId);
-                    if (row == null || row.direction() != Direction.IN || !row.sourceId().equals(sourceId)
-                            || !row.destinationId().equals(localId))
-                        throw new SecurityException("Invalid incoming file");
-                    try (var query = connection.prepareStatement("""
-                            SELECT delivered,source_paused,destination_paused FROM file_offers
-                            WHERE transfer_id=? AND source_id=? AND destination_id=? AND state='ACCEPTED'
-                            """)) {
-                        query.setString(1, transferId);
-                        query.setString(2, sourceId);
-                        query.setString(3, localId);
-                        try (var state = query.executeQuery()) {
-                            if (!state.next())
-                                throw new SecurityException("File not accepted");
-                            if (state.getInt(1) == 0 && (state.getInt(2) != 0 || state.getInt(3) != 0)) {
-                                transaction.execute("ROLLBACK");
-                                return new IncomingBatch(0, List.of());
-                            }
-                            if (state.getInt(1) != 0 && row.state() != State.COMPLETE)
-                                throw new SecurityException("Delivered spool incomplete");
-                        }
-                    }
-                    try (var secret = openSecret(transferId, row);
-                            var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
-                        var manifest = secret.manifest();
-                        if (manifest.size() != fileBytes)
-                            throw new SecurityException("File size mismatch");
-                        var additions = new LinkedHashMap<Integer, byte[]>();
-                        long stored = 0;
-                        for (IncomingChunk chunk : chunks) {
-                            byte[] encrypted = chunk.ciphertext();
-                            byte[] plain = cipher.decrypt(chunk.index(), encrypted);
-                            try {
-                                byte[] existing = additions.get(chunk.index());
-                                if (existing == null)
-                                    existing = readChunk(connection, transferId, chunk.index());
-                                if (existing != null) {
-                                    byte[] previous = cipher.decrypt(chunk.index(), existing);
-                                    try {
-                                        if (!MessageDigest.isEqual(previous, plain))
-                                            throw new GeneralSecurityException("Conflicting file chunk");
-                                    } finally {
-                                        Arrays.fill(previous, (byte) 0);
-                                    }
-                                } else {
-                                    if (row.state() != State.RECEIVING)
-                                        throw new GeneralSecurityException("Completed file has missing chunk");
-                                    additions.put(chunk.index(), encrypted);
-                                    stored += encrypted.length;
-                                }
-                            } finally {
-                                Arrays.fill(plain, (byte) 0);
-                            }
-                        }
-                        if (!additions.isEmpty()) {
-                            if (!hasDiskSpace(stored))
-                                throw new IOException("Insufficient free disk space");
-                            try (var update = connection.prepareStatement("""
-                                    UPDATE file_spools SET stored_bytes=stored_bytes+?
-                                    WHERE transfer_id=? AND direction='IN' AND state='RECEIVING'
-                                        AND stored_bytes+?<=reserved_bytes
-                                    """);
-                                    var insert = connection.prepareStatement("""
-                                            INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
-                                            """);
-                                    var progress = connection.prepareStatement("""
-                                            UPDATE file_offers SET last_progress_at=?
-                                            WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
-                                            """)) {
-                                update.setLong(1, stored);
-                                update.setString(2, transferId);
-                                update.setLong(3, stored);
-                                if (update.executeUpdate() != 1)
-                                    throw new SQLException("File reservation unavailable");
-                                for (var entry : additions.entrySet()) {
-                                    insert.setString(1, transferId);
-                                    insert.setInt(2, entry.getKey());
-                                    insert.setBytes(3, entry.getValue());
-                                    if (insert.executeUpdate() != 1)
-                                        throw new SQLException("File chunk not stored");
-                                }
-                                progress.setLong(1, System.currentTimeMillis());
-                                progress.setString(2, transferId);
-                                progress.setString(3, localId);
-                                if (progress.executeUpdate() != 1)
-                                    throw new SQLException("Incoming file no longer active");
-                            }
-                        }
-                        var proofs = new ArrayList<byte[]>(chunks.size());
-                        for (IncomingChunk chunk : chunks)
-                            proofs.add(FileProof.create(manifest, secret.key(), true, chunk.index()));
-                        transaction.execute("COMMIT");
-                        return new IncomingBatch(additions.size(), List.copyOf(proofs));
-                    }
-                } catch (Exception exception) {
+            var operation = beginOperation(transferId);
+            try {
+                if (chunks == null || chunks.isEmpty() || chunks.size() > FileProgressStorage.DIRECT_WINDOW)
+                    throw new IllegalArgumentException("Invalid incoming batch");
+                try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
+                    SQLiteOperationEvent.beginImmediate(transaction);
                     try {
-                        transaction.execute("ROLLBACK");
-                    } catch (SQLException rollback) {
-                        exception.addSuppressed(rollback);
+                        Row row = findRow(connection, transferId);
+                        if (row == null || row.direction() != Direction.IN || !row.sourceId().equals(sourceId)
+                                || !row.destinationId().equals(localId))
+                            throw new SecurityException("Invalid incoming file");
+                        try (var query = connection.prepareStatement("""
+                                SELECT delivered,source_paused,destination_paused FROM file_offers
+                                WHERE transfer_id=? AND source_id=? AND destination_id=? AND state='ACCEPTED'
+                                """)) {
+                            query.setString(1, transferId);
+                            query.setString(2, sourceId);
+                            query.setString(3, localId);
+                            try (var state = query.executeQuery()) {
+                                if (!state.next())
+                                    throw new SecurityException("File not accepted");
+                                if (state.getInt(1) == 0 && (state.getInt(2) != 0 || state.getInt(3) != 0)) {
+                                    transaction.execute("ROLLBACK");
+                                    return new IncomingBatch(0, List.of());
+                                }
+                                if (state.getInt(1) != 0 && row.state() != State.COMPLETE)
+                                    throw new SecurityException("Delivered spool incomplete");
+                            }
+                        }
+                        try (var secret = openSecret(transferId, row);
+                                var cipher = new FileChunkCipher(secret.manifest(), secret.key())) {
+                            var manifest = secret.manifest();
+                            if (manifest.size() != fileBytes)
+                                throw new SecurityException("File size mismatch");
+                            var additions = new LinkedHashMap<Integer, byte[]>();
+                            long stored = 0;
+                            for (IncomingChunk chunk : chunks) {
+                                byte[] encrypted = chunk.ciphertext();
+                                byte[] plain = cipher.decrypt(chunk.index(), encrypted);
+                                try {
+                                    byte[] existing = additions.get(chunk.index());
+                                    if (existing == null)
+                                        existing = readChunk(connection, transferId, chunk.index());
+                                    if (existing != null) {
+                                        byte[] previous = cipher.decrypt(chunk.index(), existing);
+                                        try {
+                                            if (!MessageDigest.isEqual(previous, plain))
+                                                throw new GeneralSecurityException("Conflicting file chunk");
+                                        } finally {
+                                            Arrays.fill(previous, (byte) 0);
+                                        }
+                                    } else {
+                                        if (row.state() != State.RECEIVING)
+                                            throw new GeneralSecurityException("Completed file has missing chunk");
+                                        additions.put(chunk.index(), encrypted);
+                                        stored += encrypted.length;
+                                    }
+                                } finally {
+                                    Arrays.fill(plain, (byte) 0);
+                                }
+                            }
+                            if (!additions.isEmpty()) {
+                                if (!hasDiskSpace(stored))
+                                    throw new IOException("Insufficient free disk space");
+                                try (var update = connection.prepareStatement("""
+                                        UPDATE file_spools SET stored_bytes=stored_bytes+?
+                                        WHERE transfer_id=? AND direction='IN' AND state='RECEIVING'
+                                            AND stored_bytes+?<=reserved_bytes
+                                        """);
+                                        var insert = connection.prepareStatement("""
+                                                INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
+                                                """);
+                                        var progress = connection.prepareStatement("""
+                                                UPDATE file_offers SET last_progress_at=?
+                                                WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
+                                                """)) {
+                                    update.setLong(1, stored);
+                                    update.setString(2, transferId);
+                                    update.setLong(3, stored);
+                                    if (update.executeUpdate() != 1)
+                                        throw new SQLException("File reservation unavailable");
+                                    for (var entry : additions.entrySet()) {
+                                        insert.setString(1, transferId);
+                                        insert.setInt(2, entry.getKey());
+                                        insert.setBytes(3, entry.getValue());
+                                        if (insert.executeUpdate() != 1)
+                                            throw new SQLException("File chunk not stored");
+                                    }
+                                    progress.setLong(1, System.currentTimeMillis());
+                                    progress.setString(2, transferId);
+                                    progress.setString(3, localId);
+                                    if (progress.executeUpdate() != 1)
+                                        throw new SQLException("Incoming file no longer active");
+                                }
+                            }
+                            var proofs = new ArrayList<byte[]>(chunks.size());
+                            for (IncomingChunk chunk : chunks)
+                                proofs.add(FileProof.create(manifest, secret.key(), true, chunk.index()));
+                            transaction.execute("COMMIT");
+                            return new IncomingBatch(additions.size(), List.copyOf(proofs));
+                        }
+                    } catch (Exception exception) {
+                        try {
+                            transaction.execute("ROLLBACK");
+                        } catch (SQLException rollback) {
+                            exception.addSuppressed(rollback);
+                        }
+                        throw exception;
                     }
-                    throw exception;
                 }
+            } finally {
+                operation.release();
             }
         } finally {
-            operation.release();
+            event.commit();
         }
     }
 
@@ -881,41 +892,46 @@ public final class FileSpool implements AutoCloseable {
 
     public List<byte[]> readCiphertextBatch(String transferId, int first, int count)
             throws SQLException, IOException, GeneralSecurityException {
-        var operation = beginOperation(transferId);
+        var event = SQLiteOperationEvent.start("FileSpool.readCiphertextBatch");
         try {
-            if (first < 0 || count < 1 || count > FileProgressStorage.DIRECT_WINDOW)
-                throw new IllegalArgumentException("Invalid file chunk batch");
-            try (var connection = database.getConnection()) {
-                Row row = findRow(connection, transferId);
-                if (row == null)
-                    throw new IllegalArgumentException("Unknown file transfer");
-                try (var secret = openSecret(transferId, row)) {
-                    if (first > secret.manifest().chunkCount() - count)
-                        throw new IllegalArgumentException("Invalid file chunk index");
-                }
-                var chunks = new ArrayList<byte[]>(count);
-                try (var query = connection.prepareStatement("""
-                        SELECT chunk_index,ciphertext FROM file_spool_chunks
-                        WHERE transfer_id=? AND chunk_index>=? AND chunk_index<?
-                        ORDER BY chunk_index
-                        """)) {
-                    query.setString(1, transferId);
-                    query.setInt(2, first);
-                    query.setInt(3, first + count);
-                    try (var result = query.executeQuery()) {
-                        while (result.next()) {
-                            if (result.getInt(1) != first + chunks.size())
-                                throw new EOFException("Missing file chunk");
-                            chunks.add(result.getBytes(2));
+            var operation = beginOperation(transferId);
+            try {
+                if (first < 0 || count < 1 || count > FileProgressStorage.DIRECT_WINDOW)
+                    throw new IllegalArgumentException("Invalid file chunk batch");
+                try (var connection = database.getConnection()) {
+                    Row row = findRow(connection, transferId);
+                    if (row == null)
+                        throw new IllegalArgumentException("Unknown file transfer");
+                    try (var secret = openSecret(transferId, row)) {
+                        if (first > secret.manifest().chunkCount() - count)
+                            throw new IllegalArgumentException("Invalid file chunk index");
+                    }
+                    var chunks = new ArrayList<byte[]>(count);
+                    try (var query = connection.prepareStatement("""
+                            SELECT chunk_index,ciphertext FROM file_spool_chunks
+                            WHERE transfer_id=? AND chunk_index>=? AND chunk_index<?
+                            ORDER BY chunk_index
+                            """)) {
+                        query.setString(1, transferId);
+                        query.setInt(2, first);
+                        query.setInt(3, first + count);
+                        try (var result = query.executeQuery()) {
+                            while (result.next()) {
+                                if (result.getInt(1) != first + chunks.size())
+                                    throw new EOFException("Missing file chunk");
+                                chunks.add(result.getBytes(2));
+                            }
                         }
                     }
+                    if (chunks.size() != count)
+                        throw new EOFException("Missing file chunk");
+                    return List.copyOf(chunks);
                 }
-                if (chunks.size() != count)
-                    throw new EOFException("Missing file chunk");
-                return List.copyOf(chunks);
+            } finally {
+                operation.release();
             }
         } finally {
-            operation.release();
+            event.commit();
         }
     }
 

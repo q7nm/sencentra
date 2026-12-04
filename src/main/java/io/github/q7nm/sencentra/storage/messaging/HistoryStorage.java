@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.storage.messaging;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage.AttachmentRow;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage.Edit;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ExportVisitor;
@@ -340,33 +341,38 @@ final class HistoryStorage {
 
     private List<HistoryRow> readHistory(Connection connection, String localId, String peerId, int limit, int offset)
             throws SQLException {
-        String sql = """
-                WITH history_page AS (
-                    SELECT rowid AS sequence FROM messages
-                    WHERE (control=0 OR attachment_metadata IS NOT NULL)
-                        AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
-                        AND ((source_id=? AND destination_id=?) OR (source_id=? AND destination_id=?))
-                    ORDER BY created_at DESC,rowid DESC LIMIT ? OFFSET ?
-                )
-                SELECT %s FROM history_page page CROSS JOIN messages m ON m.rowid=page.sequence
-                %s
-                ORDER BY m.created_at DESC,m.rowid DESC
-                """.formatted(HISTORY_COLUMNS, HISTORY_JOINS);
+        var event = SQLiteOperationEvent.start("HistoryStorage.readHistory");
+        try {
+            String sql = """
+                    WITH history_page AS (
+                        SELECT rowid AS sequence FROM messages
+                        WHERE (control=0 OR attachment_metadata IS NOT NULL)
+                            AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
+                            AND ((source_id=? AND destination_id=?) OR (source_id=? AND destination_id=?))
+                        ORDER BY created_at DESC,rowid DESC LIMIT ? OFFSET ?
+                    )
+                    SELECT %s FROM history_page page CROSS JOIN messages m ON m.rowid=page.sequence
+                    %s
+                    ORDER BY m.created_at DESC,m.rowid DESC
+                    """.formatted(HISTORY_COLUMNS, HISTORY_JOINS);
 
-        List<HistoryRow> messages = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, localId);
-            statement.setString(2, peerId);
-            statement.setString(3, peerId);
-            statement.setString(4, localId);
-            statement.setInt(5, limit);
-            statement.setInt(6, offset);
-            try (ResultSet result = statement.executeQuery()) {
-                while (result.next())
-                    messages.add(mapHistoryRow(result));
+            List<HistoryRow> messages = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, localId);
+                statement.setString(2, peerId);
+                statement.setString(3, peerId);
+                statement.setString(4, localId);
+                statement.setInt(5, limit);
+                statement.setInt(6, offset);
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next())
+                        messages.add(mapHistoryRow(result));
+                }
             }
+            return messages;
+        } finally {
+            event.commit();
         }
-        return messages;
     }
 
     OptionalInt historyOffset(String localId, String peerId, String messageId) throws SQLException {
