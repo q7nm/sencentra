@@ -20,7 +20,7 @@ public final class ApplicationIcon {
         try (var stream = ApplicationIcon.class.getResourceAsStream(
                 "/icons/hicolor/scalable/apps/" + filename)) {
             if (stream != null) {
-                var directory = Files.createTempDirectory("spark-icon-");
+                var directory = Files.createTempDirectory("sencentra-icon-");
                 directory.toFile().deleteOnExit();
                 var icon = directory.resolve(filename);
                 icon.toFile().deleteOnExit();

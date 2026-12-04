@@ -67,7 +67,7 @@ def fetch(url, destination, expected=None):
         try:
             with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:
                 partial = Path(tmp.name)
-                request = urllib.request.Request(source, headers={"User-Agent": "SPARK-Windows-builder/1"})
+                request = urllib.request.Request(source, headers={"User-Agent": "Sencentra-Windows-builder/1"})
                 with urllib.request.urlopen(request, timeout=30 if is_msys2 else 60) as response:
                     if urllib.parse.urlsplit(response.geturl()).scheme != "https":
                         raise RuntimeError("Non-HTTPS redirect")
@@ -282,11 +282,11 @@ def prepare_gtk(prefix, gtk, notices, env):
                 path = line[1:-1].replace("\\\\", "/").replace("\\", "/")
                 name = path.rsplit("/", 1)[-1].lower()
                 if name in by_name:
-                    line = '"@SPARK_GTK@/' + by_name[name] + '"'
+                    line = '"@SENCENTRA_GTK@/' + by_name[name] + '"'
             if not line.startswith("#"):
                 lines.append(line)
         template = "\n".join(lines) + "\n"
-        if template.count("@SPARK_GTK@") != len(modules):
+        if template.count("@SENCENTRA_GTK@") != len(modules):
             raise RuntimeError("Incomplete Windows GdkPixbuf loader cache")
         (gtk / "loaders.cache.in").write_text(template, encoding="utf-8")
 
@@ -310,7 +310,7 @@ def verify_runtime(home):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/spark-windows-cross")
+    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/sencentra-windows-cross")
     parser.add_argument("--gtk-prefix", type=Path, help="Reuse an already extracted MSYS2 UCRT64 prefix")
     parser.add_argument("--java-home", type=Path, help="Reuse an extracted Windows x64 Java 25 runtime")
     parser.add_argument("--msys2-keyring", type=Path, help="Trusted MSYS2 GPG keyring for package signatures")
@@ -340,28 +340,28 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
     if cache.is_relative_to(ROOT / "target"):
         parser.error("Cache must be outside target/ (Maven clean deletes target)")
-    with tempfile.TemporaryDirectory(prefix="spark-windows-build-", dir=cache) as directory:
+    with tempfile.TemporaryDirectory(prefix="sencentra-windows-build-", dir=cache) as directory:
         build_windows(args, cache, makensis, Path(directory))
 
 
 def build_windows(args, cache, makensis, work):
     # Render on the Linux build host, not with the Windows DLLs under Wine.
     icon = export_package_icons(work / "icons", "windows")
-    resource = icon.parent / "spark-icon.rc"
-    resource.write_text('1 ICON "SPARK.ico"\n', encoding="ascii")
-    resource_object = icon.parent / "spark-icon.o"
+    resource = icon.parent / "sencentra-icon.rc"
+    resource.write_text('1 ICON "Sencentra.ico"\n', encoding="ascii")
+    resource_object = icon.parent / "sencentra-icon.o"
     run("x86_64-w64-mingw32-windres", "-i", resource.name, "-O", "coff",
         "-o", resource_object.name, cwd=icon.parent)
     build = work / "maven"
     run("mvn", "-B", "-Dsencentra.build.directory=" + str(build), "package", "-DskipTests")
     jars = list(build.glob("sencentra-*.jar"))
     if len(jars) != 1:
-        raise RuntimeError("Expected one packaged SPARK JAR")
+        raise RuntimeError("Expected one packaged Sencentra JAR")
     verify_jar(jars[0])
     sha = run("git", "rev-parse", "HEAD", capture=True).strip()
     dirty = bool(run("git", "status", "--porcelain", "--untracked-files=no", capture=True).strip())
     version = jars[0].stem.removeprefix("sencentra-").split("-")[0]
-    name = f"SPARK-{version}-{sha[:12]}-windows-x64" + ("-dirty" if dirty else "")
+    name = f"Sencentra-{version}-{sha[:12]}-windows-x64" + ("-dirty" if dirty else "")
     bundle = work / "bundle"
     notices = bundle / "notices"
     notices.mkdir(parents=True)
@@ -377,26 +377,26 @@ def build_windows(args, cache, makensis, work):
                WINEDEBUG="-all", WINEDLLOVERRIDES="mscoree,mshtml=")
     env.pop("WINEPATH", None)
     prepare_gtk(prefix, bundle / "gtk", notices, env)
-    shutil.copy2(jars[0], bundle / "SPARK.jar")
-    shutil.copy2(ROOT / "LICENSE", notices / "SPARK-LICENSE.txt")
+    shutil.copy2(jars[0], bundle / "Sencentra.jar")
+    shutil.copy2(ROOT / "LICENSE", notices / "Sencentra-LICENSE.txt")
     shutil.copy2(ROOT / "packaging/README.md", notices / "README.md")
     (notices / "msys2-packages.txt").write_text(manifest, encoding="utf-8")
     (notices / "java-runtime.txt").write_text(java_info, encoding="utf-8")
     (notices / "BUILD.txt").write_text(
-        f"SPARK {version}\nCommit: {sha}\nDirty: {dirty}\nPlatform: windows/x64 (Linux cross-build)\n"
+        f"Sencentra {version}\nCommit: {sha}\nDirty: {dirty}\nPlatform: windows/x64 (Linux cross-build)\n"
         f"Source: https://github.com/q7nm/spark-p2p/tree/{sha}\n", encoding="utf-8")
     run("x86_64-w64-mingw32-gcc", "-municode", "-mwindows", "-Os", "-s", "-static-libgcc",
-        ROOT / "packaging/windows/launcher.c", resource_object, "-o", bundle / "SPARK.exe")
+        ROOT / "packaging/windows/launcher.c", resource_object, "-o", bundle / "Sencentra.exe")
     if not args.skip_wine_smoke:
         marker = work / "wine-check.ok"
-        smoke_env = dict(env, SPARK_PACKAGE_CHECK_MARKER=winpath(marker, env))
+        smoke_env = dict(env, SENCENTRA_PACKAGE_CHECK_MARKER=winpath(marker, env))
         for key in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "GTK_PATH",
                     "GI_TYPELIB_PATH", "GDK_PIXBUF_MODULE_FILE", "GDK_PIXBUF_MODULEDIR",
                     "GTK_DATA_PREFIX", "GTK_EXE_PREFIX", "GSETTINGS_SCHEMA_DIR"):
             smoke_env.pop(key, None)
         wine_run(bundle / "runtime/bin/java.exe",
-                 ["-Dspark.bundle.root=" + winpath(bundle, env), "-jar",
-                  winpath(bundle / "SPARK.jar", env), "--package-check"], smoke_env)
+                 ["-Dsencentra.bundle.root=" + winpath(bundle, env), "-jar",
+                  winpath(bundle / "Sencentra.jar", env), "--package-check"], smoke_env)
         if not marker.is_file():
             raise RuntimeError("Windows runtime smoke check did not complete under Wine")
     else:

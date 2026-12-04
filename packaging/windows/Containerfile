@@ -4,7 +4,7 @@ FROM docker.io/library/maven:3.9-eclipse-temurin-25-noble
 # Only this rootless image-build step runs APT downloads as container root.
 # Repository signature and package hash verification remain enabled.
 RUN set -eu; \
-    apt_dir="$(mktemp -d /tmp/spark-apt.XXXXXX)"; \
+    apt_dir="$(mktemp -d /tmp/sencentra-apt.XXXXXX)"; \
     mkdir -p "$apt_dir/lists/partial" "$apt_dir/archives/partial"; \
     if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
         sed -i 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources; \

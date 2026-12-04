@@ -60,7 +60,7 @@ jobs:
       - name: Locate Windows GTK
         if: matrix.platform == 'windows'
         shell: msys2 {0}
-        run: echo "SPARK_GTK_PREFIX=$(cygpath -w /ucrt64)" >> "$GITHUB_ENV"
+        run: echo "SENCENTRA_GTK_PREFIX=$(cygpath -w /ucrt64)" >> "$GITHUB_ENV"
       - name: Locate WiX
         if: matrix.platform == 'windows'
         shell: pwsh
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'linux'
         with:
-          name: SPARK-linux-jar-${{ github.sha }}
+          name: Sencentra-linux-jar-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
           retention-days: 14
@@ -89,7 +89,7 @@ jobs:
         run: python scripts/package_desktop.py --platform ${{ matrix.platform }} --arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: SPARK-${{ matrix.platform }}-${{ matrix.arch }}-${{ github.sha }}
+          name: Sencentra-${{ matrix.platform }}-${{ matrix.arch }}-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
           retention-days: 14

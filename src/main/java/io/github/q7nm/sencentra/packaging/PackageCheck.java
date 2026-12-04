@@ -39,7 +39,7 @@ import org.gnome.glib.GLib;
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.params.Argon2Parameters;
 
-/** Runs without reading or creating a user's SPARK profile. */
+/** Runs without reading or creating a user's Sencentra profile. */
 public final class PackageCheck {
     private PackageCheck(){}
     private static void checkNetty() throws Exception {
@@ -108,8 +108,8 @@ public final class PackageCheck {
             Application application=new Application(GtkApplication.APPLICATION_ID,ApplicationFlags.NON_UNIQUE);
             application.onActivate(()->{
                 ApplicationWindow window=new ApplicationWindow(application);
-                window.setTitle("SPARK package check");
-                Button button=Button.withLabel("SPARK");
+                window.setTitle("Sencentra package check");
+                Button button=Button.withLabel("Sencentra");
                 ToolbarView toolbar=new ToolbarView();
                 toolbar.addTopBar(new HeaderBar());
                 toolbar.setContent(button);
@@ -130,9 +130,9 @@ public final class PackageCheck {
             if(application.run(new String[0])!=0||!clicked.get())
                 throw new IllegalStateException("Libadwaita mapped window and clicked signal smoke check");
         }
-        System.out.println("SPARK package check passed; GTK "+Gtk.getMajorVersion()+"."+Gtk.getMinorVersion()
+        System.out.println("Sencentra package check passed; GTK "+Gtk.getMajorVersion()+"."+Gtk.getMinorVersion()
                 +"; Libadwaita "+Adw.getMajorVersion()+"."+Adw.getMinorVersion());
-        String marker=System.getenv("SPARK_PACKAGE_CHECK_MARKER");
+        String marker=System.getenv("SENCENTRA_PACKAGE_CHECK_MARKER");
         if(marker!=null)Files.writeString(Path.of(marker),"OK");
     }
 }

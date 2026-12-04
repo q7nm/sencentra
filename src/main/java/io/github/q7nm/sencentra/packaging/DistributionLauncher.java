@@ -28,8 +28,8 @@ public final class DistributionLauncher {
 
     public static void main(String[] args) throws Exception {
         Path jar=Path.of(DistributionLauncher.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
-        if(!Files.isRegularFile(jar))throw new IOException("Run the packaged SPARK JAR");
-        Path temp=Files.createTempDirectory("spark-launch-");
+        if(!Files.isRegularFile(jar))throw new IOException("Run the packaged Sencentra JAR");
+        Path temp=Files.createTempDirectory("sencentra-launch-");
         temp.toFile().deleteOnExit();
         Process child=null;
         Thread shutdown=null;
@@ -65,14 +65,14 @@ public final class DistributionLauncher {
             List<String> command=new ArrayList<>(List.of(executablePath.toString(),"--enable-native-access=ALL-UNNAMED"));
             if(mac&&(desktop||guiCheck)){
                 command.add("-XstartOnFirstThread");
-                command.add("-Xdock:name=SPARK");
+                command.add("-Xdock:name=Sencentra");
             }
             if(mac&&(desktop||guiCheck||check))command.add("-Djava.awt.headless=true");
             ProcessBuilder process=new ProcessBuilder();
             Map<String,String> env=process.environment();
-            String bundle=System.getProperty("spark.bundle.root");
+            String bundle=System.getProperty("sencentra.bundle.root");
             if(mac&&desktop&&bundle!=null){
-                Path dockIcon=Path.of(bundle,"SPARK.icns");
+                Path dockIcon=Path.of(bundle,"Sencentra.icns");
                 if(Files.isRegularFile(dockIcon))command.add("-Xdock:icon="+dockIcon.toAbsolutePath());
             }
             if(bundle!=null){
@@ -97,7 +97,7 @@ public final class DistributionLauncher {
                     String prefix=gtk.toString().replace('\\','/').replace("\"","\\\"");
                     Path cache=temp.resolve("loaders.cache");
                     Files.writeString(cache,Files.readString(template,StandardCharsets.UTF_8)
-                            .replace("@SPARK_GTK@",prefix),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+                            .replace("@SENCENTRA_GTK@",prefix),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
                     cache.toFile().deleteOnExit();
                     env.put("GDK_PIXBUF_MODULE_FILE",cache.toString());
                 }
@@ -119,7 +119,7 @@ public final class DistributionLauncher {
             Process running=child;
             shutdown=new Thread(()->{
                 if(running.isAlive())running.destroy();
-            },"spark-launch-shutdown");
+            },"sencentra-launch-shutdown");
             Runtime.getRuntime().addShutdownHook(shutdown);
             result=child.waitFor();
         }finally{

@@ -32,7 +32,7 @@ def export_package_icons(output, platform):
     env = dict(os.environ)
     if sys.platform == "win32":
         # CairoSVG uses cairocffi; Windows Python needs an explicit DLL search directory.
-        prefix = Path(env["SPARK_GTK_PREFIX"]).resolve()
+        prefix = Path(env["SENCENTRA_GTK_PREFIX"]).resolve()
         directory = str(prefix / "bin")
         previous = env.get("CAIROCFFI_DLL_DIRECTORIES")
         env["CAIROCFFI_DLL_DIRECTORIES"] = directory + (os.pathsep + previous if previous else "")
@@ -45,8 +45,8 @@ def export_package_icons(output, platform):
     run(sys.executable, ROOT / "scripts/export_icons.py", "--output", output, env=env)
     icon = {
         "linux": output / "hicolor/256x256/apps/io.github.q7nm.spark-p2p.png",
-        "windows": output / "native/SPARK.ico",
-        "macos": output / "native/SPARK.icns",
+        "windows": output / "native/Sencentra.ico",
+        "macos": output / "native/Sencentra.icns",
     }[platform]
     if not icon.is_file() or icon.stat().st_size == 0:
         raise RuntimeError("Application icon export failed: " + str(icon))
@@ -94,17 +94,17 @@ def cache_template(query, modules, env=None):
             value = line[1:-1].replace("\\\\", "/").replace("\\", "/")
             name = value.rsplit("/", 1)[-1]
             if name in by_name:
-                line = '"@SPARK_GTK@/' + by_name[name] + '"'
+                line = '"@SENCENTRA_GTK@/' + by_name[name] + '"'
         if not line.startswith("#"):
             result.append(line)
     template = "\n".join(result) + "\n"
-    if template.count("@SPARK_GTK@") != len(modules):
+    if template.count("@SENCENTRA_GTK@") != len(modules):
         raise RuntimeError("Incomplete GdkPixbuf cache")
     (GTK / "loaders.cache.in").write_text(template, encoding="utf-8")
 
 
 def windows_gtk():
-    prefix = Path(os.environ["SPARK_GTK_PREFIX"]).resolve()
+    prefix = Path(os.environ["SENCENTRA_GTK_PREFIX"]).resolve()
     target = GTK / "bin"
     target.mkdir(parents=True)
     for dll in (prefix / "bin").glob("*.dll"):
@@ -365,19 +365,19 @@ def main():
     number = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
     package_version = f"1.{number // 65536}.{number % 65536}"
     sha = run("git", "rev-parse", "HEAD", capture=True).strip()
-    name = f"SPARK-{version}-{sha[:12]}-{args.platform}-{args.arch}"
-    jar = INPUT / "SPARK.jar"
+    name = f"Sencentra-{version}-{sha[:12]}-{args.platform}-{args.arch}"
+    jar = INPUT / "Sencentra.jar"
     shutil.copy2(source, jar)
-    shutil.copy2(ROOT / "LICENSE", NOTICE / "SPARK-LICENSE.txt")
+    shutil.copy2(ROOT / "LICENSE", NOTICE / "Sencentra-LICENSE.txt")
     shutil.copy2(ROOT / "packaging/README.md", NOTICE / "README.md")
-    (NOTICE / "BUILD.txt").write_text(f"SPARK {version}\nCommit: {sha}\n"
+    (NOTICE / "BUILD.txt").write_text(f"Sencentra {version}\nCommit: {sha}\n"
         f"Platform: {args.platform}/{args.arch}\nPackage version: {package_version}\n"
         f"Source: https://github.com/q7nm/spark-p2p/tree/{sha}\n", encoding="utf-8")
     if args.platform == "linux":
         shutil.copy2(jar, DIST / f"{name}.jar")
         marker = WORK / "jar-check.ok"
         run("xvfb-run", "-a", java_tool("java"), "-jar", jar, "--package-gui-check",
-            env=dict(clean_env("linux"), SPARK_PACKAGE_CHECK_MARKER=str(marker)), timeout=90)
+            env=dict(clean_env("linux"), SENCENTRA_PACKAGE_CHECK_MARKER=str(marker)), timeout=90)
         if not marker.is_file():
             raise RuntimeError("Linux JAR smoke check did not complete")
         if args.jar_only:
@@ -392,7 +392,7 @@ def main():
     icon = export_package_icons(WORK / "icons", args.platform)
     # The GUI runs in a child JVM. Give the macOS child access to the same icon.
     if args.platform == "macos":
-        shutil.copy2(icon, INPUT / "SPARK.icns")
+        shutil.copy2(icon, INPUT / "Sencentra.icns")
     image_root = WORK / "image"
     image_root.mkdir()
     # Temurin >=24 links from its runtime image (JEP 493). --bind-services
@@ -414,19 +414,19 @@ def main():
     if args.platform == "windows" and not (runtime / "bin/javaw.exe").is_file():
         raise RuntimeError("Bundled runtime has no Windows GUI launcher")
     run(child_java, "--version")
-    command = [java_tool("jpackage"), "--type", "app-image", "--name", "SPARK",
-        "--app-version", package_version, "--vendor", "SPARK P2P",
-        "--input", INPUT, "--main-jar", "SPARK.jar",
+    command = [java_tool("jpackage"), "--type", "app-image", "--name", "Sencentra",
+        "--app-version", package_version, "--vendor", "Sencentra",
+        "--input", INPUT, "--main-jar", "Sencentra.jar",
         "--main-class", "io.github.q7nm.sencentra.packaging.DistributionLauncher",
         "--dest", image_root, "--runtime-image", runtime,
-        "--icon", icon, "--java-options", "-Dspark.bundle.root=$APPDIR"]
+        "--icon", icon, "--java-options", "-Dsencentra.bundle.root=$APPDIR"]
     if args.platform == "macos":
-        command += ["--mac-package-name", "SPARK", "--mac-package-identifier", "io.github.q7nm.spark-p2p"]
+        command += ["--mac-package-name", "Sencentra", "--mac-package-identifier", "io.github.q7nm.spark-p2p"]
     run(*command)
 
-    image = image_root / ("SPARK.app" if args.platform == "macos" else "SPARK")
+    image = image_root / ("Sencentra.app" if args.platform == "macos" else "Sencentra")
     if args.platform == "macos":
-        executable = image / "Contents/MacOS/SPARK"
+        executable = image / "Contents/MacOS/Sencentra"
         # jpackage must register the icon in the actual bundle.
         import plistlib
         with (image / "Contents/Info.plist").open("rb") as stream:
@@ -440,13 +440,13 @@ def main():
             raise RuntimeError("macOS bundle icon does not match generated ICNS")
         run("codesign", "--force", "--deep", "--sign", "-", image)
     elif args.platform == "windows":
-        executable = image / "SPARK.exe"
+        executable = image / "Sencentra.exe"
     else:
-        executable = image / "bin/SPARK"
+        executable = image / "bin/Sencentra"
 
     env = clean_env(args.platform)
     marker = WORK / "native-check.ok"
-    env["SPARK_PACKAGE_CHECK_MARKER"] = str(marker)
+    env["SENCENTRA_PACKAGE_CHECK_MARKER"] = str(marker)
     run(executable, "--package-check", env=env, timeout=120)
     if not marker.is_file():
         raise RuntimeError("Native package smoke check did not complete")
@@ -458,12 +458,12 @@ def main():
             raise RuntimeError("Native GTK button smoke check did not complete")
     if args.platform == "linux":
         with tarfile.open(DIST / f"{name}-portable.tar.gz", "w:gz") as archive:
-            archive.add(image, arcname="SPARK")
+            archive.add(image, arcname="Sencentra")
     else:
         kind = "exe" if args.platform == "windows" else "dmg"
         installer = WORK / "installer"
         installer.mkdir()
-        command = [java_tool("jpackage"), "--type", kind, "--name", "SPARK",
+        command = [java_tool("jpackage"), "--type", kind, "--name", "Sencentra",
                    "--app-image", image, "--dest", installer]
         if args.platform == "windows":
             command += ["--win-per-user-install", "--win-menu", "--win-shortcut",
@@ -472,7 +472,7 @@ def main():
             # A prebuilt .app already contains the launcher icon. The DMG volume is separate.
             resources = WORK / "installer-resources"
             resources.mkdir()
-            shutil.copy2(icon, resources / "SPARK-volume.icns")
+            shutil.copy2(icon, resources / "Sencentra-volume.icns")
             command += ["--resource-dir", resources]
         run(*command)
         outputs = list(installer.glob("*." + kind))

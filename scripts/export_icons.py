@@ -23,7 +23,7 @@ def render(svg, size):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Export SPARK desktop and tray icons")
+    parser = argparse.ArgumentParser(description="Export Sencentra desktop and tray icons")
     parser.add_argument("--output", type=Path, default=ROOT / "target/icons")
     output = parser.parse_args().output
     color = COLOR.read_bytes()
@@ -41,17 +41,17 @@ def main():
     native.mkdir(parents=True, exist_ok=True)
     ico_sizes = [(n, n) for n in (16, 24, 32, 48, 64, 128, 256)]
     ico_frames = [render(color, n) for n, _ in ico_sizes]
-    ico_frames[-1].save(native / "SPARK.ico", sizes=ico_sizes, append_images=ico_frames[:-1],
+    ico_frames[-1].save(native / "Sencentra.ico", sizes=ico_sizes, append_images=ico_frames[:-1],
                         bitmap_format="bmp")
-    render(color, 1024).save(native / "SPARK.icns")
+    render(color, 1024).save(native / "Sencentra.icns")
     for name, fill in (("dark", b"#2e3436"), ("light", b"#ffffff")):
         tray = output / "tray" / name
         tray.mkdir(parents=True, exist_ok=True)
         svg = symbolic.replace(b"#2e3436", fill)
-        (tray / "SPARK.svg").write_bytes(svg)
+        (tray / "Sencentra.svg").write_bytes(svg)
         for size in TRAY_SIZES:
-            render(svg, size).save(tray / f"SPARK-{size}.png")
-    print(f"SPARK icons exported to {output}")
+            render(svg, size).save(tray / f"Sencentra-{size}.png")
+    print(f"Sencentra icons exported to {output}")
 
 
 if __name__ == "__main__":
