@@ -100,9 +100,9 @@ public class MessagingService {
         this.messageOperations = new MessageOperations(identity, messageStorage, historyEncryptionService,
                 conversationHistory, fileMessaging, messagingPrivacy, this::notifyConversationsChanged,
                 this::notifyFileOffersChanged);
-        this.messageTransport = new MessageTransport(identity, sessionAccess, dataRoutingService, peerStorage,
+        this.messageTransport = new MessageTransport(identity, sessionAccess::findSession, dataRoutingService, peerStorage,
                 messageStorage, encryptionService, historyEncryptionService, signatureService, objectMapper,
-                fileMessaging, this);
+                fileMessaging, this::allowPendingSend, this::importContent, this::notifyConversationsChanged);
     }
 
     public Runnable subscribeConversations(Runnable listener) {
@@ -234,7 +234,7 @@ public class MessagingService {
         return messageOperations.deleteMessage(peerId, messageId, forEveryone);
     }
 
-    synchronized boolean importContent(Message received, MessageContent content, byte[] plaintext)
+    private synchronized boolean importContent(Message received, MessageContent content, byte[] plaintext)
             throws Exception {
         return messageOperations.importContent(received, content, plaintext);
     }

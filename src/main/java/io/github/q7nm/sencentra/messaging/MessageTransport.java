@@ -32,15 +32,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.Arrays;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.Objects;
-import io.github.q7nm.sencentra.messaging.MessagingService.E2ESessionAccess;
 
 final class MessageTransport {
 
     private final NodeIdentity identity;
-    private final E2ESessionAccess sessionAccess;
+    private final Function<String, Optional<SessionKeys>> sessionAccess;
     private final DataRoutingService dataRoutingService;
     private final PeerStorage peerStorage;
     private final MessageStorage messageStorage;
@@ -49,17 +50,21 @@ final class MessageTransport {
     private final MessageSignatureService signatureService;
     private final ObjectMapper objectMapper;
     private final FileMessaging fileMessaging;
-    private final MessagingService service;
+    private final PendingSendCheck pendingSendCheck;
+    private final ContentImporter contentImporter;
+    private final Runnable conversationsChanged;
 
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
     };
     private volatile Consumer<String> deliveryHandler = messageId -> {
     };
 
-    MessageTransport(NodeIdentity identity, E2ESessionAccess sessionAccess, DataRoutingService dataRoutingService,
-            PeerStorage peerStorage, MessageStorage messageStorage, EncryptionService encryptionService,
+    MessageTransport(NodeIdentity identity, Function<String, Optional<SessionKeys>> sessionAccess,
+            DataRoutingService dataRoutingService, PeerStorage peerStorage, MessageStorage messageStorage,
+            EncryptionService encryptionService,
             HistoryEncryptionService historyEncryptionService, MessageSignatureService signatureService,
-            ObjectMapper objectMapper, FileMessaging fileMessaging, MessagingService service) {
+            ObjectMapper objectMapper, FileMessaging fileMessaging, PendingSendCheck pendingSendCheck,
+            ContentImporter contentImporter, Runnable conversationsChanged) {
         this.identity = identity;
         this.sessionAccess = sessionAccess;
         this.dataRoutingService = dataRoutingService;
@@ -70,7 +75,9 @@ final class MessageTransport {
         this.signatureService = signatureService;
         this.objectMapper = objectMapper;
         this.fileMessaging = fileMessaging;
-        this.service = service;
+        this.pendingSendCheck = pendingSendCheck;
+        this.contentImporter = contentImporter;
+        this.conversationsChanged = conversationsChanged;
     }
 
     void setMessageHandler(Consumer<ReceivedMessage> handler) {
@@ -90,14 +97,14 @@ final class MessageTransport {
     }
 
     void sendQueuedMessage(Message message) throws Exception {
-        if (!service.allowPendingSend(message))
+        if (!pendingSendCheck.allow(message))
             return;
         if (!identity.nodeId().equals(message.sourceId())
                 || !("QUEUED".equals(message.status()) || "SENT".equals(message.status()))) {
             throw new IllegalArgumentException("Message is not pending");
         }
 
-        SessionKeys keys = sessionAccess.findSession(message.destinationId())
+        SessionKeys keys = sessionAccess.apply(message.destinationId())
                 .orElseThrow(() -> new IllegalStateException("No secure session"));
         byte[] localPayload = message.localPayload();
         byte[] plaintext = null;
@@ -126,11 +133,11 @@ final class MessageTransport {
                 message.destinationId(), message.messageId(), 0, List.of(), 0,
                 objectMapper.valueToTree(payload));
 
-        if (service.allowPendingSend(message) && messageStorage.recordTransmission(message.messageId(), encryptedPayload,
+        if (pendingSendCheck.allow(message) && messageStorage.recordTransmission(message.messageId(), encryptedPayload,
                 System.currentTimeMillis() + 30_000)) {
             dataRoutingService.sendRoutedPacket(packet);
             if (messageStorage.markSent(message.messageId())) {
-                service.notifyConversationsChanged();
+                conversationsChanged.run();
             }
         }
     }
@@ -184,7 +191,7 @@ final class MessageTransport {
             return;
         }
 
-        SessionKeys keys = sessionAccess.findSession(packet.sourceId())
+        SessionKeys keys = sessionAccess.apply(packet.sourceId())
                 .orElseThrow(() -> new GeneralSecurityException(
                         "No secure session for message sender"));
 
@@ -213,13 +220,13 @@ final class MessageTransport {
                 var received = new Message(payload.messageId(), packet.sourceId(),
                         identity.nodeId(), payload.encryptedPayload(), localPayload,
                         receivedAt, "RECEIVED", !control, control);
-                newMessage = service.importContent(received, content, plaintext);
+                newMessage = contentImporter.importContent(received, content, plaintext);
             } finally {
                 Arrays.fill(localPayload, (byte) 0);
             }
 
             if (newMessage) {
-                service.notifyConversationsChanged();
+                conversationsChanged.run();
                 if (content != null && !control)
                     try {
                         messageHandler.accept(new ReceivedMessage(
@@ -285,7 +292,7 @@ final class MessageTransport {
             var received = new Message(envelope.messageId(), envelope.sourceId(), identity.nodeId(),
                     envelope.ciphertext(), localPayload, receivedAt, "RECEIVED",
                     !control, control);
-            inserted = service.importContent(received, content, plaintext);
+            inserted = contentImporter.importContent(received, content, plaintext);
         } finally {
             Arrays.fill(localPayload, (byte) 0);
         }
@@ -296,7 +303,7 @@ final class MessageTransport {
             return;
         }
 
-        service.notifyConversationsChanged();
+        conversationsChanged.run();
         if (content == null || control)
             return;
         try {
@@ -356,7 +363,7 @@ final class MessageTransport {
         if (messageStorage.markOfflineDelivered(receipt.messageId(), identity.nodeId(),
                 receipt.recipientId(), receipt.relayId(), receipt.reservationId())) {
             fileMessaging.wakeAfterResumeReceipt(stored.get());
-            service.notifyConversationsChanged();
+            conversationsChanged.run();
             if (!stored.get().control())
                 try {
                     deliveryHandler.accept(receipt.messageId());
@@ -403,7 +410,7 @@ final class MessageTransport {
 
         if (messageStorage.markDelivered(payload.messageId())) {
             fileMessaging.wakeAfterResumeReceipt(storedMessage);
-            service.notifyConversationsChanged();
+            conversationsChanged.run();
             if (!storedMessage.control())
                 try {
                     deliveryHandler.accept(payload.messageId());
@@ -480,5 +487,15 @@ final class MessageTransport {
         if (packet.sourceId().equals(identity.nodeId())) {
             throw new GeneralSecurityException("Message source cannot be local node");
         }
+    }
+
+    @FunctionalInterface
+    interface PendingSendCheck {
+        boolean allow(Message message) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ContentImporter {
+        boolean importContent(Message received, MessageContent content, byte[] plaintext) throws Exception;
     }
 }
