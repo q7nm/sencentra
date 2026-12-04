@@ -599,7 +599,8 @@ public final class NodeRuntime implements AutoCloseable {
             if (!(connection.remoteAddress() instanceof InetSocketAddress address)
                     || address.getAddress() == null || address.getPort() == 0 || !connection.isOpen())
                 return Optional.empty();
-            return Optional.<NetworkEndpoint>of(new NetworkEndpoint(address.getAddress().getHostAddress(), address.getPort()));
+            return Optional
+                    .<NetworkEndpoint>of(new NetworkEndpoint(address.getAddress().getHostAddress(), address.getPort()));
         });
     }
 

@@ -563,7 +563,8 @@ final class ChatHistory {
                 end++;
             List<String> additions = next.subList(i, end);
             modelKeys.addAll(i, additions);
-            @Nullable String[] items = new @Nullable String[additions.size()];
+            @Nullable
+            String[] items = new @Nullable String[additions.size()];
             for (int j = 0; j < additions.size(); j++)
                 items[j] = additions.get(j);
             model.splice(i, 0, items);

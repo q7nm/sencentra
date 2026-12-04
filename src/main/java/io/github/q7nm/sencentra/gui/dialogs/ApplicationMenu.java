@@ -53,7 +53,8 @@ public final class ApplicationMenu {
         dialog.setApplicationName("Sencentra");
         dialog.setApplicationIcon(ApplicationIcon.resolve(window));
         dialog.setDeveloperName("q7nm");
-        @Nullable String[] developers = { "q7nm" };
+        @Nullable
+        String[] developers = { "q7nm" };
         dialog.setDevelopers(developers);
         dialog.setVersion(version());
         dialog.setComments(
