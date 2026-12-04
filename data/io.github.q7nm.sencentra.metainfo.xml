@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.q7nm.spark-p2p</id>
+  <id>io.github.q7nm.sencentra</id>
   <metadata_license>FSFAP</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <name>Sencentra</name>
@@ -20,7 +20,7 @@
     </ul>
     <p>Sencentra is under active development and has not undergone an independent security audit.</p>
   </description>
-  <launchable type="desktop-id">io.github.q7nm.spark-p2p.desktop</launchable>
+  <launchable type="desktop-id">io.github.q7nm.sencentra.desktop</launchable>
   <url type="homepage">https://github.com/q7nm/spark-p2p</url>
   <url type="bugtracker">https://github.com/q7nm/spark-p2p/issues</url>
   <url type="vcs-browser">https://github.com/q7nm/spark-p2p</url>

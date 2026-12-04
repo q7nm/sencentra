@@ -2,7 +2,7 @@
 
 Sencentra (formerly SPARK) is a peer-to-peer messaging project with authenticated nodes, route discovery and end-to-end encryption.
 
-The application has a new display name and Maven artifact ID (`sencentra`). The Java package namespace is `io.github.q7nm.sencentra`; native distributions use the Sencentra name; the Linux desktop entry command, application identifiers and profile paths remain unchanged at this stage.
+The application has a new display name and Maven artifact ID (`sencentra`). The Java package namespace is `io.github.q7nm.sencentra`; native distributions use the Sencentra name. The desktop application ID is `io.github.q7nm.sencentra` and the Linux desktop entry expects `sencentra` on PATH; profile paths remain unchanged at this stage.
 
 The current development version is controlled through an interactive console; an experimental GTK 4 window is also available. Console colors are enabled automatically in terminals that advertise color support. Set `NO_COLOR=1` to disable them or `FORCE_COLOR=1` to force them.
 

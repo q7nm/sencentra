@@ -15,13 +15,13 @@ The output defaults to `target/icons`; override with `--output DIR`. The script 
 
 ## Future Linux desktop / Flatpak integration
 
-Use the canonical GTK application ID `io.github.q7nm.spark-p2p`:
-- Install the color SVG at `/app/share/icons/hicolor/scalable/apps/io.github.q7nm.spark-p2p.svg`.
-- Install the symbolic SVG at `/app/share/icons/hicolor/symbolic/apps/io.github.q7nm.spark-p2p-symbolic.svg`.
-- Optionally install the generated 256×256 PNG at `/app/share/icons/hicolor/256x256/apps/io.github.q7nm.spark-p2p.png`.
+Use the canonical GTK application ID `io.github.q7nm.sencentra`:
+- Install the color SVG at `/app/share/icons/hicolor/scalable/apps/io.github.q7nm.sencentra.svg`.
+- Install the symbolic SVG at `/app/share/icons/hicolor/symbolic/apps/io.github.q7nm.sencentra-symbolic.svg`.
+- Optionally install the generated 256×256 PNG at `/app/share/icons/hicolor/256x256/apps/io.github.q7nm.sencentra.png`.
 - Match the final app ID in the GTK application, desktop filename, desktop Icon key (without extension), AppStream MetaInfo ID/filename, icon names and Flatpak ID.
 
-The GTK application ID now matches the repository. See `../linux/README.md` for the upstream MetaInfo and desktop entry installation contract. No Flatpak manifest or submission is created by this change. Flathub's current AI policy requires disclosure of AI-generated material in the app, prohibits AI-generated/assisted manifests and prohibits AI agents from preparing submission PRs and their messages. The owner must independently review the artwork and broader project provenance and prepare any future manifest and submission personally. Approval is not guaranteed. Also review name/icon conflicts, sandbox permissions, AppStream metadata, release readiness and licensing before publication.
+The GTK application ID now uses the Sencentra name; the upstream repository retains its previous name until the repository rename. See `../linux/README.md` for the upstream MetaInfo and desktop entry installation contract. No Flatpak manifest or submission is created by this change. Flathub's current AI policy requires disclosure of AI-generated material in the app, prohibits AI-generated/assisted manifests and prohibits AI agents from preparing submission PRs and their messages. The owner must independently review the artwork and broader project provenance and prepare any future manifest and submission personally. Approval is not guaranteed. Also review name/icon conflicts, sandbox permissions, AppStream metadata, release readiness and licensing before publication.
 
 References:
 - https://developer.gnome.org/hig/guidelines/app-icons.html

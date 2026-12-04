@@ -8,7 +8,7 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_ID = "io.github.q7nm.spark-p2p"
+APP_ID = "io.github.q7nm.sencentra"
 
 
 def desktop_value(value):
@@ -36,7 +36,7 @@ def main():
         parser.error("XDG_DATA_HOME must be absolute")
     source = ROOT / "data"
     desktop = (source / (APP_ID + ".desktop")).read_text(encoding="utf-8")
-    desktop = desktop.replace("Exec=spark-p2p\n", f"Exec={exec_arg(maven)} compile exec:exec@gtk\n")
+    desktop = desktop.replace("Exec=sencentra\n", f"Exec={exec_arg(maven)} compile exec:exec@gtk\n")
     desktop += f"Path={desktop_value(ROOT)}\n"
     files = {data / "applications" / (APP_ID + ".desktop"): desktop.encode("utf-8")}
     for rel in (f"icons/hicolor/scalable/apps/{APP_ID}.svg",

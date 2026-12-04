@@ -44,7 +44,7 @@ def export_package_icons(output, platform):
         env["DYLD_FALLBACK_LIBRARY_PATH"] = str(cairo) + (os.pathsep + previous if previous else "")
     run(sys.executable, ROOT / "scripts/export_icons.py", "--output", output, env=env)
     icon = {
-        "linux": output / "hicolor/256x256/apps/io.github.q7nm.spark-p2p.png",
+        "linux": output / "hicolor/256x256/apps/io.github.q7nm.sencentra.png",
         "windows": output / "native/Sencentra.ico",
         "macos": output / "native/Sencentra.icns",
     }[platform]
@@ -320,8 +320,8 @@ def verify_jar(jar):
             if "DistributionLauncher" not in manifest.replace("\r\n ", ""):
                 raise RuntimeError("Executable JAR manifest missing")
         for icon in (
-            "icons/hicolor/scalable/apps/io.github.q7nm.spark-p2p.svg",
-            "icons/hicolor/symbolic/apps/io.github.q7nm.spark-p2p-symbolic.svg",
+            "icons/hicolor/scalable/apps/io.github.q7nm.sencentra.svg",
+            "icons/hicolor/symbolic/apps/io.github.q7nm.sencentra-symbolic.svg",
         ):
             if archive.read(icon) != (ROOT / "data" / icon).read_bytes():
                 raise RuntimeError("Embedded icon does not match source: " + icon)
@@ -421,7 +421,7 @@ def main():
         "--dest", image_root, "--runtime-image", runtime,
         "--icon", icon, "--java-options", "-Dsencentra.bundle.root=$APPDIR"]
     if args.platform == "macos":
-        command += ["--mac-package-name", "Sencentra", "--mac-package-identifier", "io.github.q7nm.spark-p2p"]
+        command += ["--mac-package-name", "Sencentra", "--mac-package-identifier", "io.github.q7nm.sencentra"]
     run(*command)
 
     image = image_root / ("Sencentra.app" if args.platform == "macos" else "Sencentra")

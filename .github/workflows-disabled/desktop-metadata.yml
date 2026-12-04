@@ -20,7 +20,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y appstream desktop-file-utils
       - name: Validate AppStream MetaInfo
-        run: appstreamcli validate --no-net --pedantic data/io.github.q7nm.spark-p2p.metainfo.xml
+        run: appstreamcli validate --no-net --pedantic data/io.github.q7nm.sencentra.metainfo.xml
       - name: Validate Desktop Entry
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: desktop-file-validate data/io.github.q7nm.spark-p2p.desktop
+        run: desktop-file-validate data/io.github.q7nm.sencentra.desktop

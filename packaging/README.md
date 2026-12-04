@@ -54,4 +54,4 @@ Before public distribution, review all third-party license/source obligations an
 
 ## Future Linux desktop integration
 
-The application ID is `io.github.q7nm.spark-p2p`. Upstream AppStream metadata, desktop entry and icon resources are documented in [linux/README.md](linux/README.md) and [icons/README.md](icons/README.md). These files are not yet installed by the portable package.
+The application ID is `io.github.q7nm.sencentra`. Upstream AppStream metadata, desktop entry and icon resources are documented in [linux/README.md](linux/README.md) and [icons/README.md](icons/README.md). These files are not yet installed by the portable package.

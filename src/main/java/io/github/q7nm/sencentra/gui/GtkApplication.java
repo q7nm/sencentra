@@ -40,7 +40,7 @@ import java.util.function.BooleanSupplier;
 
 public final class GtkApplication {
 
-    public static final String APPLICATION_ID = "io.github.q7nm.spark-p2p";
+    public static final String APPLICATION_ID = "io.github.q7nm.sencentra";
 
     private GtkApplication() {
     }
