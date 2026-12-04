@@ -4,8 +4,6 @@ import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
-import java.nio.file.Path;
-import java.util.OptionalInt;
 
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
@@ -16,6 +14,8 @@ import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.crypto.FileProof;
+import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,6 +36,8 @@ import io.github.q7nm.sencentra.security.session.SessionKeys;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
@@ -44,6 +46,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
@@ -265,10 +268,10 @@ public class MessagingService {
             byte[] key = offer.copyKey();
             byte[] proof = null;
             try {
-                proof = io.github.q7nm.sencentra.files.crypto.FileProof.create(offer.manifest(), key, true, -1);
+                proof = FileProof.create(offer.manifest(), key, true, -1);
                 String id = UUID
                         .nameUUIDFromBytes(("SENCENTRA-FILE-COMPLETE-V1:" + transferId + ":" + identity.nodeId())
-                                .getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+                                .getBytes(StandardCharsets.US_ASCII))
                         .toString();
                 try (var control = FileControl.completion(transferId, proof)) {
                     return queueFileControl(row.sourceId(), id, control);
@@ -331,7 +334,7 @@ public class MessagingService {
         var row = messageStorage.findFileOffer(completion.transferId());
         if (row.isEmpty() || ("RECEIVED".equals(message.status())
                 && (row.get().delivered()
-                        || row.get().state() != io.github.q7nm.sencentra.files.model.FileOffer.State.ACCEPTED)))
+                        || row.get().state() != FileOffer.State.ACCEPTED)))
             return messageStorage.recordFileCompletion(message, completion.transferId(), -1);
         try (var offer = readFileOffer(completion.transferId())) {
             var manifest = offer.manifest();
@@ -341,7 +344,7 @@ public class MessagingService {
             byte[] key = offer.copyKey();
             byte[] proof = completion.copyProof();
             try {
-                if (!io.github.q7nm.sencentra.files.crypto.FileProof.verify(manifest, key, true, -1, proof))
+                if (!FileProof.verify(manifest, key, true, -1, proof))
                     throw new SecurityException("Invalid final file proof");
                 return messageStorage.recordFileCompletion(message, completion.transferId(), manifest.chunkCount());
             } finally {
@@ -547,8 +550,8 @@ public class MessagingService {
             throws Exception {
         if (!forEveryone) {
             var active = messageStorage.findFileOffer(messageId).filter(row -> !row.delivered()
-                    && (row.state() == io.github.q7nm.sencentra.files.model.FileOffer.State.PENDING
-                            || row.state() == io.github.q7nm.sencentra.files.model.FileOffer.State.ACCEPTED));
+                    && (row.state() == FileOffer.State.PENDING
+                            || row.state() == FileOffer.State.ACCEPTED));
             if (active.isPresent()) {
                 var row = active.get();
                 boolean source = identity.nodeId().equals(row.sourceId()) && peerId.equals(row.destinationId());
@@ -657,7 +660,7 @@ public class MessagingService {
             return messageStorage.importVisibleMessage(received);
 
         if (messageStorage.findMessageById(content.editMessageId())
-                .filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).fileOffer()).isPresent())
+                .filter(nonnullValue -> Objects.requireNonNull(nonnullValue).fileOffer()).isPresent())
             FileAttachmentMetadata.validateCaption(content.text());
         byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(),
                 received.sourceId(), received.destinationId());
