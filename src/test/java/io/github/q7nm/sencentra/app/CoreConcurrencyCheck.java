@@ -267,7 +267,77 @@ public final class CoreConcurrencyCheck {
         }
     }
 
+    private static void checkMaintenanceIsolation() throws Exception {
+        var maintenance = new NetworkMaintenance();
+        var storageEntered = new CountDownLatch(1);
+        var gossipEntered = new CountDownLatch(1);
+        var timerTicks = new CountDownLatch(2);
+        var pingWhileBlocked = new CountDownLatch(1);
+        var timerWhileBlocked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var storageCalls = new AtomicInteger();
+        var gossipCalls = new AtomicInteger();
+        var duplicateCalls = new AtomicInteger();
+        Runnable idle = () -> {
+        };
+        Runnable slowStorage = () -> {
+            storageCalls.incrementAndGet();
+            storageEntered.countDown();
+            waitForRelease(release);
+        };
+        Runnable slowGossip = () -> {
+            gossipCalls.incrementAndGet();
+            gossipEntered.countDown();
+            waitForRelease(release);
+        };
+        try {
+            maintenance.start(idle, () -> {
+                timerTicks.countDown();
+                if (gossipEntered.getCount() == 0 && storageEntered.getCount() == 0)
+                    timerWhileBlocked.countDown();
+            }, idle, idle, slowStorage, () -> {
+                if (gossipEntered.getCount() == 0 && storageEntered.getCount() == 0)
+                    pingWhileBlocked.countDown();
+            }, slowGossip);
+            maintenance.start(duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet,
+                    duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet,
+                    duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet);
+            check(storageEntered.await(5, TimeUnit.SECONDS), "Storage maintenance did not start");
+            check(timerTicks.await(5, TimeUnit.SECONDS), "Storage blocked maintenance timers");
+            check(gossipEntered.await(10, TimeUnit.SECONDS), "Storage blocked gossip");
+            check(timerWhileBlocked.await(5, TimeUnit.SECONDS), "Blocked gossip stopped maintenance timers");
+            check(pingWhileBlocked.await(20, TimeUnit.SECONDS), "Gossip or storage blocked ping");
+            check(storageCalls.get() == 1 && gossipCalls.get() == 1, "Overlapping maintenance cycle");
+            check(duplicateCalls.get() == 0, "Maintenance registered twice");
+            maintenance.stop();
+            check(!maintenance.awaitTermination(100), "Maintenance returned while work was active");
+        } finally {
+            release.countDown();
+            maintenance.stop();
+            check(maintenance.awaitTermination(5000), "Maintenance workers did not stop");
+        }
+        check(storageCalls.get() == 1 && gossipCalls.get() == 1, "Maintenance ran after stop");
+    }
+
+    private static void waitForRelease(CountDownLatch release) {
+        boolean interrupted = false;
+        try {
+            for (;;) {
+                try {
+                    release.await();
+                    return;
+                } catch (InterruptedException error) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted)
+                Thread.currentThread().interrupt();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkMaintenanceIsolation();
         checkEventShutdown();
         checkReachabilityWake();
         checkEndpointRetries();

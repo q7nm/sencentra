@@ -80,8 +80,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -138,8 +136,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final Set<String> connecting = ConcurrentHashMap.newKeySet();
     private final EndpointRetryCache addressRetries = new EndpointRetryCache();
     private List<String> lastAdvertisedAddresses = List.of();
-    private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor(
-            task -> ShutdownWait.newWorker(task, "sencentra-heartbeat"));
+    private final NetworkMaintenance maintenance = new NetworkMaintenance();
 
     private volatile boolean closed;
     private final ShutdownWait.Once shutdown = new ShutdownWait.Once();
@@ -452,24 +449,9 @@ public final class NodeRuntime implements AutoCloseable {
             }
         }
         reconnectService.start();
-        heartbeat.scheduleWithFixedDelay(() -> {
-            routingTable.removeExpiredRoutes();
-            routeDiscoveryService.removeExpiredRequests();
-            handshakeService.removeExpiredHandshakes();
-            connectionManager.removeExpiredAdmissions();
-            try {
-                relayStorage.cleanupExpired();
-            } catch (SQLException exception) {
-                System.err.println("[sencentra] Relay storage cleanup failed");
-            }
-            packetDispatcher.pingPeers();
-        }, 15, 15, TimeUnit.SECONDS);
-        heartbeat.scheduleWithFixedDelay(this::refreshPeerAnnouncements,
-                NetworkLimits.GOSSIP_INTERVAL_MILLIS, NetworkLimits.GOSSIP_INTERVAL_MILLIS,
-                TimeUnit.MILLISECONDS);
-        heartbeat.scheduleWithFixedDelay(typingService::expire, 1, 1, TimeUnit.SECONDS);
-        heartbeat.scheduleWithFixedDelay(profileExchange::expire, 1, 1, TimeUnit.SECONDS);
-        heartbeat.scheduleWithFixedDelay(this::refreshContactProfiles, 1, 3, TimeUnit.SECONDS);
+        maintenance.start(this::expireNetworkState, typingService::expire, profileExchange::expire,
+                this::cleanupRelayStorage, this::refreshContactProfiles, packetDispatcher::pingPeers,
+                this::refreshPeerAnnouncements);
         chatService.start();
         offlineInbox.start();
         fileTransfers.start();
@@ -477,6 +459,21 @@ public final class NodeRuntime implements AutoCloseable {
         offlineFiles.start();
         backupService.start();
         events.publish(new AppEvent.NetworkChanged());
+    }
+
+    private void expireNetworkState() {
+        routingTable.removeExpiredRoutes();
+        routeDiscoveryService.removeExpiredRequests();
+        handshakeService.removeExpiredHandshakes();
+        connectionManager.removeExpiredAdmissions();
+    }
+
+    private void cleanupRelayStorage() {
+        try {
+            relayStorage.cleanupExpired();
+        } catch (SQLException exception) {
+            System.err.println("[sencentra] Relay storage cleanup failed");
+        }
     }
 
     private void refreshPeerAnnouncements() {
@@ -1183,14 +1180,14 @@ public final class NodeRuntime implements AutoCloseable {
         synchronized (this) {
             closed = true;
         }
-        ShutdownWait.stopAll(heartbeat::shutdownNow, lanDiscovery::close, reconnectService::close,
+        ShutdownWait.stopAll(maintenance::stop, lanDiscovery::close, reconnectService::close,
                 connectionTasks::close, tcpServer::close, connectionManager::closeAll, peerManager::closeAll,
                 chatService::close, backupService::close, events::close, fileOperations::close, typingService::close,
                 profileRefresh::close, profileExchange::close, offlineInbox::close, fileTransfers::stop,
                 offlineFiles::close, liveFiles::close);
         ShutdownWait.finish("background operations",
                 chatService::awaitTermination, connectionTasks::awaitTermination,
-                ShutdownWait.executor(heartbeat), offlineInbox::awaitTermination,
+                maintenance::awaitTermination, offlineInbox::awaitTermination,
                 profileExchange::awaitTermination, reconnectService::awaitTermination,
                 lanDiscovery::awaitTermination, typingService::awaitTermination, events::awaitTermination);
         fileTransfers.close();
