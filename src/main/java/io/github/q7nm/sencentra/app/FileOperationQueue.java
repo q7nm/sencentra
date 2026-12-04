@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 
 import java.util.List;
@@ -25,6 +26,7 @@ final class FileOperationQueue implements AutoCloseable {
     private volatile Thread workerThread;
     private final ThreadPoolExecutor executor;
     private boolean closed;
+    private final ShutdownWait.Once shutdown = new ShutdownWait.Once();
 
     FileOperationQueue(Runnable changed) {
         this(changed, "sencentra-local-file-work");
@@ -139,10 +141,14 @@ final class FileOperationQueue implements AutoCloseable {
 
     @Override
     public void close() {
+        if (Thread.currentThread() == workerThread)
+            throw new IllegalStateException("File operation worker cannot close its own queue");
+        shutdown.run(this::closeResources);
+    }
+
+    private void closeResources() {
         List<Runnable> abandoned;
         synchronized (this) {
-            if (closed)
-                return;
             closed = true;
             abandoned = executor.shutdownNow();
         }
@@ -150,20 +156,6 @@ final class FileOperationQueue implements AutoCloseable {
             if (task instanceof FileOperationQueue.Job<?> job)
                 job.fail(new RejectedExecutionException("File operations closed"));
         }
-        if (Thread.currentThread() == workerThread)
-            return;
-        boolean interrupted = false;
-        try {
-            while (!executor.isTerminated()) {
-                try {
-                    executor.awaitTermination(1, TimeUnit.SECONDS);
-                } catch (InterruptedException error) {
-                    interrupted = true;
-                }
-            }
-        } finally {
-            if (interrupted)
-                Thread.currentThread().interrupt();
-        }
+        ShutdownWait.finish("local file operations", ShutdownWait.executor(executor));
     }
 }

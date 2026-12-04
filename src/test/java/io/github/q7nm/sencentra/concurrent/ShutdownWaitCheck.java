@@ -92,7 +92,31 @@ public final class ShutdownWaitCheck {
         }
     }
 
+    private static void checkStopAll() {
+        var calls = new AtomicInteger();
+        var primary = new IllegalStateException("first failure");
+        var secondary = new IllegalArgumentException("second failure");
+        try {
+            ShutdownWait.stopAll(() -> {
+                throw primary;
+            }, calls::incrementAndGet, () -> {
+                throw secondary;
+            }, () -> {
+                throw primary;
+            }, calls::incrementAndGet);
+            throw new AssertionError("Shutdown failure was lost");
+        } catch (IllegalStateException expected) {
+            check(expected == primary, "First shutdown failure was replaced");
+            check(expected.getSuppressed().length == 1 && expected.getSuppressed()[0] == secondary,
+                    "Independent shutdown failure was lost");
+        }
+        check(calls.get() == 2, "A shutdown failure skipped another stop action");
+        ShutdownWait.stopAll(calls::incrementAndGet, calls::incrementAndGet);
+        check(calls.get() == 4, "Successful shutdown actions were skipped");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkStopAll();
         checkOnce();
         var calls = new AtomicInteger();
         check(!ShutdownWait.awaitAll(0,

@@ -62,13 +62,10 @@ public final class GuiWorkers implements AutoCloseable {
 
     private void closeResources() {
         List<ExecutorService> lanes = List.of(commands, queries, observations, search, media, dialogs);
-        for (ExecutorService lane : lanes)
-            lane.shutdown();
-        try {
-            ShutdownWait.finish("GUI operations", lanes.stream().map(ShutdownWait::executor)
-                    .toArray(ShutdownWait.Awaiter[]::new));
-        } finally {
-            cleanup.run();
-        }
+        ShutdownWait.stopAll(commands::shutdown, queries::shutdown, observations::shutdown, search::shutdown,
+                media::shutdown, dialogs::shutdown);
+        ShutdownWait.finish("GUI operations", lanes.stream().map(ShutdownWait::executor)
+                .toArray(ShutdownWait.Awaiter[]::new));
+        cleanup.run();
     }
 }

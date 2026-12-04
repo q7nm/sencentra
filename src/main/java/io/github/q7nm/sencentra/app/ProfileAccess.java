@@ -15,8 +15,12 @@ import io.github.q7nm.sencentra.storage.SettingsStorage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class ProfileAccess implements AutoCloseable {
+    private static final Set<ProfileAccess> FAILED_SHUTDOWNS = ConcurrentHashMap.newKeySet();
+
     private final ProfileLock profileLock;
     private final VaultManager vaultManager = new VaultManager();
     private final IdentityStorage identityStorage = new IdentityStorage(vaultManager);
@@ -24,6 +28,7 @@ public final class ProfileAccess implements AutoCloseable {
 
     private NodeRuntime runtime;
     private boolean closed;
+    private boolean released;
 
     private ProfileAccess(ProfileLock profileLock) {
         this.profileLock = profileLock;
@@ -121,20 +126,24 @@ public final class ProfileAccess implements AutoCloseable {
         try {
             if (runtime != null)
                 runtime.close();
-        } finally {
-            runtime = null;
             vaultManager.lock();
+            runtime = null;
+        } catch (RuntimeException | Error failure) {
+            closed = true;
+            FAILED_SHUTDOWNS.add(this);
+            throw failure;
         }
     }
 
     @Override
     public synchronized void close() throws IOException {
-        if (closed)
+        if (released)
             return;
         closed = true;
-        try (profileLock) {
-            closeRuntime();
-        }
+        closeRuntime();
+        profileLock.close();
+        released = true;
+        FAILED_SHUTDOWNS.remove(this);
     }
 
     private void validateIdentityFiles() throws IOException {

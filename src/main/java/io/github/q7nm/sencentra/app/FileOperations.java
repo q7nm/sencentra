@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
@@ -192,7 +193,6 @@ public final class FileOperations implements AutoCloseable {
 
     @Override
     public void close() {
-        queue.close();
-        reader.close();
+        ShutdownWait.stopAll(queue::close, reader::close);
     }
 }

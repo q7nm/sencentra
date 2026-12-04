@@ -52,6 +52,13 @@ public final class FileOperationQueueCheck {
             });
             reject(failure, IOException.class);
             require(queue.snapshots().isEmpty(), "failed snapshot retained");
+            reject(queue.submit(FileOperations.Kind.REMOVE, "file", progress -> {
+                queue.close();
+                return null;
+            }), IllegalStateException.class);
+            var afterSelfClose = queue.submit(FileOperations.Kind.REMOVE, "file", progress -> 42);
+            require(afterSelfClose.completion().toCompletableFuture().get(5, TimeUnit.SECONDS) == 42,
+                    "Rejected self-close stopped the queue");
         } finally {
             release.countDown();
             queue.close();

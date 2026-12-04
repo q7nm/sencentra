@@ -47,6 +47,24 @@ public final class ShutdownWait {
         }
     }
 
+    public static void stopAll(Runnable... actions) {
+        Throwable failure = null;
+        for (Runnable action : actions) {
+            try {
+                action.run();
+            } catch (RuntimeException | Error error) {
+                if (failure == null)
+                    failure = error;
+                else if (failure != error)
+                    failure.addSuppressed(error);
+            }
+        }
+        if (failure instanceof RuntimeException error)
+            throw error;
+        if (failure instanceof Error error)
+            throw error;
+    }
+
     @FunctionalInterface
     public interface Awaiter {
         boolean awaitTermination(long millis) throws InterruptedException;
