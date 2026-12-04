@@ -14,7 +14,6 @@ import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.crypto.FileProof;
 import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 
@@ -36,7 +35,6 @@ import io.github.q7nm.sencentra.security.session.SessionKeys;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -69,6 +67,7 @@ public class MessagingService {
     private final MessageSignatureService signatureService;
     private final ObjectMapper objectMapper;
     private final ConversationHistory conversationHistory;
+    private final FileMessaging fileMessaging;
 
     private final List<Runnable> conversationListeners = new CopyOnWriteArrayList<>();
 
@@ -172,6 +171,8 @@ public class MessagingService {
         this.signatureService = signatureService;
         this.objectMapper = objectMapper;
         this.conversationHistory = new ConversationHistory(identity, messageStorage, historyEncryptionService);
+        this.fileMessaging = new FileMessaging(identity, messageStorage, historyEncryptionService, conversationHistory,
+                this::notifyConversationsChanged, this::notifyFileOffersChanged);
     }
 
     public Runnable subscribeConversations(Runnable listener) {
@@ -238,179 +239,28 @@ public class MessagingService {
 
     public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId,
             boolean forwarded, FileAttachmentMetadata.Presentation presentation) throws Exception {
-        if (!identity.nodeId().equals(manifest.sourceId()))
-            throw new SecurityException("Wrong file author");
-        validateReplyTarget(manifest.destinationId(), replyToMessageId);
-        try (var control = FileControl
-                .offer(new FileAttachmentMetadata(manifest, caption, replyToMessageId, forwarded, presentation), key)) {
-            queueFileControl(manifest.destinationId(), manifest.transferId(), control);
-        }
+        fileMessaging.queueFileOffer(manifest, key, caption, replyToMessageId, forwarded, presentation);
     }
 
     public void queueFileDecision(String peerId, String transferId, boolean accepted) throws Exception {
-        try (var control = FileControl.decision(transferId, accepted)) {
-            queueFileControl(peerId, UUID.randomUUID().toString(), control);
-        }
+        fileMessaging.queueFileDecision(peerId, transferId, accepted);
     }
 
     public void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision)
             throws Exception {
-        try (var control = FileControl.lifecycle(type, transferId, revision)) {
-            queueFileControl(peerId, UUID.randomUUID().toString(), control);
-        }
+        fileMessaging.queueFileLifecycle(peerId, transferId, type, revision);
     }
 
     public boolean queueFileCompletion(String transferId) throws Exception {
-        var row = messageStorage.findFileOffer(transferId).orElseThrow();
-        if (!identity.nodeId().equals(row.destinationId()))
-            throw new SecurityException("Only recipient may complete file");
-        try (var offer = readFileOffer(transferId)) {
-            byte[] key = offer.copyKey();
-            byte[] proof = null;
-            try {
-                proof = FileProof.create(offer.manifest(), key, true, -1);
-                String id = UUID
-                        .nameUUIDFromBytes(("SENCENTRA-FILE-COMPLETE-V1:" + transferId + ":" + identity.nodeId())
-                                .getBytes(StandardCharsets.US_ASCII))
-                        .toString();
-                try (var control = FileControl.completion(transferId, proof)) {
-                    return queueFileControl(row.sourceId(), id, control);
-                }
-            } finally {
-                Arrays.fill(key, (byte) 0);
-                if (proof != null)
-                    Arrays.fill(proof, (byte) 0);
-            }
-        }
-    }
-
-    private boolean queueFileControl(String peerId, String id, FileControl control) throws Exception {
-        control.validateFor(id, identity.nodeId(), peerId);
-        byte[] plain = control.encode();
-        byte[] sealed = null;
-        try {
-            sealed = historyEncryptionService.encrypt(plain, id, identity.nodeId(), peerId);
-            Message queued = new Message(id, identity.nodeId(), peerId, new byte[0], sealed,
-                    System.currentTimeMillis(), "QUEUED", false, true);
-            if (control.type() == FileControl.Type.COMPLETE) {
-                boolean inserted = recordFileCompletion(queued, control);
-                if (inserted)
-                    notifyFileOffersChanged();
-                return inserted;
-            }
-            if (control.type() == FileControl.Type.OFFER) {
-                recordAttachmentOffer(queued, control);
-                notifyConversationsChanged();
-            } else if (FileControl.isLifecycle(control.type())) {
-                messageStorage.recordFileLifecycle(queued, control.transferId(), control.type(), control.revision());
-            } else {
-                messageStorage.recordFileDecision(queued, control.transferId(),
-                        control.type() == FileControl.Type.ACCEPT);
-            }
-            notifyFileOffersChanged();
-            return true;
-        } finally {
-            Arrays.fill(plain, (byte) 0);
-            if (sealed != null)
-                Arrays.fill(sealed, (byte) 0);
-        }
-    }
-
-    private boolean recordAttachmentOffer(Message message, FileControl offer) throws Exception {
-        byte[] metadata = offer.attachment().encode();
-        byte[] sealed = null;
-        try {
-            sealed = historyEncryptionService.encrypt(metadata, message.messageId(), message.sourceId(),
-                    message.destinationId());
-            return messageStorage.recordFileOffer(message, offer.manifest().createdAt(), sealed);
-        } finally {
-            Arrays.fill(metadata, (byte) 0);
-            if (sealed != null)
-                Arrays.fill(sealed, (byte) 0);
-        }
-    }
-
-    private boolean recordFileCompletion(Message message, FileControl completion) throws Exception {
-        var row = messageStorage.findFileOffer(completion.transferId());
-        if (row.isEmpty() || ("RECEIVED".equals(message.status())
-                && (row.get().delivered()
-                        || row.get().state() != FileOffer.State.ACCEPTED)))
-            return messageStorage.recordFileCompletion(message, completion.transferId(), -1);
-        try (var offer = readFileOffer(completion.transferId())) {
-            var manifest = offer.manifest();
-            if (!manifest.destinationId().equals(message.sourceId())
-                    || !manifest.sourceId().equals(message.destinationId()))
-                throw new SecurityException("Invalid file completion participants");
-            byte[] key = offer.copyKey();
-            byte[] proof = completion.copyProof();
-            try {
-                if (!FileProof.verify(manifest, key, true, -1, proof))
-                    throw new SecurityException("Invalid final file proof");
-                return messageStorage.recordFileCompletion(message, completion.transferId(), manifest.chunkCount());
-            } finally {
-                Arrays.fill(key, (byte) 0);
-                Arrays.fill(proof, (byte) 0);
-            }
-        }
+        return fileMessaging.queueFileCompletion(transferId);
     }
 
     public FileManifest readFileManifest(String transferId) throws Exception {
-        var message = messageStorage.findMessageById(transferId).orElseThrow();
-        if (!message.fileOffer()) {
-            try (var offer = readFileOffer(transferId)) {
-                return offer.manifest();
-            }
-        }
-        if (!(identity.nodeId().equals(message.sourceId()) || identity.nodeId().equals(message.destinationId())))
-            throw new SecurityException("Foreign attachment");
-        var row = messageStorage.findAttachment(transferId).orElseThrow();
-        byte[] sealed = row.metadata();
-        byte[] plain = null;
-        try {
-            plain = historyEncryptionService.decrypt(sealed, transferId, message.sourceId(), message.destinationId());
-            var manifest = FileAttachmentMetadata.decode(plain).manifest();
-            if (!transferId.equals(manifest.transferId()) || !message.sourceId().equals(manifest.sourceId())
-                    || !message.destinationId().equals(manifest.destinationId()))
-                throw new GeneralSecurityException("Invalid attachment manifest context");
-            return manifest;
-        } finally {
-            Arrays.fill(sealed, (byte) 0);
-            if (plain != null)
-                Arrays.fill(plain, (byte) 0);
-        }
+        return fileMessaging.readFileManifest(transferId);
     }
 
     public FileControl readFileOffer(String transferId) throws Exception {
-        var row = messageStorage.findFileOffer(transferId)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown file offer"));
-        var message = messageStorage.findMessageById(transferId).orElseThrow();
-        if (!message.control() || !row.sourceId().equals(message.sourceId())
-                || !row.destinationId().equals(message.destinationId())
-                || !(identity.nodeId().equals(row.sourceId()) || identity.nodeId().equals(row.destinationId()))) {
-            throw new SecurityException("Invalid file offer ownership");
-        }
-        byte[] local = message.localPayload();
-        if (local == null)
-            throw new IllegalStateException("File key no longer retained");
-        byte[] plain = null;
-        FileControl control = null;
-        try {
-            plain = historyEncryptionService.decrypt(local, transferId, row.sourceId(), row.destinationId());
-            control = FileControl.decode(plain);
-            if (control.type() != FileControl.Type.OFFER)
-                throw new SecurityException("Not a file offer");
-            control.validateFor(transferId, row.sourceId(), row.destinationId());
-            FileControl result = control;
-            control = null;
-            return result;
-        } finally {
-            if (control != null)
-                control.close();
-            if (plain != null)
-                Arrays.fill(plain, (byte) 0);
-            if (local != null)
-                Arrays.fill(local, (byte) 0);
-        }
+        return fileMessaging.readFileOffer(transferId);
     }
 
     public String enqueueMessage(String destinationId, String text) throws Exception {
@@ -438,7 +288,7 @@ public class MessagingService {
     private String enqueueContent(String destinationId, MessageContent content, boolean markEarlierRead)
             throws Exception {
         conversationHistory.validateConversationPeer(destinationId);
-        validateReplyTarget(destinationId, content.replyToMessageId());
+        conversationHistory.validateReplyTarget(destinationId, content.replyToMessageId());
 
         String messageId = UUID.randomUUID().toString();
         long createdAt = System.currentTimeMillis();
@@ -493,21 +343,6 @@ public class MessagingService {
             throw new IllegalStateException("Message changed or outbox quota exceeded");
         notifyConversationsChanged();
         return id;
-    }
-
-    private void validateReplyTarget(String destinationId, String replyToMessageId) throws SQLException {
-        if (replyToMessageId != null) {
-            var original = messageStorage.findMessageById(replyToMessageId)
-                    .orElseThrow(() -> new IllegalArgumentException("Reply target not found"));
-            boolean sameConversation = (identity.nodeId().equals(original.sourceId())
-                    && destinationId.equals(original.destinationId()))
-                    || (destinationId.equals(original.sourceId())
-                            && identity.nodeId().equals(original.destinationId()));
-            if (!sameConversation || !original.visible() || original.deleted()
-                    || (!original.fileOffer() && original.localPayload() == null)) {
-                throw new IllegalArgumentException("Reply target is not in this conversation");
-            }
-        }
     }
 
     public synchronized long editMessage(String destinationId, String messageId, String text)
@@ -618,9 +453,9 @@ public class MessagingService {
                 if (file.type() == FileControl.Type.OFFER)
                     requireIncoming(received.sourceId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
-                        ? recordAttachmentOffer(received, file)
+                        ? fileMessaging.recordAttachmentOffer(received, file)
                         : file.type() == FileControl.Type.COMPLETE
-                                ? recordFileCompletion(received, file)
+                                ? fileMessaging.recordFileCompletion(received, file)
                                 : FileControl.isLifecycle(file.type())
                                         ? messageStorage.recordFileLifecycle(received, file.transferId(), file.type(),
                                                 file.revision())
@@ -1102,32 +937,6 @@ public class MessagingService {
         return conversationHistory.findFileAttachment(transferId);
     }
 
-    private void wakeAfterResumeReceipt(Message stored) throws Exception {
-        if (!stored.control())
-            return;
-        byte[] sealed = stored.localPayload();
-        if (sealed == null)
-            return;
-        byte[] plain = null;
-        try {
-            plain = historyEncryptionService.decrypt(sealed, stored.messageId(),
-                    stored.sourceId(), stored.destinationId());
-            if (!FileControl.matches(plain))
-                return;
-            try (var control = FileControl.decode(plain)) {
-                if (control.type() == FileControl.Type.RESUME
-                        && messageStorage.wakeResumedOutgoing(control.transferId(), stored.sourceId(),
-                                stored.destinationId(), control.revision())) {
-                    notifyFileOffersChanged();
-                }
-            }
-        } finally {
-            Arrays.fill(sealed, (byte) 0);
-            if (plain != null)
-                Arrays.fill(plain, (byte) 0);
-        }
-    }
-
     public void acceptOfflineReceipt(OfflineReceipt receipt, String authenticatedRelayId)
             throws Exception {
         if (!identity.nodeId().equals(receipt.senderId())
@@ -1144,7 +953,7 @@ public class MessagingService {
         }
         if (messageStorage.markOfflineDelivered(receipt.messageId(), identity.nodeId(),
                 receipt.recipientId(), receipt.relayId(), receipt.reservationId())) {
-            wakeAfterResumeReceipt(stored.get());
+            fileMessaging.wakeAfterResumeReceipt(stored.get());
             notifyConversationsChanged();
             if (!stored.get().control())
                 try {
@@ -1191,7 +1000,7 @@ public class MessagingService {
         }
 
         if (messageStorage.markDelivered(payload.messageId())) {
-            wakeAfterResumeReceipt(storedMessage);
+            fileMessaging.wakeAfterResumeReceipt(storedMessage);
             notifyConversationsChanged();
             if (!storedMessage.control())
                 try {

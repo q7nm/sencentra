@@ -282,4 +282,19 @@ final class ConversationHistory {
             Arrays.fill(local, (byte) 0);
         }
     }
+
+    void validateReplyTarget(String destinationId, String replyToMessageId) throws SQLException {
+        if (replyToMessageId != null) {
+            var original = messageStorage.findMessageById(replyToMessageId)
+                    .orElseThrow(() -> new IllegalArgumentException("Reply target not found"));
+            boolean sameConversation = (identity.nodeId().equals(original.sourceId())
+                    && destinationId.equals(original.destinationId()))
+                    || (destinationId.equals(original.sourceId())
+                            && identity.nodeId().equals(original.destinationId()));
+            if (!sameConversation || !original.visible() || original.deleted()
+                    || (!original.fileOffer() && original.localPayload() == null)) {
+                throw new IllegalArgumentException("Reply target is not in this conversation");
+            }
+        }
+    }
 }
