@@ -325,7 +325,7 @@ def verify_jar(jar):
         ):
             if archive.read(icon) != (ROOT / "data" / icon).read_bytes():
                 raise RuntimeError("Embedded icon does not match source: " + icon)
-        deps = [n for n in archive.namelist() if n.startswith("META-INF/spark-libs/") and n.endswith(".jar")]
+        deps = [n for n in archive.namelist() if n.startswith("META-INF/sencentra-libs/") and n.endswith(".jar")]
         for required in ("gtk-", "bcprov-", "sqlite-jdbc-", "jackson-databind-",
                          "netty-common-", "netty-buffer-", "netty-resolver-", "netty-transport-4.",
                          "netty-codec-base-", "netty-handler-4.", "batik-transcoder-", "batik-bridge-"):

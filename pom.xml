@@ -107,7 +107,7 @@
             <goals><goal>copy-dependencies</goal></goals>
             <configuration>
               <includeScope>runtime</includeScope>
-              <outputDirectory>${project.build.outputDirectory}/META-INF/spark-libs</outputDirectory>
+              <outputDirectory>${project.build.outputDirectory}/META-INF/sencentra-libs</outputDirectory>
             </configuration>
           </execution>
         </executions>

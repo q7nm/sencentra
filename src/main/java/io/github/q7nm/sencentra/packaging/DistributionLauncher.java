@@ -23,7 +23,7 @@ import java.util.stream.Stream;
  * The application runs in a normal JVM/classpath (including macOS first thread).
  */
 public final class DistributionLauncher {
-    private static final String LIBS="META-INF/spark-libs/";
+    private static final String LIBS="META-INF/sencentra-libs/";
     private DistributionLauncher(){}
 
     public static void main(String[] args) throws Exception {

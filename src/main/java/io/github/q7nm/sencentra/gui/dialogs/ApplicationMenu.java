@@ -59,7 +59,7 @@ public final class ApplicationMenu {
     }
 
     private static String version() {
-        try (var stream = ApplicationMenu.class.getResourceAsStream("/spark-version.properties")) {
+        try (var stream = ApplicationMenu.class.getResourceAsStream("/sencentra-version.properties")) {
             if (stream != null) {
                 var properties = new Properties();
                 properties.load(stream);
