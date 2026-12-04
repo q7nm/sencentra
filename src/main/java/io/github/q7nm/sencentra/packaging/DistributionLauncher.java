@@ -110,7 +110,8 @@ public final class DistributionLauncher {
             if(!check&&!guiCheck)command.addAll(options);
             process.command(command);
             if(windows&&desktop&&bundle!=null){
-                Path logDirectory=AppPaths.getDataDirectory().resolve("logs");
+                // Keep open launcher logs outside the profile directory replaced by backup restore.
+                Path logDirectory=AppPaths.getDataDirectory().resolveSibling("Sencentra-logs");
                 Files.createDirectories(logDirectory);
                 process.redirectErrorStream(true);
                 process.redirectOutput(logDirectory.resolve("desktop.log").toFile());
