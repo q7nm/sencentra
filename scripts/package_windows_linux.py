@@ -384,7 +384,7 @@ def build_windows(args, cache, makensis, work):
     (notices / "java-runtime.txt").write_text(java_info, encoding="utf-8")
     (notices / "BUILD.txt").write_text(
         f"Sencentra {version}\nCommit: {sha}\nDirty: {dirty}\nPlatform: windows/x64 (Linux cross-build)\n"
-        f"Source: https://github.com/q7nm/spark-p2p/tree/{sha}\n", encoding="utf-8")
+        f"Source: https://github.com/q7nm/sencentra/tree/{sha}\n", encoding="utf-8")
     run("x86_64-w64-mingw32-gcc", "-municode", "-mwindows", "-Os", "-s", "-static-libgcc",
         ROOT / "packaging/windows/launcher.c", resource_object, "-o", bundle / "Sencentra.exe")
     if not args.skip_wine_smoke:

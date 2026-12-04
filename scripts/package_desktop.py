@@ -372,7 +372,7 @@ def main():
     shutil.copy2(ROOT / "packaging/README.md", NOTICE / "README.md")
     (NOTICE / "BUILD.txt").write_text(f"Sencentra {version}\nCommit: {sha}\n"
         f"Platform: {args.platform}/{args.arch}\nPackage version: {package_version}\n"
-        f"Source: https://github.com/q7nm/spark-p2p/tree/{sha}\n", encoding="utf-8")
+        f"Source: https://github.com/q7nm/sencentra/tree/{sha}\n", encoding="utf-8")
     if args.platform == "linux":
         shutil.copy2(jar, DIST / f"{name}.jar")
         marker = WORK / "jar-check.ok"
