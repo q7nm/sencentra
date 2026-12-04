@@ -187,7 +187,7 @@ final class ConversationStorage {
                 ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,%s r.created_at DESC, r.sequence DESC
                 LIMIT ? OFFSET ?
                 """
-                .formatted(MessageStorage.HISTORY_COLUMNS, MessageStorage.HISTORY_JOINS, term == null
+                .formatted(HistoryStorage.HISTORY_COLUMNS, HistoryStorage.HISTORY_JOINS, term == null
                         ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
                         : "(instr(r.peer_id,?)>0 OR instr(sencentra_fold(p.display_name),?)>0 OR instr(sencentra_fold(c.nickname),?)>0)",
                         priorityOrder);
@@ -219,7 +219,7 @@ final class ConversationStorage {
                     while (result.next()) {
                         String state = result.getString("conversation_state");
                         conversations.add(new ConversationRow(result.getString("peer_id"),
-                                result.getString("label"), MessageStorage.mapHistoryRow(result),
+                                result.getString("label"), HistoryStorage.mapHistoryRow(result),
                                 result.getLong("unread_count"), "PINNED".equals(state), "ARCHIVED".equals(state)));
                     }
                 }
