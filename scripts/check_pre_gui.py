@@ -15,6 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PASSWORD = "sencentra-audit-test-password"
 TIMEOUT = 180
 MAIN = "io.github.q7nm.sencentra.SencentraApplication"
+JAVA = ("java", "--enable-native-access=ALL-UNNAMED", "--illegal-native-access=deny")
 
 
 def wait(description, predicate, timeout=TIMEOUT):
@@ -73,7 +74,7 @@ class Node:
                    XDG_CONFIG_HOME=str(self.directory / "config"))
         with self.log.open("w", encoding="utf-8") as log:
             self.process = subprocess.Popen(
-                ["java", "-cp", self.classpath, MAIN, "--bind", "127.0.0.1",
+                [*JAVA, "-cp", self.classpath, MAIN, "--bind", "127.0.0.1",
                  "--host", self.advertised_host, "--port", str(self.port)],
                 cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=log,
                 stderr=subprocess.STDOUT, text=True, encoding="utf-8")
@@ -173,7 +174,7 @@ def run_vault_password(classpath):
             a.password=new_password
             a.stop()
             env=dict(os.environ,XDG_DATA_HOME=str(a.directory/"data"),XDG_CONFIG_HOME=str(a.directory/"config"))
-            rejected=subprocess.run(["java","-cp",classpath,MAIN,"--bind","127.0.0.1",
+            rejected=subprocess.run([*JAVA,"-cp",classpath,MAIN,"--bind","127.0.0.1",
                                      "--host",a.advertised_host,"--port",str(a.port)],
                                     cwd=ROOT,env=env,input=PASSWORD+"\n",text=True,
                                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
@@ -215,7 +216,7 @@ def run_backup_cli(classpath):
         def restore(node,args,secret):
             env=dict(os.environ,XDG_DATA_HOME=str(node.directory/"data"),
                      XDG_CONFIG_HOME=str(node.directory/"config"))
-            return subprocess.run(["java","-cp",classpath,MAIN,*args],cwd=ROOT,env=env,input=secret,
+            return subprocess.run([*JAVA,"-cp",classpath,MAIN,*args],cwd=ROOT,env=env,input=secret,
                                   text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
 
         try:
@@ -1850,44 +1851,44 @@ def run_suites(suites, classpath):
                       "io.github.q7nm.sencentra.app.CoreConcurrencyCheck",
                       "io.github.q7nm.sencentra.concurrent.ShutdownWaitCheck",
                       "io.github.q7nm.sencentra.CryptoAdversarialCheck"):
-            subprocess.run(["java","-cp",classpath,check],cwd=ROOT,check=True)
+            subprocess.run([*JAVA,"-cp",classpath,check],cwd=ROOT,check=True)
     if "storage-maintenance" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.StorageMaintenanceCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.StorageMaintenanceCheck"],cwd=ROOT,check=True)
     if "text-relay" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.TextRelayCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.TextRelayCheck"],cwd=ROOT,check=True)
         run_text_relay(classpath)
     if "message-copy" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.MessageCopyCheck"],cwd=ROOT,check=True)
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.gui.chat.MessageTextCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.MessageCopyCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.gui.chat.MessageTextCheck"],cwd=ROOT,check=True)
     if "conversations" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.ConversationManagementCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.ConversationManagementCheck"],cwd=ROOT,check=True)
     if "privacy" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.PrivacyCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.PrivacyCheck"],cwd=ROOT,check=True)
     if "directory" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.DirectoryCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.DirectoryCheck"],cwd=ROOT,check=True)
     if "profile-network" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.ProfileWireCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.ProfileWireCheck"],cwd=ROOT,check=True)
         run_profile_network(classpath)
     if "profile" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.ProfileCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.ProfileCheck"],cwd=ROOT,check=True)
     if "notifications" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.app.notifications.NotificationCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.app.notifications.NotificationCheck"],cwd=ROOT,check=True)
     if "history-export" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.HistoryExportCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.HistoryExportCheck"],cwd=ROOT,check=True)
     if "history-search" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.HistorySearchCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.HistorySearchCheck"],cwd=ROOT,check=True)
     if "backup-cli" in suites:
         run_backup_cli(classpath)
     if "backup-schedule" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.backup.BackupScheduleCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.backup.BackupScheduleCheck"],cwd=ROOT,check=True)
     if "backup-restore" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.BackupRestoreCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.BackupRestoreCheck"],cwd=ROOT,check=True)
     if "backup-snapshot" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.BackupSnapshotCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.BackupSnapshotCheck"],cwd=ROOT,check=True)
     if "backup" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.BackupArchiveCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.BackupArchiveCheck"],cwd=ROOT,check=True)
     if "vault" in suites:
-        subprocess.run(["java","-cp",classpath,"io.github.q7nm.sencentra.VaultPasswordCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.VaultPasswordCheck"],cwd=ROOT,check=True)
         with tempfile.TemporaryDirectory(prefix="sencentra-profile-access-") as directory:
             root = pathlib.Path(directory).resolve()
             env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
@@ -1898,83 +1899,83 @@ def run_suites(suites, classpath):
                 profile_path = root / "Library" / "Application Support" / "sencentra"
             else:
                 profile_path = root / "data" / "sencentra"
-            subprocess.run(["java", "-Duser.home=" + str(root), "-cp", classpath,
+            subprocess.run([*JAVA, "-Duser.home=" + str(root), "-cp", classpath,
                             "io.github.q7nm.sencentra.app.ProfileAccessCheck", str(profile_path)],
                            cwd=ROOT, env=env, check=True)
         run_vault_password(classpath)
     if "core" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.PreGuiCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.PreGuiCheck"],
                        cwd=ROOT, check=True)
         run_network(classpath)
     if "typing" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.TypingCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.TypingCheck"],
                        cwd=ROOT, check=True)
         run_typing(classpath)
     if "file-crypto" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileCryptoCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileCryptoCheck"],
                        cwd=ROOT, check=True)
 
     if "file-images" in suites:
-        subprocess.run(["java", "-Djava.awt.headless=true", "-cp", classpath, "io.github.q7nm.sencentra.ImageCompressionCheck"],
+        subprocess.run([*JAVA, "-Djava.awt.headless=true", "-cp", classpath, "io.github.q7nm.sencentra.ImageCompressionCheck"],
                        cwd=ROOT, check=True)
         run_image_files(classpath)
         run_offline_image_history(classpath)
 
     if "file-spool" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileSpoolCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileSpoolCheck"],
                        cwd=ROOT, check=True)
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.app.FileOperationQueueCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.app.FileOperationQueueCheck"],
                        cwd=ROOT, check=True)
 
     if "file-offers" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileOfferCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileOfferCheck"],
                        cwd=ROOT, check=True)
         run_file_offers(classpath)
         run_attachment_history(classpath)
 
     if "file-transit" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.files.transit.FileTransitCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.files.transit.FileTransitCheck"],
                        cwd=ROOT, check=True)
 
     if "file-refusal" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.files.transfer.FileRefusalCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.files.transfer.FileRefusalCheck"],
                        cwd=ROOT, check=True)
 
     if "file-live" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileLiveCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileLiveCheck"],
                        cwd=ROOT, check=True)
         run_live_files(classpath)
 
     if "file-lifecycle" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileLifecycleCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileLifecycleCheck"],
                        cwd=ROOT, check=True)
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileExpiryCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileExpiryCheck"],
                        cwd=ROOT, check=True)
 
     if "file-shard" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileShardCheck"],
                        cwd=ROOT, check=True)
 
     if "file-placement" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardPlacementCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileShardPlacementCheck"],
                        cwd=ROOT, check=True)
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.files.offline.FilePlacementRetryCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.files.offline.FilePlacementRetryCheck"],
                        cwd=ROOT, check=True)
 
     if "file-upload" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardUploadCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileShardUploadCheck"],
                        cwd=ROOT, check=True)
 
     if "file-receipt" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardReceiptCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileShardReceiptCheck"],
                        cwd=ROOT, check=True)
 
     if "file-import" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardImportCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileShardImportCheck"],
                        cwd=ROOT, check=True)
 
     if "file-progress" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.FileShardProgressCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileShardProgressCheck"],
                        cwd=ROOT, check=True)
 
     if "file-offline" in suites:
@@ -1982,7 +1983,7 @@ def run_suites(suites, classpath):
         run_mixed_files(classpath)
 
     if "file-failover" in suites:
-        subprocess.run(["java", "-cp", classpath, "io.github.q7nm.sencentra.files.transfer.FileFailoverCheck"],
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.files.transfer.FileFailoverCheck"],
                        cwd=ROOT, check=True)
         run_file_failover(classpath)
 

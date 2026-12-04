@@ -32,6 +32,8 @@ The [Desktop packages](https://github.com/q7nm/sencentra/actions/workflows/deskt
 mvn exec:java
 ```
 
+Maven loads `.mvn/jvm.config` automatically to grant native access to classpath libraries, including SQLite JDBC. The focused test runner grants the same access to every Java subprocess and uses `--illegal-native-access=deny` to fail on unauthorized native calls. For direct classpath launches outside Maven or the packaged launcher, pass `--enable-native-access=ALL-UNNAMED` before `-cp`. This is a JVM permission, not a warning filter.
+
 ### Experimental GTK interface
 
 Install the native GTK 4 and Libadwaita libraries for your platform:
