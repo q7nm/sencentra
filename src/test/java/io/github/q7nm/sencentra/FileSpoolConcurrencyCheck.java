@@ -12,10 +12,13 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -76,6 +79,9 @@ public final class FileSpoolConcurrencyCheck {
             byte[] key = FileChunkCipher.generateKey();
             try (var spool = new FileSpool(database, LOCAL, key)) {
                 Arrays.fill(key, (byte) 0);
+                checkIndependentOperations(spool, database, data);
+                checkConcurrentDuplicate(spool, database, data);
+                checkReentrantCallback(spool, database, data);
                 checkQuota(spool, database, data);
                 checkCancelledPreparation(spool, database, data);
                 checkDiscardDuringExport(spool, database, data, directory);
@@ -98,6 +104,88 @@ public final class FileSpoolConcurrencyCheck {
 
     private static FileManifest prepare(FileSpool spool, byte[] data) throws Exception {
         return spool.prepareOutgoing(data, "fixture.bin", REMOTE, MEDIA);
+    }
+
+    private static void checkIndependentOperations(FileSpool spool, DatabaseManager database, byte[] data)
+            throws Exception {
+        FileManifest fixture = prepare(spool, data);
+        byte[] expected = spool.readCiphertext(fixture.transferId(), 0);
+        var gate = new Gate(Phase.HASHING, false);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<FileManifest> preparation = executor.submit(
+                    () -> spool.prepareOutgoing(data, "independent.bin", REMOTE, MEDIA, gate));
+            FileManifest independent;
+            try {
+                gate.awaitReached();
+                independent = executor.submit(() -> {
+                    require(Arrays.equals(expected, spool.readCiphertext(fixture.transferId(), 0)),
+                            "Independent read changed ciphertext");
+                    return prepare(spool, data);
+                }).get(5, TimeUnit.SECONDS);
+                require(!preparation.isDone(), "Preparation escaped its gate");
+            } finally {
+                gate.release();
+            }
+            FileManifest result = preparation.get(TIMEOUT, TimeUnit.SECONDS);
+            spool.verifyComplete(result.transferId());
+            spool.verifyComplete(independent.transferId());
+            require(spool.discard(fixture.transferId()) && spool.discard(result.transferId())
+                    && spool.discard(independent.transferId()), "Independent fixtures not removed");
+        }
+        checkEmpty(spool, database);
+    }
+
+    private static void checkConcurrentDuplicate(FileSpool spool, DatabaseManager database, byte[] data)
+            throws Exception {
+        byte[] plain = Arrays.copyOf(data, FileManifest.CHUNK_BYTES);
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(plain));
+        var manifest = new FileManifest(UUID.randomUUID().toString(), REMOTE, LOCAL, System.currentTimeMillis(),
+                "duplicate.bin", MEDIA, plain.length, digest);
+        byte[] key = FileChunkCipher.generateKey();
+        byte[] encrypted;
+        try (var cipher = new FileChunkCipher(manifest, key)) {
+            spool.acceptIncoming(manifest, key);
+            encrypted = cipher.encrypt(0, plain);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+            Arrays.fill(plain, (byte) 0);
+        }
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> first = executor.submit(() -> appendAfterGate(spool, manifest, encrypted, ready, start));
+            Future<Boolean> second = executor.submit(() -> appendAfterGate(spool, manifest, encrypted, ready, start));
+            try {
+                await(ready);
+            } finally {
+                start.countDown();
+            }
+            require(first.get(TIMEOUT, TimeUnit.SECONDS) != second.get(TIMEOUT, TimeUnit.SECONDS),
+                    "Concurrent duplicate chunk must be inserted exactly once");
+        }
+        spool.complete(manifest.transferId());
+        spool.verifyComplete(manifest.transferId());
+        require(spool.discard(manifest.transferId()), "Duplicate fixture not removed");
+        checkEmpty(spool, database);
+    }
+
+    private static boolean appendAfterGate(FileSpool spool, FileManifest manifest, byte[] encrypted,
+            CountDownLatch ready, CountDownLatch start) throws Exception {
+        ready.countDown();
+        await(start);
+        return spool.append(manifest.transferId(), 0, encrypted);
+    }
+
+    private static void checkReentrantCallback(FileSpool spool, DatabaseManager database, byte[] data)
+            throws Exception {
+        try {
+            spool.prepareOutgoing(data, "reentrant.bin", REMOTE, MEDIA, (phase, done, total) -> spool.close());
+            throw new AssertionError("Reentrant close succeeded");
+        } catch (IllegalStateException expected) {
+            require("Reentrant file spool operation".equals(expected.getMessage()),
+                    "Unexpected reentrant failure");
+        }
+        checkEmpty(spool, database);
     }
 
     private static void checkQuota(FileSpool spool, DatabaseManager database, byte[] data) throws Exception {
