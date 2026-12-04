@@ -356,12 +356,12 @@ def main():
     INPUT.mkdir(parents=True)
     NOTICE.mkdir()
     DIST.mkdir()
-    jars = list((ROOT / "target").glob("spark-p2p-*.jar"))
+    jars = list((ROOT / "target").glob("sencentra-*.jar"))
     if len(jars) != 1:
         raise RuntimeError("Run mvn clean package first")
     source = jars[0]
     verify_jar(source)
-    version = source.stem.removeprefix("spark-p2p-").split("-")[0]
+    version = source.stem.removeprefix("sencentra-").split("-")[0]
     number = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
     package_version = f"1.{number // 65536}.{number % 65536}"
     sha = run("git", "rev-parse", "HEAD", capture=True).strip()

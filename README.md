@@ -2,7 +2,7 @@
 
 Sencentra (formerly SPARK) is a peer-to-peer messaging project with authenticated nodes, route discovery and end-to-end encryption.
 
-The application has a new display name. Existing package names, launch commands, application identifiers and profile paths remain unchanged at this stage.
+The application has a new display name and Maven artifact ID (`sencentra`). Java package names, installed launch commands, application identifiers and profile paths remain unchanged at this stage.
 
 The current development version is controlled through an interactive console; an experimental GTK 4 window is also available. Console colors are enabled automatically in terminals that advertise color support. Set `NO_COLOR=1` to disable them or `FORCE_COLOR=1` to force them.
 
@@ -20,8 +20,8 @@ mvn clean package
 The executable JAR in `target/` contains the Java runtime dependencies (original dependency JARs, including signed Bouncy Castle and SQLite native resources). It defaults to the GTK interface; use `--cli` for the console. Java 25 is required; the GUI additionally requires native GTK 4.14+ and Libadwaita 1.5+.
 
 ```bash
-java -jar target/spark-p2p-0.1.0-SNAPSHOT.jar
-java -jar target/spark-p2p-0.1.0-SNAPSHOT.jar --cli
+java -jar target/sencentra-0.1.0-SNAPSHOT.jar
+java -jar target/sencentra-0.1.0-SNAPSHOT.jar --cli
 ```
 
 Every pushed commit triggers [Desktop packages](https://github.com/q7nm/spark-p2p/actions/workflows/desktop-packages.yml). Download the artifacts from the relevant successful run, extract the GitHub artifact ZIP and choose the matching OS/architecture. Windows x64 EXE and macOS DMG (Apple Silicon and Intel separately) include Java 25 and native GTK; Linux has the executable JAR and an experimental portable tar.gz application image with Java and GTK. The portable Linux image needs a compatible host glibc, graphics drivers and desktop session. Windows/macOS builds are unsigned test packages, not notarized; install only trusted builds and verify the included SHA-256 checksums. Artifacts expire after 14 days and GitHub artifact downloads may require sign-in. These packages do not establish NAT traversal or independent security certification. See `packaging/README.md` for testing and dependency notes.
@@ -46,7 +46,7 @@ Run from the project directory on any of these systems:
 mvn compile exec:exec@gtk
 ```
 
-The GUI is launched in a separate JVM. Maven automatically applies the macOS and Windows profiles; Linux uses the default native-access flag. On macOS, the JVM starts GTK on the first thread and searches Homebrew library directories. On Windows, the default library path is C:/msys64/mingw64/bin. Override either with `-Dspark.gtk.libraryPath=...` if needed. Override the GTK application's network options with `-Dspark.gtk.args="--port 5001 --bind 127.0.0.1"`.
+The GUI is launched in a separate JVM. Maven automatically applies the macOS and Windows profiles; Linux uses the default native-access flag. On macOS, the JVM starts GTK on the first thread and searches Homebrew library directories. On Windows, the default library path is C:/msys64/mingw64/bin. Override either with `-Dsencentra.gtk.libraryPath=...` if needed. Override the GTK application's network options with `-Dsencentra.gtk.args="--port 5001 --bind 127.0.0.1"`.
 
 Create a profile or unlock an existing vault in the GTK window. Authentication and startup run on a background worker; the window cannot close during an active startup attempt. Close the main window to stop the node and release its profile lock. The default CLI entry point remains `mvn exec:java`. Enter unlocks an existing profile; on first launch it moves from the first password field to confirmation and submits from confirmation. The main window shows paged chats, archived chats, saved contacts and paged local message history. Contact search is local. Text messages can be sent with Enter (Shift+Enter inserts a newline), replied to, edited, retried when expired or deleted with explicit confirmation. Mark page read marks only the loaded unread message IDs via the core privacy policy. Typing indicators use the existing ephemeral protocol; active input prepares a route/session when needed, with at most one outstanding typing preparation and a five-second retry interval per current peer. Incoming typing appears below the chat title. The core privacy policy remains authoritative. Up to 64 inactive drafts are retained in memory until shutdown; failed sends keep their text. Add contact opens a paginated list of locally discovered nodes; click a node to save it, or enter its Node ID and optionally a nickname, IP/hostname and peer TCP port in the manual form. The contact is saved even if route preparation fails. Forwarding and native notifications are not yet connected. Native GUI support on Windows and macOS has not yet been verified.
 
@@ -498,11 +498,11 @@ This is a development build, not an independently audited security product. Stat
 Compile once and start the following in two terminals from the project directory. Keep both windows open. These paths are separate from the primary profile and persist across launches.
 
 ```bash
-XDG_DATA_HOME="$HOME/.local/share/spark-test-a" XDG_CONFIG_HOME="$HOME/.config/spark-test-a" mvn compile exec:exec@gtk -Dspark.gtk.args="--port 57725 --bind 127.0.0.1 --host 127.0.0.1"
+XDG_DATA_HOME="$HOME/.local/share/spark-test-a" XDG_CONFIG_HOME="$HOME/.config/spark-test-a" mvn compile exec:exec@gtk -Dsencentra.gtk.args="--port 57725 --bind 127.0.0.1 --host 127.0.0.1"
 ```
 
 ```bash
-XDG_DATA_HOME="$HOME/.local/share/spark-test-b" XDG_CONFIG_HOME="$HOME/.config/spark-test-b" mvn exec:exec@gtk -Dspark.gtk.args="--port 57726 --bind 127.0.0.1 --host 127.0.0.1"
+XDG_DATA_HOME="$HOME/.local/share/spark-test-b" XDG_CONFIG_HOME="$HOME/.config/spark-test-b" mvn exec:exec@gtk -Dsencentra.gtk.args="--port 57726 --bind 127.0.0.1 --host 127.0.0.1"
 ```
 
 Copy B's Node ID from its sidebar. In A, choose Add contact, enter B's ID, host 127.0.0.1, peer port 57726 and save. In B, add A using A's ID and peer port 57725. Select the contact and send a message. The manually specified address is the recipient's endpoint, not the local listening port. LAN multicast discovery is not required for this test. If the primary profile already occupies either port, stop it or choose distinct free ports.
@@ -541,7 +541,7 @@ Profile synchronization is periodic: the selected chat requests current shared d
 
 ### GTK settings
 
-The main sidebar no longer displays the Node ID. Find the full selectable ID under **My profile**. **Settings** opens separate Network, Privacy, Relay and offline storage, Local storage, Notifications and Security pages. Network startup port/bind/advertised host are persisted in the profile database and take effect on restart. Explicit `--port`, `--bind` and `--host` override the corresponding saved values for that launch. If a saved address or port prevents startup, use `mvn compile exec:exec@gtk -Dspark.gtk.args="--network-defaults"` (and optionally an explicit free port), then reset or edit the saved settings. LAN discovery applies immediately. Privacy, blocked nodes, relay text/file policy, excluded intermediaries, offline relay quotas, auto-acceptance, local quota/retention, storage report and maintenance, notification preferences/mutes and vault password changes use existing core services. Destructive cleanup and enabling/changing automatic retention require confirmation. Native notifications will be connected in stage 23.9; backup/restore and remaining visual polish are separate stages.
+The main sidebar no longer displays the Node ID. Find the full selectable ID under **My profile**. **Settings** opens separate Network, Privacy, Relay and offline storage, Local storage, Notifications and Security pages. Network startup port/bind/advertised host are persisted in the profile database and take effect on restart. Explicit `--port`, `--bind` and `--host` override the corresponding saved values for that launch. If a saved address or port prevents startup, use `mvn compile exec:exec@gtk -Dsencentra.gtk.args="--network-defaults"` (and optionally an explicit free port), then reset or edit the saved settings. LAN discovery applies immediately. Privacy, blocked nodes, relay text/file policy, excluded intermediaries, offline relay quotas, auto-acceptance, local quota/retention, storage report and maintenance, notification preferences/mutes and vault password changes use existing core services. Destructive cleanup and enabling/changing automatic retention require confirmation. Native notifications will be connected in stage 23.9; backup/restore and remaining visual polish are separate stages.
 
 
 ### GTK backups and restore

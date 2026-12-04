@@ -1832,7 +1832,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="spark-audit-build-") as directory:
         build = pathlib.Path(directory).resolve()
         deps_file = build / "audit-classpath.txt"
-        subprocess.run(["mvn", "-B", "-Dspark.build.directory=" + str(build),
+        subprocess.run(["mvn", "-B", "-Dsencentra.build.directory=" + str(build),
                         "test-compile", "dependency:build-classpath",
                         "-Dmdep.outputFile=" + str(deps_file)], cwd=ROOT, check=True)
         deps = deps_file.read_text(encoding="utf-8").strip()

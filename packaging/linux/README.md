@@ -1,6 +1,6 @@
 # Linux desktop metadata
 
-The canonical application ID is `io.github.q7nm.spark-p2p`, matching the upstream repository. The Java package namespace, Maven coordinates and profile paths do not change.
+The canonical application ID is `io.github.q7nm.spark-p2p`, matching the upstream repository. The Maven artifact ID is `sencentra`; the Java package namespace and profile paths remain unchanged at this stage.
 
 The canonical desktop integration sources are in `data/`, following the layout used by GNOME applications. Maven includes the icon SVGs at their original classpath locations; the MetaInfo and Desktop Entry are distribution files, not JAR resources. For a future Linux package, install from the repository into the package's share directory as follows:
 

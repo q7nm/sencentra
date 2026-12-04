@@ -353,14 +353,14 @@ def build_windows(args, cache, makensis, work):
     run("x86_64-w64-mingw32-windres", "-i", resource.name, "-O", "coff",
         "-o", resource_object.name, cwd=icon.parent)
     build = work / "maven"
-    run("mvn", "-B", "-Dspark.build.directory=" + str(build), "package", "-DskipTests")
-    jars = list(build.glob("spark-p2p-*.jar"))
+    run("mvn", "-B", "-Dsencentra.build.directory=" + str(build), "package", "-DskipTests")
+    jars = list(build.glob("sencentra-*.jar"))
     if len(jars) != 1:
         raise RuntimeError("Expected one packaged SPARK JAR")
     verify_jar(jars[0])
     sha = run("git", "rev-parse", "HEAD", capture=True).strip()
     dirty = bool(run("git", "status", "--porcelain", "--untracked-files=no", capture=True).strip())
-    version = jars[0].stem.removeprefix("spark-p2p-").split("-")[0]
+    version = jars[0].stem.removeprefix("sencentra-").split("-")[0]
     name = f"SPARK-{version}-{sha[:12]}-windows-x64" + ("-dirty" if dirty else "")
     bundle = work / "bundle"
     notices = bundle / "notices"

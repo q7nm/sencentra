@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>io.github.q7nm</groupId>
-  <artifactId>spark-p2p</artifactId>
+  <artifactId>sencentra</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>jar</packaging>
 
@@ -15,10 +15,10 @@
   <properties>
     <maven.compiler.release>25</maven.compiler.release>
     <netty.version>4.2.21.Final</netty.version>
-    <spark.build.directory>${project.basedir}/target</spark.build.directory>
+    <sencentra.build.directory>${project.basedir}/target</sencentra.build.directory>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <spark.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED</spark.gtk.jvmArgs>
-    <spark.gtk.args></spark.gtk.args>
+    <sencentra.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED</sencentra.gtk.jvmArgs>
+    <sencentra.gtk.args></sencentra.gtk.args>
   </properties>
 
   <dependencyManagement>
@@ -87,7 +87,7 @@
   </dependencies>
 
   <build>
-    <directory>${spark.build.directory}</directory>
+    <directory>${sencentra.build.directory}</directory>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
       <resource><directory>src/main/build-info</directory><filtering>true</filtering></resource>
@@ -149,7 +149,7 @@
             <configuration>
               <executable>${java.home}/bin/java</executable>
               <forceJava>true</forceJava>
-              <commandlineArgs>${spark.gtk.jvmArgs} -cp %classpath io.github.q7nm.spark.SparkApplication --gui ${spark.gtk.args}</commandlineArgs>
+              <commandlineArgs>${sencentra.gtk.jvmArgs} -cp %classpath io.github.q7nm.spark.SparkApplication --gui ${sencentra.gtk.args}</commandlineArgs>
             </configuration>
           </execution>
         </executions>
@@ -162,16 +162,16 @@
       <id>gtk-macos</id>
       <activation><os><family>mac</family></os></activation>
       <properties>
-        <spark.gtk.libraryPath>/opt/homebrew/lib:/usr/local/lib</spark.gtk.libraryPath>
-        <spark.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED -XstartOnFirstThread -Djava.awt.headless=true "-Djava.library.path=${spark.gtk.libraryPath}"</spark.gtk.jvmArgs>
+        <sencentra.gtk.libraryPath>/opt/homebrew/lib:/usr/local/lib</sencentra.gtk.libraryPath>
+        <sencentra.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED -XstartOnFirstThread -Djava.awt.headless=true "-Djava.library.path=${sencentra.gtk.libraryPath}"</sencentra.gtk.jvmArgs>
       </properties>
     </profile>
     <profile>
       <id>gtk-windows</id>
       <activation><os><family>windows</family></os></activation>
       <properties>
-        <spark.gtk.libraryPath>C:/msys64/mingw64/bin</spark.gtk.libraryPath>
-        <spark.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED "-Djava.library.path=${spark.gtk.libraryPath}"</spark.gtk.jvmArgs>
+        <sencentra.gtk.libraryPath>C:/msys64/mingw64/bin</sencentra.gtk.libraryPath>
+        <sencentra.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED "-Djava.library.path=${sencentra.gtk.libraryPath}"</sencentra.gtk.jvmArgs>
       </properties>
     </profile>
   </profiles>
