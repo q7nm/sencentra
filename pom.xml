@@ -10,7 +10,7 @@
   <packaging>jar</packaging>
 
   <name>Sencentra</name>
-  <description>Decentralized peer-to-peer messaging</description>
+  <description>Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption.</description>
 
   <properties>
     <maven.compiler.release>25</maven.compiler.release>

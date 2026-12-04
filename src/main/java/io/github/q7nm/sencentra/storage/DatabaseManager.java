@@ -12,7 +12,8 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static final String JDBC_PREFIX = "jdbc:sqlite:";
-    private static final int SCHEMA_VERSION = 15;
+    private static final int SCHEMA_VERSION = 1;
+    private static final int APPLICATION_ID = 0x534E4442; // SNDB
 
     private final Path databasePath;
 
@@ -52,7 +53,12 @@ public class DatabaseManager {
                     result.next();
                     version = result.getInt(1);
                 }
-                if (version == SCHEMA_VERSION) {
+                int applicationId;
+                try (var result = statement.executeQuery("PRAGMA application_id")) {
+                    result.next();
+                    applicationId = result.getInt(1);
+                }
+                if (version == SCHEMA_VERSION && applicationId == APPLICATION_ID) {
                     connection.commit();
                     return;
                 }
@@ -61,7 +67,7 @@ public class DatabaseManager {
                         "SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' LIMIT 1")) {
                     existing = result.next();
                 }
-                if (version != 0 || existing) {
+                if (version != 0 || applicationId != 0 || existing) {
                     throw new SQLException("Unsupported Sencentra database schema. Move the database aside and restart; no migration is supported.");
                 }
 
@@ -462,6 +468,7 @@ public class DatabaseManager {
                               );
                         END
                         """.formatted(NetworkLimits.MAX_ADDRESSES_PER_PEER));
+                statement.execute("PRAGMA application_id = " + APPLICATION_ID);
                 statement.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 connection.commit();
             } catch (SQLException | RuntimeException exception) {

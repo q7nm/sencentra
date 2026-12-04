@@ -170,9 +170,9 @@ public final class BackupRestore {
         return result;
     }
 
-    private static int version(Connection connection) throws SQLException {
-        try (var sql = connection.createStatement(); var rows = sql.executeQuery("PRAGMA user_version")) {
-            if (!rows.next()) throw new SQLException("Missing database version");
+    private static int headerValue(Connection connection, String field) throws SQLException {
+        try (var sql = connection.createStatement(); var rows = sql.executeQuery("PRAGMA " + field)) {
+            if (!rows.next()) throw new SQLException("Missing database header field: " + field);
             return rows.getInt(1);
         }
     }
@@ -192,7 +192,9 @@ public final class BackupRestore {
              var sql = actual.createStatement()) {
             sql.execute("PRAGMA query_only=ON");
             sql.execute("PRAGMA trusted_schema=OFF");
-            if (version(known) != version(actual) || !schema(known).equals(schema(actual)))
+            if (headerValue(known, "user_version") != headerValue(actual, "user_version")
+                    || headerValue(known, "application_id") != headerValue(actual, "application_id")
+                    || !schema(known).equals(schema(actual)))
                 throw new SQLException("Unsupported backup database schema");
             try (var rows = sql.executeQuery("PRAGMA integrity_check")) {
                 if (!rows.next() || !"ok".equals(rows.getString(1)) || rows.next())

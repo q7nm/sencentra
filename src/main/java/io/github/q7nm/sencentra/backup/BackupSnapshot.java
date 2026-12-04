@@ -79,8 +79,8 @@ public final class BackupSnapshot {
             }
             connection.setAutoCommit(false);
             try (var sql = connection.createStatement()) {
-                int version = version(sql, "main");
-                if (version != version(sql, "source"))
+                if (headerValue(sql, "main", "user_version") != headerValue(sql, "source", "user_version")
+                        || headerValue(sql, "main", "application_id") != headerValue(sql, "source", "application_id"))
                     throw new SQLException("Unsupported backup database schema");
                 if (selection.contacts()) sql.executeUpdate("""
                         INSERT INTO contacts SELECT * FROM source.contacts
@@ -126,9 +126,9 @@ public final class BackupSnapshot {
         }
     }
 
-    private static int version(Statement sql, String database) throws SQLException {
-        try (var rows = sql.executeQuery("PRAGMA " + database + ".user_version")) {
-            if (!rows.next()) throw new SQLException("Missing database version");
+    private static int headerValue(Statement sql, String database, String field) throws SQLException {
+        try (var rows = sql.executeQuery("PRAGMA " + database + "." + field)) {
+            if (!rows.next()) throw new SQLException("Missing database header field: " + field);
             return rows.getInt(1);
         }
     }

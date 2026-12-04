@@ -55,9 +55,13 @@ public final class NotificationCheck {
             clock.addAndGet(TimeUnit.SECONDS.toNanos(10));
             check(restored.incomingFile(file).isPresent(),"Burst did not recover");
             settings.saveSetting("notification_preferences","1:11100");
-            var legacy=new NotificationService(settings,clock::get);
-            check(!legacy.preferences().sender() && !legacy.preferences().previews(),"Legacy anonymous policy disclosed sender");
-            legacy.configure(new NotificationPreferences(true,true,true,false,false,true));
+            var obsolete=new NotificationService(settings,clock::get);
+            check(!obsolete.preferences().enabled() && !obsolete.preferences().sender() && !obsolete.preferences().previews(),
+                    "Obsolete five-bit preferences accepted");
+            settings.saveSetting("notification_preferences","2:111001");
+            check(!new NotificationService(settings,clock::get).preferences().enabled(),"Obsolete version 2 accepted");
+            obsolete.configure(new NotificationPreferences(true,true,true,false,false,true));
+            check("1:111001".equals(settings.findSetting("notification_preferences").orElseThrow()),"Notification format is not v1");
             var named=new NotificationService(settings,clock::get);
             check(named.preferences().sender() && !named.preferences().previews(),"Sender visibility not independent");
             check(named.incomingMessage(message).orElseThrow().preview()==null,"Named notification leaked text");

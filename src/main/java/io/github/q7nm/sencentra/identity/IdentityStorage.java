@@ -34,7 +34,7 @@ import java.util.HexFormat;
 public final class IdentityStorage {
 
     private static final int MAGIC = 0x534E4152;
-    private static final int VERSION = 2;
+    private static final int VERSION = 1;
     private static final int IV_LENGTH = 12;
     private static final int GCM_TAG_LENGTH_BITS = 128;
     private static final int GCM_TAG_LENGTH_BYTES = 16;
@@ -154,7 +154,7 @@ public final class IdentityStorage {
 
             if (input.readInt() != VERSION) {
                 throw new IOException(
-                        "Unsupported identity format. This build supports identity format version 2.");
+                        "Unsupported identity format. This build supports identity format version 1.");
             }
 
             publicKeyBytes = readBytes(input, 1, MAX_KEY_SIZE);

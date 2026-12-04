@@ -26,6 +26,26 @@ public final class BackupSnapshotCheck {
             String local = identity.nodeId(), peer = "a".repeat(64), other = "b".repeat(64);
             DatabaseManager source = new DatabaseManager(root.resolve("source.db"));
             source.initialize();
+            source.initialize();
+            try (var c = source.getConnection()) {
+                eq(c,"PRAGMA user_version",1);
+                eq(c,"PRAGMA application_id",0x534E4442);
+            }
+            for (int oldVersion : new int[]{1, 15}) {
+                var obsolete = new DatabaseManager(root.resolve("obsolete-" + oldVersion + ".db"));
+                try (var c = obsolete.getConnection(); var sql = c.createStatement()) {
+                    sql.execute("CREATE TABLE old_data(value TEXT)");
+                    sql.execute("PRAGMA user_version = " + oldVersion);
+                }
+                boolean rejected = false;
+                try { obsolete.initialize(); }
+                catch (java.sql.SQLException expected) { rejected = true; }
+                check(rejected,"Obsolete database accepted");
+                try (var c = obsolete.getConnection()) {
+                    eq(c,"PRAGMA user_version",oldVersion);
+                    eq(c,"PRAGMA application_id",0);
+                }
+            }
             var settings=new SettingsStorage(source);
             check(AppearanceTheme.load(settings)==AppearanceTheme.SYSTEM,"Default appearance");
             for(var theme:AppearanceTheme.values()){

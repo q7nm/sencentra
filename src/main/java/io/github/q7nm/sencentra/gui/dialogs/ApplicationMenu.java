@@ -51,7 +51,7 @@ public final class ApplicationMenu {
         dialog.setDeveloperName("q7nm");
         dialog.setDevelopers(new String[]{"q7nm"});
         dialog.setVersion(version());
-        dialog.setComments("Decentralized peer-to-peer messaging.");
+        dialog.setComments("Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption.");
         dialog.setWebsite(PROJECT_URL);
         dialog.setIssueUrl(PROJECT_URL + "/issues");
         dialog.setLicenseType(License.GPL_3_0_ONLY);

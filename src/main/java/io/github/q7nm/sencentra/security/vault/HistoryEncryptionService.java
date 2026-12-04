@@ -14,7 +14,7 @@ import java.util.Arrays;
 
 public final class HistoryEncryptionService implements AutoCloseable {
 
-    private static final int VERSION = 2;
+    private static final int VERSION = 1;
     private static final int NONCE_SIZE = 12;
     private static final int TAG_SIZE_BITS = 128;
     private static final int TAG_SIZE_BYTES = TAG_SIZE_BITS / 8;

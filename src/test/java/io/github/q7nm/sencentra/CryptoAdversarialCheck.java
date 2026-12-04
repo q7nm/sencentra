@@ -60,6 +60,9 @@ public final class CryptoAdversarialCheck {
                 "Confirmation context substitution");
         var crypto=new EncryptionService();
         byte[] encrypted=crypto.encrypt(kA,id,a.nodeId(),b.nodeId(),text);
+        check(encrypted[0]==1,"Session ciphertext format is not v1");
+        byte[] obsoleteSession=encrypted.clone(); obsoleteSession[0]=2;
+        reject(()->crypto.decrypt(kB,id,a.nodeId(),b.nodeId(),obsoleteSession));
         check(Arrays.equals(text,crypto.decrypt(kB,id,a.nodeId(),b.nodeId(),encrypted)),"Session plaintext");
         check(!Arrays.equals(encrypted,crypto.encrypt(kA,id,a.nodeId(),b.nodeId(),text)),"Nonce reuse");
         reject(()->crypto.decrypt(kB,other,a.nodeId(),b.nodeId(),encrypted));
@@ -86,6 +89,9 @@ public final class CryptoAdversarialCheck {
         byte[] historyKey=new byte[32];new SecureRandom().nextBytes(historyKey);
         try(var history=new HistoryEncryptionService(historyKey)) {
             byte[] sealed=history.encrypt(text,id,a.nodeId(),b.nodeId());
+            check(sealed[0]==1,"History ciphertext format is not v1");
+            byte[] obsoleteHistory=sealed.clone(); obsoleteHistory[0]=2;
+            reject(()->history.decrypt(obsoleteHistory,id,a.nodeId(),b.nodeId()));
             check(Arrays.equals(history.decrypt(sealed,id,a.nodeId(),b.nodeId()),text),"History plaintext");
             reject(()->history.decrypt(sealed,other,a.nodeId(),b.nodeId()));
             reject(()->history.decrypt(sealed,id,b.nodeId(),a.nodeId()));

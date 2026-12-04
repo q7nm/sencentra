@@ -57,6 +57,9 @@ public final class FileCryptoCheck {
                         "c".repeat(64), manifest.createdAt(), manifest.fileName(), manifest.mediaType(),
                         manifest.size(), manifest.sha256()), key)) {
             byte[] c0 = sender.encrypt(0, first);
+            check(c0[0] == 1, "file chunk format is not v1");
+            byte[] obsoleteChunk = c0.clone(); obsoleteChunk[0] = 2;
+            reject(GeneralSecurityException.class, () -> receiver.decrypt(0, obsoleteChunk));
             byte[] c1 = sender.encrypt(1, second);
             byte[] c2 = sender.encrypt(2, tail);
             check(Arrays.equals(tail, receiver.decrypt(2, c2)), "out-of-order tail");

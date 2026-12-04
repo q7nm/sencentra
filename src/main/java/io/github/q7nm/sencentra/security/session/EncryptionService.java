@@ -20,7 +20,7 @@ public class EncryptionService {
 
     private static final int NONCE_SIZE = 12;
     private static final int TAG_SIZE = 128;
-    private static final int VERSION = 2;
+    private static final int VERSION = 1;
     private static final int HEADER_SIZE = 1 + NONCE_SIZE;
     private static final int TAG_BYTES = TAG_SIZE / 8;
     private static final int MAX_PLAINTEXT_SIZE = 512 * 1024;

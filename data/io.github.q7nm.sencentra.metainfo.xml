@@ -9,7 +9,7 @@
     <name>q7nm</name>
   </developer>
   <description>
-    <p>Sencentra is a prototype of a secure P2P messaging system with adaptive route discovery, relay nodes and encrypted end-to-end communication.</p>
+    <p>Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption.</p>
     <p>Sencentra lets you exchange messages and files over a peer-to-peer network without relying on a central messaging server. Messages are end-to-end encrypted and can travel through intermediate nodes when a direct connection is unavailable.</p>
     <p>Features include:</p>
     <ul>
