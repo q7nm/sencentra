@@ -24,11 +24,13 @@ import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import io.netty.util.concurrent.GlobalEventExecutor;
+import io.netty.util.concurrent.Future;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -311,21 +313,45 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         synchronized (this) {
             closed = true;
         }
-        preparation.shutdownNow();
-        for (var peer : peers)
-            peer.close();
-        var closing = channels.close();
+        ShutdownWait.stopAll(this::closeConnections, this::closeEventLoops);
+    }
+
+    private void closeConnections() {
+        ShutdownWait.stopAll(preparation::shutdownNow, this::closePeers, this::closeChannels);
         ShutdownWait.finish("network preparation and dials",
                 ShutdownWait.executor(preparation), this::awaitDials);
+        ShutdownWait.stopAll(this::closePeers, this::closeChannels);
+        var workers = new ArrayList<>(peers);
+        var waits = new ArrayList<ShutdownWait.Awaiter>(workers.size());
+        for (var peer : workers) {
+            var termination = peer.terminationFuture();
+            waits.add(termination::await);
+        }
+        ShutdownWait.finish("network peer workers", waits.toArray(new ShutdownWait.Awaiter[0]));
+        for (var peer : workers)
+            requireSuccessful(peer.terminationFuture(), "network peer worker");
+    }
+
+    private void closePeers() {
         for (var peer : peers)
             peer.close();
-        ShutdownWait.finish("network channels", closing::await);
-        var workers = peers.stream()
-                .map(peer -> (ShutdownWait.Awaiter) millis -> peer.terminationFuture()
-                        .await(millis, TimeUnit.MILLISECONDS))
-                .toArray(ShutdownWait.Awaiter[]::new);
-        ShutdownWait.finish("network peer workers", workers);
-        var terminated = io.shutdownGracefully(0, 5, TimeUnit.SECONDS);
-        ShutdownWait.finish("network event loops", terminated::await);
+    }
+
+    private void closeChannels() {
+        awaitSuccessful(channels.close(), "network channels");
+    }
+
+    private void closeEventLoops() {
+        awaitSuccessful(io.shutdownGracefully(0, 5, TimeUnit.SECONDS), "network event loops");
+    }
+
+    static void awaitSuccessful(Future<?> future, String description) {
+        ShutdownWait.finish(description, future::await);
+        requireSuccessful(future, description);
+    }
+
+    private static void requireSuccessful(Future<?> future, String description) {
+        if (!future.isSuccess())
+            throw new IllegalStateException("Could not stop " + description, future.cause());
     }
 }

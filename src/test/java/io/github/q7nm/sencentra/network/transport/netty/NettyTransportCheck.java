@@ -6,6 +6,7 @@ import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.protocol.FrameCodec;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
+import io.netty.util.concurrent.ImmediateEventExecutor;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -32,6 +33,7 @@ public final class NettyTransportCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        checkShutdownFailure();
         var loopback = InetAddress.getByName("127.0.0.1");
         checkExchange(loopback);
         checkCloseWaits(loopback, false);
@@ -44,6 +46,18 @@ public final class NettyTransportCheck {
             System.out.println("Sencentra Netty IPv6 check skipped: IPv6 loopback unavailable");
         }
         System.out.println("Sencentra Netty listener, dialer, endpoint filtering and shutdown checks passed");
+    }
+
+    private static void checkShutdownFailure() {
+        var executor = ImmediateEventExecutor.INSTANCE;
+        NettyTransport.awaitSuccessful(executor.newSucceededFuture(Boolean.TRUE), "test success");
+        var cause = new IOException("Injected channel close failure");
+        try {
+            NettyTransport.awaitSuccessful(executor.newFailedFuture(cause), "test channels");
+            throw new AssertionError("Failed shutdown future was accepted");
+        } catch (IllegalStateException failure) {
+            check(failure.getCause() == cause, "Shutdown future failure cause lost");
+        }
     }
 
     private static void rejectSelfClose(Runnable close) {
