@@ -5,8 +5,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public final class ShutdownWait {
-    private static final long GRACE_MILLIS = 5000;
-
     private ShutdownWait() {
     }
 
@@ -89,23 +87,18 @@ public final class ShutdownWait {
     }
 
     public static void finish(String description, Awaiter... workers) {
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(GRACE_MILLIS);
         boolean interrupted = Thread.interrupted();
-        boolean warned = false;
         try {
             for (;;) {
-                long remaining = remainingMillis(deadline);
-                if (!warned && remaining == 0) {
-                    System.err.println("[sencentra] Waiting for " + description + " to stop");
-                    warned = true;
-                }
                 try {
-                    if (awaitAll(warned ? 1000 : remaining, workers))
+                    if (awaitAll(1000, workers))
                         return;
                 } catch (InterruptedException exception) {
                     interrupted = true;
                 }
             }
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Cannot wait for " + description + " to stop", error);
         } finally {
             if (interrupted)
                 Thread.currentThread().interrupt();

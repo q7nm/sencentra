@@ -1,6 +1,8 @@
 package io.github.q7nm.sencentra;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
@@ -8,7 +10,9 @@ import io.github.q7nm.sencentra.security.session.*;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
 import io.github.q7nm.sencentra.security.vault.*;
 
+import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
@@ -40,7 +44,24 @@ public final class CryptoAdversarialCheck {
                                 key);
         }
 
+        private static void checkJsonDecoding() throws Exception {
+                var mapper = new ObjectMapper();
+                byte[] valid = "\"value\"".getBytes(StandardCharsets.UTF_8);
+                byte[] absent = "null".getBytes(StandardCharsets.UTF_8);
+                check("value".equals(JsonDecoding.read(mapper, valid, String.class)), "JSON value decoding");
+                check("value".equals(JsonDecoding.tree(mapper, mapper.readTree(valid), String.class)),
+                                "JSON tree decoding");
+                reject(() -> JsonDecoding.tree(mapper, mapper.readTree(absent), String.class));
+                try {
+                        JsonDecoding.read(mapper, absent, String.class);
+                        throw new AssertionError("Null JSON value accepted");
+                } catch (IOException expected) {
+                        check("Null JSON value".equals(expected.getMessage()), "Unexpected JSON rejection");
+                }
+        }
+
         public static void main(String[] args) throws Exception {
+                checkJsonDecoding();
                 var a = identity();
                 var b = identity();
                 var c = identity();
