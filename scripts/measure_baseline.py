@@ -220,7 +220,7 @@ def scenario(root, output, classpath, args):
             command("jcmd", pid, "JFR.start", "name=baseline", "settings=profile",
                     "+sencentra.SQLiteConnection#enabled=true", "+sencentra.SQLiteConnection#threshold=0ns",
                     "+sencentra.SQLiteOperation#enabled=true", "+sencentra.SQLiteOperation#threshold=0ns",
-                    "+sencentra.FileRelayRefusal#enabled=true")
+                    "+sencentra.FileRelayRefusal#enabled=true", "+sencentra.FileRelayWindowSend#enabled=true")
             recordings.append(node)
             recording_starts[node.name] = time.monotonic()
         sampler = threading.Thread(target=sample_processes, args=(nodes, samples, stop, errors))
@@ -321,21 +321,28 @@ def scenario(root, output, classpath, args):
                 reason = event["values"]["reason"]
                 counts[reason] = counts.get(reason, 0) + 1
             relay_refusals[node.name] = counts
+        window_events = json.loads(command("jfr", "print", "--json", "--events",
+                                           "sencentra.FileRelayWindowSend", str(output / (a.name + ".jfr"))))
+        pending_counts = [event["values"]["pendingAttempts"] for event in window_events["recording"]["events"]]
+        window_evidence = {"sends": len(pending_counts), "max_pending_attempts": max(pending_counts, default=0),
+                           "sends_with_multiple_pending": sum(count > 1 for count in pending_counts)}
         sender_ops = operation_metrics[a.name]["whole_recording"]
         recipient_ops = operation_metrics[b.name]["whole_recording"]
         direct_count = sender_ops.get("FileProgressStorage.acknowledgeDirect", {}).get("count", 0)
         ack_count = sender_ops.get("FileProgressStorage.acknowledge", {}).get("count", 0)
+        relay_ack_count = sender_ops.get("FileProgressStorage.acknowledgeRelayed", {}).get("count", 0)
         direct_batches = recipient_ops.get("FileSpool.appendDirectBatch", {}).get("count", 0)
         single_appends = recipient_ops.get("FileSpool.append", {}).get("count", 0)
         if args.topology == "direct" and not (direct_count and direct_batches):
             raise RuntimeError("No direct data/acknowledgement evidence")
-        if args.topology == "relay" and (direct_count or direct_batches or not ack_count or not single_appends):
+        if args.topology == "relay" and (direct_count or direct_batches or not relay_ack_count or not single_appends):
             raise RuntimeError("Unexpected or missing relayed data/acknowledgement evidence")
         return {"topology": args.topology,
                 "relay_limit_mib": args.relay_limit_mib if args.topology == "relay" else None,
                 "relay_rate_kib": args.relay_rate_kib if args.topology == "relay" else None,
                 "relay_send_rate_kib": args.relay_send_rate_kib if args.topology == "relay" else None,
                 "path_evidence": {"direct_ack_calls": direct_count, "ack_calls": ack_count,
+                                  "relay_ack_calls": relay_ack_count,
                                   "direct_append_batches": direct_batches, "single_append_calls": single_appends},
                 "history_requested_total": args.history, "baseline_messages": describe(baseline),
                 "messages_before_file_completion_observed": describe(active),
@@ -346,6 +353,7 @@ def scenario(root, output, classpath, args):
                          "progress_observed": progress},
                 "sqlite_connection_setup": sqlite_metrics, "sqlite_operations": operation_metrics,
                 "accepted_relay_refusals": relay_refusals,
+                "relay_window": window_evidence,
                 "processes": {name: summarize_process(rows) for name, rows in samples.items()}}
     finally:
         observation_stop.set()

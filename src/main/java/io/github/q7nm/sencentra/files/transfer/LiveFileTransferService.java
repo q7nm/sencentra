@@ -12,6 +12,7 @@ import io.github.q7nm.sencentra.files.crypto.FileProof;
 import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
+import io.github.q7nm.sencentra.files.storage.FileProgressStorage.WindowChunkState;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.protocol.Packet;
@@ -57,6 +58,28 @@ public final class LiveFileTransferService implements AutoCloseable {
     private record Search(FileProgressStorage.Progress row, long retryAt, CompletableFuture<List<Route>> future) {
     }
 
+    private record RelayWindow(FileProgressStorage.Progress row, FileManifest manifest, Route route,
+            long retryAt, List<byte[]> chunks, int index) {
+
+        RelayWindow advance() {
+            return new RelayWindow(row, manifest, route, retryAt, chunks, index + 1);
+        }
+
+        boolean exhausted() {
+            return index - row.nextChunk() >= chunks.size();
+        }
+    }
+
+    @Name("sencentra.FileRelayWindowSend")
+    @Label("Relayed file window send")
+    @Category({ "Sencentra", "Network" })
+    @Enabled(false)
+    @StackTrace(false)
+    private static final class RelayWindowSendEvent extends Event {
+        @Label("Registered pending attempts in window")
+        int pendingAttempts;
+    }
+
     @Name("sencentra.FileRelayRefusal")
     @Label("Accepted file relay refusal")
     @Category({ "Sencentra", "Network" })
@@ -83,6 +106,7 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     private final Map<String, DirectBudget> directBudgets = new LinkedHashMap<>();
     private final RelaySendPacer relayPacer = new RelaySendPacer();
+    private RelayWindow relayWindow;
 
     private final String localId;
     private final FileSpool spool;
@@ -184,7 +208,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private void sendNext() {
-        if (closed)
+        if (closed || relayWindow != null)
             return;
         long tick = System.nanoTime();
         if (nextPoll != 0 && tick - nextPoll < 0)
@@ -207,6 +231,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             if (!progress.reserveAttempt(row, now, retryAt))
                 return;
             var previous = attempts.takeDue(row.transferId(), row.nextChunk(), now);
+            attempts.discardTransfer(row.transferId());
             if (previous != null) {
                 planner.failed(row.transferId(), previous.attempt().path());
                 allowOffline(row.transferId());
@@ -233,18 +258,22 @@ public final class LiveFileTransferService implements AutoCloseable {
                 progress.retryRejected(row, retryAt, System.currentTimeMillis() + 50);
                 return;
             }
+            if (route.path().size() > 2 && row.nextChunk() < manifest.chunkCount()) {
+                int end = FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount());
+                var chunks = spool.readCiphertextBatch(row.transferId(), row.nextChunk(), end - row.nextChunk());
+                relayWindow = new RelayWindow(row, manifest, route, retryAt, chunks, row.nextChunk());
+                sendRelayWindow();
+                return;
+            }
             if (route.path().size() > 2) {
-                long delay = relayPacer.delayMillis(row.nextChunk() < manifest.chunkCount()
-                        ? DIRECT_FRAME_ESTIMATE : 4096);
+                long delay = relayPacer.delayMillis(4096);
                 if (delay > 0) {
                     progress.retryRejected(row, retryAt, System.currentTimeMillis() + delay);
                     return;
                 }
             }
             if (row.nextChunk() < manifest.chunkCount()) {
-                int end = route.path().size() == 2
-                        ? FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount())
-                        : row.nextChunk() + 1;
+                int end = FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount());
                 var chunks = spool.readCiphertextBatch(row.transferId(), row.nextChunk(), end - row.nextChunk());
                 for (int index = row.nextChunk(); index < end; index++) {
                     var current = progress.find(row.transferId()).orElse(null);
@@ -274,6 +303,81 @@ public final class LiveFileTransferService implements AutoCloseable {
             if (exception instanceof InterruptedException)
                 Thread.currentThread().interrupt();
         }
+    }
+
+    private void sendRelayWindow() {
+        RelayWindow window = relayWindow;
+        if (closed || window == null) {
+            relayWindow = null;
+            return;
+        }
+        try {
+            if (window.exhausted()) {
+                relayWindow = null;
+                return;
+            }
+            var row = window.row();
+            int index = window.index();
+            var state = progress.windowChunkState(row, window.retryAt(), index);
+            if (state == WindowChunkState.INACTIVE) {
+                relayWindow = null;
+                return;
+            }
+            if (state == WindowChunkState.PENDING) {
+                long delay = relayPacer.delayMillis(DIRECT_FRAME_ESTIMATE);
+                if (delay > 0) {
+                    sender.schedule(this::sendRelayWindow, delay, TimeUnit.MILLISECONDS);
+                    return;
+                }
+                var chunk = new FileChunkPayload(row.transferId(), window.manifest().size(), index,
+                        window.chunks().get(index - row.nextChunk()));
+                Packet packet = packet(PacketType.FILE_CHUNK, row.destinationId(), chunk);
+                var attempt = attempts.register(FileRouteRefusal.Attempt.from(packet, window.route().path()),
+                        index, window.retryAt());
+                if (attempt == null) {
+                    relayWindow = null;
+                    retryRelayWindow(window);
+                    return;
+                }
+                var event = new RelayWindowSendEvent();
+                if (event.isEnabled())
+                    event.pendingAttempts = attempts.pendingInWindow(row.transferId(), window.retryAt());
+                try {
+                    routing.sendAlongPath(packet, window.route().path());
+                    event.commit();
+                } catch (Exception exception) {
+                    attempts.discard(attempt);
+                    planner.failed(row.transferId(), window.route().path());
+                    if (planner.select(row.transferId()) == null)
+                        allowOffline(row.transferId());
+                    throw exception;
+                }
+            }
+            RelayWindow next = window.advance();
+            relayWindow = next.exhausted() ? null : next;
+            if (relayWindow != null)
+                sender.execute(this::sendRelayWindow);
+        } catch (Exception exception) {
+            relayWindow = null;
+            if (exception instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (!closed) {
+                try {
+                    retryRelayWindow(window);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private void retryRelayWindow(RelayWindow window) throws Exception {
+        var current = progress.find(window.row().transferId()).orElse(null);
+        if (current != null && !current.delivered() && !current.paused()
+                && current.nextChunk() / FileProgressStorage.DIRECT_WINDOW
+                        == window.row().nextChunk() / FileProgressStorage.DIRECT_WINDOW)
+            progress.retryRejected(current, window.retryAt(), System.currentTimeMillis() + 2_000);
     }
 
     private void beginSearch(FileProgressStorage.Progress row, FileManifest manifest, long retryAt) throws Exception {
@@ -441,8 +545,14 @@ public final class LiveFileTransferService implements AutoCloseable {
         var attempt = pending.attempt();
         var row = progress.find(attempt.transferId()).orElse(null);
         if (row == null || row.delivered() || !localId.equals(row.sourceId())
-                || !attempt.path().getLast().equals(row.destinationId()) || row.nextChunk() != pending.nextChunk())
+                || row.paused() || !attempt.path().getLast().equals(row.destinationId()))
             return;
+        if (attempt.type() == PacketType.FILE_CHUNK && attempt.path().size() > 2) {
+            if (progress.windowChunkState(row, pending.retryAt(), attempt.index()) != WindowChunkState.PENDING)
+                return;
+        } else if (row.nextChunk() != pending.nextChunk()) {
+            return;
+        }
         long delay = accepted.reason() == FileRouteRefusal.Reason.RATE ? 1_000 : 2_000;
         if (progress.retryRejected(row, pending.retryAt(), System.currentTimeMillis() + delay)) {
             planner.refused(row.transferId(), accepted.relayId(), accepted.reason(), attempt.path());
@@ -520,13 +630,15 @@ public final class LiveFileTransferService implements AutoCloseable {
             boolean accepted = packet.path().size() == 2
                     ? progress.acknowledgeDirect(row.transferId(), localId, packet.sourceId(), ack.index(),
                             manifest.chunkCount())
-                    : progress.acknowledge(row.transferId(), localId, packet.sourceId(), ack.index(),
+                    : progress.acknowledgeRelayed(row.transferId(), localId, packet.sourceId(), ack.index(),
                             manifest.chunkCount());
             if (accepted) {
                 offlineUntil.remove(row.transferId());
                 attempts.acknowledged(row.transferId(), ack.index() == -1 ? row.nextChunk() : ack.index());
-                if (ack.index() == -1)
+                if (ack.index() == -1) {
+                    attempts.discardTransfer(row.transferId());
                     planner.complete(row.transferId());
+                }
                 wakeSender();
                 changed.run();
             }

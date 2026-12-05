@@ -70,6 +70,16 @@ public final class FileAttemptTracker {
             pending.remove(new Key(value.attempt().transferId(), value.attempt().index()), value);
     }
 
+    synchronized int pendingInWindow(String transferId, long retryAt) {
+        return (int) pending.values().stream()
+                .filter(value -> value.attempt().transferId().equals(transferId) && value.retryAt() == retryAt)
+                .count();
+    }
+
+    synchronized void discardTransfer(String transferId) {
+        pending.keySet().removeIf(key -> key.transferId().equals(transferId));
+    }
+
     public synchronized void acknowledged(String transferId, int nextChunk) {
         discard(find(transferId, nextChunk));
     }

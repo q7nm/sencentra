@@ -189,9 +189,54 @@ public final class FileProgressStorage {
         return Math.min(count, (prefix / DIRECT_WINDOW + 1) * DIRECT_WINDOW);
     }
 
+    public enum WindowChunkState {
+        INACTIVE, CONFIRMED, PENDING
+    }
+
+    public WindowChunkState windowChunkState(Progress progress, long retryAt, int index) throws SQLException {
+        if (index < 0 || index >= 4370)
+            throw new IllegalArgumentException("Invalid window chunk index");
+        try (var connection = database.getConnection();
+                var query = connection.prepareStatement("""
+                        SELECT next_chunk, EXISTS(SELECT 1 FROM file_chunk_confirmations c
+                            WHERE c.transfer_id=file_offers.transfer_id AND c.chunk_index=?)
+                        FROM file_offers
+                        WHERE transfer_id=? AND source_id=? AND destination_id=?
+                            AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0
+                            AND next_attempt_at=?
+                        """)) {
+            query.setInt(1, index);
+            query.setString(2, progress.transferId());
+            query.setString(3, progress.sourceId());
+            query.setString(4, progress.destinationId());
+            query.setLong(5, retryAt);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next())
+                    return WindowChunkState.INACTIVE;
+                int prefix = rows.getInt(1);
+                if (index < prefix || rows.getBoolean(2))
+                    return WindowChunkState.CONFIRMED;
+                return prefix / DIRECT_WINDOW == index / DIRECT_WINDOW
+                        ? WindowChunkState.PENDING : WindowChunkState.INACTIVE;
+            }
+        }
+    }
+
     public boolean acknowledgeDirect(String transferId, String localId, String peerId, int index, int chunkCount)
             throws SQLException {
-        var event = SQLiteOperationEvent.start("FileProgressStorage.acknowledgeDirect");
+        return acknowledgeWindow(transferId, localId, peerId, index, chunkCount,
+                "FileProgressStorage.acknowledgeDirect");
+    }
+
+    public boolean acknowledgeRelayed(String transferId, String localId, String peerId, int index, int chunkCount)
+            throws SQLException {
+        return acknowledgeWindow(transferId, localId, peerId, index, chunkCount,
+                "FileProgressStorage.acknowledgeRelayed");
+    }
+
+    private boolean acknowledgeWindow(String transferId, String localId, String peerId, int index, int chunkCount,
+            String operation) throws SQLException {
+        var event = SQLiteOperationEvent.start(operation);
         try {
             if (index == -1)
                 return acknowledge(transferId, localId, peerId, index, chunkCount);

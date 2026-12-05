@@ -76,21 +76,38 @@ public final class FileLiveCheck {
                     new byte[] { 2 }, now, "RECEIVED", false, true), direct, true);
             var directRow = progress.nextOutgoing(a, now).orElseThrow();
             check(progress.reserveAttempt(directRow, now, now + 30_000), "direct window reserved");
+            check(progress.windowChunkState(directRow, now + 30_000, 2)
+                    == FileProgressStorage.WindowChunkState.PENDING, "reserved window chunk eligible");
+            check(progress.windowChunkState(directRow, now + 30_000, 4)
+                    == FileProgressStorage.WindowChunkState.INACTIVE, "future window not eligible");
+            check(progress.windowChunkState(directRow, now + 29_000, 0)
+                    == FileProgressStorage.WindowChunkState.INACTIVE, "stale reservation not eligible");
             check(!progress.acknowledgeDirect(direct, a, c, 1, 6), "foreign window ACK");
             check(!progress.acknowledgeDirect(direct, a, b, 4, 6), "outside window ACK");
-            check(progress.acknowledgeDirect(direct, a, b, 2, 6), "out-of-order window ACK");
+            check(progress.acknowledgeRelayed(direct, a, b, 2, 6), "out-of-order relayed window ACK");
+            check(progress.windowChunkState(directRow, now + 30_000, 2)
+                    == FileProgressStorage.WindowChunkState.CONFIRMED, "durable later confirmation");
             check(!progress.acknowledgeDirect(direct, a, b, 2, 6), "duplicate window ACK");
             check(progress.find(direct).orElseThrow().nextChunk() == 0, "gap skipped");
             check(progress.acknowledgeDirect(direct, a, b, 0, 6), "window prefix");
             check(progress.nextOutgoing(a, now).isEmpty(), "partial window released early");
+            var partial = progress.find(direct).orElseThrow();
+            check(progress.retryRejected(partial, now + 30_000, now + 100), "partial window retry");
+            check(progress.windowChunkState(directRow, now + 30_000, 3)
+                    == FileProgressStorage.WindowChunkState.INACTIVE, "rejected reservation invalidated");
+            check(progress.reserveAttempt(partial, now + 100, now + 31_000), "partial window re-reserved");
+            check(progress.windowChunkState(partial, now + 31_000, 2)
+                    == FileProgressStorage.WindowChunkState.CONFIRMED, "retry skips durable later ACK");
+            check(progress.windowChunkState(partial, now + 31_000, 1)
+                    == FileProgressStorage.WindowChunkState.PENDING, "retry resumes missing chunk");
             check(new FileProgressStorage(db).acknowledgeDirect(direct, a, b, 1, 6), "durable gap fill");
             check(progress.find(direct).orElseThrow().nextChunk() == 3, "confirmed gap not restored");
-            check(progress.acknowledgeDirect(direct, a, b, 3, 6), "window complete");
+            check(progress.acknowledgeRelayed(direct, a, b, 3, 6), "relayed window complete");
             check(progress.nextOutgoing(a, now).orElseThrow().nextChunk() == 4, "next window not ready");
             check(!progress.acknowledgeDirect(direct, a, b, -1, 6), "premature window completion");
-            check(progress.acknowledgeDirect(direct, a, b, 5, 6), "tail out of order");
+            check(progress.acknowledgeRelayed(direct, a, b, 5, 6), "tail out of order");
             check(progress.acknowledgeDirect(direct, a, b, 4, 6), "tail gap");
-            check(progress.acknowledgeDirect(direct, a, b, -1, 6), "window finish");
+            check(progress.acknowledgeRelayed(direct, a, b, -1, 6), "window finish");
             check(progress.find(direct).orElseThrow().delivered(), "window delivery missing");
         } finally {
             try (var paths = Files.walk(dir)) {
