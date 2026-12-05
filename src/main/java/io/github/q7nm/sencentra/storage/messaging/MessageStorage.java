@@ -15,7 +15,6 @@ import java.sql.SQLException;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -322,8 +321,8 @@ public class MessageStorage {
         return historyStorage.findHistoryReferences(localId, peerId, ids);
     }
 
-    public OptionalInt historyOffset(String localId, String peerId, String messageId) throws SQLException {
-        return historyStorage.historyOffset(localId, peerId, messageId);
+    public boolean hasHistoryMessage(String localId, String peerId, String messageId) throws SQLException {
+        return historyStorage.hasHistoryMessage(localId, peerId, messageId);
     }
 
     public enum ConversationState {

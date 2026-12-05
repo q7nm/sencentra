@@ -62,9 +62,9 @@ public final class HistorySearchCheck {
                         true, false);
                 String other = insert(storage, crypto, OTHER, LOCAL, "привет другой", 11, "RECEIVED",
                         true, false);
-                insert(storage, crypto, PEER, LOCAL, "привет deleted", 12, "DELETED", false, false);
-                insert(storage, crypto, PEER, OTHER, "привет foreign", 13, "RECEIVED", false, false);
-                insert(storage, crypto, PEER, LOCAL, "привет internal", 14, "RECEIVED", false, true);
+                String deleted = insert(storage, crypto, PEER, LOCAL, "привет deleted", 12, "DELETED", false, false);
+                String foreign = insert(storage, crypto, PEER, OTHER, "привет foreign", 13, "RECEIVED", false, false);
+                String internal = insert(storage, crypto, PEER, LOCAL, "привет internal", 14, "RECEIVED", false, true);
                 byte[] edit = crypto.encrypt(MessageContent.edit(original, 2, "новый привет").encode(),
                         original, LOCAL, PEER);
                 try (var c = db.getConnection();
@@ -136,14 +136,10 @@ public final class HistorySearchCheck {
                 check(latest.message().messageId().equals(transfer) && latest.attachment().isPresent()
                         && latest.edit().orElseThrow().revision() == 1,
                         "Joined conversation latest attachment");
-                check(storage.historyOffset(LOCAL, PEER, transfer).orElseThrow() == 0,
-                        "attachment history offset");
-                check(storage.historyOffset(LOCAL, PEER, incoming).orElseThrow() == 1,
-                        "incoming history offset");
-                check(storage.historyOffset(LOCAL, PEER, original).orElseThrow() == 2,
-                        "edited history offset");
-                check(storage.historyOffset(LOCAL, PEER, other).isEmpty(),
-                        "foreign conversation history offset");
+                for (String visible : List.of(transfer, incoming, original))
+                    check(storage.hasHistoryMessage(LOCAL, PEER, visible), "Visible history target rejected");
+                for (String hidden : List.of(other, deleted, foreign, internal, "missing"))
+                    check(!storage.hasHistoryMessage(LOCAL, PEER, hidden), "Hidden history target accepted");
                 checkConversationSearch(db, storage);
                 var search = new HistorySearch(LOCAL, storage, crypto);
                 var page = search.search(null, "привет", 10, null);
@@ -181,8 +177,9 @@ public final class HistorySearchCheck {
                 for (int i = 0; i < 130; i++)
                     insert(storage, crypto, LOCAL, PEER, "unrelated", 100 + i, "DELIVERED", false,
                             false);
-                check(storage.historyOffset(LOCAL, PEER, incoming).orElseThrow() == 131,
-                        "older page offset");
+                check(storage.hasHistoryMessage(LOCAL, PEER, incoming), "Older history target available");
+                check(storage.findHistoryRows(LOCAL, PEER, 1, 131).getFirst().message().messageId().equals(incoming),
+                        "Older page offset");
                 var limited = search.search(null, "привет", 10, null);
                 check(limited.hits().isEmpty() && limited.scanned() == 128 && limited.next() != null,
                         "Scan budget");

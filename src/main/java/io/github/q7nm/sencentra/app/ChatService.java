@@ -434,9 +434,9 @@ public final class ChatService implements AutoCloseable {
         return messagingService.getHistoryWindow(peerId, limit, anchor, fallback, newerCount);
     }
 
-    public java.util.OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
+    public boolean hasHistoryMessage(String peerId, String messageId) throws SQLException {
         validateNodeId(peerId);
-        return messagingService.historyOffset(peerId, messageId);
+        return messagingService.hasHistoryMessage(peerId, messageId);
     }
 
     public java.util.concurrent.CompletionStage<Integer> clearHistory(String peerId, boolean confirmed) {

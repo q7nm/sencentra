@@ -21,7 +21,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 
 final class HistoryStorage {
@@ -453,44 +452,9 @@ final class HistoryStorage {
         }
     }
 
-    OptionalInt historyOffset(String localId, String peerId, String messageId) throws SQLException {
+    boolean hasHistoryMessage(String localId, String peerId, String messageId) throws SQLException {
         try (Connection connection = databaseManager.getConnection()) {
-            return historyOffset(connection, localId, peerId, messageId);
-        }
-    }
-
-    private OptionalInt historyOffset(Connection connection, String localId, String peerId, String messageId)
-            throws SQLException {
-        try (var query = connection.prepareStatement(
-                """
-                        SELECT COUNT(*) FROM messages newer
-                        JOIN messages target ON target.message_id=?
-                        WHERE target.status<>'DELETED'
-                            AND (target.control=0 OR target.attachment_metadata IS NOT NULL)
-                            AND (target.local_payload IS NOT NULL OR target.attachment_metadata IS NOT NULL)
-                            AND ((target.source_id=? AND target.destination_id=?) OR (target.source_id=? AND target.destination_id=?))
-                            AND newer.status<>'DELETED'
-                            AND (newer.control=0 OR newer.attachment_metadata IS NOT NULL)
-                            AND (newer.local_payload IS NOT NULL OR newer.attachment_metadata IS NOT NULL)
-                            AND ((newer.source_id=? AND newer.destination_id=?) OR (newer.source_id=? AND newer.destination_id=?))
-                            AND (newer.created_at>target.created_at OR
-                                 (newer.created_at=target.created_at AND newer.rowid>=target.rowid))
-                        """)) {
-            query.setString(1, messageId);
-            query.setString(2, localId);
-            query.setString(3, peerId);
-            query.setString(4, peerId);
-            query.setString(5, localId);
-            query.setString(6, localId);
-            query.setString(7, peerId);
-            query.setString(8, peerId);
-            query.setString(9, localId);
-            try (var result = query.executeQuery()) {
-                result.next();
-                long count = result.getLong(1);
-                return count == 0 ? OptionalInt.empty()
-                        : OptionalInt.of(Math.toIntExact(count - 1));
-            }
+            return findHistoryAnchor(connection, localId, peerId, messageId).isPresent();
         }
     }
 }

@@ -23,7 +23,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 
 final class ConversationHistory {
@@ -101,9 +100,9 @@ final class ConversationHistory {
         return List.copyOf(history);
     }
 
-    OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
+    boolean hasHistoryMessage(String peerId, String messageId) throws SQLException {
         validateConversationPeer(peerId);
-        return messageStorage.historyOffset(identity.nodeId(), peerId, messageId);
+        return messageStorage.hasHistoryMessage(identity.nodeId(), peerId, messageId);
     }
 
     long archivedUnreadCount() throws SQLException {

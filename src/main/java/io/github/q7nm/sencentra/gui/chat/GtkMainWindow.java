@@ -133,7 +133,7 @@ public final class GtkMainWindow {
 
         public void jumpToReply(ConversationMessage message) {
             if (available(message) && message.replyToMessageId() != null)
-                jumpTo(new GtkPanels.Jump(message.peerId(), selectedLabel, 0, message.replyToMessageId()));
+                jumpTo(new GtkPanels.Jump(message.peerId(), selectedLabel, message.replyToMessageId()));
         }
 
         public void retry(ConversationMessage message) {

@@ -554,10 +554,8 @@ final class GlobalSearchPage {
             worker.execute(() -> {
                 GtkPanels.Jump target = null;
                 try {
-                    var found = runtime.getChatService().historyOffset(result.peer(), result.messageId());
-                    if (found.isPresent())
-                        target = new GtkPanels.Jump(result.peer(), result.label(), (found.getAsInt() / 50) * 50,
-                                result.messageId());
+                    if (runtime.getChatService().hasHistoryMessage(result.peer(), result.messageId()))
+                        target = new GtkPanels.Jump(result.peer(), result.label(), result.messageId());
                 } catch (Exception ignored) {
                 }
                 GtkPanels.Jump resolved = target;

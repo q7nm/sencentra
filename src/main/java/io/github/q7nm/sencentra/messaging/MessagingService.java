@@ -32,7 +32,6 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -314,8 +313,8 @@ public class MessagingService {
         return conversationHistory.getHistoryWindow(peerId, limit, anchor, fallback, newerCount);
     }
 
-    public OptionalInt historyOffset(String peerId, String messageId) throws SQLException {
-        return conversationHistory.historyOffset(peerId, messageId);
+    public boolean hasHistoryMessage(String peerId, String messageId) throws SQLException {
+        return conversationHistory.hasHistoryMessage(peerId, messageId);
     }
 
     public long archivedUnreadCount() throws SQLException {

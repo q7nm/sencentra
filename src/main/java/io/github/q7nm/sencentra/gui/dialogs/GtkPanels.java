@@ -40,7 +40,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 public final class GtkPanels {
-    public record Jump(String peer, String label, int offset, String messageId) {
+    public record Jump(String peer, String label, String messageId) {
     }
 
     private final ApplicationWindow parent;
