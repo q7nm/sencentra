@@ -2,19 +2,37 @@ package io.github.q7nm.sencentra;
 
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
-import io.github.q7nm.sencentra.security.session.*;
+import io.github.q7nm.sencentra.security.session.AuthService;
+import io.github.q7nm.sencentra.security.session.EncryptionService;
+import io.github.q7nm.sencentra.security.session.HelloService;
+import io.github.q7nm.sencentra.security.session.KeyAgreementService;
+import io.github.q7nm.sencentra.security.session.KeyConfirmationService;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
-import io.github.q7nm.sencentra.security.vault.*;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
 
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
-import java.security.*;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
 
 public final class CryptoAdversarialCheck {
     private static void check(boolean value, String message) {
@@ -114,6 +132,11 @@ public final class CryptoAdversarialCheck {
             altered[i] ^= 1;
             reject(() -> crypto.decrypt(kB, id, a.nodeId(), b.nodeId(), altered));
         }
+        var nextA = hello.createHello(a);
+        var nextB = hello.createHello(b);
+        var nextReceive = agreement.deriveKeys(nextB, hello.verifyHello(nextA.payload()));
+        check(!Arrays.equals(kB.receiveKey(), nextReceive.receiveKey()), "Fresh agreement reused receive key");
+        reject(() -> crypto.decrypt(nextReceive, id, a.nodeId(), b.nodeId(), encrypted));
         var signatures = new MessageSignatureService();
         byte[] signature = signatures.sign(a.keyPair().getPrivate(), id, a.nodeId(), b.nodeId(), encrypted);
         check(signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), b.nodeId(), encrypted, signature),
@@ -137,6 +160,23 @@ public final class CryptoAdversarialCheck {
                 && !signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), b.nodeId(), encrypted,
                         ack),
                 "Acknowledgement context");
+        var mapper = JsonDecoding.createMapper();
+        var packet = new Packet(PacketType.DATA, a.nodeId(), b.nodeId(), id, 1,
+                List.of(a.nodeId(), b.nodeId()), 0,
+                mapper.valueToTree(new DataPayload(id, encrypted, signature)));
+        var frame = new FrameCodec(new NetworkStatistics());
+        var wire = mapper.readTree(frame.encodePayload(packet));
+        check(wire.path("sourceId").asString().equals(a.nodeId())
+                && wire.path("destinationId").asString().equals(b.nodeId())
+                && wire.path("requestId").asString().equals(id)
+                && wire.path("type").asString().equals("DATA")
+                && wire.path("path").get(0).asString().equals(a.nodeId())
+                && wire.path("path").get(1).asString().equals(b.nodeId())
+                && wire.path("ttl").asInt() == 1 && wire.path("hopIndex").asInt() == 0,
+                "Current transport metadata visibility changed");
+        var wireData = JsonDecoding.tree(mapper, wire.path("payload"), DataPayload.class);
+        check(wireData.messageId().equals(id) && Arrays.equals(wireData.encryptedPayload(), encrypted)
+                && Arrays.equals(wireData.signature(), signature), "Frame changed protected message payload");
         byte[] historyKey = new byte[32];
         new SecureRandom().nextBytes(historyKey);
         try (var history = new HistoryEncryptionService(historyKey)) {
@@ -203,6 +243,28 @@ public final class CryptoAdversarialCheck {
                             envelope.recipientKeyId(),
                             envelope.encapsulation(), corrupt, envelope.signature())));
             check(Arrays.equals(receiver.decrypt(envelope), text), "Envelope array mutated");
+            var secondEnvelope = sender.encrypt(other, b.nodeId(), System.currentTimeMillis(), text, bundle);
+            check(!Arrays.equals(envelope.encapsulation(), secondEnvelope.encapsulation()),
+                    "Independent HPKE encapsulations reused");
+            var wrongVault = new OfflineEncryptionService(b, vaultA);
+            reject(() -> wrongVault.decrypt(envelope));
+            vaultB.lock();
+            try {
+                receiver.decrypt(envelope);
+                throw new AssertionError("Locked vault allowed offline decryption");
+            } catch (IllegalStateException expected) {
+                check("Vault is locked".equals(expected.getMessage()), "Unexpected locked vault failure");
+            }
+            try (var reopened = new VaultManager(root.resolve("b.bin"))) {
+                reopened.unlock(password);
+                var restored = new OfflineEncryptionService(b, reopened);
+                var restoredBundle = restored.publicBundle();
+                check(Arrays.equals(bundle.encryptionKey(), restoredBundle.encryptionKey()),
+                        "Persistent HPKE recipient key changed");
+                check(Arrays.equals(restored.decrypt(envelope), text)
+                        && Arrays.equals(restored.decrypt(secondEnvelope), text),
+                        "Historical HPKE envelopes no longer decrypt with restored key");
+            }
         } finally {
             Arrays.fill(password, '\0');
             try (var paths = Files.walk(root)) {
