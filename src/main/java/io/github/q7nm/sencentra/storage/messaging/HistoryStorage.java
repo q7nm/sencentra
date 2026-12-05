@@ -200,26 +200,25 @@ final class HistoryStorage {
                 FROM messages m LEFT JOIN message_edits e ON e.message_id=m.message_id
                 WHERE m.status<>'DELETED' AND (m.control=0 OR m.attachment_metadata IS NOT NULL)
                     AND (m.local_payload IS NOT NULL OR m.attachment_metadata IS NOT NULL)
-                    AND (m.source_id=? OR m.destination_id=?)
-                    AND (? IS NULL OR (m.source_id=? AND m.destination_id=?)
-                        OR (m.source_id=? AND m.destination_id=?))
+                    AND %s
                     AND (? IS NULL OR (m.created_at,m.message_id)<(?,?))
                 ORDER BY m.created_at DESC,m.message_id DESC LIMIT ?
-                """;
+                """.formatted(peerId == null ? "(m.source_id=? OR m.destination_id=?)"
+                        : "((m.source_id=? AND m.destination_id=?) OR (m.source_id=? AND m.destination_id=?))");
         List<SearchRow> rows = new ArrayList<>();
         try (var connection = databaseManager.getConnection();
                 var query = connection.prepareStatement(sql)) {
-            query.setString(1, localId);
-            query.setString(2, localId);
-            query.setString(3, peerId);
-            query.setString(4, localId);
-            query.setString(5, peerId);
-            query.setString(6, peerId);
-            query.setString(7, localId);
-            query.setString(8, before == null ? null : before.messageId());
-            query.setLong(9, before == null ? 0 : before.createdAt());
-            query.setString(10, before == null ? null : before.messageId());
-            query.setInt(11, limit);
+            int index = 1;
+            query.setString(index++, localId);
+            if (peerId != null) {
+                query.setString(index++, peerId);
+                query.setString(index++, peerId);
+            }
+            query.setString(index++, localId);
+            query.setString(index++, before == null ? null : before.messageId());
+            query.setLong(index++, before == null ? 0 : before.createdAt());
+            query.setString(index++, before == null ? null : before.messageId());
+            query.setInt(index, limit);
             try (var result = query.executeQuery()) {
                 while (result.next())
                     rows.add(new SearchRow(result.getString(1), result.getString(2),

@@ -153,6 +153,15 @@ public final class HistorySearchCheck {
                                         cursor = p.next();
                                 } while (cursor != null);
                                 check(ids.size() == 3, "Lost tied timestamp result");
+                                ids.clear();
+                                cursor = null;
+                                do {
+                                        var p = search.search(PEER, "привет", 1, cursor);
+                                        for (var hit : p.hits())
+                                                check(ids.add(hit.messageId()), "Duplicate peer page result");
+                                        cursor = p.next();
+                                } while (cursor != null);
+                                check(ids.equals(Set.of(original, incoming)), "Peer paging lost or included messages");
                                 for (int i = 0; i < 130; i++)
                                         insert(storage, crypto, LOCAL, PEER, "unrelated", 100 + i, "DELIVERED", false,
                                                         false);
