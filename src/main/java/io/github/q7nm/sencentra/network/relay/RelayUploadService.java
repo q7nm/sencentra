@@ -195,7 +195,7 @@ public final class RelayUploadService {
         }
         validateUuid(command.reservationId());
         if (command.operation() == Operation.RESERVE) {
-            if (command.recipientId() == null || !command.recipientId().matches("[0-9a-f]{64}")
+            if (command.recipientId() == null || !NodeIdentity.isCanonicalId(command.recipientId())
                     || command.kind() == null || command.bytes() <= 0
                     || command.bytes() > RelayStorage.MAX_QUOTA
                     || command.retentionMillis() <= 0

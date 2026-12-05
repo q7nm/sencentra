@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.transfer;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
@@ -135,7 +136,7 @@ public final class FileTransferService implements AutoCloseable {
 
     private void validateRecipient(String peerId) {
         ensureOpen();
-        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId))
+        if (peerId == null || !NodeIdentity.isCanonicalId(peerId) || localId.equals(peerId))
             throw new IllegalArgumentException("Invalid file recipient");
     }
 

@@ -5,6 +5,13 @@ import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.RouteRequirements;
+import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
+import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
+import io.github.q7nm.sencentra.protocol.payload.routing.RouteReplyPayload;
+import io.github.q7nm.sencentra.protocol.payload.routing.RouteRequestPayload;
+import tools.jackson.databind.node.ObjectNode;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.payload.messaging.TypingPayload;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
@@ -42,7 +49,69 @@ public final class TransportHardeningCheck {
         }
     }
 
+    private static void rejectIdentity(String message, Runnable action) {
+        try {
+            action.run();
+            throw new AssertionError("Invalid identity accepted: " + message);
+        } catch (IllegalArgumentException expected) {
+            check(message.equals(expected.getMessage()), "Identity rejection changed: " + expected.getMessage());
+        }
+    }
+
+    private static void checkNodeIdValidation() {
+        String source = "a".repeat(64), destination = "b".repeat(64), relay = "c".repeat(64);
+        var requirements = RouteRequirements.TEXT;
+        byte[] key = { 1 };
+        byte[] nonce = new byte[32];
+        byte[] signature = new byte[64];
+        var optional = new Packet(PacketType.PING, source, null, "test", 0, null, 0, null);
+        check(optional.destinationId() == null && optional.path().isEmpty(), "Optional packet fields changed");
+        check(new HelloPayload(source, key, nonce, key).nodeId().equals(source), "Canonical hello ID rejected");
+        check(new AuthPayload(source, signature).signerNodeId().equals(source), "Canonical signer ID rejected");
+        check(new PeerAnnouncePayload(source, key, null, "127.0.0.1", 1, 1, signature).nodeId().equals(source),
+                "Canonical announcement ID rejected");
+        check(new RouteRequestPayload("test", source, destination, 2, List.of(source, relay), requirements)
+                .path().equals(List.of(source, relay)), "Canonical route request rejected");
+        check(new RouteReplyPayload("test", source, destination, List.of(source, relay, destination), requirements)
+                .path().equals(List.of(source, relay, destination)), "Canonical route reply rejected");
+        check(new RouteRequirements(0, List.of(relay)).excludedNodes().equals(List.of(relay)),
+                "Canonical excluded node rejected");
+        rejectIdentity("Invalid packet identity", () -> new Packet(PacketType.PING, null, destination, "test", 0,
+                List.of(), 0, null));
+        rejectIdentity("Invalid node ID", () -> new HelloPayload(null, key, nonce, key));
+        rejectIdentity("Invalid signer node ID", () -> new AuthPayload(null, signature));
+        rejectIdentity("Invalid node ID",
+                () -> new PeerAnnouncePayload(null, key, null, "127.0.0.1", 1, 1, signature));
+        for (String invalid : List.of("", "a".repeat(63), "a".repeat(65), "A".repeat(64), "g".repeat(64),
+                "０".repeat(64), "a".repeat(63) + "\n", " " + "a".repeat(63))) {
+            rejectIdentity("Invalid packet identity", () -> new Packet(PacketType.PING, invalid, destination,
+                    "test", 0, List.of(), 0, null));
+            rejectIdentity("Invalid packet identity", () -> new Packet(PacketType.PING, source, invalid,
+                    "test", 0, List.of(), 0, null));
+            rejectIdentity("Invalid packet path", () -> new Packet(PacketType.PING, source, destination,
+                    "test", 0, List.of(invalid), 0, null));
+            rejectIdentity("Invalid node ID", () -> new HelloPayload(invalid, key, nonce, key));
+            rejectIdentity("Invalid signer node ID", () -> new AuthPayload(invalid, signature));
+            rejectIdentity("Invalid node ID",
+                    () -> new PeerAnnouncePayload(invalid, key, null, "127.0.0.1", 1, 1, signature));
+            rejectIdentity("Invalid origin ID", () -> new RouteRequestPayload("test", invalid, destination, 2,
+                    List.of(invalid), requirements));
+            rejectIdentity("Invalid destination ID", () -> new RouteRequestPayload("test", source, invalid, 2,
+                    List.of(source), requirements));
+            rejectIdentity("Path contains invalid node ID", () -> new RouteRequestPayload("test", source,
+                    destination, 2, List.of(source, invalid), requirements));
+            rejectIdentity("Invalid origin ID", () -> new RouteReplyPayload("test", invalid, destination,
+                    List.of(invalid, destination), requirements));
+            rejectIdentity("Invalid destination ID", () -> new RouteReplyPayload("test", source, invalid,
+                    List.of(source, invalid), requirements));
+            rejectIdentity("Path contains invalid node ID", () -> new RouteReplyPayload("test", source,
+                    destination, List.of(source, invalid, destination), requirements));
+            rejectIdentity("Invalid excluded nodes", () -> new RouteRequirements(0, List.of(invalid)));
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkNodeIdValidation();
         var statistics = new NetworkStatistics();
         var codec = new StreamFrameCodec(statistics);
         var mapper = JsonDecoding.createMapper();
@@ -84,6 +153,13 @@ public final class TransportHardeningCheck {
         reject(codec, frame(duplicate.getBytes(StandardCharsets.UTF_8)));
         String unknown = new String(valid, StandardCharsets.UTF_8).replaceFirst("\\{", "{\\\"unknown\\\":true,");
         reject(codec, frame(unknown.getBytes(StandardCharsets.UTF_8)));
+        ObjectNode malformedIdentity = mapper.valueToTree(packet);
+        malformedIdentity.put("sourceId", "A".repeat(64));
+        reject(codec, frame(mapper.writeValueAsBytes(malformedIdentity)));
+        malformedIdentity.put("sourceId", packet.sourceId()).put("destinationId", "b".repeat(63));
+        reject(codec, frame(mapper.writeValueAsBytes(malformedIdentity)));
+        malformedIdentity.put("destinationId", packet.destinationId()).putArray("path").add("g".repeat(64));
+        reject(codec, frame(mapper.writeValueAsBytes(malformedIdentity)));
         var payload = mapper.createObjectNode().put("ciphertext", "AA==").put("unknown", true);
         try {
             JsonDecoding.tree(mapper, payload, TypingPayload.class);

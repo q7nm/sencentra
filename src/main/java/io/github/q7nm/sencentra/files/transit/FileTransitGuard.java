@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.transit;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import io.github.q7nm.sencentra.config.NetworkLimits;
@@ -105,7 +106,7 @@ public final class FileTransitGuard {
 
     public synchronized Decision decide(Packet packet, String authenticatedPeerId, long maxFileBytes, int wireBytes) {
         if (packet == null || !handles(packet.type()) || authenticatedPeerId == null
-                || !authenticatedPeerId.matches("[0-9a-f]{64}")
+                || !NodeIdentity.isCanonicalId(authenticatedPeerId)
                 || packet.destinationId() == null || wireBytes <= 0
                 || wireBytes > NetworkLimits.MAX_FRAME_BYTES + 4)
             return Decision.INVALID;

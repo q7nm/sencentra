@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.messaging.typing;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -18,7 +19,7 @@ public final class TypingState {
     private final Map<String, Entry> entries = new HashMap<>();
 
     public synchronized boolean receive(String peerId, long timestamp, boolean active, long now) {
-        if (peerId == null || !peerId.matches("[0-9a-f]{64}")
+        if (peerId == null || !NodeIdentity.isCanonicalId(peerId)
                 || timestamp <= now - TTL_MILLIS || timestamp > now + FUTURE_TOLERANCE_MILLIS) {
             return false;
         }

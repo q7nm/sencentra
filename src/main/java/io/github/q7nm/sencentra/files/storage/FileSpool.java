@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.storage;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.crypto.FileProof;
@@ -41,7 +42,8 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
- * File operations on independent transfers may overlap. Progress callbacks must not
+ * File operations on independent transfers may overlap. Progress callbacks must
+ * not
  * call back into this spool or wait for another operation on it.
  */
 public final class FileSpool implements AutoCloseable {
@@ -66,7 +68,8 @@ public final class FileSpool implements AutoCloseable {
     private record HeldTransfer(String id, TransferLock entry) {
     }
 
-    // Lifecycle is always acquired before transfer locks. Keep entries only while held or awaited.
+    // Lifecycle is always acquired before transfer locks. Keep entries only while
+    // held or awaited.
     private void requireExternalOperation() {
         if (lifecycle.getReadHoldCount() != 0 || lifecycle.isWriteLockedByCurrentThread())
             throw new IllegalStateException("Reentrant file spool operation");
@@ -158,7 +161,7 @@ public final class FileSpool implements AutoCloseable {
 
     public FileSpool(DatabaseManager database, String localId, byte[] metadataKey) {
         this.database = Objects.requireNonNull(database);
-        if (localId == null || !localId.matches("[0-9a-f]{64}")) {
+        if (localId == null || !NodeIdentity.isCanonicalId(localId)) {
             throw new IllegalArgumentException("Invalid local node ID");
         }
         this.localId = localId;
@@ -794,13 +797,15 @@ public final class FileSpool implements AutoCloseable {
                                         WHERE transfer_id=? AND direction='IN' AND state='RECEIVING'
                                             AND stored_bytes+?<=reserved_bytes
                                         """);
-                                        var insert = connection.prepareStatement("""
-                                                INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
-                                                """);
-                                        var progress = connection.prepareStatement("""
-                                                UPDATE file_offers SET last_progress_at=?
-                                                WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
-                                                """)) {
+                                        var insert = connection.prepareStatement(
+                                                """
+                                                        INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
+                                                        """);
+                                        var progress = connection.prepareStatement(
+                                                """
+                                                        UPDATE file_offers SET last_progress_at=?
+                                                        WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
+                                                        """)) {
                                     update.setLong(1, stored);
                                     update.setString(2, transferId);
                                     update.setLong(3, stored);
@@ -1117,7 +1122,8 @@ public final class FileSpool implements AutoCloseable {
                 var batch = new ArrayList<byte[]>(VERIFICATION_BATCH);
                 query.setInt(2, index);
                 // Close the read cursor before decrypting, writing or reporting progress.
-                // The caller holds the transfer lock; SQLite can commit unrelated writes between batches.
+                // The caller holds the transfer lock; SQLite can commit unrelated writes
+                // between batches.
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
                         int expected = index + batch.size();
@@ -1245,13 +1251,14 @@ public final class FileSpool implements AutoCloseable {
         try {
             ensureOpen();
             try (var connection = database.getConnection();
-                    var delete = connection.prepareStatement("""
-                            DELETE FROM file_spools WHERE exported_at IS NULL
-                                AND ((direction='OUT' AND source_id=?) OR (direction='IN' AND destination_id=?))
-                                AND EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
-                                    AND f.source_id=file_spools.source_id AND f.destination_id=file_spools.destination_id
-                                    AND f.state IN ('REJECTED','CANCELLED','EXPIRED') AND f.delivered=0)
-                            """)) {
+                    var delete = connection.prepareStatement(
+                            """
+                                    DELETE FROM file_spools WHERE exported_at IS NULL
+                                        AND ((direction='OUT' AND source_id=?) OR (direction='IN' AND destination_id=?))
+                                        AND EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
+                                            AND f.source_id=file_spools.source_id AND f.destination_id=file_spools.destination_id
+                                            AND f.state IN ('REJECTED','CANCELLED','EXPIRED') AND f.delivered=0)
+                                    """)) {
                 delete.setString(1, localId);
                 delete.setString(2, localId);
                 return delete.executeUpdate();
@@ -1332,14 +1339,15 @@ public final class FileSpool implements AutoCloseable {
             if (retention == 0)
                 return 0;
             try (var connection = database.getConnection();
-                    var delete = connection.prepareStatement("""
-                            DELETE FROM file_spools WHERE state='COMPLETE' AND exported_at IS NULL AND completed_at<=?
-                                AND ((direction='IN' AND destination_id=?
-                                    AND NOT EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
-                                        AND f.delivered=0 AND f.state IN ('PENDING','ACCEPTED')))
-                                    OR (direction='OUT' AND source_id=? AND EXISTS (SELECT 1 FROM file_offers f
-                                        WHERE f.transfer_id=file_spools.transfer_id AND f.delivered=1)))
-                            """)) {
+                    var delete = connection.prepareStatement(
+                            """
+                                    DELETE FROM file_spools WHERE state='COMPLETE' AND exported_at IS NULL AND completed_at<=?
+                                        AND ((direction='IN' AND destination_id=?
+                                            AND NOT EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
+                                                AND f.delivered=0 AND f.state IN ('PENDING','ACCEPTED')))
+                                            OR (direction='OUT' AND source_id=? AND EXISTS (SELECT 1 FROM file_offers f
+                                                WHERE f.transfer_id=file_spools.transfer_id AND f.delivered=1)))
+                                    """)) {
                 delete.setLong(1, now - retention);
                 delete.setString(2, localId);
                 delete.setString(3, localId);

@@ -1,10 +1,10 @@
 package io.github.q7nm.sencentra.protocol.payload.routing;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.RouteRequirements;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 public record RouteRequestPayload(
         String requestId,
@@ -14,8 +14,6 @@ public record RouteRequestPayload(
         List<String> path,
         RouteRequirements requirements) {
 
-    private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
-
     private static final int MAX_TTL = 32;
 
     public RouteRequestPayload {
@@ -24,12 +22,12 @@ public record RouteRequestPayload(
             throw new IllegalArgumentException("Request ID must not be empty");
         }
 
-        if (originId == null || !NODE_ID_PATTERN.matcher(originId).matches()) {
+        if (originId == null || !NodeIdentity.isCanonicalId(originId)) {
             throw new IllegalArgumentException("Invalid origin ID");
         }
 
         if (destinationId == null
-                || !NODE_ID_PATTERN.matcher(destinationId).matches()) {
+                || !NodeIdentity.isCanonicalId(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }
 
@@ -56,7 +54,7 @@ public record RouteRequestPayload(
             throw new IllegalArgumentException("Path must start with origin");
         }
 
-        if (path.stream().anyMatch(id -> id == null || !NODE_ID_PATTERN.matcher(id).matches())) {
+        if (path.stream().anyMatch(id -> id == null || !NodeIdentity.isCanonicalId(id))) {
             throw new IllegalArgumentException("Path contains invalid node ID");
         }
 

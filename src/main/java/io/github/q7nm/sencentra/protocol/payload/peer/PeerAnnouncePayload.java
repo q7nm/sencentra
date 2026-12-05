@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.protocol.payload.peer;
 
-import java.util.regex.Pattern;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 public record PeerAnnouncePayload(
         String nodeId,
@@ -11,10 +11,8 @@ public record PeerAnnouncePayload(
         long announcedAt,
         byte[] signature) {
 
-    private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
-
     public PeerAnnouncePayload {
-        if (nodeId == null || !NODE_ID_PATTERN.matcher(nodeId).matches()) {
+        if (nodeId == null || !NodeIdentity.isCanonicalId(nodeId)) {
             throw new IllegalArgumentException("Invalid node ID");
         }
 

@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.settings.widgets;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
@@ -297,7 +298,7 @@ public final class SettingsForm {
         group = manageGroup;
         primary(add, () -> {
             String peer = id.getText().strip().toLowerCase(Locale.ROOT);
-            if (!peer.matches("[0-9a-f]{64}") || peer.equals(runtime.getNodeId())) {
+            if (!NodeIdentity.isCanonicalId(peer) || peer.equals(runtime.getNodeId())) {
                 invalid();
                 return;
             }

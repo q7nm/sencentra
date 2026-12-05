@@ -143,7 +143,7 @@ final class ConversationHistory {
     }
 
     void validateConversationPeer(String peerId) {
-        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || identity.nodeId().equals(peerId))
+        if (peerId == null || !NodeIdentity.isCanonicalId(peerId) || identity.nodeId().equals(peerId))
             throw new IllegalArgumentException("Invalid conversation peer");
     }
 

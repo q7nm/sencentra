@@ -50,7 +50,7 @@ final class MessageOperations {
 
     String enqueueMessage(String destinationId, String text, String replyToMessageId,
             boolean markEarlierRead) throws Exception {
-        if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
+        if (destinationId == null || !NodeIdentity.isCanonicalId(destinationId)
                 || identity.nodeId().equals(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }

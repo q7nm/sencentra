@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.messaging;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.core.JsonGenerator;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
@@ -37,7 +38,7 @@ public final class HistoryExport {
     private final HistoryEncryptionService crypto;
 
     public HistoryExport(String localId, MessageStorage storage, HistoryEncryptionService crypto) {
-        if (localId == null || !localId.matches("[0-9a-f]{64}"))
+        if (localId == null || !NodeIdentity.isCanonicalId(localId))
             throw new IllegalArgumentException("Invalid local node ID");
         this.localId = localId;
         this.storage = Objects.requireNonNull(storage);
@@ -47,7 +48,7 @@ public final class HistoryExport {
     public Result export(String peerId, Path requested, Format format, boolean confirmPlaintext) throws Exception {
         if (!confirmPlaintext)
             throw new IllegalArgumentException("Plaintext export requires explicit confirmation");
-        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId))
+        if (peerId == null || !NodeIdentity.isCanonicalId(peerId) || localId.equals(peerId))
             throw new IllegalArgumentException("Invalid export peer");
         Objects.requireNonNull(format);
         Path destination = Objects.requireNonNull(requested).toAbsolutePath().normalize();

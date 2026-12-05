@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.routing;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.RouteRequirements;
 import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
@@ -66,7 +67,7 @@ public final class RelayPolicy {
 
     public void setAvoidedNodes(Set<String> ids) {
         var next = Set.copyOf(ids);
-        if (next.size() > 16 || next.stream().anyMatch(id -> !id.matches("[0-9a-f]{64}")))
+        if (next.size() > 16 || next.stream().anyMatch(id -> !NodeIdentity.isCanonicalId(id)))
             throw new IllegalArgumentException("Invalid avoided nodes");
         avoided = next;
     }

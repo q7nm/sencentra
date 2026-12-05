@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
@@ -118,7 +119,7 @@ final class AddContactDialog {
             String node = id.getText().strip().toLowerCase(Locale.ROOT);
             String nickname = preview.nickname();
             String address = host.getText().strip(), portText = port.getText().strip();
-            if (!node.matches("[0-9a-f]{64}") || node.equals(runtime.getNodeId())) {
+            if (!NodeIdentity.isCanonicalId(node) || node.equals(runtime.getNodeId())) {
                 invalid(error, id, "Enter another node's complete 64-character hexadecimal ID.");
                 return;
             }

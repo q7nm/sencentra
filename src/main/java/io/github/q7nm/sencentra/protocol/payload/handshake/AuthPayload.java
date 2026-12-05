@@ -1,14 +1,12 @@
 package io.github.q7nm.sencentra.protocol.payload.handshake;
 
-import java.util.regex.Pattern;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 public record AuthPayload(String signerNodeId, byte[] signature) {
 
-    private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
-
     public AuthPayload {
         if (signerNodeId == null
-                || !NODE_ID_PATTERN.matcher(signerNodeId).matches()) {
+                || !NodeIdentity.isCanonicalId(signerNodeId)) {
             throw new IllegalArgumentException("Invalid signer node ID");
         }
 

@@ -1,9 +1,9 @@
 package io.github.q7nm.sencentra.protocol;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import tools.jackson.databind.JsonNode;
 
 import java.util.List;
-import java.util.regex.Pattern;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 
 public record Packet(
@@ -16,15 +16,13 @@ public record Packet(
         int hopIndex,
         JsonNode payload) {
 
-    private static final Pattern NODE_ID = Pattern.compile("[0-9a-f]{64}");
-
     public Packet {
         if (type == null) {
             throw new IllegalArgumentException("Packet type must not be null");
         }
 
-        if (sourceId == null || !NODE_ID.matcher(sourceId).matches()
-                || (destinationId != null && !NODE_ID.matcher(destinationId).matches())) {
+        if (sourceId == null || !NodeIdentity.isCanonicalId(sourceId)
+                || (destinationId != null && !NodeIdentity.isCanonicalId(destinationId))) {
             throw new IllegalArgumentException("Invalid packet identity");
         }
 
@@ -43,7 +41,7 @@ public record Packet(
 
         path = path == null ? List.of() : List.copyOf(path);
         if (path.size() > NetworkLimits.MAX_HOPS + 1
-                || path.stream().anyMatch(id -> !NODE_ID.matcher(id).matches())) {
+                || path.stream().anyMatch(id -> !NodeIdentity.isCanonicalId(id))) {
             throw new IllegalArgumentException("Invalid packet path");
         }
     }

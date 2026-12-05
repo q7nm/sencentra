@@ -39,7 +39,7 @@ public final class FileRouteRefusal {
                     || (type == PacketType.FILE_FINISH ? index != -1
                             : index < 0 || (long) index * FileManifest.CHUNK_BYTES >= fileBytes)
                     || path == null || path.size() < 2 || path.size() > 33
-                    || path.stream().anyMatch(id -> id == null || !id.matches("[0-9a-f]{64}"))
+                    || path.stream().anyMatch(id -> id == null || !NodeIdentity.isCanonicalId(id))
                     || path.stream().distinct().count() != path.size()) {
                 throw new IllegalArgumentException("Invalid file attempt");
             }
@@ -111,7 +111,7 @@ public final class FileRouteRefusal {
             throw new IllegalArgumentException("Invalid refusal payload");
         }
         for (JsonNode id : node.path("originalPath")) {
-            if (!id.isString() || !id.stringValue().matches("[0-9a-f]{64}"))
+            if (!id.isString() || !NodeIdentity.isCanonicalId(id.stringValue()))
                 throw new IllegalArgumentException("Invalid refusal path");
         }
         Payload payload = JsonDecoding.tree(mapper, node, Payload.class);

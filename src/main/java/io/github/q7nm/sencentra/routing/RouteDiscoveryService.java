@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.routing;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
 import tools.jackson.databind.ObjectMapper;
@@ -21,7 +22,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.regex.Pattern;
 
 public class RouteDiscoveryService {
 
@@ -37,8 +37,6 @@ public class RouteDiscoveryService {
                 thread.setDaemon(true);
                 return thread;
             });
-
-    private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
     private final String localNodeId;
     private final PeerManager peerManager;
@@ -56,7 +54,7 @@ public class RouteDiscoveryService {
             RoutingTable routingTable,
             ObjectMapper objectMapper, RelayPolicy relayPolicy) {
         if (localNodeId == null
-                || !NODE_ID_PATTERN.matcher(localNodeId).matches()) {
+                || !NodeIdentity.isCanonicalId(localNodeId)) {
             throw new IllegalArgumentException("Invalid local node ID");
         }
 
@@ -81,7 +79,7 @@ public class RouteDiscoveryService {
 
     public Optional<Route> findDirectRoute(String destinationId) {
         if (destinationId == null
-                || !NODE_ID_PATTERN.matcher(destinationId).matches()
+                || !NodeIdentity.isCanonicalId(destinationId)
                 || destinationId.equals(localNodeId)
                 || !peerManager.isConnected(destinationId)) {
             return Optional.empty();
@@ -125,7 +123,7 @@ public class RouteDiscoveryService {
             throw new IllegalArgumentException("Route endpoint is excluded");
         }
         if (destinationId == null
-                || !NODE_ID_PATTERN.matcher(destinationId).matches()) {
+                || !NodeIdentity.isCanonicalId(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }
 

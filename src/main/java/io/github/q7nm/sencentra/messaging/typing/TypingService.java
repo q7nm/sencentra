@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.messaging.typing;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
@@ -72,7 +73,7 @@ public final class TypingService implements AutoCloseable {
     }
 
     public synchronized CompletableFuture<Boolean> setTyping(String peerId, boolean active) {
-        if (peerId == null || !peerId.matches("[0-9a-f]{64}") || localId.equals(peerId)) {
+        if (peerId == null || !NodeIdentity.isCanonicalId(peerId) || localId.equals(peerId)) {
             throw new IllegalArgumentException("Invalid typing recipient");
         }
         if (closed || !maySend(peerId) || sessions.findSession(peerId).isEmpty()) {

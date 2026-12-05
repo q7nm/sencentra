@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -31,7 +32,7 @@ public final class ProfileRefreshQueue {
             return;
         long now = System.nanoTime();
         for (String peer : peers) {
-            if (peer == null || !peer.matches("[0-9a-f]{64}") || pending.contains(peer))
+            if (peer == null || !NodeIdentity.isCanonicalId(peer) || pending.contains(peer))
                 continue;
             Long last = attempts.get(peer);
             if (last != null && now - last < INTERVAL)

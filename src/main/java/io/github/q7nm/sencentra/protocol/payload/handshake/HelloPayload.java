@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.protocol.payload.handshake;
 
-import java.util.regex.Pattern;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 public record HelloPayload(
         String nodeId,
@@ -8,10 +8,8 @@ public record HelloPayload(
         byte[] nonce,
         byte[] ephemeralPublicKey) {
 
-    private static final Pattern NODE_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
-
     public HelloPayload {
-        if (nodeId == null || !NODE_ID_PATTERN.matcher(nodeId).matches()) {
+        if (nodeId == null || !NodeIdentity.isCanonicalId(nodeId)) {
             throw new IllegalArgumentException("Invalid node ID");
         }
 

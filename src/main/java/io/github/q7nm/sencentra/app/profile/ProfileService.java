@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
@@ -23,7 +24,7 @@ public final class ProfileService {
 
     public ProfileService(String nodeId, SettingsStorage settings, VaultManager vault, Runnable changed)
             throws SQLException, IOException, GeneralSecurityException {
-        if (nodeId == null || !nodeId.matches("[0-9a-f]{64}"))
+        if (nodeId == null || !NodeIdentity.isCanonicalId(nodeId))
             throw new IllegalArgumentException("Invalid node ID");
         this.nodeId = nodeId;
         this.settings = Objects.requireNonNull(settings);

@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.offline;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.protocol.payload.storage.StorageCapacityPayload;
 
@@ -19,7 +20,7 @@ public final class FileShardPlanner {
 
     public record Candidate(String relayId, StorageCapacityPayload capacity) {
         public Candidate {
-            if (relayId == null || !relayId.matches("[0-9a-f]{64}"))
+            if (relayId == null || !NodeIdentity.isCanonicalId(relayId))
                 throw new IllegalArgumentException("Invalid relay ID");
             Objects.requireNonNull(capacity);
         }

@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.messaging;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
@@ -21,7 +22,7 @@ public final class HistorySearch {
     private final HistoryEncryptionService crypto;
 
     public HistorySearch(String localId, MessageStorage storage, HistoryEncryptionService crypto) {
-        if (localId == null || !localId.matches("[0-9a-f]{64}"))
+        if (localId == null || !NodeIdentity.isCanonicalId(localId))
             throw new IllegalArgumentException("Invalid local node ID");
         this.localId = localId;
         this.storage = Objects.requireNonNull(storage);
@@ -30,7 +31,7 @@ public final class HistorySearch {
 
     public HistorySearchPage search(String peerId, String query, int limit, HistorySearchPage.Cursor before)
             throws Exception {
-        if (peerId != null && (!peerId.matches("[0-9a-f]{64}") || peerId.equals(localId)))
+        if (peerId != null && (!NodeIdentity.isCanonicalId(peerId) || peerId.equals(localId)))
             throw new IllegalArgumentException("Invalid search peer");
         if (query == null || query.isBlank() || query.length() > 256 || limit < 1 || limit > MAX_RESULTS)
             throw new IllegalArgumentException("Invalid history search query or limit");

@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.privacy;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 import io.github.q7nm.sencentra.storage.directory.ContactStorage;
 import java.sql.SQLException;
@@ -96,6 +97,6 @@ public final class PrivacyService {
     }
 
     private boolean valid(String peer) {
-        return peer != null && peer.matches("[0-9a-f]{64}") && !localId.equals(peer);
+        return peer != null && NodeIdentity.isCanonicalId(peer) && !localId.equals(peer);
     }
 }

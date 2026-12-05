@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
 import io.github.q7nm.sencentra.gui.widgets.AvatarView;
@@ -110,7 +111,7 @@ final class ContactPreview {
     }
 
     private boolean valid(String value) {
-        return value.matches("[0-9a-f]{64}") && !value.equals(runtime.getNodeId());
+        return NodeIdentity.isCanonicalId(value) && !value.equals(runtime.getNodeId());
     }
 
     private boolean current(long expected, String peer) {

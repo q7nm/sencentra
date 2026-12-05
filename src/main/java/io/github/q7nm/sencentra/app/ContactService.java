@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.peer.Contact;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
 import io.github.q7nm.sencentra.peer.PeerInfo;
@@ -147,7 +148,7 @@ public final class ContactService {
     }
 
     private void validateId(String nodeId) {
-        if (nodeId == null || !nodeId.matches("[0-9a-f]{64}") || nodeId.equals(localNodeId)) {
+        if (nodeId == null || !NodeIdentity.isCanonicalId(nodeId) || nodeId.equals(localNodeId)) {
             throw new IllegalArgumentException("Invalid contact node ID");
         }
     }

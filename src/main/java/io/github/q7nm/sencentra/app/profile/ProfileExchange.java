@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
@@ -53,9 +54,9 @@ public final class ProfileExchange implements AutoCloseable {
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(32), task -> ShutdownWait.newWorker(task, "sencentra-profile-exchange"));
     private volatile boolean closed;
-    private volatile io.github.q7nm.sencentra.app.privacy.PrivacyService privacy;
+    private volatile PrivacyService privacy;
 
-    public void setPrivacy(io.github.q7nm.sencentra.app.privacy.PrivacyService value) {
+    public void setPrivacy(PrivacyService value) {
         privacy = Objects.requireNonNull(value);
         try {
             var saved = storage.load(value::isBlocked);
@@ -300,7 +301,7 @@ public final class ProfileExchange implements AutoCloseable {
     }
 
     private boolean valid(String peer) {
-        return peer != null && peer.matches("[0-9a-f]{64}") && !identity.nodeId().equals(peer);
+        return peer != null && NodeIdentity.isCanonicalId(peer) && !identity.nodeId().equals(peer);
     }
 
     private static boolean validRequest(String id) {

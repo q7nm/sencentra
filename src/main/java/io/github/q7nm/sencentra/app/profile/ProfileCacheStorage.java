@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import java.util.ArrayList;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
@@ -29,7 +31,7 @@ public final class ProfileCacheStorage {
 
     public Map<String, ProfileDetails> load(Predicate<String> blocked) throws SQLException {
         var entries = new LinkedHashMap<String, ProfileDetails>();
-        var invalid = new java.util.ArrayList<String>();
+        var invalid = new ArrayList<String>();
         try (var connection = database.getConnection();
                 var query = connection.prepareStatement("""
                         SELECT setting_key,setting_value FROM (
@@ -140,7 +142,7 @@ public final class ProfileCacheStorage {
     }
 
     private boolean valid(String peer) {
-        return peer != null && peer.matches("[0-9a-f]{64}") && !peer.equals(localId);
+        return peer != null && NodeIdentity.isCanonicalId(peer) && !peer.equals(localId);
     }
 
     private static void wipe(byte[] value) {

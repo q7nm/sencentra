@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.notifications;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
 import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
@@ -127,7 +128,7 @@ public final class NotificationService {
     }
 
     private static boolean validPeer(String peer) {
-        return peer != null && peer.matches("[0-9a-f]{64}");
+        return peer != null && NodeIdentity.isCanonicalId(peer);
     }
 
     private static String encode(NotificationPreferences p) {

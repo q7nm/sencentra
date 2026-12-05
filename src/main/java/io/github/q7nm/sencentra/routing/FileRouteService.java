@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.routing;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.RouteRequirements;
 
 import java.io.IOException;
@@ -32,7 +33,7 @@ public final class FileRouteService {
         if (!requirements.requiresFileRelay()) {
             throw new IllegalArgumentException("File size must be positive");
         }
-        if (destinationId == null || !destinationId.matches("[0-9a-f]{64}")
+        if (destinationId == null || !NodeIdentity.isCanonicalId(destinationId)
                 || requirements.excludedNodes().contains(destinationId)) {
             throw new IllegalArgumentException("Invalid destination");
         }
