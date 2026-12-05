@@ -11,7 +11,7 @@ The canonical desktop integration sources are in `data/`, following the layout u
 | `data/icons/hicolor/scalable/apps/io.github.q7nm.sencentra.svg` | `icons/hicolor/scalable/apps/io.github.q7nm.sencentra.svg` |
 | `data/icons/hicolor/symbolic/apps/io.github.q7nm.sencentra-symbolic.svg` | `icons/hicolor/symbolic/apps/io.github.q7nm.sencentra-symbolic.svg` |
 
-Use `/usr/share` for a normal system installation and `/app/share` inside Flatpak. The desktop entry expects an executable named `sencentra` on PATH (install the launcher as `/usr/bin/sencentra` or `/app/bin/sencentra`, respectively). This change does not install that launcher, register icons on the host or modify the existing portable Linux image. The desktop entry deliberately has no D-Bus activation flag because the current launcher has no D-Bus activation contract.
+Use `/usr/share` for a normal system installation and `/app/share` inside Flatpak. The desktop entry expects an executable named `sencentra` on PATH (install the launcher as `/usr/bin/sencentra` or `/app/bin/sencentra`, respectively). The JAR build does not install that launcher or register icons on the host. The desktop entry deliberately has no D-Bus activation flag because the current launcher has no D-Bus activation contract.
 
 ## Development launch (Maven)
 

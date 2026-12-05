@@ -2,28 +2,39 @@
 
 These are development builds, not signed production releases.
 
-## Download and start
+## Build and run
 
-Open the Desktop packages workflow on GitHub Actions, choose the successful run for the commit you want, and download the artifact for your platform. Extract the outer ZIP first. Each artifact includes BUILD.txt and SHA256SUMS.txt. Linux JAR is uploaded independently before attempting the optional portable image. Installers use increasing numeric package versions; the exact Maven version and commit appear in BUILD.txt.
+Use Python 3.12 or newer, JDK 25 (`JAVA_HOME` pointing to the JDK), Maven and Git on PATH. The script builds the JAR in a fresh temporary Maven output, verifies the embedded dependencies and runs `java -jar ... --help`. It does not need a preceding Maven build, delete `target/` or clear `dist/`. Do not edit the checkout while building.
 
-- Windows x64: run the EXE installer. Java 25, GTK and Libadwaita are included; no MSYS2 installation should be required.
-- macOS Apple Silicon (aarch64) or Intel (x64): open the matching DMG and copy Sencentra to Applications. Java 25, GTK and Libadwaita are included. These builds are ad-hoc signed, not Developer ID signed or notarized. Gatekeeper may block them. Use only a verified trusted package.
-- Linux: run `java -jar Sencentra-...jar` with Java 25 and GTK 4.14+ and Libadwaita 1.5+ installed. Fedora: `sudo dnf install gtk4 libadwaita libnotify`. Ubuntu 24.04+: `sudo apt install libgtk-4-1 libadwaita-1-0 libnotify4`. No Maven required.
-- Linux portable: extract the tar.gz without losing executable permissions and run `./Sencentra/bin/Sencentra`. This includes the Java runtime, GTK and Libadwaita libraries built on Ubuntu 24.04 x64. It still needs compatible glibc, system graphics drivers, fonts, and a working desktop session; older distributions may not work.
+| Target | Build command | Output |
+| --- | --- | --- |
+| Windows x64 | `python scripts/package_desktop.py --platform windows` | EXE |
+| macOS Intel or Apple Silicon | `python3 scripts/package_desktop.py --platform macos` | DMG for the build host architecture |
+| Any OS | `python3 scripts/package_desktop.py --platform jar` | Executable JAR |
 
-The executable JAR defaults to the GUI; `--cli` opens the console. The launcher inherits standard input/output and does not create a persistent desktop log. Windows GUI launched without a console may not expose diagnostic output. Profile directory names use lowercase `sencentra` on all platforms. Sencentra settings are stored in SQLite, not in a separate config directory. The application now uses the new Sencentra profile paths; old SPARK paths are not searched or migrated automatically. Network arguments are unchanged. The renamed build uses new cache directories by default; set SENCENTRA_WINDOWS_CACHE to reuse an existing Podman cache if needed. Keep a backup before updating experimental builds. Do not copy one unlocked identity to multiple machines.
+Omit `--platform` to select the native installer on Windows/macOS and the JAR elsewhere. The JAR has no architecture suffix and is the same distribution format on all supported hosts. Each successful build is published under `dist/` with a SHA-256 sidecar; filenames include the Maven version, Git commit prefix and a dirty marker when applicable. Native packages include build provenance and license notices. CI is disabled; these commands do not depend on GitHub Actions.
 
-## Rebuild locally
+### JAR
 
-Run `mvn clean package -DskipTests` using JDK 25. Native packaging (not the Linux JAR-only build) also needs CairoSVG and Pillow in the Python environment running the packaging script, and native Cairo. Install with `python -m pip install CairoSVG==2.8.2 Pillow==12.3.0` in a virtual environment. On macOS use Homebrew Cairo; on Windows use Cairo in the same MSYS2 UCRT64 prefix as GTK. The scripts generate icons automatically from the canonical SVG; no pre-export step is needed. Install native GTK and Libadwaita for the target platform as shown in the workflow; on Windows set SENCENTRA_GTK_PREFIX to the MSYS2 UCRT64 directory. Run `python scripts/package_desktop.py --platform linux --arch x64` (or windows/macos and the matching architecture). jpackage requires native packaging tools such as WiX on Windows. The script links an explicit Java runtime module set before jpackage, without --bind-services (Temurin JEP 493 does not permit linking jdk.jlink from a runtime image without JMODs). It preserves the native Java launchers required by DistributionLauncher and runs startup smoke checks before producing an installer. A successful build does not replace clean-machine interactive testing.
+The JAR build does not require GTK, CairoSVG, Pillow, Wine, WiX, Homebrew or a graphical session. Run it with `java -jar dist/<filename>.jar` (GUI) or append `--cli` (console). Java 25 is required; GUI execution requires GTK 4.14+ and Libadwaita 1.5+ on the host, plus platform notification support. For Fedora: `sudo dnf install gtk4 libadwaita libnotify`. For Ubuntu 24.04+: `sudo apt install libgtk-4-1 libadwaita-1-0 libnotify4`. Maven is not needed to run it. Other OS/architecture combinations still require compatible JVM/native libraries; the JAR format alone does not establish support. No Linux portable archive or installer is generated.
 
+### Native installers
+
+Build on the target OS and architecture (Windows x64; macOS Intel or Apple Silicon separately). Install CairoSVG and Pillow in a Python virtual environment with `python -m pip install CairoSVG==2.8.2 Pillow==12.3.0`. Native Cairo is also required for icon rendering. The script exports icons from the canonical SVG and bundles Java 25 and native GTK/Libadwaita. The target user does not need Java, Maven or a separate GTK installation.
+
+- Windows: use an up-to-date MSYS2 UCRT64 prefix with GTK4, Libadwaita, Cairo, Adwaita icon theme and shared MIME information. Set `SENCENTRA_GTK_PREFIX` to that prefix (for example `$env:SENCENTRA_GTK_PREFIX = 'C:\msys64\ucrt64'` in PowerShell). Install WiX for `jpackage` and make it available on PATH. Run the EXE installer on Windows 10/11 x64.
+- macOS: install Homebrew packages with `brew install gtk4 libadwaita cairo adwaita-icon-theme shared-mime-info`. Install the command-line tools (`xcode-select --install` if needed). The script uses `otool`, `install_name_tool`, `codesign` and `jpackage`; run in a graphical macOS session for the startup check. Open the DMG and copy Sencentra to Applications. The app is ad-hoc signed, not Developer ID signed or notarized. Gatekeeper may block it; use only verified trusted builds.
+
+Native packaging keeps the explicit `jlink` runtime module set and native Java launchers required by DistributionLauncher. It checks startup before creating the installer (including the GTK button smoke test on macOS). The existing numeric installer-version convention is retained: `GITHUB_RUN_NUMBER` defaults to 1 (package version 1.0.1); this is not a production upgrade policy. Confirm installation, launch, update and removal on real target machines; successful packaging alone is not cross-platform validation. The Windows native jpackage and Linux cross-build NSIS installers are different installer families and are not interchangeable upgrade paths.
+
+The executable JAR defaults to the GUI. The launcher inherits standard input/output and does not create a persistent desktop log. Windows GUI launched without a console may not expose diagnostic output. Profile directories use lowercase `sencentra`; application settings are stored in SQLite. Keep a backup before updating experimental builds. Do not copy one unlocked identity to multiple machines.
 
 ## Build a Windows x64 installer on Linux (without CI)
 
-The recommended Linux x86_64 route is rootless Podman. On Fedora install Podman and its alternative rootless networking helper (if not already installed):
+The recommended Linux x86_64 route is rootless Podman. On Fedora install Podman and its rootless networking helper (if not already installed):
 
 ```bash
-sudo dnf install podman slirp4netns
+sudo dnf install podman passt
 bash scripts/package_windows_podman.sh
 ```
 
@@ -31,7 +42,7 @@ The wrapper builds a reusable Ubuntu-based image from `packaging/windows/Contain
 
 If APT fails with `open (75: Value too large for defined data type)`, the Containerfile uses fresh download directories and the APT root download user only during the rootless image build, with repository signature verification intact. The wrapper explicitly selects a private build user namespace. No host configuration or runtime privileges are changed. If the error persists, inspect `podman info --debug` and `podman unshare cat /proc/self/uid_map /proc/self/gid_map` to diagnose storage and ID mapping. Do not reset Podman storage or disable signature verification as a workaround.
 
-The wrapper explicitly uses `--network=slirp4netns` for both image build and container run to avoid repeated Fedora SELinux denials from `pasta.avx2` (pasta_t attempting to read container_t). This is a per-build workaround, not a change to the host's default networking or SELinux policy. Stop any previous running build before retrying. Keep SELinux enforcing; do not generate a broad allow rule or use host networking to silence the alerts. If needed, update Podman, passt and SELinux policy packages through Fedora's normal package updates.
+The wrapper uses `--network=pasta` for image build and container run. Keep SELinux enforcing; do not generate a broad allow rule or use host networking to silence alerts. If networking is blocked, inspect Podman and SELinux diagnostics and update Podman, passt and policy packages through Fedora's normal package updates.
 
 For users who already have the tools installed, the direct `python3 scripts/package_windows_linux.py` route remains available (requires CairoSVG, Pillow, native Cairo and MinGW windres on Linux). Both routes build the JAR, download Windows x64 Temurin 25 JRE and UCRT64 GTK, generate resources with Wine, compile the launcher, run the package smoke check and produce the NSIS installer. The target Windows 10/11 x64 machine needs no Java, MSYS2, Wine or Maven.
 
@@ -54,4 +65,4 @@ Before public distribution, review all third-party license/source obligations an
 
 ## Future Linux desktop integration
 
-The application ID is `io.github.q7nm.sencentra`. Upstream AppStream metadata, desktop entry and icon resources are documented in [linux/README.md](linux/README.md) and [icons/README.md](icons/README.md). These files are not yet installed by the portable package.
+The application ID is `io.github.q7nm.sencentra`. Upstream AppStream metadata, desktop entry and icon resources are documented in [linux/README.md](linux/README.md) and [icons/README.md](icons/README.md). These files are not installed by the JAR build.
