@@ -19,6 +19,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     *slash = L'\0';
     int n = _snwprintf(java, 32768, L"%ls\\runtime\\bin\\javaw.exe", root);
     if (n < 0 || n >= 32768) return error(L"Installation path is too long.");
+    n = _snwprintf(command, 32768, L"%ls\\gtk\\loaders.cache", root);
+    if (n < 0 || n >= 32768) return error(L"Installation path is too long.");
+    if (GetFileAttributesW(command) == INVALID_FILE_ATTRIBUTES ||
+        !SetEnvironmentVariableW(L"GDK_PIXBUF_MODULE_FILE", command))
+        return error(L"GTK loader cache is missing. Reinstall Sencentra.");
     n = _snwprintf(command, 32768,
         L"\"%ls\" \"-Dsencentra.bundle.root=%ls\" -jar \"%ls\\Sencentra.jar\" %ls",
         java, root, root, args ? args : L"");

@@ -17,19 +17,19 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 
 
-def run(*args, capture=False, env=None, timeout=600):
+def run(*args, capture=False, env=None, cwd=ROOT, timeout=600):
     args = [str(x) for x in args]
     print("+", subprocess.list2cmdline(args), flush=True)
-    return subprocess.run(args, cwd=ROOT, check=True, env=env, timeout=timeout,
+    return subprocess.run(args, cwd=cwd, check=True, env=env, timeout=timeout,
                           text=True, stdout=subprocess.PIPE if capture else None).stdout
 
 
-def export_package_icons(output, platform):
+def export_package_icons(output, platform, gtk_prefix=None):
     """Render from canonical SVG in this build's private staging directory."""
     env = dict(os.environ)
     if sys.platform == "win32":
         # CairoSVG uses cairocffi; Windows Python needs an explicit DLL search directory.
-        prefix = Path(env["SENCENTRA_GTK_PREFIX"]).resolve()
+        prefix = Path(gtk_prefix).resolve()
         directory = str(prefix / "bin")
         previous = env.get("CAIROCFFI_DLL_DIRECTORIES")
         env["CAIROCFFI_DLL_DIRECTORIES"] = directory + (os.pathsep + previous if previous else "")
@@ -39,7 +39,7 @@ def export_package_icons(output, platform):
         cairo = Path(run("brew", "--prefix", "cairo", capture=True).strip()) / "lib"
         previous = env.get("DYLD_FALLBACK_LIBRARY_PATH")
         env["DYLD_FALLBACK_LIBRARY_PATH"] = str(cairo) + (os.pathsep + previous if previous else "")
-    run(sys.executable, ROOT / "scripts/export_icons.py", "--output", output, env=env)
+    run(sys.executable, ROOT / "scripts/export_icons.py", "--output", output, "--native", platform, env=env)
     icon = {
         "windows": output / "native/Sencentra.ico",
         "macos": output / "native/Sencentra.icns",
@@ -103,31 +103,6 @@ def cache_template(query, modules, gtk, env=None):
     if template.count("@SENCENTRA_GTK@") != len(modules):
         raise RuntimeError("Incomplete GdkPixbuf cache")
     (gtk / "loaders.cache.in").write_text(template, encoding="utf-8")
-
-
-def windows_gtk(gtk, notice):
-    prefix = Path(os.environ["SENCENTRA_GTK_PREFIX"]).resolve()
-    target = gtk / "bin"
-    target.mkdir(parents=True)
-    for dll in (prefix / "bin").glob("*.dll"):
-        shutil.copy2(dll, target / dll.name)
-    if not (target / "libgtk-4-1.dll").exists():
-        raise RuntimeError("MSYS2 UCRT64 GTK not found")
-    if not (target / "libadwaita-1-0.dll").exists():
-        raise RuntimeError("MSYS2 UCRT64 Libadwaita not found")
-    resources(prefix, gtk)
-    merge(prefix / "etc/fonts", gtk / "etc/fonts")
-    modules = loader_modules(prefix, gtk)
-    env = dict(os.environ, PATH=str(prefix / "bin") + os.pathsep + os.environ["PATH"])
-    cache_template(prefix / "bin" / "gdk-pixbuf-query-loaders.exe", modules, gtk, env)
-    compiler = prefix / "bin" / "glib-compile-schemas.exe"
-    if (gtk / "share/glib-2.0/schemas").is_dir():
-        run(compiler, gtk / "share/glib-2.0/schemas", env=env)
-    merge(prefix / "share/licenses", notice / "msys2")
-    # Keep package versions and corresponding upstream source repository.
-    pacman = prefix.parent / "usr/bin/pacman.exe"
-    if pacman.exists():
-        (notice / "msys2-packages.txt").write_text(run(pacman, "-Q", capture=True), encoding="utf-8")
 
 
 def brew_prefix(formula):
@@ -231,11 +206,7 @@ def clean_env(platform):
                 "GDK_PIXBUF_MODULE_FILE", "GDK_PIXBUF_MODULEDIR", "GSETTINGS_SCHEMA_DIR",
                 "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"):
         env.pop(key, None)
-    if platform == "windows":
-        # No MSYS2 directories available to the installed launcher.
-        system = Path(env.get("SystemRoot", "C:/Windows"))
-        env["PATH"] = os.pathsep.join(map(str, (system / "System32", system)))
-    elif platform == "macos":
+    if platform == "macos":
         env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
     return env
 
@@ -312,19 +283,22 @@ def parse_args(argv=None):
     target = "jar" if args.jar_only or args.platform == "linux" else args.platform or actual
     if target == "jar":
         return target, None
-    if target != actual:
-        parser.error("Build native packages on the target OS; for Windows on Linux use package_windows_podman.sh")
+    if target != actual and not (target == "windows" and sys.platform == "linux"):
+        parser.error("Build macOS DMG on macOS and Windows EXE on Windows or Linux")
     machine = platform.machine().lower()
     arch = {"x86_64": "x64", "amd64": "x64", "arm64": "aarch64", "aarch64": "aarch64"}.get(machine)
     if arch is None or (args.arch and args.arch != arch):
         parser.error("Unsupported or mismatched host architecture: " + machine)
     if target == "windows" and arch != "x64":
-        parser.error("Windows packaging requires x64 and an MSYS2 UCRT64 prefix")
+        parser.error("Windows packaging requires x64")
     return target, arch
 
 
 def main(argv=None):
     target, arch = parse_args(argv)
+    if target == "windows":
+        from package_windows import main as windows_main
+        return windows_main([])
     sha = run("git", "rev-parse", "HEAD", capture=True).strip()
     dirty = bool(run("git", "status", "--porcelain", capture=True).strip())
     with tempfile.TemporaryDirectory(prefix="sencentra-package-") as directory:
@@ -335,10 +309,10 @@ def main(argv=None):
         if target == "jar":
             publish(source, DIST / (name + ".jar"))
         else:
-            package_native(work, source, target, arch, version, sha, dirty, name)
+            package_macos(work, source, arch, version, sha, dirty, name)
 
 
-def package_native(work, source, target, arch, version, sha, dirty, name):
+def package_macos(work, source, arch, version, sha, dirty, name):
     input_dir = work / "input"
     gtk = input_dir / "gtk"
     notice = input_dir / "notices"
@@ -349,16 +323,11 @@ def package_native(work, source, target, arch, version, sha, dirty, name):
     number = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
     package_version = f"1.{number // 65536}.{number % 65536}"
     (notice / "BUILD.txt").write_text(f"Sencentra {version}\nCommit: {sha}\nDirty: {dirty}\n"
-        f"Platform: {target}/{arch}\nPackage version: {package_version}\n"
+        f"Platform: macos/{arch}\nPackage version: {package_version}\n"
         f"Source: https://github.com/q7nm/sencentra/tree/{sha}\n", encoding="utf-8")
-    if target == "windows":
-        windows_gtk(gtk, notice)
-    else:
-        mac_gtk(gtk, notice)
-
-    icon = export_package_icons(work / "icons", target)
-    if target == "macos":
-        shutil.copy2(icon, input_dir / "Sencentra.icns")
+    mac_gtk(gtk, notice)
+    icon = export_package_icons(work / "icons", "macos")
+    shutil.copy2(icon, input_dir / "Sencentra.icns")
     image_root = work / "image"
     image_root.mkdir()
     # Keep explicit runtime modules and native Java launchers for DistributionLauncher.
@@ -372,68 +341,54 @@ def package_native(work, source, target, arch, version, sha, dirty, name):
     runtime = work / "runtime"
     run(java_tool("jlink"), "--add-modules", modules, "--output", runtime,
         "--strip-debug", "--no-header-files", "--no-man-pages")
-    child_java = runtime / "bin" / ("java.exe" if target == "windows" else "java")
+    child_java = runtime / "bin/java"
     if not child_java.is_file():
         raise RuntimeError("Bundled runtime has no Java launcher")
-    if target == "windows" and not (runtime / "bin/javaw.exe").is_file():
-        raise RuntimeError("Bundled runtime has no Windows GUI launcher")
     run(child_java, "--version")
     command = [java_tool("jpackage"), "--type", "app-image", "--name", "Sencentra",
         "--app-version", package_version, "--vendor", "Sencentra",
         "--input", input_dir, "--main-jar", "Sencentra.jar",
         "--main-class", "io.github.q7nm.sencentra.packaging.DistributionLauncher",
         "--dest", image_root, "--runtime-image", runtime,
-        "--icon", icon, "--java-options", "-Dsencentra.bundle.root=$APPDIR"]
-    if target == "macos":
-        command += ["--mac-package-name", "Sencentra", "--mac-package-identifier", "io.github.q7nm.sencentra"]
+        "--icon", icon, "--java-options", "-Dsencentra.bundle.root=$APPDIR",
+        "--mac-package-name", "Sencentra", "--mac-package-identifier", "io.github.q7nm.sencentra"]
     run(*command)
 
-    image = image_root / ("Sencentra.app" if target == "macos" else "Sencentra")
-    if target == "macos":
-        executable = image / "Contents/MacOS/Sencentra"
-        import plistlib
-        with (image / "Contents/Info.plist").open("rb") as stream:
-            icon_name = plistlib.load(stream).get("CFBundleIconFile")
-        if not isinstance(icon_name, str) or Path(icon_name).name != icon_name:
-            raise RuntimeError("Missing or invalid macOS bundle icon")
-        resource = image / "Contents/Resources" / icon_name
-        if not resource.is_file() and not resource.suffix:
-            resource = resource.with_suffix(".icns")
-        if not resource.is_file() or resource.read_bytes() != icon.read_bytes():
-            raise RuntimeError("macOS bundle icon does not match generated ICNS")
-        run("codesign", "--force", "--deep", "--sign", "-", image)
-    else:
-        executable = image / "Sencentra.exe"
+    image = image_root / "Sencentra.app"
+    executable = image / "Contents/MacOS/Sencentra"
+    import plistlib
+    with (image / "Contents/Info.plist").open("rb") as stream:
+        icon_name = plistlib.load(stream).get("CFBundleIconFile")
+    if not isinstance(icon_name, str) or Path(icon_name).name != icon_name:
+        raise RuntimeError("Missing or invalid macOS bundle icon")
+    resource = image / "Contents/Resources" / icon_name
+    if not resource.is_file() and not resource.suffix:
+        resource = resource.with_suffix(".icns")
+    if not resource.is_file() or resource.read_bytes() != icon.read_bytes():
+        raise RuntimeError("macOS bundle icon does not match generated ICNS")
+    run("codesign", "--force", "--deep", "--sign", "-", image)
 
-    env = clean_env(target)
+    env = clean_env("macos")
     marker = work / "native-check.ok"
     env["SENCENTRA_PACKAGE_CHECK_MARKER"] = str(marker)
     run(executable, "--package-check", env=env, timeout=120)
     if not marker.is_file():
         raise RuntimeError("Native package smoke check did not complete")
-    if target == "macos":
-        marker.unlink()
-        run(executable, "--package-gui-check", env=env, timeout=90)
-        if not marker.is_file():
-            raise RuntimeError("Native GTK button smoke check did not complete")
-    kind = "exe" if target == "windows" else "dmg"
+    marker.unlink()
+    run(executable, "--package-gui-check", env=env, timeout=90)
+    if not marker.is_file():
+        raise RuntimeError("Native GTK button smoke check did not complete")
     installer = work / "installer"
     installer.mkdir()
-    command = [java_tool("jpackage"), "--type", kind, "--name", "Sencentra",
-               "--app-image", image, "--dest", installer]
-    if target == "windows":
-        command += ["--win-per-user-install", "--win-menu", "--win-shortcut",
-                    "--win-upgrade-uuid", "9ea812d3-83eb-4bc8-94db-c1f099fa94b6"]
-    else:
-        resources = work / "installer-resources"
-        resources.mkdir()
-        shutil.copy2(icon, resources / "Sencentra-volume.icns")
-        command += ["--resource-dir", resources]
-    run(*command)
-    outputs = list(installer.glob("*." + kind))
+    resources = work / "installer-resources"
+    resources.mkdir()
+    shutil.copy2(icon, resources / "Sencentra-volume.icns")
+    run(java_tool("jpackage"), "--type", "dmg", "--name", "Sencentra",
+        "--app-image", image, "--dest", installer, "--resource-dir", resources)
+    outputs = list(installer.glob("*.dmg"))
     if len(outputs) != 1:
-        raise RuntimeError("Expected one installer")
-    publish(outputs[0], DIST / f"{name}-{target}-{arch}.{kind}")
+        raise RuntimeError("Expected one DMG")
+    publish(outputs[0], DIST / f"{name}-macos-{arch}.dmg")
 
 
 if __name__ == "__main__":

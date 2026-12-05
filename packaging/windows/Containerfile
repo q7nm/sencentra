@@ -15,10 +15,10 @@ RUN set -eu; \
         -o Acquire::Retries=3 "$@"; }; \
     apt_build update; \
     DEBIAN_FRONTEND=noninteractive apt_build install -y --no-install-recommends \
-        python3 python3-cairosvg python3-pil git ca-certificates libarchive-tools wine wine64 \
-        gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 nsis xvfb xauth gpgv fonts-dejavu-core; \
+        python3 python3-cairosvg python3-pil git ca-certificates libarchive-tools \
+        gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 nsis gpgv; \
     rm -rf "$apt_dir" /var/lib/apt/lists/*
 
 WORKDIR /workspace
 ENV HOME=/cache MAVEN_CONFIG=/cache/m2 MAVEN_OPTS="-Duser.home=/cache -Dmaven.repo.local=/cache/m2/repository" LANG=C.UTF-8
-ENTRYPOINT ["xvfb-run", "-a", "python3", "/workspace/scripts/package_windows_linux.py", "--cache", "/cache/downloads"]
+ENTRYPOINT ["python3", "/workspace/scripts/package_windows.py", "--cache", "/cache/downloads"]

@@ -22,11 +22,28 @@ def render(svg, size):
         return image.convert("RGBA")
 
 
+def export_native(color, output, target=None):
+    native = output / "native"
+    native.mkdir(parents=True, exist_ok=True)
+    if target in (None, "windows"):
+        ico_sizes = [(n, n) for n in (16, 24, 32, 48, 64, 128, 256)]
+        ico_frames = [render(color, n) for n, _ in ico_sizes]
+        ico_frames[-1].save(native / "Sencentra.ico", sizes=ico_sizes, append_images=ico_frames[:-1],
+                            bitmap_format="bmp")
+    if target in (None, "macos"):
+        render(color, 1024).save(native / "Sencentra.icns")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Export Sencentra desktop and tray icons")
     parser.add_argument("--output", type=Path, default=ROOT / "target/icons")
-    output = parser.parse_args().output
+    parser.add_argument("--native", choices=("windows", "macos"), help="Export only the installer icon")
+    args = parser.parse_args()
+    output = args.output
     color = COLOR.read_bytes()
+    if args.native:
+        export_native(color, output, args.native)
+        return
     symbolic = SYMBOLIC.read_bytes()
     hicolor = output / "hicolor"
     for source in (COLOR, SYMBOLIC):
@@ -37,13 +54,7 @@ def main():
         destination = hicolor / f"{size}x{size}/apps" / f"{APP_ID}.png"
         destination.parent.mkdir(parents=True, exist_ok=True)
         render(color, size).save(destination)
-    native = output / "native"
-    native.mkdir(parents=True, exist_ok=True)
-    ico_sizes = [(n, n) for n in (16, 24, 32, 48, 64, 128, 256)]
-    ico_frames = [render(color, n) for n, _ in ico_sizes]
-    ico_frames[-1].save(native / "Sencentra.ico", sizes=ico_sizes, append_images=ico_frames[:-1],
-                        bitmap_format="bmp")
-    render(color, 1024).save(native / "Sencentra.icns")
+    export_native(color, output)
     for name, fill in (("dark", b"#2e3436"), ("light", b"#ffffff")):
         tray = output / "tray" / name
         tray.mkdir(parents=True, exist_ok=True)

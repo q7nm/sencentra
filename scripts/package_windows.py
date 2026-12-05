@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a self-contained Windows x64 NSIS installer from Linux."""
+"""Build the same Windows x64 installer on Windows or Linux."""
 import argparse
 import hashlib
 import http.client
@@ -10,7 +10,7 @@ import platform
 import re
 import shutil
 import ssl
-import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from package_desktop import ROOT, export_package_icons, verify_jar
+from package_desktop import ROOT, DIST, build_jar, export_package_icons, merge, publish, resources, run
 
 REPO = "https://repo.msys2.org/mingw/ucrt64/"
 # Official MSYS2 mirrorlist.mingw entries. Prefer the last working mirror.
@@ -34,13 +34,6 @@ ROOT_PACKAGES = [PREFIX + name for name in ("gtk4", "libadwaita", "adwaita-icon-
                                              "shared-mime-info", "gdk-pixbuf2", "librsvg")]
 TEMURIN = ("https://api.adoptium.net/v3/assets/latest/25/hotspot"
            "?architecture=x64&image_type=jre&os=windows&vendor=eclipse")
-
-
-def run(*args, env=None, capture=False, cwd=ROOT, timeout=1800):
-    args = [str(x) for x in args]
-    print("+", subprocess.list2cmdline(args), flush=True)
-    return subprocess.run(args, cwd=cwd, env=env, check=True, timeout=timeout,
-                          text=True, stdout=subprocess.PIPE if capture else None).stdout
 
 
 def sha256(path):
@@ -166,11 +159,11 @@ def resolve_packages(db, roots):
     return order
 
 
-def unpack_windows_gtk(work, cache, keyring):
+def unpack_windows_gtk(work, cache, keyring, tar):
     index = fetch(REPO + "ucrt64.db", cache / "ucrt64.db")
     db = work / "msys-db"
     db.mkdir()
-    run("bsdtar", "-xf", index, "-C", db)
+    run(tar, "-xf", index, "-C", db)
     packages = resolve_packages(db, ROOT_PACKAGES)
     prefix = work / "msys" / "ucrt64"
     prefix.mkdir(parents=True)
@@ -187,7 +180,7 @@ def unpack_windows_gtk(work, cache, keyring):
             run("gpgv", "--keyring", keyring, sig, archive)
         with tempfile.TemporaryDirectory(dir=work) as temporary:
             stage = Path(temporary)
-            run("bsdtar", "-xf", archive, "-C", stage)
+            run(tar, "-xf", archive, "-C", stage)
             if (stage / "ucrt64").is_dir():
                 shutil.copytree(stage / "ucrt64", prefix, dirs_exist_ok=True, symlinks=True)
             elif any(path.name not in (".PKGINFO", ".BUILDINFO", ".MTREE", ".INSTALL", "usr")
@@ -225,143 +218,100 @@ def install_java(work, cache, supplied):
     return candidates[0], f"{name} {package['checksum']} {package['link']}\n"
 
 
-def merge(source, target):
-    if source.is_dir():
-        shutil.copytree(source, target, dirs_exist_ok=True, ignore_dangling_symlinks=True)
-
-
-def winpath(path, env):
-    value = run("winepath", "-w", Path(path).resolve(), env=env, capture=True).strip()
-    if not value:
-        raise RuntimeError("winepath returned an empty path")
-    return value
-
-
-def wine_run(exe, args, env, capture=False, timeout=180):
-    if not exe.is_file():
-        raise RuntimeError("Missing Windows tool: " + str(exe))
-    return run("wine", exe, *args, env=env, capture=capture, timeout=timeout)
-
-
-def prepare_gtk(prefix, gtk, notices, env):
+def prepare_gtk(prefix, gtk, notices):
     target = gtk / "bin"
     target.mkdir(parents=True)
     for dll in (prefix / "bin").glob("*.dll"):
+        verify_pe64(dll)
         shutil.copy2(dll, target / dll.name)
-    if not (target / "libgtk-4-1.dll").is_file():
-        raise RuntimeError("Missing Windows GTK4 DLL")
-    if not (target / "libadwaita-1-0.dll").is_file():
-        raise RuntimeError("Missing Windows Libadwaita DLL")
-    for name in ("glib-2.0/schemas", "icons/Adwaita", "icons/hicolor", "mime", "gtk-4.0", "themes"):
-        merge(prefix / "share" / name, gtk / "share" / name)
+    for name in ("libgtk-4-1.dll", "libadwaita-1-0.dll"):
+        if not (target / name).is_file():
+            raise RuntimeError("Missing Windows library: " + name)
+    resources(prefix, gtk)
     merge(prefix / "etc/fonts", gtk / "etc/fonts")
     merge(prefix / "lib/girepository-1.0", gtk / "lib/girepository-1.0")
     merge(prefix / "share/licenses", notices / "msys2")
-    modules = []
-    for source in sorted((prefix / "lib").glob("gdk-pixbuf-2.0/*/loaders/*.dll")):
-        dest = gtk / source.relative_to(prefix)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, dest)
-        modules.append(dest)
-    tools_env = dict(env, WINEPATH=winpath(target, env))
-    schemas = gtk / "share/glib-2.0/schemas"
-    if schemas.is_dir():
-        wine_run(prefix / "bin/glib-compile-schemas.exe", [winpath(schemas, env)], tools_env)
-        if not (schemas / "gschemas.compiled").is_file():
-            raise RuntimeError("Missing compiled GSettings schemas")
-    mime = gtk / "share/mime"
-    if mime.is_dir():
-        wine_run(prefix / "bin/update-mime-database.exe", [winpath(mime, env)], tools_env)
-    if modules:
-        output = wine_run(prefix / "bin/gdk-pixbuf-query-loaders.exe",
-                          [winpath(module, env) for module in modules], tools_env, capture=True)
-        by_name = {module.name.lower(): module.relative_to(gtk).as_posix() for module in modules}
-        lines = []
-        for line in output.splitlines():
-            if line.startswith('"') and line.endswith('"'):
-                path = line[1:-1].replace("\\\\", "/").replace("\\", "/")
-                name = path.rsplit("/", 1)[-1].lower()
-                if name in by_name:
-                    line = '"@SENCENTRA_GTK@/' + by_name[name] + '"'
-            if not line.startswith("#"):
-                lines.append(line)
-        template = "\n".join(lines) + "\n"
-        if template.count("@SENCENTRA_GTK@") != len(modules):
-            raise RuntimeError("Incomplete Windows GdkPixbuf loader cache")
-        (gtk / "loaders.cache.in").write_text(template, encoding="utf-8")
+    loaders = Path("lib/gdk-pixbuf-2.0/2.10.0/loaders")
+    modules = sorted((prefix / loaders).glob("*.dll"))
+    if not any("svg" in module.name.lower() for module in modules):
+        raise RuntimeError("Missing Windows SVG pixbuf loader")
+    (gtk / loaders).mkdir(parents=True)
+    for module in modules:
+        verify_pe64(module)
+        shutil.copy2(module, gtk / loaders / module.name)
+    for relative in ("share/glib-2.0/schemas/gschemas.compiled", "share/mime/mime.cache"):
+        path = gtk / relative
+        if not path.parent.is_dir():
+            raise RuntimeError("Missing GTK resources: " + str(path.parent))
+        path.unlink(missing_ok=True)
+    for tool in ("glib-compile-schemas.exe", "update-mime-database.exe", "gdk-pixbuf-query-loaders.exe"):
+        source = prefix / "bin" / tool
+        verify_pe64(source)
+        shutil.copy2(source, target / tool)
+
+
+def verify_pe64(executable):
+    with executable.open("rb") as stream:
+        if stream.read(2) != b"MZ":
+            raise RuntimeError("Not a Windows executable: " + str(executable))
+        stream.seek(0x3c)
+        offset = int.from_bytes(stream.read(4), "little")
+        stream.seek(offset)
+        if stream.read(4) != b"PE\x00\x00" or stream.read(2) != b"\x64\x86":
+            raise RuntimeError("Not a Windows x64 executable: " + str(executable))
 
 
 def verify_runtime(home):
     release = (home / "release").read_text(encoding="utf-8")
     if not re.search(r'^JAVA_VERSION="25(?:[.+"]|$)', release, re.M):
         raise RuntimeError("Bundled runtime must be Java 25")
-    if not (home / "bin/java.exe").is_file() or not (home / "bin/javaw.exe").is_file():
-        raise RuntimeError("Bundled Windows runtime has no launchers")
-    for executable in (home / "bin/java.exe", home / "bin/javaw.exe"):
-        with executable.open("rb") as stream:
-            if stream.read(2) != b"MZ":
-                raise RuntimeError("Not a Windows executable: " + str(executable))
-            stream.seek(0x3c)
-            offset = int.from_bytes(stream.read(4), "little")
-            stream.seek(offset)
-            if stream.read(4) != b"PE\x00\x00" or stream.read(2) != b"\x64\x86":
-                raise RuntimeError("Not a Windows x64 executable: " + str(executable))
+    for name in ("java.exe", "javaw.exe"):
+        verify_pe64(home / "bin" / name)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/sencentra-windows-cross")
-    parser.add_argument("--gtk-prefix", type=Path, help="Reuse an already extracted MSYS2 UCRT64 prefix")
-    parser.add_argument("--java-home", type=Path, help="Reuse an extracted Windows x64 Java 25 runtime")
+    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/sencentra-windows")
+    parser.add_argument("--gtk-prefix", type=Path, help="Reuse a verified MSYS2 UCRT64 prefix")
+    parser.add_argument("--java-home", type=Path, help="Reuse a verified Windows x64 Java 25 runtime")
     parser.add_argument("--msys2-keyring", type=Path, help="Trusted MSYS2 GPG keyring for package signatures")
-    parser.add_argument("--skip-wine-smoke", action="store_true",
-                        help="Skip runtime smoke only (still generate GTK caches under Wine)")
-    args = parser.parse_args()
-    if platform.system() != "Linux" or platform.machine().lower() not in ("x86_64", "amd64"):
-        parser.error("Linux x86_64 required")
-    if os.geteuid() == 0:
+    args = parser.parse_args(argv)
+    if platform.system() not in ("Windows", "Linux") or platform.machine().lower() not in ("x86_64", "amd64"):
+        parser.error("Windows or Linux x64 required")
+    native = sys.platform == "win32"
+    if not native and os.geteuid() == 0:
         parser.error("Run as a regular user, not root")
-    required = ["mvn", "git", "wine", "winepath", "x86_64-w64-mingw32-gcc",
-                "x86_64-w64-mingw32-windres"]
-    if not args.gtk_prefix:
-        required.append("bsdtar")
-    if args.msys2_keyring:
-        required.append("gpgv")
+    if native and not args.gtk_prefix and os.environ.get("SENCENTRA_GTK_PREFIX"):
+        args.gtk_prefix = Path(os.environ["SENCENTRA_GTK_PREFIX"])
     if args.gtk_prefix and args.msys2_keyring:
         parser.error("--msys2-keyring applies only to downloaded packages")
-    makensis = next((name for name in ("makensis", "x86_64-w64-mingw32-makensis")
-                     if shutil.which(name)), None)
-    if not makensis:
-        required.append("makensis")
+    compiler_prefix = "" if native else "x86_64-w64-mingw32-"
+    gcc, windres = (compiler_prefix + name for name in ("gcc", "windres"))
+    required = ["git", gcc, windres, "makensis"]
+    tar = shutil.which("bsdtar") or (shutil.which("tar.exe") if native else None)
+    if not args.gtk_prefix and not tar:
+        parser.error("Install bsdtar (or provide --gtk-prefix)")
+    if args.msys2_keyring:
+        required.append("gpgv")
     missing = [name for name in required if not shutil.which(name)]
     if missing:
         parser.error("Missing tools: " + ", ".join(missing))
+    if "x86_64-w64-mingw32" not in run(gcc, "-dumpmachine", capture=True):
+        parser.error("An x64 MinGW compiler is required")
     cache = args.cache.expanduser().resolve()
-    cache.mkdir(parents=True, exist_ok=True)
     if cache.is_relative_to(ROOT / "target"):
-        parser.error("Cache must be outside target/ (Maven clean deletes target)")
+        parser.error("Cache must be outside target/")
+    cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sencentra-windows-build-", dir=cache) as directory:
-        build_windows(args, cache, makensis, Path(directory))
+        build_windows(args, cache, Path(directory), gcc, windres, tar)
 
 
-def build_windows(args, cache, makensis, work):
-    # Render on the Linux build host, not with the Windows DLLs under Wine.
-    icon = export_package_icons(work / "icons", "windows")
-    resource = icon.parent / "sencentra-icon.rc"
-    resource.write_text('1 ICON "Sencentra.ico"\n', encoding="ascii")
-    resource_object = icon.parent / "sencentra-icon.o"
-    run("x86_64-w64-mingw32-windres", "-i", resource.name, "-O", "coff",
-        "-o", resource_object.name, cwd=icon.parent)
-    build = work / "maven"
-    run("mvn", "-B", "-Dsencentra.build.directory=" + str(build), "package", "-DskipTests")
-    jars = list(build.glob("sencentra-*.jar"))
-    if len(jars) != 1:
-        raise RuntimeError("Expected one packaged Sencentra JAR")
-    verify_jar(jars[0])
+def build_windows(args, cache, work, gcc, windres, tar):
+    jar = build_jar(work)
     sha = run("git", "rev-parse", "HEAD", capture=True).strip()
-    dirty = bool(run("git", "status", "--porcelain", "--untracked-files=no", capture=True).strip())
-    version = jars[0].stem.removeprefix("sencentra-").split("-")[0]
-    name = f"Sencentra-{version}-{sha[:12]}-windows-x64" + ("-dirty" if dirty else "")
+    dirty = bool(run("git", "status", "--porcelain", capture=True).strip())
+    version = jar.stem.removeprefix("sencentra-")
+    name = f"Sencentra-{version}-{sha[:12]}" + ("-dirty" if dirty else "") + "-windows-x64"
     bundle = work / "bundle"
     notices = bundle / "notices"
     notices.mkdir(parents=True)
@@ -369,50 +319,37 @@ def build_windows(args, cache, makensis, work):
     verify_runtime(runtime)
     shutil.copytree(runtime, bundle / "runtime")
     if args.gtk_prefix:
-        prefix, manifest = args.gtk_prefix.resolve(strict=True), "User-supplied MSYS2 UCRT64 prefix\n"
+        prefix = args.gtk_prefix.resolve(strict=True)
+        manifest = "User-supplied MSYS2 UCRT64 prefix\n"
+        pacman = prefix.parent / "usr/bin/pacman.exe"
+        if sys.platform == "win32" and pacman.is_file():
+            manifest += run(pacman, "-Q", capture=True)
     else:
         keyring = args.msys2_keyring.resolve(strict=True) if args.msys2_keyring else None
-        prefix, manifest = unpack_windows_gtk(work, cache, keyring)
-    env = dict(os.environ, WINEPREFIX=str(cache / "wine"), WINEARCH="win64",
-               WINEDEBUG="-all", WINEDLLOVERRIDES="mscoree,mshtml=")
-    env.pop("WINEPATH", None)
-    prepare_gtk(prefix, bundle / "gtk", notices, env)
-    shutil.copy2(jars[0], bundle / "Sencentra.jar")
+        prefix, manifest = unpack_windows_gtk(work, cache, keyring, tar)
+    prepare_gtk(prefix, bundle / "gtk", notices)
+    shutil.copy2(jar, bundle / "Sencentra.jar")
     shutil.copy2(ROOT / "LICENSE", notices / "Sencentra-LICENSE.txt")
     shutil.copy2(ROOT / "packaging/README.md", notices / "README.md")
     (notices / "msys2-packages.txt").write_text(manifest, encoding="utf-8")
     (notices / "java-runtime.txt").write_text(java_info, encoding="utf-8")
     (notices / "BUILD.txt").write_text(
-        f"Sencentra {version}\nCommit: {sha}\nDirty: {dirty}\nPlatform: windows/x64 (Linux cross-build)\n"
+        f"Sencentra {version}\nCommit: {sha}\nDirty: {dirty}\nPlatform: windows/x64\n"
         f"Source: https://github.com/q7nm/sencentra/tree/{sha}\n", encoding="utf-8")
-    run("x86_64-w64-mingw32-gcc", "-municode", "-mwindows", "-Os", "-s", "-static-libgcc",
-        ROOT / "packaging/windows/launcher.c", resource_object, "-o", bundle / "Sencentra.exe")
-    if not args.skip_wine_smoke:
-        marker = work / "wine-check.ok"
-        smoke_env = dict(env, SENCENTRA_PACKAGE_CHECK_MARKER=winpath(marker, env))
-        for key in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "GTK_PATH",
-                    "GI_TYPELIB_PATH", "GDK_PIXBUF_MODULE_FILE", "GDK_PIXBUF_MODULEDIR",
-                    "GTK_DATA_PREFIX", "GTK_EXE_PREFIX", "GSETTINGS_SCHEMA_DIR"):
-            smoke_env.pop(key, None)
-        wine_run(bundle / "runtime/bin/java.exe",
-                 ["-Dsencentra.bundle.root=" + winpath(bundle, env), "-jar",
-                  winpath(bundle / "Sencentra.jar", env), "--package-check"], smoke_env)
-        if not marker.is_file():
-            raise RuntimeError("Windows runtime smoke check did not complete under Wine")
-    else:
-        print("WARNING: Windows runtime smoke check skipped; test on Windows before distribution.")
-    dist = ROOT / "dist/windows-cross"
-    dist.mkdir(parents=True, exist_ok=True)
-    output = dist / (name + ".exe")
+    icon = export_package_icons(work / "icons", "windows", prefix)
+    resource = icon.parent / "sencentra-icon.rc"
+    resource.write_text('1 ICON "Sencentra.ico"\n', encoding="ascii")
+    resource_object = icon.parent / "sencentra-icon.o"
+    run(windres, "-i", resource.name, "-O", "coff", "-o", resource_object.name, cwd=icon.parent)
+    launcher = bundle / "Sencentra.exe"
+    run(gcc, "-municode", "-mwindows", "-Os", "-s", "-static-libgcc",
+        ROOT / "packaging/windows/launcher.c", resource_object, "-o", launcher)
+    verify_pe64(launcher)
     candidate = work / (name + ".exe")
-    run(makensis, "-V2", "-DBUNDLE=" + str(bundle), "-DOUTPUT=" + str(candidate),
-        "-DAPP_ICON=" + str(icon),
-        ROOT / "packaging/windows/installer.nsi")
-    if not candidate.is_file() or candidate.stat().st_size == 0:
-        raise RuntimeError("Installer not produced")
-    shutil.copy2(candidate, output)
-    (dist / (output.name + ".sha256")).write_text(f"{sha256(output)}  {output.name}\n", encoding="ascii")
-    print("Installer:", output)
+    flag = "/" if sys.platform == "win32" else "-"
+    run("makensis", flag + "V2", flag + "DBUNDLE=" + str(bundle), flag + "DOUTPUT=" + str(candidate),
+        flag + "DAPP_ICON=" + str(icon), ROOT / "packaging/windows/installer.nsi", timeout=1800)
+    publish(candidate, DIST / candidate.name)
 
 
 if __name__ == "__main__":
