@@ -1,11 +1,11 @@
 package io.github.q7nm.sencentra.protocol.payload.messaging;
 
-import java.util.UUID;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 
 public record DataPayload(String messageId, byte[] encryptedPayload, byte[] signature) {
 
     public DataPayload {
-        if (messageId == null || !UUID.fromString(messageId).toString().equals(messageId)) {
+        if (messageId == null || !CanonicalUuid.matchesParsed(messageId)) {
             throw new IllegalArgumentException("Invalid message UUID");
         }
 

@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.storage;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -110,7 +111,7 @@ public final class FileSpool implements AutoCloseable {
     private Operation beginOperation(String... ids) {
         requireExternalOperation();
         for (String id : ids) {
-            if (id == null || !UUID.fromString(id).toString().equals(id))
+            if (id == null || !CanonicalUuid.matchesParsed(id))
                 throw new IllegalArgumentException("Invalid transfer ID");
         }
         var operation = new Operation();
@@ -1177,7 +1178,7 @@ public final class FileSpool implements AutoCloseable {
     }
 
     private Row findRow(Connection connection, String id) throws SQLException {
-        if (id == null || !UUID.fromString(id).toString().equals(id)) {
+        if (id == null || !CanonicalUuid.matchesParsed(id)) {
             throw new IllegalArgumentException("Invalid transfer ID");
         }
         try (var query = connection.prepareStatement("""

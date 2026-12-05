@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.security.offline;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 
 import io.github.q7nm.sencentra.identity.NodeIdentity;
@@ -20,7 +21,6 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Objects;
-import java.util.UUID;
 
 public final class OfflineEncryptionService {
 
@@ -282,7 +282,7 @@ public final class OfflineEncryptionService {
     }
 
     private static void validateMessageId(String messageId) {
-        if (messageId == null || !UUID.fromString(messageId).toString().equals(messageId)) {
+        if (messageId == null || !CanonicalUuid.matchesParsed(messageId)) {
             throw new IllegalArgumentException("Invalid offline message ID");
         }
     }

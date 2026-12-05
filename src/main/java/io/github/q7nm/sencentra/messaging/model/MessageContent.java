@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.messaging.model;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -164,7 +165,7 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     }
 
     private static void validateUuid(String value) {
-        if (value == null || !UUID.fromString(value).toString().equals(value)) {
+        if (value == null || !CanonicalUuid.matchesParsed(value)) {
             throw new IllegalArgumentException("Invalid message UUID");
         }
     }

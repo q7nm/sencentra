@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.security.offline;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 import java.io.ByteArrayOutputStream;
@@ -11,7 +12,6 @@ import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.HexFormat;
-import java.util.UUID;
 
 public record OfflineReceipt(String relayId, String reservationId, String messageId,
         String senderId, String recipientId, byte[] recipientKey, byte[] signature) {
@@ -88,7 +88,7 @@ public record OfflineReceipt(String relayId, String reservationId, String messag
     }
 
     private static void validateUuid(String value) {
-        if (value == null || !UUID.fromString(value).toString().equals(value)) {
+        if (value == null || !CanonicalUuid.matchesParsed(value)) {
             throw new IllegalArgumentException("Invalid receipt UUID");
         }
     }

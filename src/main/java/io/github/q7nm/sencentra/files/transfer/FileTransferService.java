@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.transfer;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -208,7 +209,7 @@ public final class FileTransferService implements AutoCloseable {
 
     public Optional<FileAttachment> attachment(String transferId) throws Exception {
         ensureOpen();
-        if (transferId == null || !UUID.fromString(transferId).toString().equals(transferId))
+        if (transferId == null || !CanonicalUuid.matchesParsed(transferId))
             throw new IllegalArgumentException("Invalid file transfer ID");
         return messaging.findFileAttachment(transferId);
     }

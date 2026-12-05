@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.transit;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -14,7 +15,6 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
@@ -200,7 +200,7 @@ public final class FileTransitGuard {
         long bytes = payload.path("fileBytes").longValue();
         int index = payload.path("index").intValue();
         try {
-            if (id.length() != 36 || !UUID.fromString(id).toString().equals(id)
+            if (id.length() != 36 || !CanonicalUuid.matchesParsed(id)
                     || bytes < 0 || bytes > FileManifest.MAX_FILE_BYTES)
                 return null;
             if (packet.type() == PacketType.FILE_CHUNK) {

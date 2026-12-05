@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
@@ -145,7 +146,7 @@ public final class ProfileExchange implements AutoCloseable {
 
     public void receive(Packet packet) {
         if (closed || !identity.nodeId().equals(packet.destinationId()) || !valid(packet.sourceId())
-                || !validRequest(packet.requestId())
+                || !CanonicalUuid.isValid(packet.requestId())
                 || (packet.type() != PacketType.PROFILE_QUERY && packet.type() != PacketType.PROFILE_RESULT))
             return;
         try {
@@ -302,14 +303,6 @@ public final class ProfileExchange implements AutoCloseable {
 
     private boolean valid(String peer) {
         return peer != null && NodeIdentity.isCanonicalId(peer) && !identity.nodeId().equals(peer);
-    }
-
-    private static boolean validRequest(String id) {
-        try {
-            return id != null && UUID.fromString(id).toString().equals(id);
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
     }
 
     private void fail(String peer, Pending item, Throwable failure) {

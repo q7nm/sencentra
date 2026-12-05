@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.protocol.payload.files;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 
@@ -29,7 +30,7 @@ public final class FileControl implements AutoCloseable {
 
     private FileControl(Type type, String transferId, FileAttachmentMetadata attachment, byte[] key, long revision) {
         this.type = Objects.requireNonNull(type);
-        if (transferId == null || !UUID.fromString(transferId).toString().equals(transferId)) {
+        if (transferId == null || !CanonicalUuid.matchesParsed(transferId)) {
             throw new IllegalArgumentException("Invalid file transfer ID");
         }
         this.transferId = transferId;

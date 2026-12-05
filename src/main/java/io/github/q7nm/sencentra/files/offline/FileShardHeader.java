@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.offline;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 
@@ -232,7 +233,7 @@ public record FileShardHeader(String transferId, String reservationId, String so
     }
 
     private static void validateUuid(String id) {
-        if (id == null || !UUID.fromString(id).toString().equals(id))
+        if (id == null || !CanonicalUuid.matchesParsed(id))
             throw new IllegalArgumentException("Invalid shard UUID");
     }
 

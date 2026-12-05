@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.network.relay;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
@@ -221,7 +222,7 @@ public final class RelayUploadService {
     }
 
     private static void validateUuid(String value) {
-        if (value == null || !UUID.fromString(value).toString().equals(value)) {
+        if (value == null || !CanonicalUuid.matchesParsed(value)) {
             throw new IllegalArgumentException("Invalid relay UUID");
         }
     }

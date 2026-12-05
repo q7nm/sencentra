@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.messaging.typing;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
@@ -134,7 +135,7 @@ public final class TypingService implements AutoCloseable {
             return;
         try {
             String requestId = packet.requestId();
-            if (requestId == null || !UUID.fromString(requestId).toString().equals(requestId))
+            if (requestId == null || !CanonicalUuid.matchesParsed(requestId))
                 return;
             var keys = sessions.findSession(packet.sourceId());
             if (keys.isEmpty())

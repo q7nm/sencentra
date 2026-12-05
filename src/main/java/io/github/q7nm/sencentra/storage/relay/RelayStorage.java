@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.storage.relay;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
@@ -168,7 +169,7 @@ public final class RelayStorage {
 
     public synchronized Optional<Reservation> reserve(String ownerId, String destinationId,
             Kind kind, long bytes, long retentionMillis, String reservationId) throws SQLException, IOException {
-        if (!UUID.fromString(reservationId).toString().equals(reservationId)) {
+        if (!CanonicalUuid.matchesParsed(reservationId)) {
             throw new IllegalArgumentException("Invalid reservation ID");
         }
         validateId(ownerId);
@@ -454,7 +455,7 @@ public final class RelayStorage {
     }
 
     private static void validateReservationId(String id) {
-        if (id == null || !UUID.fromString(id).toString().equals(id)) {
+        if (id == null || !CanonicalUuid.matchesParsed(id)) {
             throw new IllegalArgumentException("Invalid reservation ID");
         }
     }

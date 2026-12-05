@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.model;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 
@@ -38,7 +39,7 @@ public record FileAttachmentMetadata(FileManifest manifest, String caption, Stri
             throw new IllegalArgumentException("Invalid photo attachment");
         caption = caption == null ? "" : caption;
         validateCaption(caption);
-        if (replyToMessageId != null && (!UUID.fromString(replyToMessageId).toString().equals(replyToMessageId)
+        if (replyToMessageId != null && (!CanonicalUuid.matchesParsed(replyToMessageId)
                 || manifest.transferId().equals(replyToMessageId)))
             throw new IllegalArgumentException("Invalid attachment reply");
     }

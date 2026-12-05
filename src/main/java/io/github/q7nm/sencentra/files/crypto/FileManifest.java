@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.crypto;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -26,7 +27,7 @@ public record FileManifest(String transferId, String sourceId, String destinatio
     private static final String EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     public FileManifest {
-        if (transferId == null || !UUID.fromString(transferId).toString().equals(transferId)) {
+        if (transferId == null || !CanonicalUuid.matchesParsed(transferId)) {
             throw new IllegalArgumentException("Invalid file transfer ID");
         }
         validateNodeId(sourceId);

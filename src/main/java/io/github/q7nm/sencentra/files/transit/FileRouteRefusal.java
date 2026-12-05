@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.transit;
 
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
 import tools.jackson.databind.JsonNode;
@@ -19,7 +20,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.UUID;
 
 public final class FileRouteRefusal {
 
@@ -33,7 +33,7 @@ public final class FileRouteRefusal {
     public record Attempt(String requestId, PacketType type, String transferId, long fileBytes,
             int index, List<String> path) {
         public Attempt {
-            if (!uuid(requestId) || !uuid(transferId)
+            if (!CanonicalUuid.isValid(requestId) || !CanonicalUuid.isValid(transferId)
                     || (type != PacketType.FILE_CHUNK && type != PacketType.FILE_FINISH)
                     || fileBytes < 0 || fileBytes > FileManifest.MAX_FILE_BYTES
                     || (type == PacketType.FILE_FINISH ? index != -1
@@ -103,7 +103,7 @@ public final class FileRouteRefusal {
         if (packet.type() != PacketType.FILE_REJECT || node == null || !node.isObject() || node.size() != 8
                 || !node.path("originalType").isString() || node.path("originalType").stringValue().length() > 16
                 || !node.path("reason").isString() || node.path("reason").stringValue().length() > 16
-                || !node.path("transferId").isString() || !uuid(node.path("transferId").stringValue())
+                || !node.path("transferId").isString() || !CanonicalUuid.isValid(node.path("transferId").stringValue())
                 || !node.path("fileBytes").isIntegralNumber() || !node.path("fileBytes").canConvertToLong()
                 || !node.path("index").isIntegralNumber() || !node.path("index").canConvertToInt()
                 || !node.path("originalPath").isArray() || node.path("originalPath").size() > 33
@@ -167,14 +167,6 @@ public final class FileRouteRefusal {
             out.writeUTF(reason.name());
         }
         return buffer.toByteArray();
-    }
-
-    private static boolean uuid(String value) {
-        try {
-            return value != null && value.length() == 36 && UUID.fromString(value).toString().equals(value);
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
     }
 
     private static boolean boundedBytes(JsonNode node, int size) throws Exception {

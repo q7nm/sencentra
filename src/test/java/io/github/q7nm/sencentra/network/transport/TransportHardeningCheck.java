@@ -1,6 +1,13 @@
 package io.github.q7nm.sencentra.network.transport;
 
 import io.github.q7nm.sencentra.config.NetworkPreferences;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
+import io.github.q7nm.sencentra.protocol.payload.files.FileChunkPayload;
+import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
+import java.util.UUID;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.protocol.Packet;
@@ -110,7 +117,51 @@ public final class TransportHardeningCheck {
         }
     }
 
+    private static void checkUuidValidation() {
+        String canonical = "abcdef01-2345-6789-abcd-ef0123456789";
+        for (String valid : List.of(canonical, "00000000-0000-0000-0000-000000000000",
+                "ffffffff-ffff-ffff-ffff-ffffffffffff", UUID.randomUUID().toString())) {
+            check(CanonicalUuid.matchesParsed(valid) && CanonicalUuid.isValid(valid), "Canonical UUID rejected");
+            check(new DataPayload(valid, new byte[] { 1 }, new byte[64]).messageId().equals(valid),
+                    "Canonical message UUID rejected");
+            check(new FileChunkPayload(valid, 1, 0, new byte[1 + FileManifest.CHUNK_OVERHEAD])
+                    .transferId().equals(valid), "Canonical chunk UUID rejected");
+            check(new FileProofPayload(valid, 1, 0, new byte[32]).transferId().equals(valid),
+                    "Canonical proof UUID rejected");
+        }
+        check(!CanonicalUuid.isValid(null), "Absent UUID accepted");
+        rejectIdentity("Invalid message UUID", () -> new DataPayload(null, new byte[] { 1 }, new byte[64]));
+        rejectIdentity("Invalid file chunk", () -> new FileChunkPayload(null, 1, 0,
+                new byte[1 + FileManifest.CHUNK_OVERHEAD]));
+        rejectIdentity("Invalid file proof", () -> new FileProofPayload(null, 1, 0, new byte[32]));
+        for (String invalid : List.of("", "1-1-1-1-1", "ABCDEF01-2345-6789-ABCD-EF0123456789",
+                "abcdef01-2345-6789-abcd-ef012345678g", canonical + " ", " " + canonical,
+                "０bcdef01-2345-6789-abcd-ef0123456789", canonical.replace("-", ""))) {
+            check(!CanonicalUuid.isValid(invalid), "Non-canonical UUID accepted");
+            String parseError = null;
+            try {
+                check(!UUID.fromString(invalid).toString().equals(invalid), "Invalid fixture is canonical");
+            } catch (IllegalArgumentException expected) {
+                parseError = expected.getMessage();
+            }
+            if (parseError == null) {
+                check(!CanonicalUuid.matchesParsed(invalid), "Parsed non-canonical UUID accepted");
+            } else {
+                rejectIdentity(parseError, () -> CanonicalUuid.matchesParsed(invalid));
+            }
+            rejectIdentity(parseError == null ? "Invalid message UUID" : parseError,
+                    () -> new DataPayload(invalid, new byte[] { 1 }, new byte[64]));
+            rejectIdentity(parseError == null ? "Invalid file chunk" : parseError,
+                    () -> new FileChunkPayload(invalid, 1, 0, new byte[1 + FileManifest.CHUNK_OVERHEAD]));
+            rejectIdentity(parseError == null ? "Invalid file proof" : parseError,
+                    () -> new FileProofPayload(invalid, 1, 0, new byte[32]));
+            rejectIdentity("Invalid file attempt", () -> new FileRouteRefusal.Attempt(invalid,
+                    PacketType.FILE_CHUNK, canonical, 1, 0, List.of("a".repeat(64), "b".repeat(64))));
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkUuidValidation();
         checkNodeIdValidation();
         var statistics = new NetworkStatistics();
         var codec = new StreamFrameCodec(statistics);
