@@ -26,6 +26,21 @@ import java.util.stream.Collectors;
 public final class HistorySearchCheck {
     private static final String LOCAL = "a".repeat(64), PEER = "b".repeat(64), OTHER = "c".repeat(64);
 
+    private static void checkWindow(MessageStorage storage, List<MessageStorage.HistoryRow> ordered, int limit,
+            String anchor, String fallback, int newerCount) throws Exception {
+        var ids = ordered.stream().map(row -> row.message().messageId()).toList();
+        int rank = anchor == null ? -1 : ids.indexOf(anchor);
+        boolean anchorFound = anchor == null || rank >= 0;
+        if (rank < 0 && anchor != null && fallback != null)
+            rank = ids.indexOf(fallback);
+        int start = Math.max(0, rank - newerCount);
+        int end = Math.min(start + limit, ids.size());
+        var window = storage.findHistoryWindow(LOCAL, PEER, limit, anchor, fallback, newerCount);
+        check(window.rows().stream().map(row -> row.message().messageId()).toList().equals(ids.subList(start, end))
+                && window.older() == (end < ids.size()) && window.newer() == (start > 0)
+                && window.anchorFound() == anchorFound, "Window differs from ordered history");
+    }
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);
@@ -238,6 +253,16 @@ public final class HistorySearchCheck {
                 check(!missing.anchorFound()
                         && missing.rows().getFirst().message().messageId().equals(stableAnchor),
                         "Foreign anchor rejected; valid fallback retained");
+                var ordered = storage.findHistoryRowsPrefix(LOCAL, PEER, 1000);
+                for (String anchorId : List.of(tied, newest, stableAnchor, transfer, original, other, "missing")) {
+                    for (int size : List.of(1, 10, 100, 499)) {
+                        for (int newerCount : List.of(0, size - 1)) {
+                            checkWindow(storage, ordered, size, anchorId, null, newerCount);
+                            checkWindow(storage, ordered, size, anchorId, stableAnchor, newerCount);
+                        }
+                    }
+                }
+                checkWindow(storage, ordered, 100, null, stableAnchor, 50);
                 var references = storage.findHistoryReferences(LOCAL, PEER,
                         Set.of(original, transfer, other));
                 check(references.size() == 2

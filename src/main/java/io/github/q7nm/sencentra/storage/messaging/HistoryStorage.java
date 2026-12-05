@@ -294,21 +294,57 @@ final class HistoryStorage {
         try (Connection connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                OptionalInt rank = anchor == null ? OptionalInt.empty()
-                        : historyOffset(connection, localId, peerId, anchor);
-                boolean anchorFound = anchor == null || rank.isPresent();
-                if (rank.isEmpty() && anchor != null && fallback != null)
-                    rank = historyOffset(connection, localId, peerId, fallback);
-                int offset = Math.max(0, rank.orElse(0) - newerCount);
-                var rows = readHistory(connection, localId, peerId, limit + 1, offset);
+                Optional<HistoryAnchor> position = anchor == null ? Optional.empty()
+                        : findHistoryAnchor(connection, localId, peerId, anchor);
+                boolean anchorFound = anchor == null || position.isPresent();
+                if (position.isEmpty() && anchor != null && fallback != null)
+                    position = findHistoryAnchor(connection, localId, peerId, fallback);
+                boolean newer = false;
+                List<HistoryRow> rows;
+                if (position.isPresent()) {
+                    HistoryAnchor key = position.orElseThrow();
+                    rows = readHistory(connection, localId, peerId, newerCount + 1, 0, key, true);
+                    newer = rows.size() > newerCount;
+                    if (newer)
+                        rows.removeLast();
+                    Collections.reverse(rows);
+                    rows.addAll(readHistory(connection, localId, peerId, limit + 1 - rows.size(), 0, key, false));
+                } else {
+                    rows = readHistory(connection, localId, peerId, limit + 1, 0);
+                }
                 boolean older = rows.size() > limit;
-                HistorySlice slice = new HistorySlice(rows.subList(0, Math.min(rows.size(), limit)), older, offset > 0,
+                HistorySlice slice = new HistorySlice(rows.subList(0, Math.min(rows.size(), limit)), older, newer,
                         anchorFound);
                 connection.commit();
                 return slice;
             } catch (SQLException | RuntimeException failure) {
                 connection.rollback();
                 throw failure;
+            }
+        }
+    }
+
+    private record HistoryAnchor(long createdAt, long sequence) {
+    }
+
+    private Optional<HistoryAnchor> findHistoryAnchor(Connection connection, String localId, String peerId,
+            String messageId) throws SQLException {
+        String sql = """
+                SELECT created_at,rowid FROM messages WHERE message_id=?
+                    AND (control=0 OR attachment_metadata IS NOT NULL)
+                    AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
+                    AND ((source_id=? AND destination_id=?) OR (source_id=? AND destination_id=?))
+                """;
+        try (var query = connection.prepareStatement(sql)) {
+            query.setString(1, messageId);
+            query.setString(2, localId);
+            query.setString(3, peerId);
+            query.setString(4, peerId);
+            query.setString(5, localId);
+            try (var result = query.executeQuery()) {
+                return result.next()
+                        ? Optional.<HistoryAnchor>of(new HistoryAnchor(result.getLong(1), result.getLong(2)))
+                        : Optional.empty();
             }
         }
     }
@@ -368,20 +404,30 @@ final class HistoryStorage {
 
     private List<HistoryRow> readHistory(Connection connection, String localId, String peerId, int limit, int offset)
             throws SQLException {
+        return readHistory(connection, localId, peerId, limit, offset, null, false);
+    }
+
+    private List<HistoryRow> readHistory(Connection connection, String localId, String peerId, int limit, int offset,
+            HistoryAnchor anchor, boolean newer) throws SQLException {
         var event = SQLiteOperationEvent.start("HistoryStorage.readHistory");
         try {
+            String boundary = anchor == null ? ""
+                    : newer ? "AND (created_at,rowid)>(?,?)"
+                            : "AND (created_at,rowid)<=(?,?)";
+            String direction = newer ? "ASC" : "DESC";
             String sql = """
                     WITH history_page AS (
                         SELECT rowid AS sequence FROM messages
                         WHERE (control=0 OR attachment_metadata IS NOT NULL)
                             AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
                             AND ((source_id=? AND destination_id=?) OR (source_id=? AND destination_id=?))
-                        ORDER BY created_at DESC,rowid DESC LIMIT ? OFFSET ?
+                        %s
+                        ORDER BY created_at %s,rowid %s LIMIT ? OFFSET ?
                     )
                     SELECT %s FROM history_page page CROSS JOIN messages m ON m.rowid=page.sequence
                     %s
-                    ORDER BY m.created_at DESC,m.rowid DESC
-                    """.formatted(HISTORY_COLUMNS, HISTORY_JOINS);
+                    ORDER BY m.created_at %s,m.rowid %s
+                    """.formatted(boundary, direction, direction, HISTORY_COLUMNS, HISTORY_JOINS, direction, direction);
 
             List<HistoryRow> messages = new ArrayList<>();
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -389,8 +435,13 @@ final class HistoryStorage {
                 statement.setString(2, peerId);
                 statement.setString(3, peerId);
                 statement.setString(4, localId);
-                statement.setInt(5, limit);
-                statement.setInt(6, offset);
+                int index = 5;
+                if (anchor != null) {
+                    statement.setLong(index++, anchor.createdAt());
+                    statement.setLong(index++, anchor.sequence());
+                }
+                statement.setInt(index++, limit);
+                statement.setInt(index, offset);
                 try (ResultSet result = statement.executeQuery()) {
                     while (result.next())
                         messages.add(mapHistoryRow(result));
