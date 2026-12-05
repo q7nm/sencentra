@@ -18,10 +18,30 @@ import io.github.q7nm.sencentra.storage.directory.ContactStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
 import java.io.IOException;
-import java.security.*;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.MessageDigest;
 import java.security.spec.X509EncodedKeySpec;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 public final class ProfileExchange implements AutoCloseable {
@@ -253,9 +273,12 @@ public final class ProfileExchange implements AutoCloseable {
     private void send(String peer, String id, PacketType type, byte[] plain, List<String> path) throws Exception {
         if (closed)
             throw new IOException("Profile exchange closed");
-        var keys = sessions.findSession(peer).orElseThrow(() -> new GeneralSecurityException("No profile session"));
         String context = context(type, id);
-        byte[] ciphertext = encryption.encrypt(keys, context, identity.nodeId(), peer, plain);
+        byte[] ciphertext;
+        try (var keys = sessions.findSession(peer)
+                .orElseThrow(() -> new GeneralSecurityException("No profile session"))) {
+            ciphertext = encryption.encrypt(keys, context, identity.nodeId(), peer, plain);
+        }
         byte[] signature = signatures.sign(identity.keyPair().getPrivate(), context, identity.nodeId(), peer,
                 ciphertext);
         var packet = new Packet(type, identity.nodeId(), peer, id, 0, List.of(), 0,
@@ -267,18 +290,20 @@ public final class ProfileExchange implements AutoCloseable {
     }
 
     private byte[] open(Packet packet) throws Exception {
-        var keys = sessions.findSession(packet.sourceId())
-                .orElseThrow(() -> new GeneralSecurityException("No profile session"));
-        var payload = JsonDecoding.tree(mapper, packet.payload(), ProfilePayload.class);
-        byte[] encoded = peers.findPeerById(packet.sourceId()).orElseThrow().publicKey();
-        if (!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded)).equals(packet.sourceId()))
-            throw new GeneralSecurityException("Invalid profile identity");
-        var key = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(encoded));
-        String context = context(packet.type(), packet.requestId());
-        byte[] ciphertext = payload.ciphertext();
-        if (!signatures.verify(key, context, packet.sourceId(), identity.nodeId(), ciphertext, payload.signature()))
-            throw new GeneralSecurityException("Invalid profile signature");
-        return encryption.decrypt(keys, context, packet.sourceId(), identity.nodeId(), ciphertext);
+        try (var keys = sessions.findSession(packet.sourceId())
+                .orElseThrow(() -> new GeneralSecurityException("No profile session"))) {
+            var payload = JsonDecoding.tree(mapper, packet.payload(), ProfilePayload.class);
+            byte[] encoded = peers.findPeerById(packet.sourceId()).orElseThrow().publicKey();
+            if (!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded))
+                    .equals(packet.sourceId()))
+                throw new GeneralSecurityException("Invalid profile identity");
+            var key = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(encoded));
+            String context = context(packet.type(), packet.requestId());
+            byte[] ciphertext = payload.ciphertext();
+            if (!signatures.verify(key, context, packet.sourceId(), identity.nodeId(), ciphertext, payload.signature()))
+                throw new GeneralSecurityException("Invalid profile signature");
+            return encryption.decrypt(keys, context, packet.sourceId(), identity.nodeId(), ciphertext);
+        }
     }
 
     private static String context(PacketType type, String id) {

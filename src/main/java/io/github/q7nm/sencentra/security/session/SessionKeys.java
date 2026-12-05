@@ -1,24 +1,45 @@
 package io.github.q7nm.sencentra.security.session;
 
-public record SessionKeys(byte[] sendKey, byte[] receiveKey) {
+import java.util.Arrays;
 
-    public SessionKeys {
+public final class SessionKeys implements AutoCloseable {
+    private final byte[] sendKey;
+    private final byte[] receiveKey;
+    private boolean closed;
+
+    public SessionKeys(byte[] sendKey, byte[] receiveKey) {
         if (sendKey == null || sendKey.length != 32
                 || receiveKey == null || receiveKey.length != 32) {
             throw new IllegalArgumentException("Invalid session keys");
         }
-
-        sendKey = sendKey.clone();
-        receiveKey = receiveKey.clone();
+        this.sendKey = sendKey.clone();
+        this.receiveKey = receiveKey.clone();
     }
 
-    @Override
-    public byte[] sendKey() {
+    public synchronized byte[] sendKey() {
+        requireOpen();
         return sendKey.clone();
     }
 
-    @Override
-    public byte[] receiveKey() {
+    public synchronized byte[] receiveKey() {
+        requireOpen();
         return receiveKey.clone();
+    }
+
+    synchronized SessionKeys copy() {
+        requireOpen();
+        return new SessionKeys(sendKey, receiveKey);
+    }
+
+    @Override
+    public synchronized void close() {
+        Arrays.fill(sendKey, (byte) 0);
+        Arrays.fill(receiveKey, (byte) 0);
+        closed = true;
+    }
+
+    private void requireOpen() {
+        if (closed)
+            throw new IllegalStateException("Session keys are closed");
     }
 }

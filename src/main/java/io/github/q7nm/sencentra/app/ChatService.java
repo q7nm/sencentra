@@ -130,7 +130,7 @@ public final class ChatService implements AutoCloseable {
                     .thenCompose(route -> {
                         if (closed || preparation.isDone())
                             return CompletableFuture.failedFuture(new CancellationException());
-                        if (!refreshSession && sessionCoordinator.findSession(destinationId).isPresent()) {
+                        if (!refreshSession && sessionCoordinator.hasSession(destinationId)) {
                             return CompletableFuture.completedFuture(null);
                         }
 
@@ -365,7 +365,7 @@ public final class ChatService implements AutoCloseable {
 
     public boolean hasSecureSession(String destinationId) {
         validateNodeId(destinationId);
-        return sessionCoordinator.findSession(destinationId).isPresent();
+        return sessionCoordinator.hasSession(destinationId);
     }
 
     public CompletionStage<HistorySearchPage> searchHistory(

@@ -77,7 +77,7 @@ public final class TypingService implements AutoCloseable {
         if (peerId == null || !NodeIdentity.isCanonicalId(peerId) || localId.equals(peerId)) {
             throw new IllegalArgumentException("Invalid typing recipient");
         }
-        if (closed || !maySend(peerId) || sessions.findSession(peerId).isEmpty()) {
+        if (closed || !maySend(peerId) || !sessions.hasSession(peerId)) {
             return CompletableFuture.completedFuture(false);
         }
 
@@ -102,10 +102,13 @@ public final class TypingService implements AutoCloseable {
                         var keys = sessions.findSession(peerId);
                         if (keys.isPresent()) {
                             String requestId = UUID.randomUUID().toString();
-                            byte[] plaintext = ByteBuffer.allocate(9).putLong(timestamp)
-                                    .put((byte) (active ? 1 : 0)).array();
-                            byte[] encrypted = encryption.encrypt(keys.get(), "typing:" + requestId,
-                                    localId, peerId, plaintext);
+                            byte[] encrypted;
+                            try (var snapshot = keys.get()) {
+                                byte[] plaintext = ByteBuffer.allocate(9).putLong(timestamp)
+                                        .put((byte) (active ? 1 : 0)).array();
+                                encrypted = encryption.encrypt(snapshot, "typing:" + requestId,
+                                        localId, peerId, plaintext);
+                            }
                             routing.sendRoutedPacket(new Packet(PacketType.TYPING, localId, peerId,
                                     requestId, 0, List.of(), 0,
                                     mapper.valueToTree(new TypingPayload(encrypted))));
@@ -140,9 +143,12 @@ public final class TypingService implements AutoCloseable {
             var keys = sessions.findSession(packet.sourceId());
             if (keys.isEmpty())
                 return;
-            var payload = JsonDecoding.tree(mapper, packet.payload(), TypingPayload.class);
-            byte[] plaintext = encryption.decrypt(keys.get(), "typing:" + requestId,
-                    packet.sourceId(), localId, payload.ciphertext());
+            byte[] plaintext;
+            try (var snapshot = keys.get()) {
+                var payload = JsonDecoding.tree(mapper, packet.payload(), TypingPayload.class);
+                plaintext = encryption.decrypt(snapshot, "typing:" + requestId,
+                        packet.sourceId(), localId, payload.ciphertext());
+            }
             if (plaintext.length != 9)
                 return;
             ByteBuffer data = ByteBuffer.wrap(plaintext);

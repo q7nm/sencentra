@@ -45,17 +45,12 @@ public class KeyAgreementService {
 
         byte[] sharedSecret = agreement.generateSecret();
 
-        byte[] transcript = HandshakeTranscript.create(
-                localPayload,
-                remotePayload);
-
-        byte[] salt = MessageDigest.getInstance("SHA-256")
-                .digest(transcript);
-
         byte[] pseudoRandomKey = null;
         byte[] firstToSecond = null, secondToFirst = null;
 
         try {
+            byte[] transcript = HandshakeTranscript.create(localPayload, remotePayload);
+            byte[] salt = MessageDigest.getInstance("SHA-256").digest(transcript);
             pseudoRandomKey = hkdfExtract(salt, sharedSecret);
 
             String localId = localPayload.nodeId();

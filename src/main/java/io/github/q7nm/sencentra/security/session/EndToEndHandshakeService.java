@@ -16,12 +16,11 @@ import java.security.GeneralSecurityException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 
-public class EndToEndHandshakeService {
+public class EndToEndHandshakeService implements AutoCloseable {
 
     private final NodeIdentity localIdentity;
     private final HelloService helloService;
@@ -34,7 +33,8 @@ public class EndToEndHandshakeService {
 
     private final ConcurrentHashMap<String, E2EHandshakeState> handshakes;
     private final ConcurrentHashMap<String, PendingSession> pendingSessions;
-    private final Map<String, SessionKeys> sessions;
+    private final SessionKeyCache sessions = new SessionKeyCache(NetworkLimits.MAX_SESSIONS);
+    private boolean closed;
     private final Map<String, Long> handshakeDeadlines = new HashMap<>();
 
     public EndToEndHandshakeService(
@@ -63,7 +63,6 @@ public class EndToEndHandshakeService {
 
         this.handshakes = new ConcurrentHashMap<>();
         this.pendingSessions = new ConcurrentHashMap<>();
-        this.sessions = new LinkedHashMap<>(16, 0.75f, true);
     }
 
     public void setPeerChangeHandler(Runnable handler) {
@@ -80,6 +79,7 @@ public class EndToEndHandshakeService {
     public synchronized E2EHandshakeState beginHandshake(String destinationId)
             throws GeneralSecurityException {
 
+        requireOpen();
         if (destinationId == null || destinationId.isBlank()) {
             throw new IllegalArgumentException("Destination ID must not be empty");
         }
@@ -107,6 +107,7 @@ public class EndToEndHandshakeService {
             String initiatorId,
             HelloPayload remotePayload) throws GeneralSecurityException, IOException {
 
+        requireOpen();
         if (handshakeId == null || handshakeId.isBlank()) {
             throw new IllegalArgumentException("Handshake ID must not be empty");
         }
@@ -190,27 +191,29 @@ public class EndToEndHandshakeService {
                 updatedState.localSession(),
                 remoteHello);
 
-        byte[] confirmation = keyConfirmationService.createSendConfirmation(
-                keys,
-                handshakeId,
-                updatedState.initiatorId(),
-                updatedState.responderId(),
-                KeyConfirmationService.Phase.INITIATOR);
-
-        PendingSession pending = new PendingSession(
-                updatedState.responderId(),
-                keys);
-
-        if (!handshakes.replace(handshakeId, state, updatedState)) {
-            throw new GeneralSecurityException("Handshake state changed");
+        boolean retained = false;
+        try {
+            byte[] confirmation = keyConfirmationService.createSendConfirmation(
+                    keys,
+                    handshakeId,
+                    updatedState.initiatorId(),
+                    updatedState.responderId(),
+                    KeyConfirmationService.Phase.INITIATOR);
+            var result = new E2EAuthPayload(authentication, confirmation);
+            var pending = new PendingSession(updatedState.responderId(), keys);
+            if (!handshakes.replace(handshakeId, state, updatedState)) {
+                throw new GeneralSecurityException("Handshake state changed");
+            }
+            if (pendingSessions.putIfAbsent(handshakeId, pending) != null) {
+                handshakes.remove(handshakeId, updatedState);
+                throw new GeneralSecurityException("Pending session already exists");
+            }
+            retained = true;
+            return result;
+        } finally {
+            if (!retained)
+                keys.close();
         }
-
-        if (pendingSessions.putIfAbsent(handshakeId, pending) != null) {
-            handshakes.remove(handshakeId, updatedState);
-            throw new GeneralSecurityException("Pending session already exists");
-        }
-
-        return new E2EAuthPayload(authentication, confirmation);
     }
 
     public synchronized E2EReadyPayload processAuth(
@@ -240,31 +243,37 @@ public class EndToEndHandshakeService {
                 state.localSession(),
                 state.remoteHello());
 
-        boolean validConfirmation = keyConfirmationService.verifyReceiveConfirmation(
-                keys,
-                handshakeId,
-                state.initiatorId(),
-                state.responderId(),
-                KeyConfirmationService.Phase.INITIATOR,
-                authPayload.keyConfirmation());
-
-        if (!validConfirmation) {
-            throw new GeneralSecurityException(
-                    "Initiator key confirmation failed");
+        boolean retained = false;
+        try {
+            boolean validConfirmation = keyConfirmationService.verifyReceiveConfirmation(
+                    keys,
+                    handshakeId,
+                    state.initiatorId(),
+                    state.responderId(),
+                    KeyConfirmationService.Phase.INITIATOR,
+                    authPayload.keyConfirmation());
+            if (!validConfirmation) {
+                throw new GeneralSecurityException("Initiator key confirmation failed");
+            }
+            byte[] confirmation = keyConfirmationService.createSendConfirmation(
+                    keys,
+                    handshakeId,
+                    state.initiatorId(),
+                    state.responderId(),
+                    KeyConfirmationService.Phase.RESPONDER);
+            var result = new E2EReadyPayload(confirmation);
+            rememberPeer(state);
+            requireOpen();
+            if (handshakes.get(handshakeId) != state)
+                throw new GeneralSecurityException("Handshake state changed");
+            sessions.install(state.initiatorId(), keys);
+            retained = true;
+            abortHandshake(handshakeId);
+            return result;
+        } finally {
+            if (!retained)
+                keys.close();
         }
-
-        byte[] confirmation = keyConfirmationService.createSendConfirmation(
-                keys,
-                handshakeId,
-                state.initiatorId(),
-                state.responderId(),
-                KeyConfirmationService.Phase.RESPONDER);
-
-        rememberPeer(state);
-        installSession(state.initiatorId(), keys);
-        abortHandshake(handshakeId);
-
-        return new E2EReadyPayload(confirmation);
     }
 
     public synchronized void processReady(
@@ -301,16 +310,27 @@ public class EndToEndHandshakeService {
         }
 
         rememberPeer(state);
-        installSession(pending.remoteNodeId(), pending.keys());
+        requireOpen();
+        if (!pendingSessions.remove(handshakeId, pending))
+            throw new GeneralSecurityException("Pending session changed");
+        sessions.install(pending.remoteNodeId(), pending.keys());
         abortHandshake(handshakeId);
     }
 
+    /** The caller owns and must close the returned snapshot. */
     public synchronized Optional<SessionKeys> findSession(String remoteNodeId) {
-        if (remoteNodeId == null || remoteNodeId.isBlank()) {
-            throw new IllegalArgumentException("Remote node ID must not be empty");
-        }
+        validateRemoteId(remoteNodeId);
+        return sessions.find(remoteNodeId);
+    }
 
-        return Optional.ofNullable(sessions.get(remoteNodeId));
+    public synchronized boolean hasSession(String remoteNodeId) {
+        validateRemoteId(remoteNodeId);
+        return sessions.contains(remoteNodeId);
+    }
+
+    private static void validateRemoteId(String remoteNodeId) {
+        if (remoteNodeId == null || remoteNodeId.isBlank())
+            throw new IllegalArgumentException("Remote node ID must not be empty");
     }
 
     public synchronized void abortHandshake(String handshakeId) {
@@ -319,12 +339,17 @@ public class EndToEndHandshakeService {
         }
 
         handshakes.remove(handshakeId);
-        pendingSessions.remove(handshakeId);
+        PendingSession pending = pendingSessions.remove(handshakeId);
+        if (pending != null)
+            pending.keys().close();
         handshakeDeadlines.remove(handshakeId);
     }
 
     public synchronized void removeExpiredHandshakes() {
-        long now = System.nanoTime();
+        removeExpiredHandshakes(System.nanoTime());
+    }
+
+    synchronized void removeExpiredHandshakes(long now) {
         var expired = handshakeDeadlines.entrySet().stream()
                 .filter(entry -> now - entry.getValue() >= 0)
                 .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).toList();
@@ -343,14 +368,23 @@ public class EndToEndHandshakeService {
                 + TimeUnit.SECONDS.toNanos(20));
     }
 
-    private void installSession(String peerId, SessionKeys keys) {
-        if (!sessions.containsKey(peerId) && sessions.size() >= NetworkLimits.MAX_SESSIONS) {
-            sessions.remove(sessions.keySet().iterator().next());
-        }
-        sessions.put(peerId, keys);
+    @Override
+    public synchronized void close() {
+        closed = true;
+        pendingSessions.values().forEach(pending -> pending.keys().close());
+        pendingSessions.clear();
+        handshakes.clear();
+        handshakeDeadlines.clear();
+        sessions.clear();
+    }
+
+    private void requireOpen() {
+        if (closed)
+            throw new IllegalStateException("Handshake service is closed");
     }
 
     private E2EHandshakeState requireHandshake(String handshakeId) {
+        requireOpen();
         if (handshakeId == null || handshakeId.isBlank()) {
             throw new IllegalArgumentException("Handshake ID must not be empty");
         }

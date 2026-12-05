@@ -110,7 +110,7 @@ final class MessageTransport {
         byte[] plaintext = null;
         byte[] encryptedPayload;
 
-        try {
+        try (keys) {
             plaintext = historyEncryptionService.decrypt(localPayload,
                     message.messageId(), message.sourceId(), message.destinationId());
             if (!message.control())
@@ -195,12 +195,15 @@ final class MessageTransport {
                 .orElseThrow(() -> new GeneralSecurityException(
                         "No secure session for message sender"));
 
-        byte[] plaintext = encryptionService.decrypt(
-                keys,
-                payload.messageId(),
-                packet.sourceId(),
-                identity.nodeId(),
-                payload.encryptedPayload());
+        byte[] plaintext;
+        try (keys) {
+            plaintext = encryptionService.decrypt(
+                    keys,
+                    payload.messageId(),
+                    packet.sourceId(),
+                    identity.nodeId(),
+                    payload.encryptedPayload());
+        }
 
         long receivedAt = System.currentTimeMillis();
 

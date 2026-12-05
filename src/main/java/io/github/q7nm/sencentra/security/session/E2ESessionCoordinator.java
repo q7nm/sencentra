@@ -66,6 +66,10 @@ public class E2ESessionCoordinator {
         return handshakeService.findSession(remoteNodeId);
     }
 
+    public boolean hasSession(String remoteNodeId) {
+        return handshakeService.hasSession(remoteNodeId);
+    }
+
     public CompletableFuture<Void> establishSession(String destinationId)
             throws Exception {
 

@@ -1253,6 +1253,7 @@ public final class NodeRuntime implements AutoCloseable {
                 profileExchange::awaitTermination, reconnectService::awaitTermination,
                 lanDiscovery::awaitTermination, typingService::awaitTermination, events::awaitTermination);
         fileTransfers.close();
+        handshakeService.close();
         historyEncryptionService.close();
     }
 }
