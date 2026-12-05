@@ -193,31 +193,59 @@ final class HistoryStorage {
             throws SQLException {
         if (limit < 1 || limit > 32)
             throw new IllegalArgumentException("Invalid search batch");
-        String sql = """
+        try (var connection = databaseManager.getConnection()) {
+            if (peerId == null) {
+                var recent = readSearchRows(connection, localId, null, before, limit, true);
+                if (recent.size() == limit)
+                    return recent;
+            }
+            return readSearchRows(connection, localId, peerId, before, limit, false);
+        }
+    }
+
+    private List<SearchRow> readSearchRows(Connection connection, String localId, String peerId,
+            HistorySearchPage.Cursor before, int limit, boolean recentOnly) throws SQLException {
+        String candidates = recentOnly ? """
+                WITH candidates AS MATERIALIZED (
+                    SELECT rowid AS sequence FROM messages INDEXED BY idx_messages_created_at
+                    %s
+                    ORDER BY created_at DESC,message_id DESC LIMIT ?
+                )
+                """.formatted(before == null ? "" : "WHERE (created_at,message_id)<(?,?)") : "";
+        String sql = candidates + """
                 SELECT m.message_id,m.source_id,m.destination_id,m.created_at,m.status,
                     CASE WHEN m.attachment_metadata IS NULL AND e.message_id IS NULL THEN m.local_payload END,
                     m.attachment_metadata,COALESCE(e.revision,0),e.local_payload
-                FROM messages m LEFT JOIN message_edits e ON e.message_id=m.message_id
+                FROM %s LEFT JOIN message_edits e ON e.message_id=m.message_id
                 WHERE m.status<>'DELETED' AND (m.control=0 OR m.attachment_metadata IS NOT NULL)
                     AND (m.local_payload IS NOT NULL OR m.attachment_metadata IS NOT NULL)
                     AND %s
-                    AND (? IS NULL OR (m.created_at,m.message_id)<(?,?))
+                    %s
                 ORDER BY m.created_at DESC,m.message_id DESC LIMIT ?
-                """.formatted(peerId == null ? "(m.source_id=? OR m.destination_id=?)"
-                : "((m.source_id=? AND m.destination_id=?) OR (m.source_id=? AND m.destination_id=?))");
+                """.formatted(recentOnly ? "candidates c CROSS JOIN messages m ON m.rowid=c.sequence" : "messages m",
+                peerId == null ? "(m.source_id=? OR m.destination_id=?)"
+                        : "((m.source_id=? AND m.destination_id=?) OR (m.source_id=? AND m.destination_id=?))",
+                recentOnly || before == null ? "" : "AND (m.created_at,m.message_id)<(?,?)");
         List<SearchRow> rows = new ArrayList<>();
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement(sql)) {
+        try (var query = connection.prepareStatement(sql)) {
             int index = 1;
+            if (recentOnly) {
+                if (before != null) {
+                    query.setLong(index++, before.createdAt());
+                    query.setString(index++, before.messageId());
+                }
+                query.setInt(index++, limit * 16);
+            }
             query.setString(index++, localId);
             if (peerId != null) {
                 query.setString(index++, peerId);
                 query.setString(index++, peerId);
             }
             query.setString(index++, localId);
-            query.setString(index++, before == null ? null : before.messageId());
-            query.setLong(index++, before == null ? 0 : before.createdAt());
-            query.setString(index++, before == null ? null : before.messageId());
+            if (!recentOnly && before != null) {
+                query.setLong(index++, before.createdAt());
+                query.setString(index++, before.messageId());
+            }
             query.setInt(index, limit);
             try (var result = query.executeQuery()) {
                 while (result.next())

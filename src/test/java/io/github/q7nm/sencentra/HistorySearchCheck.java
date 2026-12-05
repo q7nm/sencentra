@@ -12,6 +12,7 @@ import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -285,6 +286,28 @@ public final class HistorySearchCheck {
                 check(storage.findLatestEditableMessage(LOCAL, editPeer).orElseThrow().message()
                         .messageId().equals(lastOwn),
                         "Latest own edit target skips incoming, deleted, control and other conversations");
+                String self = insert(storage, crypto, LOCAL, LOCAL, "self search", 11, "DELIVERED", false, false);
+                var tiedIds = new ArrayList<>(List.of(incoming, other, self));
+                tiedIds.sort(Comparator.reverseOrder());
+                var tiedRows = storage.findSearchRows(LOCAL, null, new HistorySearchPage.Cursor(12, "boundary"), 3);
+                check(tiedRows.stream().map(row -> Objects.requireNonNull(row).messageId()).toList().equals(tiedIds),
+                        "Global search tie ordering and self-message uniqueness");
+                var lastTie = tiedRows.getLast();
+                var olderRows = storage.findSearchRows(LOCAL, null,
+                        new HistorySearchPage.Cursor(lastTie.createdAt(), lastTie.messageId()), 32);
+                check(olderRows.size() == 1 && olderRows.getFirst().messageId().equals(original),
+                        "Global search strict cursor after tied timestamp");
+                check(storage.findSearchRows(LOCAL, null, new HistorySearchPage.Cursor(0, "boundary"), 32).isEmpty(),
+                        "Global search exhausted cursor");
+                String newestLocal = insert(storage, crypto, LOCAL, PEER, "newest local", 6000, "DELIVERED", false,
+                        false);
+                for (int i = 0; i < 32; i++)
+                    insert(storage, crypto, PEER, OTHER, "foreign search", 6001 + i, "RECEIVED", false, false);
+                var sparseRows = storage.findSearchRows(LOCAL, null, null, 1);
+                check(sparseRows.size() == 1 && sparseRows.getFirst().messageId().equals(newestLocal),
+                        "Global search falls back when recent candidates are foreign");
+                check(storage.findSearchRows("f".repeat(64), null, null, 1).isEmpty(),
+                        "Global search with no local messages");
             }
             System.out.println(
                     "Sencentra bounded encrypted history search, latest edits and pagination checks passed");
