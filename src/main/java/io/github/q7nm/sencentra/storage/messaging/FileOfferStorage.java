@@ -90,15 +90,15 @@ final class FileOfferStorage {
         if (!message.control() || !("QUEUED".equals(message.status()) || "RECEIVED".equals(message.status()))) {
             throw new IllegalArgumentException("Invalid file offer message");
         }
-        try (var connection = databaseManager.getConnection()) {
-            connection.setAutoCommit(false);
+        try (var connection = databaseManager.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
             try {
                 if ("RECEIVED".equals(message.status()) && MessageDeletionStorage.hasPendingDeletion(connection, message.messageId(),
                         message.sourceId(), message.destinationId())) {
                     var marker = new Message(message.messageId(), message.sourceId(), message.destinationId(),
                             new byte[0], null, now, "DELETED", false, true);
                     if (!MessageStorage.saveMessageIfAbsent(connection, marker)) {
-                        connection.rollback();
+                        transaction.execute("ROLLBACK");
                         return false;
                     }
                     try (var mark = connection
@@ -114,13 +114,13 @@ final class FileOfferStorage {
                         remove.setString(3, message.destinationId());
                         remove.executeUpdate();
                     }
-                    connection.commit();
+                    transaction.execute("COMMIT");
                     return false;
                 }
                 if ("QUEUED".equals(message.status())) {
                     MessageStorage.saveMessage(connection, message);
                 } else if (!MessageStorage.saveMessageIfAbsent(connection, message)) {
-                    connection.rollback();
+                    transaction.execute("ROLLBACK");
                     return false;
                 }
                 boolean cancelled = "RECEIVED".equals(message.status()) && consumeEarlyCancel(connection, message, now);
@@ -147,7 +147,7 @@ final class FileOfferStorage {
                     }
                 }
                 if (expired && !cancelled) {
-                    connection.commit();
+                    transaction.execute("COMMIT");
                     return true;
                 }
                 if (cancelled) {
@@ -164,7 +164,7 @@ final class FileOfferStorage {
                         insert.setLong(6, now);
                         insert.executeUpdate();
                     }
-                    connection.commit();
+                    transaction.execute("COMMIT");
                     return true;
                 }
                 try (var insert = connection.prepareStatement(
@@ -185,10 +185,14 @@ final class FileOfferStorage {
                     if (insert.executeUpdate() != 1)
                         throw new SQLException("File offer limit reached");
                 }
-                connection.commit();
+                transaction.execute("COMMIT");
                 return true;
             } catch (SQLException | RuntimeException exception) {
-                connection.rollback();
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }

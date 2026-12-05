@@ -548,8 +548,8 @@ public class MessageStorage {
                 || incoming.encryptedPayload().length == 0) {
             throw new IllegalArgumentException("Invalid incoming visible message");
         }
-        try (var connection = databaseManager.getConnection()) {
-            connection.setAutoCommit(false);
+        try (var connection = databaseManager.getConnection(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
             try {
                 boolean deleted = MessageDeletionStorage.hasPendingDeletion(connection, incoming.messageId(),
                         incoming.sourceId(), incoming.destinationId());
@@ -571,10 +571,14 @@ public class MessageStorage {
                 }
                 if (inserted && !deleted)
                     ConversationStorage.unarchiveOnMessage(connection, incoming);
-                connection.commit();
+                transaction.execute("COMMIT");
                 return inserted && !deleted;
             } catch (SQLException | RuntimeException exception) {
-                connection.rollback();
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    exception.addSuppressed(rollback);
+                }
                 throw exception;
             }
         }

@@ -17,8 +17,8 @@ final class MessageDeletionStorage {
 
     int clearConversation(String localId, String peer, List<String> discardControls) throws SQLException {
         String pair = "((source_id=? AND destination_id=?) OR (source_id=? AND destination_id=?))";
-        try (var c = databaseManager.getConnection()) {
-            c.setAutoCommit(false);
+        try (var c = databaseManager.getConnection(); var transaction = c.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
             try {
                 try (var q = c.prepareStatement("SELECT 1 FROM file_offers WHERE " + pair +
                         " AND delivered=0 AND state IN ('PENDING','ACCEPTED') LIMIT 1")) {
@@ -80,10 +80,14 @@ final class MessageDeletionStorage {
                     q.setString(1, ConversationStorage.conversationKey(peer));
                     q.executeUpdate();
                 }
-                c.commit();
+                transaction.execute("COMMIT");
                 return visible;
             } catch (SQLException | RuntimeException e) {
-                c.rollback();
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollback) {
+                    e.addSuppressed(rollback);
+                }
                 throw e;
             }
         }
