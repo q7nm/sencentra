@@ -2,6 +2,7 @@ package io.github.q7nm.sencentra;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -12,7 +13,17 @@ import java.util.UUID;
 
 public final class FileCryptoCheck {
 
+    private static void checkNodeIds() {
+        check(NodeIdentity.isCanonicalId("0123456789abcdef".repeat(4)), "Canonical node ID");
+        for (String invalid : new String[] { "", "a".repeat(63), "a".repeat(65),
+                "A".repeat(64), "g".repeat(64), "０".repeat(64), "a".repeat(63) + "\n",
+                " " + "a".repeat(63) }) {
+            check(!NodeIdentity.isCanonicalId(invalid), "Non-canonical node ID accepted");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkNodeIds();
         String source = "a".repeat(64);
         String destination = "b".repeat(64);
         byte[] first = new byte[FileManifest.CHUNK_BYTES];
@@ -38,6 +49,10 @@ public final class FileCryptoCheck {
                 "empty.txt", "text/plain", 0, HexFormat.of().formatHex(hash.digest()));
         check(empty.chunkCount() == 0 && empty.ciphertextBytes() == 0, "empty file geometry");
         reject(IllegalArgumentException.class, () -> empty.plaintextBytes(0));
+        reject(IllegalArgumentException.class, () -> new FileManifest(manifest.transferId(),
+                "A".repeat(64), destination, 1, "file.txt", "text/plain", 1, sha256));
+        reject(IllegalArgumentException.class, () -> new FileManifest(manifest.transferId(),
+                source, "b".repeat(63), 1, "file.txt", "text/plain", 1, sha256));
         reject(IllegalArgumentException.class, () -> new FileManifest(manifest.transferId(), source,
                 destination, 1, "../escape", "image/png", 1, sha256));
         reject(IllegalArgumentException.class, () -> new FileManifest(manifest.transferId(), source,

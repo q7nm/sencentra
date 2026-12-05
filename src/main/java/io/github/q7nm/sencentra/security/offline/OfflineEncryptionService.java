@@ -276,7 +276,7 @@ public final class OfflineEncryptionService {
     }
 
     private static void validateNodeId(String nodeId) {
-        if (nodeId == null || !nodeId.matches("[0-9a-f]{64}")) {
+        if (nodeId == null || !NodeIdentity.isCanonicalId(nodeId)) {
             throw new IllegalArgumentException("Invalid offline node ID");
         }
     }

@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.storage.relay;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 
@@ -708,7 +709,7 @@ public final class RelayStorage {
     }
 
     private static void validateId(String id) {
-        if (id == null || !id.matches("[0-9a-f]{64}")) {
+        if (id == null || !NodeIdentity.isCanonicalId(id)) {
             throw new IllegalArgumentException("Invalid node ID");
         }
     }

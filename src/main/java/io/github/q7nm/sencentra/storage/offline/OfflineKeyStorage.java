@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.storage.offline;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
@@ -98,7 +99,7 @@ public final class OfflineKeyStorage {
     }
 
     private static void validateNodeId(String nodeId) {
-        if (nodeId == null || !nodeId.matches("[0-9a-f]{64}")) {
+        if (nodeId == null || !NodeIdentity.isCanonicalId(nodeId)) {
             throw new IllegalArgumentException("Invalid offline node ID");
         }
     }

@@ -82,7 +82,7 @@ public record OfflineReceipt(String relayId, String reservationId, String messag
     }
 
     private static void validateId(String value) {
-        if (value == null || !value.matches("[0-9a-f]{64}")) {
+        if (value == null || !NodeIdentity.isCanonicalId(value)) {
             throw new IllegalArgumentException("Invalid receipt node ID");
         }
     }

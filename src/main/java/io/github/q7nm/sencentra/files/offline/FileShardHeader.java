@@ -227,7 +227,7 @@ public record FileShardHeader(String transferId, String reservationId, String so
     }
 
     private static void validateId(String id) {
-        if (id == null || !id.matches("[0-9a-f]{64}"))
+        if (id == null || !NodeIdentity.isCanonicalId(id))
             throw new IllegalArgumentException("Invalid shard node ID");
     }
 

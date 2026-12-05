@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.crypto;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -42,7 +43,7 @@ public record FileManifest(String transferId, String sourceId, String destinatio
     }
 
     private static void validateNodeId(String id) {
-        if (id == null || !id.matches("[0-9a-f]{64}")) {
+        if (id == null || !NodeIdentity.isCanonicalId(id)) {
             throw new IllegalArgumentException("Invalid file participant");
         }
     }
