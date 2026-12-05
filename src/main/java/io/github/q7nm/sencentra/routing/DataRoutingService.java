@@ -46,6 +46,14 @@ public class DataRoutingService {
 
     private volatile RelayPolicy fileRelayPolicy = new RelayPolicy(0);
 
+    public long getFileRelayBytesPerSecond() {
+        return fileTransit.getBytesPerSecond();
+    }
+
+    public void setFileRelayBytesPerSecond(long bytesPerSecond) {
+        fileTransit.setBytesPerSecond(bytesPerSecond);
+    }
+
     public void setFileRelayPolicy(RelayPolicy policy) {
         fileRelayPolicy = Objects.requireNonNull(policy);
     }

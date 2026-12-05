@@ -89,6 +89,17 @@ public final class FileTransitCheck {
                         attempts++;
                 require(attempts > 1 && attempts < 64, "repeated wire budget");
                 require(rate.usage(A, A, B, id).uniqueChunks() == 1, "retry never adds unique chunks");
+                require(rate.getBytesPerSecond() == 4L * 1024 * 1024, "default rate unchanged");
+                var beforeRateChange = rate.usage(A, A, B, id);
+                rate.setBytesPerSecond(8L * 1024 * 1024);
+                require(rate.getBytesPerSecond() == 8L * 1024 * 1024, "configured forwarding rate");
+                require(rate.usage(A, A, B, id).equals(beforeRateChange), "rate change preserves transfer accounting");
+                try {
+                        rate.setBytesPerSecond(0);
+                        throw new AssertionError("Invalid rate accepted");
+                } catch (IllegalArgumentException expected) {
+                        require(rate.getBytesPerSecond() == 8L * 1024 * 1024, "invalid rate leaves policy intact");
+                }
                 System.out.println("Sencentra bounded file transit and wire accounting checks passed");
         }
 

@@ -16,6 +16,7 @@ import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
 import java.nio.file.Path;
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Arrays;
 import java.util.Locale;
@@ -109,6 +110,7 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "profile-fetch" -> fetchProfile(parts);
                 case "profile" -> manageProfile(parts);
                 case "relay-limit" -> manageRelayLimit(parts);
+                case "relay-rate", "relay-send-rate" -> manageFileRate(parts);
                 case "text-relay", "traffic-limit", "relay-scope" -> manageTextRelay(parts);
                 case "relay-avoid", "relay-allow", "relay-avoided" -> manageAvoidedRelays(parts);
                 case "storage-limit" -> manageStorageLimit(parts);
@@ -487,6 +489,22 @@ public final class ConsoleApplication implements AutoCloseable {
             runtime.setAvoidedRelay(parts[1], parts[0].equals("relay-avoid"));
         }
         System.out.println("Excluded intermediaries: " + runtime.getAvoidedRelays().size());
+    }
+
+    private void manageFileRate(String[] parts) throws SQLException {
+        if (parts.length > 2)
+            throw new IllegalArgumentException("Expected rate in KiB/s (1024..16384)");
+        boolean forwarding = parts[0].equals("relay-rate");
+        if (parts.length == 2) {
+            long bytes = Math.multiplyExact(Long.parseLong(parts[1]), 1024L);
+            if (forwarding)
+                runtime.setFileRelayBytesPerSecond(bytes);
+            else
+                runtime.setRelaySendBytesPerSecond(bytes);
+        }
+        long rate = forwarding ? runtime.getFileRelayBytesPerSecond() : runtime.getRelaySendBytesPerSecond();
+        System.out.println((forwarding ? "File relay per-peer rate: " : "Relayed file send rate: ")
+                + rate / 1024 + " KiB/s");
     }
 
     private void manageRelayLimit(String[] parts) throws Exception {
@@ -1440,6 +1458,8 @@ public final class ConsoleApplication implements AutoCloseable {
         printCommand("storage-optimize", "Reclaim unused SQLite pages after confirmation");
         printCommand("storage-peer <nodeId>", "Query connected peer storage capacity");
         printCommand("relay-limit [MiB]", "Configure transit file route limit (0 disables files)");
+        printCommand("relay-rate [KiB/s]", "Set file transit rate per peer (1024..16384, total twice this rate)");
+        printCommand("relay-send-rate [KiB/s]", "Set own relayed file send rate (1024..16384)");
         printCommand("text-relay [on|off]",
                 "Configure encrypted non-file-chunk transit and new offline message storage");
         printCommand("traffic-limit [KiB/s]", "Limit non-file-chunk transit (0 unlimited, 128..65536)");

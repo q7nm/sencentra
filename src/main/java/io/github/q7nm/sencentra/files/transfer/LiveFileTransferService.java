@@ -118,6 +118,14 @@ public final class LiveFileTransferService implements AutoCloseable {
         this.changed = Objects.requireNonNull(changed);
     }
 
+    public long getRelaySendBytesPerSecond() {
+        return relayPacer.getBytesPerSecond();
+    }
+
+    public void setRelaySendBytesPerSecond(long bytesPerSecond) {
+        relayPacer.setBytesPerSecond(bytesPerSecond);
+    }
+
     public static boolean handles(PacketType type) {
         return type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH || type == PacketType.FILE_ACK
                 || type == PacketType.FILE_REJECT;

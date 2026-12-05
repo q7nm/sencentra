@@ -67,7 +67,7 @@ public final class FileFailoverCheck {
     private static void checkPacing() {
         AtomicLong clock = new AtomicLong();
         var pacer = new RelaySendPacer(clock::get);
-        long bytes = RelaySendPacer.BYTES_PER_SECOND / 4;
+        long bytes = pacer.getBytesPerSecond() / 4;
         require(pacer.delayMillis(bytes) == 0, "first frame admitted");
         require(pacer.delayMillis(bytes) == 250, "next frame paced");
         clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(249));
@@ -77,6 +77,11 @@ public final class FileFailoverCheck {
         clock.addAndGet(TimeUnit.SECONDS.toNanos(10));
         require(pacer.delayMillis(bytes) == 0 && pacer.delayMillis(bytes) == 250,
                 "idle does not accumulate burst");
+        long oldRate = pacer.getBytesPerSecond();
+        pacer.setBytesPerSecond(oldRate * 2);
+        require(pacer.delayMillis(bytes) == 250, "rate change preserves outstanding deadline");
+        clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(250));
+        require(pacer.delayMillis(bytes) == 0 && pacer.delayMillis(bytes) == 125, "new rate applies to next frame");
     }
 
     private static Route route(String... nodes) {

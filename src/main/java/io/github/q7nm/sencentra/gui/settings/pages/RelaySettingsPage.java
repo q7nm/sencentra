@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.gui.settings.pages;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.routing.RelayPolicy;
 import org.gnome.gtk.*;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
@@ -21,13 +22,14 @@ public final class RelaySettingsPage {
         this.runtime = form.runtime();
     }
 
-    private record RelayView(RelayPolicy.TextPolicy text, long fileLimit,
+    private record RelayView(RelayPolicy.TextPolicy text, long fileLimit, long relayRate, long sendRate,
             io.github.q7nm.sencentra.storage.relay.RelayStorage.Capacity capacity) {
     }
 
     public void show() {
         form.page("Relay and offline storage");
         panel.read(() -> new RelayView(runtime.getTextRelayPolicy(), runtime.getMaxRelayFileBytes(),
+                runtime.getFileRelayBytesPerSecond(), runtime.getRelaySendBytesPerSecond(),
                 runtime.getRelayStorageCapacity()), view -> {
                     form.section("Text relay");
                     var enabled = form.toggle("Relay text messages for other nodes", view.text().enabled());
@@ -63,6 +65,38 @@ public final class RelaySettingsPage {
                             runtime.setMaxRelayFileBytes(bytes);
                             return null;
                         }, ignored -> form.saved("File relay limit saved."));
+                    });
+                    Entry relayRate = form.entry("Forwarding rate per peer (KiB/s; total twice this rate)",
+                            units(view.relayRate(), 1024), 32);
+                    form.primary("Save forwarding rate", () -> {
+                        long bytes;
+                        try {
+                            bytes = NetworkLimits.validateFileRelayRate(
+                                    quantity(relayRate, 1024, NetworkLimits.MAX_FILE_RELAY_BYTES_PER_SECOND));
+                        } catch (RuntimeException e) {
+                            form.invalid();
+                            return;
+                        }
+                        panel.run(() -> {
+                            runtime.setFileRelayBytesPerSecond(bytes);
+                            return null;
+                        }, ignored -> form.saved("File forwarding rate saved."));
+                    });
+                    Entry sendRate = form.entry("Own file send rate through relay (KiB/s)",
+                            units(view.sendRate(), 1024), 32);
+                    form.primary("Save relayed send rate", () -> {
+                        long bytes;
+                        try {
+                            bytes = NetworkLimits.validateFileRelayRate(
+                                    quantity(sendRate, 1024, NetworkLimits.MAX_FILE_RELAY_BYTES_PER_SECOND));
+                        } catch (RuntimeException e) {
+                            form.invalid();
+                            return;
+                        }
+                        panel.run(() -> {
+                            runtime.setRelaySendBytesPerSecond(bytes);
+                            return null;
+                        }, ignored -> form.saved("Relayed file send rate saved."));
                     });
                     form.button("Excluded intermediaries…",
                             () -> form.manageIds("Excluded intermediaries", runtime::getAvoidedRelays,

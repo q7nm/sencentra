@@ -192,6 +192,14 @@ def scenario(root, output, classpath, args):
             wait("relay file policy", lambda: r.scalar(
                 "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'")
                 == str(args.relay_limit_mib * 1024 * 1024))
+            r.command("relay-rate " + str(args.relay_rate_kib))
+            wait("relay forwarding rate", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='file_relay_bytes_per_second'")
+                == str(args.relay_rate_kib * 1024))
+            a.command("relay-send-rate " + str(args.relay_send_rate_kib))
+            wait("sender relay rate", lambda: a.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_send_bytes_per_second'")
+                == str(args.relay_send_rate_kib * 1024))
             r.command("storage-limit 0 0")
             wait("relay storage disabled", lambda: r.scalar(
                 "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "0:0")
@@ -325,6 +333,8 @@ def scenario(root, output, classpath, args):
             raise RuntimeError("Unexpected or missing relayed data/acknowledgement evidence")
         return {"topology": args.topology,
                 "relay_limit_mib": args.relay_limit_mib if args.topology == "relay" else None,
+                "relay_rate_kib": args.relay_rate_kib if args.topology == "relay" else None,
+                "relay_send_rate_kib": args.relay_send_rate_kib if args.topology == "relay" else None,
                 "path_evidence": {"direct_ack_calls": direct_count, "ack_calls": ack_count,
                                   "direct_append_batches": direct_batches, "single_append_calls": single_appends},
                 "history_requested_total": args.history, "baseline_messages": describe(baseline),
@@ -370,6 +380,8 @@ def main():
     parser.add_argument("--topology", choices=("direct", "relay"), default="relay")
     parser.add_argument("--matrix", action="store_true", help="Run both topologies at 16, 64 and 256 MiB")
     parser.add_argument("--file-timeout", type=int, default=600)
+    parser.add_argument("--relay-rate-kib", type=int, default=4096)
+    parser.add_argument("--relay-send-rate-kib", type=int, default=3584)
     parser.add_argument("--relay-limit-mib", type=int, default=256,
                         help="File policy of the isolated benchmark relay, not the application default")
     parser.add_argument("--idle-seconds", type=int, default=10)
@@ -380,6 +392,10 @@ def main():
     if args.history < 2 or args.history % 2 or args.pairs < 1 or not 1 <= args.file_mib <= 256 \
             or args.idle_seconds < 2 or args.repeat < 1 or args.file_timeout < 1:
         parser.error("Invalid workload (history must be positive and even; file 1-256 MiB)")
+    if not 1024 <= args.relay_rate_kib <= 16384 or not 1024 <= args.relay_send_rate_kib <= 16384:
+        parser.error("Relay rates must be 1024-16384 KiB/s")
+    if args.relay_send_rate_kib > args.relay_rate_kib:
+        parser.error("Sender relay rate must not exceed the benchmark forwarding rate")
     if not 1 <= args.relay_limit_mib <= 1024:
         parser.error("Relay limit must be 1-1024 MiB")
     required_relay_mib = 256 if args.matrix else args.file_mib if args.topology == "relay" else 0

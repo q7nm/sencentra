@@ -270,6 +270,8 @@ public final class NodeRuntime implements AutoCloseable {
                 objectMapper, statistics, storageCapacity);
 
         packetDispatcher.getDataRoutingService().setFileRelayPolicy(relayPolicy);
+        packetDispatcher.getDataRoutingService().setFileRelayBytesPerSecond(
+                loadFileRate("file_relay_bytes_per_second", NetworkLimits.DEFAULT_FILE_RELAY_BYTES_PER_SECOND));
         packetDispatcher.getDataRoutingService().setTextSourceVerifier(packet -> {
             try {
                 var known = peerStorage.findPeerById(packet.sourceId());
@@ -340,6 +342,8 @@ public final class NodeRuntime implements AutoCloseable {
                 fileProgress,
                 messagingService, fileRouteService, packetDispatcher.getDataRoutingService(), objectMapper,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
+        liveFiles.setRelaySendBytesPerSecond(
+                loadFileRate("relay_send_bytes_per_second", NetworkLimits.DEFAULT_RELAY_SEND_BYTES_PER_SECOND));
         this.fileOperations = new FileOperations(fileTransfers, liveFiles,
                 () -> events.publish(new AppEvent.FileOperationsChanged()));
         this.offlineFiles = new OfflineFileService(identity, peerManager, databaseManager, fileSpool,
@@ -724,6 +728,37 @@ public final class NodeRuntime implements AutoCloseable {
         relayPolicy.setAvoidedNodes(next);
         routingTable.removeExpiredRoutes();
         routingTable.notifyQualityChanged();
+    }
+
+    private long loadFileRate(String key, long fallback) throws SQLException {
+        var stored = settingsStorage.findSetting(key);
+        if (stored.isEmpty())
+            return fallback;
+        try {
+            return NetworkLimits.validateFileRelayRate(Long.parseLong(stored.get()));
+        } catch (IllegalArgumentException e) {
+            return fallback;
+        }
+    }
+
+    public long getFileRelayBytesPerSecond() {
+        return packetDispatcher.getDataRoutingService().getFileRelayBytesPerSecond();
+    }
+
+    public synchronized void setFileRelayBytesPerSecond(long bytesPerSecond) throws SQLException {
+        NetworkLimits.validateFileRelayRate(bytesPerSecond);
+        settingsStorage.saveSetting("file_relay_bytes_per_second", Long.toString(bytesPerSecond));
+        packetDispatcher.getDataRoutingService().setFileRelayBytesPerSecond(bytesPerSecond);
+    }
+
+    public long getRelaySendBytesPerSecond() {
+        return liveFiles.getRelaySendBytesPerSecond();
+    }
+
+    public synchronized void setRelaySendBytesPerSecond(long bytesPerSecond) throws SQLException {
+        NetworkLimits.validateFileRelayRate(bytesPerSecond);
+        settingsStorage.saveSetting("relay_send_bytes_per_second", Long.toString(bytesPerSecond));
+        liveFiles.setRelaySendBytesPerSecond(bytesPerSecond);
     }
 
     public long getMaxRelayFileBytes() throws SQLException {

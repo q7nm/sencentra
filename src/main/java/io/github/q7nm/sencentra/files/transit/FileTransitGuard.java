@@ -8,7 +8,12 @@ import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.Base64;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
@@ -44,18 +49,20 @@ public final class FileTransitGuard {
     }
 
     private static final class PeerBudget {
-        final TokenBucket wire = new TokenBucket(8 * MIB, 4 * MIB);
+        final TokenBucket wire;
         final TokenBucket retries = new TokenBucket(2 * MIB, MIB);
         final Map<TransferKey, Transfer> transfers = new HashMap<>();
         long lastSeen;
 
-        PeerBudget(long now) {
+        PeerBudget(long now, long bytesPerSecond) {
+            wire = new TokenBucket(8 * MIB, bytesPerSecond);
             lastSeen = now;
         }
     }
 
     private final Map<String, PeerBudget> peers = new HashMap<>();
-    private final TokenBucket wire = new TokenBucket(16 * MIB, 8 * MIB);
+    private long bytesPerSecond = NetworkLimits.DEFAULT_FILE_RELAY_BYTES_PER_SECOND;
+    private final TokenBucket wire = new TokenBucket(16 * MIB, 2 * bytesPerSecond);
     private final TokenBucket retries = new TokenBucket(4 * MIB, 2 * MIB);
     private final LongSupplier clock;
     private long lastSweep;
@@ -68,6 +75,20 @@ public final class FileTransitGuard {
     FileTransitGuard(LongSupplier clock) {
         this.clock = Objects.requireNonNull(clock);
         lastSweep = clock.getAsLong();
+    }
+
+    public synchronized long getBytesPerSecond() {
+        return bytesPerSecond;
+    }
+
+    public synchronized void setBytesPerSecond(long next) {
+        NetworkLimits.validateFileRelayRate(next);
+        if (next == bytesPerSecond)
+            return;
+        wire.setRefillPerSecond(2 * next);
+        for (PeerBudget peer : peers.values())
+            peer.wire.setRefillPerSecond(next);
+        bytesPerSecond = next;
     }
 
     public static boolean handles(PacketType type) {
@@ -102,7 +123,7 @@ public final class FileTransitGuard {
         if (peer == null) {
             if (peers.size() >= MAX_PEERS)
                 return Decision.CAPACITY;
-            peer = new PeerBudget(now);
+            peer = new PeerBudget(now, bytesPerSecond);
             peers.put(authenticatedPeerId, peer);
         }
         peer.lastSeen = now;

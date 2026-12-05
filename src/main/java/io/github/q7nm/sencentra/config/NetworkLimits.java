@@ -30,6 +30,11 @@ public final class NetworkLimits {
     public static final long INPUT_BYTES_PER_SECOND = 4L * 1024 * 1024;
     public static final long AUTH_INPUT_BYTE_BURST = 16L * 1024 * 1024;
     public static final long AUTH_INPUT_BYTES_PER_SECOND = 24L * 1024 * 1024;
+    public static final long MIN_FILE_RELAY_BYTES_PER_SECOND = 1024L * 1024;
+    public static final long MAX_FILE_RELAY_BYTES_PER_SECOND = 16L * 1024 * 1024;
+    public static final long DEFAULT_FILE_RELAY_BYTES_PER_SECOND = 4L * 1024 * 1024;
+    public static final long DEFAULT_RELAY_SEND_BYTES_PER_SECOND = 7L * 1024 * 1024 / 2;
+
     public static final long DIRECT_FILE_BYTE_BURST = 4L * 1024 * 1024;
     public static final long DIRECT_FILE_BYTES_PER_SECOND = 16L * 1024 * 1024;
     public static final int DIRECT_FILE_FRAME_BURST = 16;
@@ -47,6 +52,13 @@ public final class NetworkLimits {
     public static final int ANNOUNCEMENTS_PER_SECOND = 24;
     public static final long RATE_LIMIT_IDLE_MILLIS = 120_000;
     public static final long GOSSIP_INTERVAL_MILLIS = 5000;
+
+    public static long validateFileRelayRate(long bytesPerSecond) {
+        if (bytesPerSecond < MIN_FILE_RELAY_BYTES_PER_SECOND
+                || bytesPerSecond > MAX_FILE_RELAY_BYTES_PER_SECOND)
+            throw new IllegalArgumentException("Invalid file relay rate");
+        return bytesPerSecond;
+    }
 
     private NetworkLimits() {
     }

@@ -1,11 +1,13 @@
 package io.github.q7nm.sencentra.files.transfer;
 
+import io.github.q7nm.sencentra.config.NetworkLimits;
+
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 final class RelaySendPacer {
 
-    static final long BYTES_PER_SECOND = 7L * 1024 * 1024 / 2;
+    private volatile long bytesPerSecond = NetworkLimits.DEFAULT_RELAY_SEND_BYTES_PER_SECOND;
 
     private final LongSupplier clock;
     private long nextSend;
@@ -19,12 +21,21 @@ final class RelaySendPacer {
         nextSend = clock.getAsLong();
     }
 
+    long getBytesPerSecond() {
+        return bytesPerSecond;
+    }
+
+    void setBytesPerSecond(long next) {
+        bytesPerSecond = NetworkLimits.validateFileRelayRate(next);
+    }
+
     long delayMillis(long wireBytes) {
         long now = clock.getAsLong();
         long remaining = nextSend - now;
         if (remaining > 0)
             return (remaining + 999_999) / 1_000_000;
-        long duration = (TimeUnit.SECONDS.toNanos(1) * wireBytes + BYTES_PER_SECOND - 1) / BYTES_PER_SECOND;
+        long rate = bytesPerSecond;
+        long duration = (TimeUnit.SECONDS.toNanos(1) * wireBytes + rate - 1) / rate;
         nextSend = now + duration;
         return 0;
     }
