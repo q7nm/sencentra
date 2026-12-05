@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
 import io.github.q7nm.sencentra.protocol.Packet;
 

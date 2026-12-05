@@ -3,8 +3,8 @@ package io.github.q7nm.sencentra.protocol;
 import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;

@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.protocol.FrameCodec;
 import io.github.q7nm.sencentra.network.transport.StreamFrameCodec;
@@ -37,7 +37,7 @@ public final class NettyConnectionCheck {
 
     private static Packet packet(String request) {
         return new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
-                request, 0, List.of(), 0, new ObjectMapper().createObjectNode());
+                request, 0, List.of(), 0, JsonDecoding.createMapper().createObjectNode());
     }
 
     public static void main(String[] args) throws Exception {
@@ -145,7 +145,7 @@ public final class NettyConnectionCheck {
                         "Second packet lost; error=" + errors.peek() + ", open=" + connection.isOpen());
                 check("queued-during-handler".equals(received.poll(5, TimeUnit.SECONDS)),
                         "Packet queued during handler was lost");
-                var largePayload = new ObjectMapper().createObjectNode().put("data", "x".repeat(200_000));
+                var largePayload = JsonDecoding.createMapper().createObjectNode().put("data", "x".repeat(200_000));
                 var large = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
                         "large", 0, List.of(), 0, largePayload);
                 rawCodec.write(remote.getOutputStream(), large);

@@ -1,13 +1,13 @@
 package io.github.q7nm.sencentra.files.transit;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
 
-import java.io.IOException;
 import java.util.Base64;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -190,12 +190,12 @@ public final class FileTransitGuard {
     private static Geometry geometry(Packet packet) {
         JsonNode payload = packet.payload();
         if (payload == null || !payload.isObject() || payload.size() != 4
-                || !payload.path("transferId").isTextual()
+                || !payload.path("transferId").isString()
                 || !payload.path("fileBytes").isIntegralNumber() || !payload.path("fileBytes").canConvertToLong()
                 || !payload.path("index").isIntegralNumber() || !payload.path("index").canConvertToInt())
             return null;
 
-        String id = payload.path("transferId").textValue();
+        String id = payload.path("transferId").stringValue();
         long bytes = payload.path("fileBytes").longValue();
         int index = payload.path("index").intValue();
         try {
@@ -217,17 +217,17 @@ public final class FileTransitGuard {
                     || decode(payload.path("proof"), 32) == null)
                 return null;
             return new Geometry(id, bytes, index, 0);
-        } catch (IllegalArgumentException | IOException exception) {
+        } catch (IllegalArgumentException | JacksonException exception) {
             return null;
         }
     }
 
-    private static byte[] decode(JsonNode value, int expected) throws IOException {
+    private static byte[] decode(JsonNode value, int expected) {
         byte[] decoded;
         if (value.isBinary()) {
             decoded = value.binaryValue();
-        } else if (value.isTextual()) {
-            String encoded = value.textValue();
+        } else if (value.isString()) {
+            String encoded = value.stringValue();
             if (encoded.length() != 4 * ((expected + 2) / 3))
                 return null;
             decoded = Base64.getDecoder().decode(encoded);

@@ -2,7 +2,7 @@ package io.github.q7nm.sencentra.files.transfer;
 
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
@@ -141,7 +141,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             task -> ShutdownWait.newWorker(task, "sencentra-file-send"));
     private final ThreadPoolExecutor receiver = new ThreadPoolExecutor(1, 1, 0,
             TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16),
-                    task -> ShutdownWait.newWorker(task, "sencentra-file-receive"));
+            task -> ShutdownWait.newWorker(task, "sencentra-file-receive"));
 
     public LiveFileTransferService(String localId, FileSpool spool, FileProgressStorage progress,
             MessagingService messaging, FileRouteService routes, DataRoutingService routing,
@@ -391,8 +391,8 @@ public final class LiveFileTransferService implements AutoCloseable {
     private void retryRelayWindow(RelayWindow window) throws Exception {
         var current = progress.find(window.row().transferId()).orElse(null);
         if (current != null && !current.delivered() && !current.paused()
-                && current.nextChunk() / FileProgressStorage.DIRECT_WINDOW
-                        == window.row().nextChunk() / FileProgressStorage.DIRECT_WINDOW)
+                && current.nextChunk() / FileProgressStorage.DIRECT_WINDOW == window.row().nextChunk()
+                        / FileProgressStorage.DIRECT_WINDOW)
             progress.retryRejected(current, window.retryAt(), System.currentTimeMillis() + 2_000);
     }
 

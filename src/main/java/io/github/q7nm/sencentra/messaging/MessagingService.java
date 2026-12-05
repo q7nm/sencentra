@@ -15,7 +15,7 @@ import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
@@ -100,7 +100,8 @@ public class MessagingService {
         this.messageOperations = new MessageOperations(identity, messageStorage, historyEncryptionService,
                 conversationHistory, fileMessaging, messagingPrivacy, this::notifyConversationsChanged,
                 this::notifyFileOffersChanged);
-        this.messageTransport = new MessageTransport(identity, sessionAccess::findSession, dataRoutingService, peerStorage,
+        this.messageTransport = new MessageTransport(identity, sessionAccess::findSession, dataRoutingService,
+                peerStorage,
                 messageStorage, encryptionService, historyEncryptionService, signatureService, objectMapper,
                 fileMessaging, this::allowPendingSend, this::importContent, this::notifyConversationsChanged);
     }
@@ -215,8 +216,9 @@ public class MessagingService {
         if (!original.outgoing() || !"EXPIRED".equals(original.status()) || original.attachment() != null)
             throw new IllegalArgumentException("Only expired outgoing text can be retried");
         if (original.edited()) {
-            return messageOperations.enqueueContent(peer, original.forwarded() ? MessageContent.forwarded(original.text())
-                    : new MessageContent(original.text(), null));
+            return messageOperations.enqueueContent(peer,
+                    original.forwarded() ? MessageContent.forwarded(original.text())
+                            : new MessageContent(original.text(), null));
         }
         if (!messageStorage.retryExpiredText(identity.nodeId(), peer, id))
             throw new IllegalStateException("Message changed or outbox quota exceeded");

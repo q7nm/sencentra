@@ -3,7 +3,7 @@ package io.github.q7nm.sencentra.messaging.typing;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.messaging.MessagingService.E2ESessionAccess;
@@ -46,7 +46,7 @@ public final class TypingService implements AutoCloseable {
     private final Runnable changed;
     private final ThreadPoolExecutor sender = new ThreadPoolExecutor(1, 1, 0,
             TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(32),
-                    task -> ShutdownWait.newWorker(task, "sencentra-typing"));
+            task -> ShutdownWait.newWorker(task, "sencentra-typing"));
     private volatile boolean closed;
     private volatile PrivacyService privacy;
 

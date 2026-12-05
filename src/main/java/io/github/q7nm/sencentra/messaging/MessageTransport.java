@@ -5,7 +5,7 @@ import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.peer.PeerInfo;
 import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;

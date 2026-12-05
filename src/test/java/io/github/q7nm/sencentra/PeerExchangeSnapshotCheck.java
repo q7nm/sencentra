@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.peer.PeerAnnouncementService;
 import io.github.q7nm.sencentra.peer.PeerExchangeService;
@@ -73,7 +73,7 @@ public final class PeerExchangeSnapshotCheck {
                     57725, "Remote");
             check(announcements.processAnnouncement(remoteAnnouncements.createAnnouncement()), "Remote announcement");
             check(keys.remember(remoteBundle), "Remote bundle");
-            var mapper = new ObjectMapper();
+            var mapper = JsonDecoding.createMapper();
             var exchange = new PeerExchangeService(local, announcements, mapper, keys, localBundle);
             var snapshot = exchange.createPeerListSnapshot();
             announcements.setDisplayName("Updated");

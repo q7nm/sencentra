@@ -4,7 +4,7 @@ import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
 import io.github.q7nm.sencentra.peer.PeerManager;

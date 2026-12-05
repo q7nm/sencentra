@@ -2,7 +2,7 @@ package io.github.q7nm.sencentra.peer;
 
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 
 import io.github.q7nm.sencentra.identity.NodeIdentity;

@@ -1,10 +1,13 @@
 package io.github.q7nm.sencentra.protocol;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.StreamReadConstraints;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.StreamReadConstraints;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 
@@ -23,15 +26,17 @@ public class FrameCodec {
 
     public FrameCodec(NetworkStatistics statistics) {
         this.statistics = Objects.requireNonNull(statistics);
-        this.objectMapper = new ObjectMapper();
-        objectMapper.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-        objectMapper.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
-        this.objectMapper.getFactory().setStreamReadConstraints(
-                StreamReadConstraints.builder()
+        this.objectMapper = JsonMapper.builder(JsonFactory.builder()
+                .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                .streamReadConstraints(StreamReadConstraints.builder()
                         .maxNestingDepth(32)
                         .maxStringLength(MAX_FRAME_SIZE)
                         .maxNumberLength(64)
-                        .build());
+                        .build())
+                .build())
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
     }
 
     public void recordSent(int payloadLength) {
@@ -43,7 +48,12 @@ public class FrameCodec {
             throw new IllegalArgumentException("Packet must not be null");
         }
 
-        byte[] data = objectMapper.writeValueAsBytes(packet);
+        byte[] data;
+        try {
+            data = objectMapper.writeValueAsBytes(packet);
+        } catch (JacksonException exception) {
+            throw new IOException("Invalid packet serialization", exception);
+        }
 
         if (data.length == 0 || data.length > MAX_FRAME_SIZE) {
             throw new IOException("Invalid frame size");

@@ -6,7 +6,7 @@ import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.app.offline.OfflineDeliveryService;
 import io.github.q7nm.sencentra.app.offline.OfflineInboxService;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
@@ -219,7 +219,7 @@ public final class NodeRuntime implements AutoCloseable {
         this.routingTable = new RoutingTable(identity.nodeId(), statistics);
         routingTable.setPathPolicy(relayPolicy::permitsPath);
 
-        ObjectMapper objectMapper = new ObjectMapper();
+        ObjectMapper objectMapper = JsonDecoding.createMapper();
         FrameCodec frameCodec = new FrameCodec(statistics);
         this.storageCapacity = new StorageCapacityService(identity, peerManager, objectMapper, relayStorage);
 

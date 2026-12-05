@@ -1,7 +1,8 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import tools.jackson.databind.node.ObjectNode;
 import java.security.GeneralSecurityException;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -38,7 +39,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public final class FileRefusalCheck {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonDecoding.createMapper();
     private static final String A = "a".repeat(64), B = "b".repeat(64), S = "c".repeat(64);
 
     public static void main(String[] args) throws Exception {

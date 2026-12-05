@@ -2,7 +2,7 @@ package io.github.q7nm.sencentra.routing;
 
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;

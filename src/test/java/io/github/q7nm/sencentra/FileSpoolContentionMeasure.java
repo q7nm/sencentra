@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
 import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -96,7 +96,7 @@ public final class FileSpoolContentionMeasure {
                     results.add(sample(root, input, digest, work, probe, false, repeat));
             }
         }
-        new ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(output.toFile(), results);
+        JsonDecoding.createMapper().writerWithDefaultPrettyPrinter().writeValue(output.toFile(), results);
         System.out.println("FileSpool contention measurements recorded: " + results.size());
     }
 

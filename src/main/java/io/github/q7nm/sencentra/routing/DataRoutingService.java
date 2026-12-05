@@ -5,7 +5,8 @@ import io.github.q7nm.sencentra.files.transit.FileTransitGuard;
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
@@ -30,7 +31,7 @@ public class DataRoutingService {
     private final NetworkStatistics statistics;
     private final FileTransitGuard fileTransit = new FileTransitGuard();
     private final TokenBucket refusalBudget = new TokenBucket(32, 8);
-    private final ObjectMapper refusalMapper = new ObjectMapper();
+    private final ObjectMapper refusalMapper = JsonDecoding.createMapper();
     private volatile NodeIdentity refusalIdentity;
     private volatile Predicate<Packet> textSourceVerifier = packet -> false;
 

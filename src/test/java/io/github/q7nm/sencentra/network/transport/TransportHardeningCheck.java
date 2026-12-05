@@ -1,11 +1,12 @@
 package io.github.q7nm.sencentra.network.transport;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import io.github.q7nm.sencentra.config.NetworkPreferences;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.protocol.*;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.payload.messaging.TypingPayload;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 import io.github.q7nm.sencentra.network.transport.netty.NettyTransport;
@@ -44,7 +45,7 @@ public final class TransportHardeningCheck {
     public static void main(String[] args) throws Exception {
         var statistics = new NetworkStatistics();
         var codec = new StreamFrameCodec(statistics);
-        var mapper = new ObjectMapper();
+        var mapper = JsonDecoding.createMapper();
         var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), "test", 0, List.of(), 0,
                 mapper.createObjectNode());
         byte[] valid = mapper.writeValueAsBytes(packet);
@@ -81,6 +82,14 @@ public final class TransportHardeningCheck {
         reject(codec, frame((new String(valid, StandardCharsets.UTF_8) + " {}").getBytes(StandardCharsets.UTF_8)));
         String duplicate = new String(valid, StandardCharsets.UTF_8).replaceFirst("\\{", "{\\\"type\\\":\\\"PING\\\",");
         reject(codec, frame(duplicate.getBytes(StandardCharsets.UTF_8)));
+        String unknown = new String(valid, StandardCharsets.UTF_8).replaceFirst("\\{", "{\\\"unknown\\\":true,");
+        reject(codec, frame(unknown.getBytes(StandardCharsets.UTF_8)));
+        var payload = mapper.createObjectNode().put("ciphertext", "AA==").put("unknown", true);
+        try {
+            JsonDecoding.tree(mapper, payload, TypingPayload.class);
+            throw new AssertionError("Unknown payload property accepted");
+        } catch (IOException expected) {
+        }
         var denied = new ByteArrayInputStream(frame(valid));
         try {
             codec.read(denied, bytes -> false);

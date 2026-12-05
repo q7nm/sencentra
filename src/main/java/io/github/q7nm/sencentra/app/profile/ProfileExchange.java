@@ -3,7 +3,7 @@ package io.github.q7nm.sencentra.app.profile;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.MessagingService.E2ESessionAccess;
 import io.github.q7nm.sencentra.protocol.Packet;

@@ -2,8 +2,8 @@ package io.github.q7nm.sencentra.files.transit;
 
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.Packet;
@@ -48,14 +48,14 @@ public final class FileRouteRefusal {
 
         public static Attempt from(Packet packet, List<String> path) {
             JsonNode payload = packet.payload();
-            if (payload == null || !payload.path("transferId").isTextual()
+            if (payload == null || !payload.path("transferId").isString()
                     || !payload.path("fileBytes").isIntegralNumber() || !payload.path("fileBytes").canConvertToLong()
                     || !payload.path("index").isIntegralNumber() || !payload.path("index").canConvertToInt()
                     || path.isEmpty() || !packet.sourceId().equals(path.getFirst())
                     || !packet.destinationId().equals(path.getLast())) {
                 throw new IllegalArgumentException("Invalid attempt context");
             }
-            return new Attempt(packet.requestId(), packet.type(), payload.path("transferId").textValue(),
+            return new Attempt(packet.requestId(), packet.type(), payload.path("transferId").stringValue(),
                     payload.path("fileBytes").longValue(), payload.path("index").intValue(), path);
         }
     }
@@ -101,9 +101,9 @@ public final class FileRouteRefusal {
     public static Payload read(Packet packet, ObjectMapper mapper) throws Exception {
         JsonNode node = packet.payload();
         if (packet.type() != PacketType.FILE_REJECT || node == null || !node.isObject() || node.size() != 8
-                || !node.path("originalType").isTextual() || node.path("originalType").textValue().length() > 16
-                || !node.path("reason").isTextual() || node.path("reason").textValue().length() > 16
-                || !node.path("transferId").isTextual() || !uuid(node.path("transferId").textValue())
+                || !node.path("originalType").isString() || node.path("originalType").stringValue().length() > 16
+                || !node.path("reason").isString() || node.path("reason").stringValue().length() > 16
+                || !node.path("transferId").isString() || !uuid(node.path("transferId").stringValue())
                 || !node.path("fileBytes").isIntegralNumber() || !node.path("fileBytes").canConvertToLong()
                 || !node.path("index").isIntegralNumber() || !node.path("index").canConvertToInt()
                 || !node.path("originalPath").isArray() || node.path("originalPath").size() > 33
@@ -111,7 +111,7 @@ public final class FileRouteRefusal {
             throw new IllegalArgumentException("Invalid refusal payload");
         }
         for (JsonNode id : node.path("originalPath")) {
-            if (!id.isTextual() || !id.textValue().matches("[0-9a-f]{64}"))
+            if (!id.isString() || !id.stringValue().matches("[0-9a-f]{64}"))
                 throw new IllegalArgumentException("Invalid refusal path");
         }
         Payload payload = JsonDecoding.tree(mapper, node, Payload.class);
@@ -180,7 +180,7 @@ public final class FileRouteRefusal {
     private static boolean boundedBytes(JsonNode node, int size) throws Exception {
         if (node.isBinary())
             return node.binaryValue().length == size;
-        return node.isTextual() && node.textValue().length() == 4 * ((size + 2) / 3)
+        return node.isString() && node.stringValue().length() == 4 * ((size + 2) / 3)
                 && node.binaryValue().length == size;
     }
 

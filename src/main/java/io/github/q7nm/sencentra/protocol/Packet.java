@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.protocol;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 import java.util.regex.Pattern;

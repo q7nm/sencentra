@@ -1,7 +1,7 @@
 package io.github.q7nm.sencentra.messaging;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonGenerator;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JsonGenerator;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
@@ -136,19 +136,19 @@ public final class HistoryExport {
     private long writeJson(String peer, Path path) throws Exception {
         long[] count = { 0 };
         try (var output = new BufferedOutputStream(Files.newOutputStream(path));
-                var json = new JsonFactory().createGenerator(output)) {
+                var json = new JsonMapper().createGenerator(output)) {
             json.writeStartObject();
-            json.writeNumberField("version", 1);
-            json.writeStringField("localNodeId", localId);
-            json.writeStringField("peerNodeId", peer);
-            json.writeStringField("exportedAt", Instant.now().toString());
-            json.writeArrayFieldStart("messages");
+            json.writeNumberProperty("version", 1);
+            json.writeStringProperty("localNodeId", localId);
+            json.writeStringProperty("peerNodeId", peer);
+            json.writeStringProperty("exportedAt", Instant.now().toString());
+            json.writeArrayPropertyStart("messages");
             storage.visitExportRows(localId, peer, row -> {
                 writeEntry(json, decode(row));
                 count[0]++;
             });
             json.writeEndArray();
-            json.writeNumberField("messageCount", count[0]);
+            json.writeNumberProperty("messageCount", count[0]);
             json.writeEndObject();
         }
         return count[0];
@@ -156,21 +156,21 @@ public final class HistoryExport {
 
     private static void writeEntry(JsonGenerator json, Entry entry) throws IOException {
         json.writeStartObject();
-        json.writeStringField("messageId", entry.id());
-        json.writeStringField("sourceId", entry.source());
-        json.writeStringField("destinationId", entry.destination());
-        json.writeStringField("createdAt", Instant.ofEpochMilli(entry.createdAt()).toString());
-        json.writeStringField("status", entry.status());
-        json.writeStringField("text", entry.text());
-        json.writeStringField("replyToMessageId", entry.replyTo());
-        json.writeNumberField("revision", entry.revision());
-        json.writeBooleanField("forwarded", entry.forwarded());
+        json.writeStringProperty("messageId", entry.id());
+        json.writeStringProperty("sourceId", entry.source());
+        json.writeStringProperty("destinationId", entry.destination());
+        json.writeStringProperty("createdAt", Instant.ofEpochMilli(entry.createdAt()).toString());
+        json.writeStringProperty("status", entry.status());
+        json.writeStringProperty("text", entry.text());
+        json.writeStringProperty("replyToMessageId", entry.replyTo());
+        json.writeNumberProperty("revision", entry.revision());
+        json.writeBooleanProperty("forwarded", entry.forwarded());
         if (entry.attachment() != null) {
-            json.writeObjectFieldStart("attachment");
-            json.writeStringField("fileName", entry.attachment().fileName());
-            json.writeStringField("mediaType", entry.attachment().mediaType());
-            json.writeNumberField("size", entry.attachment().size());
-            json.writeStringField("presentation", entry.attachment().presentation());
+            json.writeObjectPropertyStart("attachment");
+            json.writeStringProperty("fileName", entry.attachment().fileName());
+            json.writeStringProperty("mediaType", entry.attachment().mediaType());
+            json.writeNumberProperty("size", entry.attachment().size());
+            json.writeStringProperty("presentation", entry.attachment().presentation());
             json.writeEndObject();
         }
         json.writeEndObject();

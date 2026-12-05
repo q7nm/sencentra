@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.protocol.FrameCodec;
@@ -29,7 +29,7 @@ public final class NettyTransportCheck {
 
     private static Packet packet(String request) {
         return new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
-                request, 0, List.of(), 0, new ObjectMapper().createObjectNode());
+                request, 0, List.of(), 0, JsonDecoding.createMapper().createObjectNode());
     }
 
     public static void main(String[] args) throws Exception {

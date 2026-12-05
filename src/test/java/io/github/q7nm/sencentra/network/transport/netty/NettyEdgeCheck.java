@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.protocol.FrameCodec;
@@ -48,7 +48,7 @@ public final class NettyEdgeCheck {
         var callbacks = new AtomicInteger();
         var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
                 "stalled-write", 0, List.of(), 0,
-                new ObjectMapper().createObjectNode().put("data", "x".repeat(900_000)));
+                JsonDecoding.createMapper().createObjectNode().put("data", "x".repeat(900_000)));
         int frameBytes = codec.encodePayload(packet).length + FrameCodec.HEADER_SIZE;
 
         try (var listener = new ServerSocket()) {
