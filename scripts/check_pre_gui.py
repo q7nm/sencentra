@@ -1863,6 +1863,7 @@ def run_suites(suites, classpath):
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.MessageCopyCheck"],cwd=ROOT,check=True)
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.gui.chat.MessageTextCheck"],cwd=ROOT,check=True)
     if "conversations" in suites:
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.storage.messaging.ReplayStorageCheck"],cwd=ROOT,check=True)
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.ConversationManagementCheck"],cwd=ROOT,check=True)
     if "privacy" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.PrivacyCheck"],cwd=ROOT,check=True)
