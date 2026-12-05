@@ -181,6 +181,7 @@ def scenario(root, output, classpath, args):
     recording_starts = {}
     sqlite_metrics = {}
     operation_metrics = {}
+    relay_refusals = {}
     observation_stop = threading.Event()
     observer = None
     try:
@@ -210,7 +211,8 @@ def scenario(root, output, classpath, args):
             pid = str(node.process.pid)
             command("jcmd", pid, "JFR.start", "name=baseline", "settings=profile",
                     "+sencentra.SQLiteConnection#enabled=true", "+sencentra.SQLiteConnection#threshold=0ns",
-                    "+sencentra.SQLiteOperation#enabled=true", "+sencentra.SQLiteOperation#threshold=0ns")
+                    "+sencentra.SQLiteOperation#enabled=true", "+sencentra.SQLiteOperation#threshold=0ns",
+                    "+sencentra.FileRelayRefusal#enabled=true")
             recordings.append(node)
             recording_starts[node.name] = time.monotonic()
         sampler = threading.Thread(target=sample_processes, args=(nodes, samples, stop, errors))
@@ -304,6 +306,13 @@ def scenario(root, output, classpath, args):
             (output / (node.name + ".jfr-summary.txt")).write_text(command("jfr", "summary", str(recording)) + "\n")
             sqlite_metrics[node.name] = sqlite_recording(recording, elapsed)
             operation_metrics[node.name] = operation_recording(recording, accept_wall, observed["wall"])
+            raw_refusals = json.loads(command("jfr", "print", "--json", "--events",
+                                               "sencentra.FileRelayRefusal", str(recording)))
+            counts = {}
+            for event in raw_refusals["recording"]["events"]:
+                reason = event["values"]["reason"]
+                counts[reason] = counts.get(reason, 0) + 1
+            relay_refusals[node.name] = counts
         sender_ops = operation_metrics[a.name]["whole_recording"]
         recipient_ops = operation_metrics[b.name]["whole_recording"]
         direct_count = sender_ops.get("FileProgressStorage.acknowledgeDirect", {}).get("count", 0)
@@ -326,6 +335,7 @@ def scenario(root, output, classpath, args):
                          "effective_mib_per_second": args.file_mib / transfer_seconds, "sha256_verified": True,
                          "progress_observed": progress},
                 "sqlite_connection_setup": sqlite_metrics, "sqlite_operations": operation_metrics,
+                "accepted_relay_refusals": relay_refusals,
                 "processes": {name: summarize_process(rows) for name, rows in samples.items()}}
     finally:
         observation_stop.set()

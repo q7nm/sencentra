@@ -42,6 +42,13 @@ public final class FileFailoverCheck {
         require(planner.select(id).equals(alternate), "rate refusal switches path");
         clock.addAndGet(TimeUnit.SECONDS.toNanos(6));
         require(planner.select(id).equals(first), "short rate cooldown expires");
+        planner.update(other, List.of(first, shared));
+        planner.refused(other, R, FileRouteRefusal.Reason.RATE, first.path());
+        require(planner.select(other).equals(first), "rate without independent alternative retains route");
+        require(planner.exclusions(other).nodes().isEmpty() && planner.exclusions(other).paths().isEmpty(),
+                "rate without alternative does not exclude route");
+        planner.refused(other, R, FileRouteRefusal.Reason.POLICY, first.path());
+        require(planner.select(other) == null, "policy refusal still excludes sole relay");
         planner.complete(id);
         require(planner.select(id) == null && planner.exclusions(id).nodes().isEmpty(), "terminal state released");
 
@@ -53,7 +60,23 @@ public final class FileFailoverCheck {
         require(tracker.takeDue(id, 1, 1000) == null, "wrong progress cannot take attempt");
         require(tracker.takeDue(id, 0, 1000).equals(pending), "due attempt retains failed path");
         require(tracker.takeDue(id, 0, 1000) == null, "timeout consumed once");
-        System.out.println("Sencentra file route failover and cooldown checks passed");
+        checkPacing();
+        System.out.println("Sencentra file route failover, cooldown and pacing checks passed");
+    }
+
+    private static void checkPacing() {
+        AtomicLong clock = new AtomicLong();
+        var pacer = new RelaySendPacer(clock::get);
+        long bytes = RelaySendPacer.BYTES_PER_SECOND / 4;
+        require(pacer.delayMillis(bytes) == 0, "first frame admitted");
+        require(pacer.delayMillis(bytes) == 250, "next frame paced");
+        clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(249));
+        require(pacer.delayMillis(bytes) == 1, "remaining delay rounded up");
+        clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(1));
+        require(pacer.delayMillis(bytes) == 0, "frame admitted at deadline");
+        clock.addAndGet(TimeUnit.SECONDS.toNanos(10));
+        require(pacer.delayMillis(bytes) == 0 && pacer.delayMillis(bytes) == 250,
+                "idle does not accumulate burst");
     }
 
     private static Route route(String... nodes) {

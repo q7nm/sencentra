@@ -33,6 +33,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Objects;
 import java.util.UUID;
+
+import jdk.jfr.Category;
+import jdk.jfr.Enabled;
+import jdk.jfr.Event;
+import jdk.jfr.Label;
+import jdk.jfr.Name;
+import jdk.jfr.StackTrace;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -50,6 +57,16 @@ public final class LiveFileTransferService implements AutoCloseable {
     private record Search(FileProgressStorage.Progress row, long retryAt, CompletableFuture<List<Route>> future) {
     }
 
+    @Name("sencentra.FileRelayRefusal")
+    @Label("Accepted file relay refusal")
+    @Category({ "Sencentra", "Network" })
+    @Enabled(false)
+    @StackTrace(false)
+    private static final class RelayRefusalEvent extends Event {
+        @Label("Reason")
+        String reason;
+    }
+
     private static final int MAX_SEARCHES = 8;
     private long nextPoll;
     private long activeUntil;
@@ -65,6 +82,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private final Map<String, DirectBudget> directBudgets = new LinkedHashMap<>();
+    private final RelaySendPacer relayPacer = new RelaySendPacer();
 
     private final String localId;
     private final FileSpool spool;
@@ -206,6 +224,14 @@ public final class LiveFileTransferService implements AutoCloseable {
                             - row.nextChunk()))) {
                 progress.retryRejected(row, retryAt, System.currentTimeMillis() + 50);
                 return;
+            }
+            if (route.path().size() > 2) {
+                long delay = relayPacer.delayMillis(row.nextChunk() < manifest.chunkCount()
+                        ? DIRECT_FRAME_ESTIMATE : 4096);
+                if (delay > 0) {
+                    progress.retryRejected(row, retryAt, System.currentTimeMillis() + delay);
+                    return;
+                }
             }
             if (row.nextChunk() < manifest.chunkCount()) {
                 int end = route.path().size() == 2
@@ -409,8 +435,14 @@ public final class LiveFileTransferService implements AutoCloseable {
         if (row == null || row.delivered() || !localId.equals(row.sourceId())
                 || !attempt.path().getLast().equals(row.destinationId()) || row.nextChunk() != pending.nextChunk())
             return;
-        if (progress.retryRejected(row, pending.retryAt(), System.currentTimeMillis() + 2_000)) {
+        long delay = accepted.reason() == FileRouteRefusal.Reason.RATE ? 1_000 : 2_000;
+        if (progress.retryRejected(row, pending.retryAt(), System.currentTimeMillis() + delay)) {
             planner.refused(row.transferId(), accepted.relayId(), accepted.reason(), attempt.path());
+            var event = new RelayRefusalEvent();
+            if (event.isEnabled()) {
+                event.reason = accepted.reason().name();
+                event.commit();
+            }
             if (planner.select(row.transferId()) == null)
                 allowOffline(row.transferId());
             changed.run();

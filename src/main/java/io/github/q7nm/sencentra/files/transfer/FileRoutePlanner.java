@@ -3,7 +3,11 @@ package io.github.q7nm.sencentra.files.transfer;
 import io.github.q7nm.sencentra.routing.Route;
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
@@ -91,6 +95,14 @@ final class FileRoutePlanner {
         State state = state(id, now);
         if (state == null)
             return;
+        if (reason == FileRouteRefusal.Reason.RATE) {
+            boolean alternative = now - state.verifiedUntil < 0 && state.candidates.stream()
+                    .anyMatch(route -> !route.isExpired() && !route.path().contains(relay)
+                            && !state.paths.containsKey(route.path())
+                            && route.path().stream().noneMatch(state.nodes::containsKey));
+            if (!alternative)
+                return;
+        }
         long until = now + TimeUnit.SECONDS.toNanos(reason == FileRouteRefusal.Reason.RATE ? 5 : 30);
         cool(state.nodes, relay, until, MAX_NODES);
         cool(state.paths, List.copyOf(path), until, MAX_PATHS);
