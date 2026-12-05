@@ -204,7 +204,7 @@ final class HistoryStorage {
                     AND (? IS NULL OR (m.created_at,m.message_id)<(?,?))
                 ORDER BY m.created_at DESC,m.message_id DESC LIMIT ?
                 """.formatted(peerId == null ? "(m.source_id=? OR m.destination_id=?)"
-                        : "((m.source_id=? AND m.destination_id=?) OR (m.source_id=? AND m.destination_id=?))");
+                : "((m.source_id=? AND m.destination_id=?) OR (m.source_id=? AND m.destination_id=?))");
         List<SearchRow> rows = new ArrayList<>();
         try (var connection = databaseManager.getConnection();
                 var query = connection.prepareStatement(sql)) {

@@ -82,7 +82,7 @@ public final class FileShardPlanner {
         }
         ranked.sort(Comparator.comparingLong((Candidate c) -> allocated.getOrDefault(c.relayId(), 0L))
                 .thenComparing(Comparator.comparingLong((Candidate c) -> c.capacity().availableFileBytes()).reversed())
-                .thenComparing(nonnullValue -> Objects.requireNonNull(nonnullValue).relayId()));
+                .thenComparing((Candidate candidate) -> Objects.requireNonNull(candidate).relayId()));
 
         for (int first = 0; first < chunks; first++) {
             if (confirmed.get(first) || occupied[first] != target)
