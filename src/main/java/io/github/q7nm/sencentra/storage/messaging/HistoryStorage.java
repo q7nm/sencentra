@@ -193,11 +193,9 @@ final class HistoryStorage {
         if (limit < 1 || limit > 32)
             throw new IllegalArgumentException("Invalid search batch");
         try (var connection = databaseManager.getConnection()) {
-            if (peerId == null) {
-                var recent = readSearchRows(connection, localId, null, before, limit, true);
-                if (recent.size() == limit)
-                    return recent;
-            }
+            var recent = readSearchRows(connection, localId, peerId, before, limit, true);
+            if (recent.size() == limit)
+                return recent;
             return readSearchRows(connection, localId, peerId, before, limit, false);
         }
     }

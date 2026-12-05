@@ -330,6 +330,29 @@ public final class HistorySearchCheck {
                         "Global search falls back when recent candidates are foreign");
                 check(storage.findSearchRows("f".repeat(64), null, null, 1).isEmpty(),
                         "Global search with no local messages");
+                var sparsePeerRows = storage.findSearchRows(LOCAL, PEER, null, 1);
+                check(sparsePeerRows.size() == 1 && sparsePeerRows.getFirst().messageId().equals(newestLocal),
+                        "Peer search falls back when recent candidates are foreign");
+                String densePeer = "9".repeat(64);
+                var denseIds = new ArrayList<String>();
+                for (int i = 0; i < 20; i++) {
+                    boolean outgoing = i % 2 == 0;
+                    denseIds.add(insert(storage, crypto, outgoing ? LOCAL : densePeer,
+                            outgoing ? densePeer : LOCAL, "dense search", 7000,
+                            outgoing ? "DELIVERED" : "RECEIVED", !outgoing, false));
+                    insert(storage, crypto, PEER, OTHER, "foreign search", 7000, "RECEIVED", false, false);
+                }
+                denseIds.sort(Comparator.reverseOrder());
+                var denseRows = storage.findSearchRows(LOCAL, densePeer, null, 16);
+                check(denseRows.stream().map(row -> Objects.requireNonNull(row).messageId()).toList()
+                        .equals(denseIds.subList(0, 16)), "Dense peer search tie ordering");
+                var denseLast = denseRows.getLast();
+                var denseTail = storage.findSearchRows(LOCAL, densePeer,
+                        new HistorySearchPage.Cursor(denseLast.createdAt(), denseLast.messageId()), 16);
+                check(denseTail.stream().map(row -> Objects.requireNonNull(row).messageId()).toList()
+                        .equals(denseIds.subList(16, 20)), "Dense peer search strict cursor and fallback");
+                check(storage.findSearchRows(LOCAL, "f".repeat(64), null, 16).isEmpty(),
+                        "Peer search with no messages");
             }
             System.out.println(
                     "Sencentra bounded encrypted history search, latest edits and pagination checks passed");
