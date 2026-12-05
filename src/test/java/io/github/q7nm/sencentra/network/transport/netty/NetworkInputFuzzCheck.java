@@ -2,11 +2,15 @@ package io.github.q7nm.sencentra.network.transport.netty;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.relay.RelayUploadService;
 import io.github.q7nm.sencentra.protocol.FrameCodec;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
+import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService.Envelope;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import tools.jackson.databind.ObjectMapper;
@@ -144,6 +148,48 @@ public final class NetworkInputFuzzCheck {
         }
     }
 
+    private static <T> void rejectTyped(String json, Class<T> type) throws IOException {
+        var node = MAPPER.readTree(json);
+        try {
+            JsonDecoding.tree(MAPPER, node, type);
+            throw new AssertionError("Malformed typed payload accepted: " + type.getSimpleName());
+        } catch (IOException expected) {
+        }
+    }
+
+    private static void checkTypedPayloads() throws IOException {
+        String id = "abcdef01-2345-6789-abcd-ef0123456789";
+        String proof = MAPPER.writeValueAsString(new FileProofPayload(id, 1, 0, new byte[32]));
+        check(JsonDecoding.tree(MAPPER, MAPPER.readTree(proof), FileProofPayload.class).index() == 0,
+                "Canonical proof rejected");
+        rejectTyped(proof.replace("\"index\":0", "\"index\":0.5"), FileProofPayload.class);
+        rejectTyped(proof.replace("\"fileBytes\":1", "\"fileBytes\":1.5"), FileProofPayload.class);
+        var command = new RelayUploadService.Command(RelayUploadService.Operation.RESERVE, id, DESTINATION,
+                RelayStorage.Kind.FILE, 1, 1000, 0, new byte[0], 1234, new byte[64]);
+        String upload = MAPPER.writeValueAsString(command);
+        check(JsonDecoding.tree(MAPPER, MAPPER.readTree(upload), RelayUploadService.Command.class)
+                .operation() == RelayUploadService.Operation.RESERVE, "Canonical upload command rejected");
+        rejectTyped(upload.replace("\"operation\":\"RESERVE\"", "\"operation\":0"), RelayUploadService.Command.class);
+        rejectTyped(upload.replace("\"kind\":\"FILE\"", "\"kind\":" + RelayStorage.Kind.FILE.ordinal()),
+                RelayUploadService.Command.class);
+        rejectTyped(upload.replace("\"retentionMillis\":1000", "\"retentionMillis\":1000.5"),
+                RelayUploadService.Command.class);
+        var envelope = new Envelope(id, SOURCE, DESTINATION, 1000, new byte[1], new byte[32], new byte[32],
+                new byte[17], new byte[64]);
+        String json = MAPPER.writeValueAsString(envelope);
+        check(JsonDecoding.read(MAPPER, json.getBytes(StandardCharsets.UTF_8), Envelope.class).createdAt() == 1000,
+                "Canonical offline envelope rejected");
+        for (String invalid : List.of(json.replace("\"createdAt\":1000", "\"createdAt\":1000.5"),
+                json.replace("\"createdAt\":1000", "\"createdAt\":1000,\"createdAt\":1000"), json + " {}")) {
+            check(!json.equals(invalid), "Malformed envelope fixture unchanged");
+            try {
+                JsonDecoding.read(MAPPER, invalid.getBytes(StandardCharsets.UTF_8), Envelope.class);
+                throw new AssertionError("Malformed offline envelope accepted");
+            } catch (IOException expected) {
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         var random = new Random(SEED);
         var statistics = new NetworkStatistics();
@@ -156,6 +202,7 @@ public final class NetworkInputFuzzCheck {
         checkFrames(codec, valid, random);
         checkLengths(codec, random);
         checkDataPayload(random);
+        checkTypedPayloads();
         check(codec.decodePayload(valid).equals(packet), "Valid packet rejected after malformed inputs");
         System.out.println("Network input fuzz checks passed: seed=" + SEED + ", mutations=1024, accepted=" + accepted
                 + ", fragmented frames=128, lengths=512, payloads=256");
