@@ -172,7 +172,7 @@ public final class NodeRuntime implements AutoCloseable {
         AppPaths.initialize();
 
         DatabaseManager databaseManager = new DatabaseManager();
-        databaseManager.initialize();
+        databaseManager.initializeRuntime();
 
         this.peerStorage = new PeerStorage(databaseManager);
         this.contactStorage = new ContactStorage(databaseManager);

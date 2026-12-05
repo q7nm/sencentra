@@ -66,6 +66,7 @@ public class DatabaseManager {
                 try (Statement statement = connection.createStatement()) {
                         statement.execute("PRAGMA foreign_keys = ON");
                         statement.execute("PRAGMA busy_timeout = 5000");
+                        statement.execute("PRAGMA synchronous = FULL");
                 } catch (SQLException | RuntimeException e) {
                         try {
                                 connection.close();
@@ -76,6 +77,33 @@ public class DatabaseManager {
                 }
 
                 return connection;
+        }
+
+        public void initializeRuntime() throws SQLException {
+                initialize();
+                try (var connection = getConnection(); var statement = connection.createStatement()) {
+                        try (var rows = statement.executeQuery("SELECT sqlite_version()")) {
+                                if (!rows.next())
+                                        throw new SQLException("Missing SQLite version");
+                                String version = rows.getString(1);
+                                if (version == null)
+                                        throw new SQLException("Missing SQLite version");
+                                String[] parts = version.split("\\.");
+                                try {
+                                        int major = Integer.parseInt(parts[0]);
+                                        int minor = Integer.parseInt(parts[1]);
+                                        int patch = Integer.parseInt(parts[2]);
+                                        if (major < 3 || (major == 3 && (minor < 51 || (minor == 51 && patch < 3))))
+                                                throw new SQLException("SQLite 3.51.3 or later required for runtime WAL: " + version);
+                                } catch (NumberFormatException | IndexOutOfBoundsException error) {
+                                        throw new SQLException("Unrecognized SQLite version: " + version, error);
+                                }
+                        }
+                        try (var rows = statement.executeQuery("PRAGMA journal_mode=WAL")) {
+                                if (!rows.next() || !"wal".equalsIgnoreCase(rows.getString(1)))
+                                        throw new SQLException("Cannot enable WAL for the runtime database");
+                        }
+                }
         }
 
         public void initialize() throws SQLException {

@@ -4,11 +4,18 @@ import io.github.q7nm.sencentra.identity.IdentityStorage;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 
-import java.io.*;
-import java.nio.file.*;
+import java.io.BufferedOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Comparator;
 import java.util.Objects;
 
@@ -75,6 +82,11 @@ public final class BackupSnapshot {
     private static void copySelected(Path source, DatabaseManager target, String nodeId,
             BackupSelection selection) throws SQLException {
         try (var connection = target.getConnection()) {
+            try (var statement = connection.createStatement();
+                    var rows = statement.executeQuery("PRAGMA main.journal_mode=DELETE")) {
+                if (!rows.next() || !"delete".equalsIgnoreCase(rows.getString(1)))
+                    throw new SQLException("Backup database must use DELETE journaling");
+            }
             try (var attach = connection.prepareStatement("ATTACH DATABASE ? AS source")) {
                 attach.setString(1, source.toUri().toASCIIString() + "?mode=ro");
                 attach.execute();

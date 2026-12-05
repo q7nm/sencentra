@@ -5,8 +5,12 @@ import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
 
 import java.io.IOException;
-import java.nio.file.*;
-import java.sql.*;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Objects;
 
 public final class StorageMaintenance {
@@ -105,10 +109,17 @@ public final class StorageMaintenance {
         return result;
     }
 
+    private static void checkpoint(Statement statement, String busyMessage) throws SQLException {
+        try (var rows = statement.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)")) {
+            if (!rows.next() || rows.getInt(1) != 0)
+                throw new SQLException(busyMessage);
+        }
+    }
+
     public Optimization optimize(boolean confirmed) throws Exception {
         if (!confirmed)
             throw new IllegalArgumentException("Storage optimization requires confirmation");
-        long before = size(path());
+        long before, after;
         synchronized (spool) {
             try (var c = database.getConnection(); var statement = c.createStatement()) {
                 if (scalar(c, "SELECT COUNT(*) FROM file_spools WHERE state<>'COMPLETE'") > 0
@@ -118,6 +129,7 @@ public final class StorageMaintenance {
                     throw new IllegalStateException("Active transfers or relay uploads; optimize later");
                 long outstanding = scalar(c, "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM file_spools")
                         + scalar(c, "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM relay_reservations");
+                before = Math.multiplyExact(scalar(c, "PRAGMA page_count"), scalar(c, "PRAGMA page_size"));
                 long required = Math.addExact(Math.addExact(Math.multiplyExact(before, 2), outstanding),
                         FileStoragePolicy.DISK_RESERVE);
                 if (Files.getFileStore(path()).getUsableSpace() < required)
@@ -125,10 +137,15 @@ public final class StorageMaintenance {
                 if (Thread.currentThread().isInterrupted())
                     throw new InterruptedException();
                 statement.execute("PRAGMA busy_timeout=1000");
+                checkpoint(statement, "Database checkpoint is busy; optimize later");
+                if (Files.getFileStore(path()).getUsableSpace() < required)
+                    throw new IOException("Insufficient disk space after database checkpoint");
                 statement.execute("VACUUM");
+                checkpoint(statement, "Database optimized, but final checkpoint is busy; retry later");
+                after = Math.multiplyExact(scalar(c, "PRAGMA page_count"), scalar(c, "PRAGMA page_size"));
             }
         }
         changed.run();
-        return new Optimization(before, size(path()));
+        return new Optimization(before, after);
     }
 }

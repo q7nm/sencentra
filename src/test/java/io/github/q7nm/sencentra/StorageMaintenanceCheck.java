@@ -5,17 +5,25 @@ import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
-import io.github.q7nm.sencentra.identity.*;
+import io.github.q7nm.sencentra.identity.IdentityManager;
+import io.github.q7nm.sencentra.identity.IdentityStorage;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
-import io.github.q7nm.sencentra.security.vault.*;
-import io.github.q7nm.sencentra.storage.*;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
+import io.github.q7nm.sencentra.storage.StorageMaintenance;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 
 import java.io.IOException;
-import java.nio.file.*;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Random;
+import java.util.UUID;
 
 public final class StorageMaintenanceCheck {
         private static void check(boolean value, String message) {
@@ -70,7 +78,7 @@ public final class StorageMaintenanceCheck {
                         var identity = new IdentityManager(new IdentityStorage(vault, identityFile)).createIdentity();
                         String local = identity.nodeId(), peer = "b".repeat(64), owner = "c".repeat(64);
                         var db = new DatabaseManager(profile.resolve("sencentra.db"));
-                        db.initialize();
+                        db.initializeRuntime();
                         var relay = new RelayStorage(db, new SettingsStorage(db));
                         var messages = new MessageStorage(db);
                         try (var spool = FileSpool.open(db, local, vault);
@@ -161,8 +169,15 @@ public final class StorageMaintenanceCheck {
                                                 + huge + ",1)");
                                 check(relay.capacity().available() == 0, "Relay capacity ignored local outstanding");
                                 sql(db, "DELETE FROM file_spools WHERE transfer_id='" + id + "'");
+                                long logicalBytes;
+                                try (var c = db.getConnection(); var query = c.createStatement();
+                                                var row = query.executeQuery(
+                                                                "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()")) {
+                                        check(row.next(), "Missing database page statistics");
+                                        logicalBytes = row.getLong(1);
+                                }
                                 if (Files.getFileStore(profile).getUsableSpace() > FileStoragePolicy.DISK_RESERVE
-                                                + 2 * Files.size(db.getDatabasePath())) {
+                                                + 3 * logicalBytes) {
                                         var optimization = storage.optimize(true);
                                         check(optimization.afterBytes() <= optimization.beforeBytes()
                                                         && storage.report().relayMessageBytes() == 3

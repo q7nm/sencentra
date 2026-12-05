@@ -1,15 +1,21 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.backup.*;
-import io.github.q7nm.sencentra.identity.*;
+import io.github.q7nm.sencentra.backup.BackupArchive;
+import io.github.q7nm.sencentra.backup.BackupSelection;
+import io.github.q7nm.sencentra.backup.BackupSnapshot;
+import io.github.q7nm.sencentra.identity.IdentityManager;
+import io.github.q7nm.sencentra.identity.IdentityStorage;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 import io.github.q7nm.sencentra.config.AppearanceTheme;
-import java.io.*;
-import java.nio.file.*;
-import java.sql.*;
-import java.util.*;
+import java.io.DataInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Comparator;
 
 public final class BackupSnapshotCheck {
     private static void check(boolean value, String message) {
@@ -27,8 +33,14 @@ public final class BackupSnapshotCheck {
             String local = identity.nodeId(), peer = "a".repeat(64), other = "b".repeat(64);
             DatabaseManager source = new DatabaseManager(root.resolve("source.db"));
             source.initialize();
-            source.initialize();
             try (var c = source.getConnection()) {
+                text(c, "PRAGMA journal_mode", "delete");
+            }
+            source.initializeRuntime();
+            source.initializeRuntime();
+            try (var c = source.getConnection()) {
+                text(c, "PRAGMA journal_mode", "wal");
+                eq(c, "PRAGMA synchronous", 2);
                 eq(c, "PRAGMA user_version", 1);
                 eq(c, "PRAGMA application_id", 0x534E4442);
             }
@@ -102,9 +114,22 @@ public final class BackupSnapshotCheck {
                 s.executeUpdate(
                         "INSERT INTO file_spool_chunks VALUES('active',0,zeroblob(30)),('done',0,zeroblob(30))");
             }
-            Path defaults = snapshot(root, source, identityFile, vault, BackupSelection.defaults(), "default", password,
-                    local);
+            AppearanceTheme.LIGHT.save(settings);
+            Path defaults;
+            try (var reader = source.getConnection()) {
+                reader.setAutoCommit(false);
+                text(reader, "SELECT setting_value FROM settings WHERE setting_key='appearance_theme'", "LIGHT");
+                AppearanceTheme.DARK.save(settings);
+                text(reader, "SELECT setting_value FROM settings WHERE setting_key='appearance_theme'", "LIGHT");
+                check(Files.size(Path.of(source.getDatabasePath() + "-wal")) > 32,
+                        "Expected committed data in WAL");
+                defaults = snapshot(root, source, identityFile, vault, BackupSelection.defaults(), "default", password,
+                        local);
+                reader.commit();
+            }
             try (var c = new DatabaseManager(defaults).getConnection()) {
+                text(c, "PRAGMA journal_mode", "delete");
+                text(c, "PRAGMA integrity_check", "ok");
                 eq(c, "SELECT count(*) FROM contacts", 1);
                 eq(c, "SELECT count(*) FROM peers", 2);
                 eq(c, "SELECT count(*) FROM offline_peer_keys", 1);
@@ -194,6 +219,12 @@ public final class BackupSnapshotCheck {
             check(Files.copy(in, db) == length, "Database size");
         }
         return db;
+    }
+
+    private static void text(Connection c, String query, String expected) throws SQLException {
+        try (var s = c.createStatement(); var r = s.executeQuery(query)) {
+            check(r.next() && expected.equalsIgnoreCase(r.getString(1)) && !r.next(), query);
+        }
     }
 
     private static void eq(Connection c, String query, int expected) throws SQLException {
