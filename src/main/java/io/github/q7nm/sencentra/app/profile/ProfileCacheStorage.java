@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.config.ProfileLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import java.util.ArrayList;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
@@ -124,7 +125,7 @@ public final class ProfileCacheStorage {
     }
 
     private Optional<ProfileDetails> decode(String peer, String encoded) throws IOException, GeneralSecurityException {
-        if (encoded.length() > 190000)
+        if (encoded.length() > ProfileLimits.MAX_STORED_CHARS)
             throw new IOException("Cached profile exceeds limit");
         byte[] key = null, sealed = null, plain = null;
         try {

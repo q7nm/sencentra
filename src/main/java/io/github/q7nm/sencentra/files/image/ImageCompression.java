@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.files.image;
 
+import io.github.q7nm.sencentra.config.ProfileLimits;
+
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageWriteParam;
@@ -35,6 +37,7 @@ public final class ImageCompression {
     private static final int MAX_AVATAR_INPUT_DIMENSION = 32_768;
     public static final int MAX_EDGE = 2048;
     public static final float JPEG_QUALITY = 0.80f;
+    private static final float AVATAR_JPEG_QUALITY = 0.92f;
 
     public record Result(byte[] bytes, String fileName, String mediaType, int width, int height)
             implements AutoCloseable {
@@ -135,13 +138,14 @@ public final class ImageCompression {
             Format format = raster ? inspect(input, true) : new Format("svg", 1);
             BufferedImage decoded = raster ? decode(input, format.name(), true) : SvgAvatarRenderer.render(input);
             try {
-                for (int edge : new int[] { 256, 224, 192, 160, 128, 96, 64, 32 }) {
+                for (int edge : new int[] { ProfileLimits.MAX_AVATAR_EDGE, 448, 384, 320, 256, 224, 192, 160, 128, 96,
+                        64, 32 }) {
                     BufferedImage scaled = scale(decoded, edge);
                     try {
                         BufferedImage oriented = orient(scaled, format.orientation());
                         try {
-                            byte[] result = encode(oriented, oriented.getColorModel().hasAlpha());
-                            if (result.length <= 128 * 1024)
+                            byte[] result = encode(oriented, oriented.getColorModel().hasAlpha(), AVATAR_JPEG_QUALITY);
+                            if (result.length <= ProfileLimits.MAX_AVATAR_BYTES)
                                 return result;
                             Arrays.fill(result, (byte) 0);
                         } finally {
@@ -162,7 +166,7 @@ public final class ImageCompression {
     }
 
     public static void validateProfileAvatar(byte[] data) throws IOException {
-        if (data == null || data.length == 0 || data.length > 128 * 1024)
+        if (data == null || data.length == 0 || data.length > ProfileLimits.MAX_AVATAR_BYTES)
             throw new IOException("Invalid avatar size");
         Format format = inspect(data);
         if (format.orientation() != 1)
@@ -175,7 +179,8 @@ public final class ImageCompression {
             try {
                 reader.setInput(stream, true, true);
                 int width = reader.getWidth(0), height = reader.getHeight(0);
-                if (width < 1 || height < 1 || width > 256 || height > 256)
+                if (width < 1 || height < 1 || width > ProfileLimits.MAX_AVATAR_EDGE
+                        || height > ProfileLimits.MAX_AVATAR_EDGE)
                     throw new IOException("Avatar dimensions exceed limits");
             } finally {
                 reader.dispose();
@@ -424,6 +429,10 @@ public final class ImageCompression {
     }
 
     private static byte[] encode(BufferedImage image, boolean alpha) throws IOException {
+        return encode(image, alpha, JPEG_QUALITY);
+    }
+
+    private static byte[] encode(BufferedImage image, boolean alpha, float jpegQuality) throws IOException {
         var writers = ImageIO.getImageWritersByFormatName(alpha ? "png" : "jpeg");
         if (!writers.hasNext())
             throw new IOException("Image encoder unavailable");
@@ -434,7 +443,7 @@ public final class ImageCompression {
             var param = writer.getDefaultWriteParam();
             if (!alpha) {
                 param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-                param.setCompressionQuality(JPEG_QUALITY);
+                param.setCompressionQuality(jpegQuality);
             }
             writer.write(null, new IIOImage(image, null, null), param);
             output.flush();

@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.config.ProfileLimits;
+
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -9,11 +11,11 @@ public record ProfileDetails(String description, String status, byte[] avatar,
         LOCAL, CONTACTS, PUBLIC
     }
 
-    public static final int MAX_AVATAR_BYTES = 128 * 1024;
+    public static final int MAX_AVATAR_BYTES = ProfileLimits.MAX_AVATAR_BYTES;
 
     public ProfileDetails {
-        description = normalize(description, 500, true);
-        status = normalize(status, 80, false);
+        description = normalize(description, ProfileLimits.MAX_DESCRIPTION_CODE_POINTS, true);
+        status = normalize(status, ProfileLimits.MAX_STATUS_CODE_POINTS, false);
         if (visibility == null || revision < 0
                 || (avatar != null && (avatar.length == 0 || avatar.length > MAX_AVATAR_BYTES)))
             throw new IllegalArgumentException("Invalid profile details");

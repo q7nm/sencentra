@@ -1,12 +1,19 @@
 package io.github.q7nm.sencentra.gui.notifications;
 
-import java.lang.foreign.*;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 
 import java.io.IOException;
 
+import io.github.q7nm.sencentra.config.ProfileLimits;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
-import static java.lang.foreign.ValueLayout.*;
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 final class LinuxNotifications implements DesktopNotifications.Backend {
     private final Arena libraries = Arena.ofShared();
@@ -59,7 +66,7 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
                 throw new IOException("Could not create notification");
             MemorySegment loader = MemorySegment.NULL;
             try {
-                if (avatar != null && avatar.length > 0 && avatar.length <= 128 * 1024) {
+                if (avatar != null && avatar.length > 0 && avatar.length <= ProfileLimits.MAX_AVATAR_BYTES) {
                     try {
                         ImageCompression.validateProfileAvatar(avatar);
                         loader = (MemorySegment) loaderNew.invokeExact();

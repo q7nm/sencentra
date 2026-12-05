@@ -1,7 +1,12 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.config.ProfileLimits;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Optional;
 
@@ -42,7 +47,7 @@ public final class ProfileWire {
     }
 
     public static Optional<ProfileDetails> decode(byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length > 135 * 1024)
+        if (bytes == null || bytes.length > ProfileLimits.MAX_PLAINTEXT_BYTES)
             throw new IOException("Invalid profile response size");
         try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             if (in.readUnsignedByte() != 1)
@@ -57,6 +62,9 @@ public final class ProfileWire {
                 throw new IOException("Invalid profile response flag");
             long revision = in.readLong();
             String description = in.readUTF(), status = in.readUTF();
+            if (description.codePointCount(0, description.length()) > ProfileLimits.MAX_DESCRIPTION_CODE_POINTS
+                    || status.codePointCount(0, status.length()) > ProfileLimits.MAX_STATUS_CODE_POINTS)
+                throw new IOException("Invalid profile text size");
             int size = in.readInt();
             if (size < 0 || size > ProfileDetails.MAX_AVATAR_BYTES)
                 throw new IOException("Invalid avatar size");

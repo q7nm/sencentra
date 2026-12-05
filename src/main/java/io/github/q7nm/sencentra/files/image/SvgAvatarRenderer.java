@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.files.image;
 
+import io.github.q7nm.sencentra.config.ProfileLimits;
 import org.apache.batik.bridge.ExternalResourceSecurity;
 import org.apache.batik.bridge.NoLoadExternalResourceSecurity;
 import org.apache.batik.bridge.NoLoadScriptSecurity;
@@ -69,8 +70,8 @@ final class SvgAvatarRenderer {
             stripMetadata(root, 0);
             validate(doc, 0, new int[] { 0 });
             Rasterizer rasterizer = new Rasterizer();
-            rasterizer.addTranscodingHint(ImageTranscoder.KEY_WIDTH, 256f);
-            rasterizer.addTranscodingHint(ImageTranscoder.KEY_HEIGHT, 256f);
+            rasterizer.addTranscodingHint(ImageTranscoder.KEY_WIDTH, (float) ProfileLimits.MAX_AVATAR_EDGE);
+            rasterizer.addTranscodingHint(ImageTranscoder.KEY_HEIGHT, (float) ProfileLimits.MAX_AVATAR_EDGE);
             rasterizer.addTranscodingHint(ImageTranscoder.KEY_EXECUTE_ONLOAD, false);
             rasterizer.transcode(new TranscoderInput(doc), new TranscoderOutput());
             if (rasterizer.image == null)
@@ -159,7 +160,8 @@ final class SvgAvatarRenderer {
 
         @Override
         public BufferedImage createImage(int width, int height) {
-            if (width < 1 || height < 1 || width > 256 || height > 256)
+            if (width < 1 || height < 1 || width > ProfileLimits.MAX_AVATAR_EDGE
+                    || height > ProfileLimits.MAX_AVATAR_EDGE)
                 throw new IllegalArgumentException("Invalid SVG output size");
             return new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         }

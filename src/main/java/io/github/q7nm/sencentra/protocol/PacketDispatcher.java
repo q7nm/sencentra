@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.protocol;
 
+import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
 
@@ -28,6 +29,8 @@ import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 
@@ -49,6 +52,7 @@ public class PacketDispatcher {
     private final TokenBucket globalRoutes = new TokenBucket(512, 256);
     private final TokenBucket globalHandshakes = new TokenBucket(128, 64);
     private final TokenBucket globalAnnouncements = new TokenBucket(512, 256);
+    private final ProfileTrafficBudget globalProfiles = ProfileTrafficBudget.global();
     private final AtomicBoolean gossipDirty = new AtomicBoolean();
     private long lastGossip = System.nanoTime();
 
@@ -85,8 +89,8 @@ public class PacketDispatcher {
         this.routeDiscoveryService = routeDiscoveryService;
         this.routeProbeService = routeProbeService;
         this.objectMapper = objectMapper;
-        this.statistics = java.util.Objects.requireNonNull(statistics);
-        this.storageCapacity = java.util.Objects.requireNonNull(storageCapacity);
+        this.statistics = Objects.requireNonNull(statistics);
+        this.storageCapacity = Objects.requireNonNull(storageCapacity);
 
         this.dataRoutingService = new DataRoutingService(
                 identity.nodeId(),
@@ -114,7 +118,7 @@ public class PacketDispatcher {
     };
 
     public void setPeerChangeHandler(Runnable handler) {
-        this.peerChangeHandler = java.util.Objects.requireNonNull(handler);
+        this.peerChangeHandler = Objects.requireNonNull(handler);
     }
 
     public void attach(PeerConnection connection) {
@@ -159,7 +163,7 @@ public class PacketDispatcher {
             if (session.peerId == null) {
                 handleUnauthenticated(session, packet);
             } else {
-                if (!admitAuthenticated(session, packet.type()))
+                if (!admitAuthenticated(session, packet))
                     return;
                 handleAuthenticated(session, packet);
             }
@@ -176,7 +180,25 @@ public class PacketDispatcher {
         }
     }
 
-    private boolean admitAuthenticated(Session session, PacketType type) {
+    private boolean admitAuthenticated(Session session, Packet packet) {
+        PacketType type = packet.type();
+        if (ProfilePayload.handles(type)) {
+            int bytes;
+            try {
+                bytes = ProfilePayload.frameBudgetBytes(type, packet.payload());
+            } catch (IllegalArgumentException exception) {
+                statistics.rejectControlPacket();
+                return false;
+            }
+            if (!session.profiles.admit(bytes)) {
+                rejectLocalControl(session);
+                return false;
+            }
+            if (!globalProfiles.admit(bytes)) {
+                statistics.rejectControlPacket();
+                return false;
+            }
+        }
         TokenBucket local;
         TokenBucket global;
         switch (type) {
@@ -200,15 +222,7 @@ public class PacketDispatcher {
         }
 
         if (!local.tryConsume(1)) {
-            statistics.rejectControlPacket();
-            long now = System.nanoTime();
-            if (now - session.violationWindow >= java.util.concurrent.TimeUnit.SECONDS.toNanos(10)) {
-                session.violationWindow = now;
-                session.violations = 0;
-            }
-            if (++session.violations >= 32) {
-                session.connection.close();
-            }
+            rejectLocalControl(session);
             return false;
         }
         if (!global.tryConsume(1)) {
@@ -216,6 +230,17 @@ public class PacketDispatcher {
             return false;
         }
         return true;
+    }
+
+    private void rejectLocalControl(Session session) {
+        statistics.rejectControlPacket();
+        long now = System.nanoTime();
+        if (now - session.violationWindow >= TimeUnit.SECONDS.toNanos(10)) {
+            session.violationWindow = now;
+            session.violations = 0;
+        }
+        if (++session.violations >= 32)
+            session.connection.close();
     }
 
     private void handleUnauthenticated(Session session, Packet packet)
@@ -328,8 +353,8 @@ public class PacketDispatcher {
         gossipDirty.set(true);
     }
 
-    public void setPeerDisconnectedHandler(java.util.function.Consumer<String> handler) {
-        this.peerDisconnectedHandler = java.util.Objects.requireNonNull(handler);
+    public void setPeerDisconnectedHandler(Consumer<String> handler) {
+        this.peerDisconnectedHandler = Objects.requireNonNull(handler);
     }
 
     private void handleAuthenticated(Session session, Packet packet)
@@ -399,7 +424,7 @@ public class PacketDispatcher {
     public void flushPeerUpdates() {
         long now = System.nanoTime();
         if (!gossipDirty.getAndSet(false)
-                && now - lastGossip < java.util.concurrent.TimeUnit.MINUTES.toNanos(5))
+                && now - lastGossip < TimeUnit.MINUTES.toNanos(5))
             return;
 
         try {
@@ -481,6 +506,7 @@ public class PacketDispatcher {
                 NetworkLimits.HANDSHAKE_PACKET_BURST, NetworkLimits.HANDSHAKE_PACKETS_PER_SECOND);
         private final TokenBucket announcements = new TokenBucket(
                 NetworkLimits.ANNOUNCEMENT_BURST, NetworkLimits.ANNOUNCEMENTS_PER_SECOND);
+        private final ProfileTrafficBudget profiles = ProfileTrafficBudget.connection();
         private long violationWindow = System.nanoTime();
         private int violations;
 

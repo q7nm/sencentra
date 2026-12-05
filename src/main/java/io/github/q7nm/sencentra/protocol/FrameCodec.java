@@ -10,6 +10,7 @@ import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.core.StreamReadConstraints;
 import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 
 import java.io.IOException;
@@ -61,7 +62,19 @@ public class FrameCodec {
         if (data.length == 0 || data.length > MAX_FRAME_SIZE) {
             throw new IOException("Invalid frame size");
         }
+        validateProfileFrame(packet, data.length);
         return data;
+    }
+
+    private static void validateProfileFrame(Packet packet, int length) throws IOException {
+        if (!ProfilePayload.handles(packet.type()))
+            return;
+        try {
+            if (length + HEADER_SIZE > ProfilePayload.frameBudgetBytes(packet.type(), packet.payload()))
+                throw new IOException("Profile frame exceeds limit");
+        } catch (IllegalArgumentException exception) {
+            throw new IOException("Invalid profile frame", exception);
+        }
     }
 
     public void admitInboundLength(int frameLength, IntPredicate admitFrame)
@@ -79,7 +92,9 @@ public class FrameCodec {
     public Packet decodePayload(byte[] data) throws IOException {
         statistics.frameReceived(data.length + HEADER_SIZE);
         try {
-            return JsonDecoding.read(objectMapper, data, Packet.class);
+            Packet packet = JsonDecoding.read(objectMapper, data, Packet.class);
+            validateProfileFrame(packet, data.length);
+            return packet;
         } catch (IOException | RuntimeException exception) {
             statistics.invalidPacket();
             throw exception;

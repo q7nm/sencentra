@@ -3,6 +3,7 @@ import argparse
 import os
 import pathlib
 import re
+import random
 import socket
 import sqlite3
 import struct
@@ -517,9 +518,20 @@ def run_profile_network(classpath):
             assert secret not in output(b)
             a.command("add "+b.node_id+" authorized")
             wait("owner saved contact",lambda:a.scalar("SELECT COUNT(*) FROM contacts WHERE node_id=?",b.node_id)==1)
+            def chunk(kind,data):
+                return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
+            avatar=root/"avatar.png"
+            random_bytes=random.Random(817).randbytes(512*512*3)
+            pixels=b"".join(b"\x00"+random_bytes[i:i+512*3] for i in range(0,len(random_bytes),512*3))
+            avatar.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",512,512,8,2,0,0,0))
+                               +chunk(b"IDAT",zlib.compress(pixels))+chunk(b"IEND",b""))
+            imported=command_result(a,"profile-avatar "+str(avatar),"Profile avatar updated: ")
+            avatar_bytes=int(imported.split()[0])
+            assert 128*1024<avatar_bytes<=384*1024, imported
             time.sleep(5.2)
             assert command_result(b,"profile-fetch "+a.node_id,"Peer profile: ")=="available"
             wait("authenticated profile text",lambda:secret in output(b))
+            wait("large profile avatar via relay",lambda:f"  Avatar: {avatar_bytes} bytes" in output(b))
             assert command_result(b,"profile-cached "+a.node_id,"Cached profile: ")=="available"
             assert command_result(a,"profile-visibility local","Profile visibility: ")=="LOCAL"
             time.sleep(5.2)
@@ -1873,6 +1885,7 @@ def run_suites(suites, classpath):
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.DirectoryCheck"],cwd=ROOT,check=True)
     if "profile-network" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.ProfileWireCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.protocol.ProfileTrafficCheck"],cwd=ROOT,check=True)
         run_profile_network(classpath)
     if "profile" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.ProfileCheck"],cwd=ROOT,check=True)

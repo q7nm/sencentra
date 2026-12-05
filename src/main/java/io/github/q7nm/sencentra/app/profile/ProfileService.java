@@ -1,12 +1,17 @@
 package io.github.q7nm.sencentra.app.profile;
 
+import io.github.q7nm.sencentra.config.ProfileLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
@@ -86,7 +91,7 @@ public final class ProfileService {
     }
 
     private ProfileDetails decodeStored(String value) throws IOException, GeneralSecurityException {
-        if (value.length() > 180000)
+        if (value.length() > ProfileLimits.MAX_STORED_CHARS)
             throw new IOException("Profile setting exceeds limit");
         byte[] key = null, sealed = null, plain = null;
         try {

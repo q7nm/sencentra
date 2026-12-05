@@ -1,17 +1,29 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.app.profile.*;
+import io.github.q7nm.sencentra.app.profile.ProfileCacheStorage;
+import io.github.q7nm.sencentra.app.profile.ProfileDetails;
+import io.github.q7nm.sencentra.app.profile.ProfileRefreshQueue;
+import io.github.q7nm.sencentra.app.profile.ProfileService;
+import io.github.q7nm.sencentra.config.ProfileLimits;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.*;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 import java.util.function.Function;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.file.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,7 +43,8 @@ public final class ProfileCheck {
         byte[] resized = ImageCompression.profileAvatar(large);
         ImageCompression.validateProfileAvatar(resized);
         BufferedImage small = ImageIO.read(new ByteArrayInputStream(resized));
-        check(small.getWidth() <= 256 && small.getHeight() <= 256, "Large avatar resized");
+        check(small.getWidth() == ProfileLimits.MAX_AVATAR_EDGE && small.getHeight() <= ProfileLimits.MAX_AVATAR_EDGE,
+                "Large avatar resized");
         small.flush();
         Path svg = Files.writeString(root.resolve("avatar.svg"), """
                 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
@@ -41,7 +54,9 @@ public final class ProfileCheck {
         byte[] raster = ImageCompression.profileAvatar(svg);
         ImageCompression.validateProfileAvatar(raster);
         BufferedImage icon = ImageIO.read(new ByteArrayInputStream(raster));
-        check(icon.getColorModel().hasAlpha() && (icon.getRGB(128, 128) & 0x00ffffff) == 0x6699cc,
+        check(icon.getWidth() == ProfileLimits.MAX_AVATAR_EDGE && icon.getHeight() == ProfileLimits.MAX_AVATAR_EDGE
+                && icon.getColorModel().hasAlpha()
+                && (icon.getRGB(icon.getWidth() / 2, icon.getHeight() / 2) & 0x00ffffff) == 0x6699cc,
                 "SVG rendered with color and alpha");
         icon.flush();
         for (String invalidSvg : List.of(
@@ -91,10 +106,12 @@ public final class ProfileCheck {
             image.flush();
             var imported = service.importAvatar(png);
             byte[] avatar = imported.avatar();
-            check(avatar.length <= 128 * 1024 && imported.revision() > text.revision(), "Avatar bound/revision");
+            check(avatar.length > 128 * 1024 && avatar.length <= ProfileLimits.MAX_AVATAR_BYTES
+                    && imported.revision() > text.revision(), "Avatar bound/revision");
             ImageCompression.validateProfileAvatar(avatar);
             var decoded = ImageIO.read(new ByteArrayInputStream(avatar));
-            check(decoded.getWidth() <= 256 && decoded.getHeight() <= 256 && decoded.getColorModel().hasAlpha(),
+            check(decoded.getWidth() > 256 && decoded.getWidth() <= ProfileLimits.MAX_AVATAR_EDGE
+                    && decoded.getHeight() <= ProfileLimits.MAX_AVATAR_EDGE && decoded.getColorModel().hasAlpha(),
                     "Avatar geometry");
             decoded.flush();
             byte[] original = avatar.clone();

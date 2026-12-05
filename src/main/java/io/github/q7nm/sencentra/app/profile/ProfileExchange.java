@@ -169,6 +169,8 @@ public final class ProfileExchange implements AutoCloseable {
                 || !CanonicalUuid.isValid(packet.requestId())
                 || (packet.type() != PacketType.PROFILE_QUERY && packet.type() != PacketType.PROFILE_RESULT))
             return;
+        if (packet.type() == PacketType.PROFILE_RESULT && !hasPendingResponse(packet))
+            return;
         try {
             worker.execute(() -> {
                 try {
@@ -183,6 +185,11 @@ public final class ProfileExchange implements AutoCloseable {
             });
         } catch (RejectedExecutionException ignored) {
         }
+    }
+
+    private synchronized boolean hasPendingResponse(Packet packet) {
+        Pending item = pending.get(packet.sourceId());
+        return item != null && item.id().equals(packet.requestId()) && active(packet.sourceId(), item);
     }
 
     private void answer(Packet packet) throws Exception {
