@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import io.github.q7nm.sencentra.gui.AttachmentSize;
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
@@ -148,7 +149,7 @@ final class ImageViewer {
                             fitInitialWindow();
                             picture.setPaintable(texture);
                             UiUpdates.text(info, texture.getWidth() + " × " + texture.getHeight() + " · "
-                                    + size(message.attachment().size()));
+                                    + AttachmentSize.format(message.attachment().size()));
                             fit.setSensitive(true);
                             actual.setSensitive(true);
                             setMode(false);
@@ -207,13 +208,5 @@ final class ImageViewer {
         button.setValign(Align.CENTER);
         button.setTooltipText(tooltip);
         return button;
-    }
-
-    private static String size(long value) {
-        if (value < 1024)
-            return value + " B";
-        if (value < 1024 * 1024)
-            return String.format(java.util.Locale.ROOT, "%.1f KiB", value / 1024.0);
-        return String.format(java.util.Locale.ROOT, "%.1f MiB", value / (1024.0 * 1024));
     }
 }

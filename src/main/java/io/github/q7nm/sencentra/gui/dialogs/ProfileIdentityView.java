@@ -1,14 +1,12 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
 import io.github.q7nm.sencentra.gui.widgets.AvatarView;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
-import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class ProfileIdentityView {
@@ -33,22 +31,6 @@ final class ProfileIdentityView {
     }
 
     static Box nodeIdRow(String peer) {
-        Box row = new Box(Orientation.VERTICAL, 5);
-        Label heading = label("Node ID");
-        heading.addCssClass("dim-label");
-        Box line = new Box(Orientation.HORIZONTAL, 8);
-        Label id = copyableLabel(peer);
-        id.addCssClass("monospace");
-        id.setHexpand(true);
-        Button copy = new Button();
-        copy.setChild(SencentraIcons.create(SencentraIcons.Kind.COPY));
-        copy.addCssClass("sencentra-chat-action");
-        copy.setTooltipText("Copy Node ID");
-        copy.onClicked(() -> copy.getClipboard().setText(peer));
-        line.append(id);
-        line.append(copy);
-        row.append(heading);
-        row.append(line);
-        return row;
+        return copyableRow("Node ID", peer, "Copy Node ID");
     }
 }

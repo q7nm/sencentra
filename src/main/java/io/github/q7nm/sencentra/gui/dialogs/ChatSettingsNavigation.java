@@ -17,8 +17,8 @@ import org.gnome.gtk.ScrolledWindow;
 
 import java.util.concurrent.ExecutorService;
 
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
@@ -174,7 +174,8 @@ final class ChatSettingsNavigation {
         profile.append(heading);
         Box card = FormFields.card();
         if (person.connectedEndpoint() != null) {
-            FormFields.append(card, addressRow("Observed TCP endpoint", person.connectedEndpoint()));
+            FormFields.append(card,
+                    copyableRow("Observed TCP endpoint", person.connectedEndpoint().display(), "Copy address"));
             Label note = label(
                     "Observed from your device when the route was read. An incoming TCP port may be temporary.");
             note.addCssClass("dim-label");
@@ -188,7 +189,7 @@ final class ChatSettingsNavigation {
             FormFields.append(card, label("No known addresses."));
         } else {
             for (NetworkEndpoint endpoint : person.knownEndpoints())
-                FormFields.append(card, addressRow(title, endpoint));
+                FormFields.append(card, copyableRow(title, endpoint.display(), "Copy address"));
         }
         Label explanation = label(
                 "Known and advertised addresses are not evidence of the TCP links between remote nodes.");
@@ -196,25 +197,5 @@ final class ChatSettingsNavigation {
         explanation.addCssClass("caption");
         FormFields.append(card, explanation);
         profile.append(card);
-    }
-
-    private static Box addressRow(String title, NetworkEndpoint endpoint) {
-        Box row = new Box(Orientation.VERTICAL, 5);
-        Label heading = label(title);
-        heading.addCssClass("dim-label");
-        row.append(heading);
-        Box line = new Box(Orientation.HORIZONTAL, 8);
-        Label address = copyableLabel(endpoint.display());
-        address.addCssClass("monospace");
-        address.setHexpand(true);
-        Button copy = new Button();
-        copy.setChild(SencentraIcons.create(SencentraIcons.Kind.COPY));
-        copy.addCssClass("sencentra-chat-action");
-        copy.setTooltipText("Copy address");
-        copy.onClicked(() -> copy.getClipboard().setText(endpoint.display()));
-        line.append(address);
-        line.append(copy);
-        row.append(line);
-        return row;
     }
 }

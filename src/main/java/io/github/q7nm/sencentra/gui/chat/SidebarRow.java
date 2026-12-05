@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
 
@@ -16,7 +17,6 @@ import org.gnome.gtk.Overlay;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.Stack;
-import org.gnome.pango.EllipsizeMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -62,7 +62,7 @@ final class SidebarRow {
         Box labels = new Box(Orientation.VERTICAL, 5);
         labels.setHexpand(true);
         Box upper = new Box(Orientation.HORIZONTAL, 6);
-        compact(title);
+        GtkWidgets.compactLabel(title);
         title.setHexpand(true);
         title.addCssClass("heading");
         upper.append(title);
@@ -75,7 +75,7 @@ final class SidebarRow {
         draftLabel.addCssClass("error");
         draftLabel.setVisible(false);
         lower.append(draftLabel);
-        compact(detail);
+        GtkWidgets.compactLabel(detail);
         detail.setHexpand(true);
         detail.addCssClass("dim-label");
         lower.append(detail);
@@ -160,12 +160,6 @@ final class SidebarRow {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("MMM d");
     private static final DateTimeFormatter YEAR = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-
-    private static void compact(Label label) {
-        label.setHalign(Align.START);
-        label.setEllipsize(EllipsizeMode.END);
-        label.setWidthChars(1);
-    }
 
     private static String time(long millis) {
         if (millis <= 0)

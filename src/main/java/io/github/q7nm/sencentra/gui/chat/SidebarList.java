@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
 
@@ -9,7 +10,6 @@ import org.gnome.glib.GLib;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.ScrolledWindow;
@@ -63,8 +63,7 @@ final class SidebarList {
         empty.setMarginBottom(24);
         listing.append(rows);
         listing.append(empty);
-        scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);
+        GtkWidgets.configureVerticalScroll(scroll);
         scroll.setVexpand(true);
         scroll.setHexpand(true);
         scroll.setChild(listing);

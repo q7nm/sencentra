@@ -10,6 +10,7 @@ import io.github.q7nm.sencentra.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.*;
 import org.gnome.pango.EllipsizeMode;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -73,8 +74,7 @@ final class DiscoveredNodesPage {
         description.setTooltipText("Green dot: directly connected. No dot: current availability unknown.");
         description.addCssClass("dim-label");
         root.append(description);
-        scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);
+        configureVerticalScroll(scroll);
         scroll.setSizeRequest(-1, 240);
         scroll.setPropagateNaturalWidth(false);
         scroll.setPropagateNaturalHeight(false);
@@ -171,7 +171,7 @@ final class DiscoveredNodesPage {
         int first = Math.max(0, Math.min(renderedEntries.size() - 1, (int) (adjustment.getValue() / rowHeight)));
         int end = Math.min(renderedEntries.size(),
                 first + Math.min(16, Math.max(4, (int) Math.ceil(adjustment.getPageSize() / rowHeight) + 3)));
-        var peers = new java.util.ArrayList<String>();
+        var peers = new ArrayList<String>();
         for (int i = first; i < end; i++)
             peers.add(renderedEntries.get(i).entry().nodeId());
         runtime.prioritizePeerProfiles(peers);

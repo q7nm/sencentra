@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.GtkApplication;
@@ -840,7 +841,7 @@ public final class GtkMainWindow {
         confirmationOpen = true;
         updateComposer();
         try {
-            io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm(window, prompt, accept, () -> {
+            GtkWidgets.confirm(window, prompt, accept, () -> {
                 confirmationOpen = false;
                 updateComposer();
                 if (!closed.get() && Objects.equals(selected, peer) && !actionPending) {
@@ -888,14 +889,7 @@ public final class GtkMainWindow {
     }
 
     private String composeText() {
-        try (Arena arena = Arena.ofConfined()) {
-            TextIter start = new TextIter(arena);
-            TextIter end = new TextIter(arena);
-            var buffer = composer.getBuffer();
-            buffer.getStartIter(start);
-            buffer.getEndIter(end);
-            return buffer.getText(start, end, true);
-        }
+        return GtkWidgets.text(composer);
     }
 
     private void setComposer(String text) {

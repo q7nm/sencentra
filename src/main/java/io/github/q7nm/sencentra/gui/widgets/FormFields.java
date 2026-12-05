@@ -143,8 +143,7 @@ public final class FormFields {
         field.setBottomMargin(8);
         field.getBuffer().setText(value == null ? "" : value, -1);
         ScrolledWindow scroll = new ScrolledWindow();
-        scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);
+        GtkWidgets.configureVerticalScroll(scroll);
         scroll.setPropagateNaturalHeight(false);
         scroll.setSizeRequest(-1, height);
         scroll.addCssClass("sencentra-form-text");

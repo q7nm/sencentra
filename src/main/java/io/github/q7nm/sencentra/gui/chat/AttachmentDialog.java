@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import io.github.q7nm.sencentra.gui.AttachmentSize;
 import io.github.q7nm.sencentra.gui.widgets.*;
 
 import java.io.IOException;
@@ -98,7 +99,7 @@ final class AttachmentDialog {
         Label filename = label(preview.name());
         filename.addCssClass("heading");
         details.append(filename);
-        Label size = label(AttachmentWidgets.bytes(preview.size()));
+        Label size = label(AttachmentSize.format(preview.size()));
         size.addCssClass("dim-label");
         details.append(size);
         file.append(details);
@@ -132,7 +133,7 @@ final class AttachmentDialog {
             boolean original = asFile.getActive();
             fileReveal.setRevealChild(original);
             photoReveal.setRevealChild(!original);
-            UiUpdatesTitle(title, original ? "Send a file" : "Send an image");
+            UiUpdates.text(title, original ? "Send a file" : "Send an image");
             dialog.setTitle(original ? "Send a file" : "Send an image");
         });
         body.append(label("Caption"));
@@ -193,9 +194,5 @@ final class AttachmentDialog {
         Revealer revealer = new Revealer();
         revealer.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
         return revealer;
-    }
-
-    private static void UiUpdatesTitle(Label label, String value) {
-        UiUpdates.text(label, value);
     }
 }

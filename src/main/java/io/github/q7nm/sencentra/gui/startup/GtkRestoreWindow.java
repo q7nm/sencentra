@@ -17,7 +17,6 @@ import org.gnome.gtk.CheckButton;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.PasswordEntry;
-import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
@@ -61,9 +60,8 @@ public final class GtkRestoreWindow {
         body.setMarginStart(20);
         body.setMarginEnd(20);
         var scroll = new ScrolledWindow();
-        scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        configureVerticalScroll(scroll);
         body.setMarginEnd(20);
-        scroll.setOverlayScrolling(false);
         scroll.setVexpand(true);
         scroll.setChild(body);
         Box outer = new Box(Orientation.VERTICAL, 6);

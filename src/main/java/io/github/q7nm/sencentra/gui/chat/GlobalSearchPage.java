@@ -17,14 +17,12 @@ import org.gnome.gtk.Button;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.Widget;
 import org.gnome.gtk.Window;
-import org.gnome.pango.EllipsizeMode;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -142,8 +140,7 @@ final class GlobalSearchPage {
             pane.status.setText(conversationOnly ? "Search messages and filenames in this chat"
                     : value == Scope.CHATS ? "Search chats by name" : "Search messages and filenames");
             panes.put(value, pane);
-            pane.scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-            pane.scroll.setOverlayScrolling(false);
+            GtkWidgets.configureVerticalScroll(pane.scroll);
             pane.scroll.setPropagateNaturalWidth(false);
             pane.scroll.setVexpand(true);
             pane.scroll.setChild(pane.rows);
@@ -534,9 +531,7 @@ final class GlobalSearchPage {
 
     private static Label compact(String text) {
         Label label = new Label(text);
-        label.setHalign(Align.START);
-        label.setWidthChars(1);
-        label.setEllipsize(EllipsizeMode.END);
+        GtkWidgets.compactLabel(label);
         return label;
     }
 

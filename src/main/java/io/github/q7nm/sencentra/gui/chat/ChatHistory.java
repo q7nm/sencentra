@@ -1,6 +1,8 @@
 package io.github.q7nm.sencentra.gui.chat;
 
 import org.jspecify.annotations.Nullable;
+import io.github.q7nm.sencentra.gui.AttachmentSize;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
@@ -23,7 +25,6 @@ import org.gnome.gtk.ListView;
 import org.gnome.gtk.NoSelection;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Overlay;
-import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ProgressBar;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.ScrolledWindow;
@@ -90,8 +91,7 @@ final class ChatHistory {
         this.files = files;
         photos = new PhotoCache(files, closed);
         historyScroll = new ScrolledWindow();
-        historyScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        historyScroll.setOverlayScrolling(false);
+        GtkWidgets.configureVerticalScroll(historyScroll);
         historyScroll.setVexpand(true);
         historyScroll.addCssClass("sencentra-chat-history");
         spacer.setSizeRequest(-1, BASE_PADDING);
@@ -289,8 +289,8 @@ final class ChatHistory {
             else
                 bar.pulse();
             bar.setText(operation.kind() + " · " + operation.phase()
-                    + (operation.determinate() ? " · " + AttachmentWidgets.bytes(operation.processedBytes())
-                            + " / " + AttachmentWidgets.bytes(operation.totalBytes()) : ""));
+                    + (operation.determinate() ? " · " + AttachmentSize.format(operation.processedBytes())
+                            + " / " + AttachmentSize.format(operation.totalBytes()) : ""));
         }
         UiUpdates.visible(operationCards, !visible.isEmpty());
     }

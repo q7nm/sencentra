@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import io.github.q7nm.sencentra.gui.AttachmentSize;
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
@@ -19,7 +20,6 @@ import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.pango.EllipsizeMode;
 import org.gnome.pango.WrapMode;
-import java.util.Locale;
 import java.util.Objects;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DOCUMENT;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DOWNLOAD;
@@ -155,7 +155,7 @@ final class AttachmentWidgets {
             case REJECTED -> "Rejected";
             case CANCELLED -> "Cancelled";
             case EXPIRED -> "Expired";
-        } + " · " + bytes(file.size()));
+        } + " · " + AttachmentSize.format(file.size()));
         SencentraIcons.Kind kind = primaryIcon();
         if (!kind.name().equals(symbols.getVisibleChildName()))
             symbols.setVisibleChildName(kind.name());
@@ -165,9 +165,9 @@ final class AttachmentWidgets {
                         : file.localPaused() ? "Paused by you" : "Paused by the other peer");
         double fraction = file.size() == 0 ? 0 : (double) file.confirmedBytes() / file.size();
         progressMotion.set(file.delivered() ? 1 : Math.min(0.99, fraction));
-        progress.setText(file.delivered() ? "Verified delivery · " + bytes(file.size())
+        progress.setText(file.delivered() ? "Verified delivery · " + AttachmentSize.format(file.size())
                 : file.phase() == FileAttachment.Phase.VERIFYING ? "Awaiting verification"
-                        : bytes(file.confirmedBytes()) + " / " + bytes(file.size()));
+                        : AttachmentSize.format(file.confirmedBytes()) + " / " + AttachmentSize.format(file.size()));
         local.setText(file.delivered() && !file.localCopyAvailable() ? "Local copy unavailable"
                 : file.exported() ? "Saved previously" : " ");
         UiUpdates.visible(pauseOwner, file.phase() == FileAttachment.Phase.PAUSED);
@@ -363,13 +363,5 @@ final class AttachmentWidgets {
         void fileAction(Supplier<? extends FileOperations.Operation<?>> operation, String text);
 
         void confirmFile(String prompt, Supplier<? extends FileOperations.Operation<?>> operation, String text);
-    }
-
-    static String bytes(long value) {
-        if (value < 1024)
-            return value + " B";
-        if (value < 1024 * 1024)
-            return String.format(Locale.ROOT, "%.1f KiB", value / 1024.0);
-        return String.format(Locale.ROOT, "%.1f MiB", value / (1024.0 * 1024));
     }
 }

@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
 import org.gnome.adw.AlertDialog;
+import org.gnome.adw.ApplicationWindow;
 import org.gnome.adw.ResponseAppearance;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -13,6 +14,7 @@ import org.gnome.gtk.GestureClick;
 import org.gnome.gtk.EventSequenceState;
 import org.gnome.gtk.Widget;
 import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Picture;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.PropagationPhase;
@@ -21,6 +23,7 @@ import org.gnome.gtk.StringList;
 import org.gnome.gtk.TextIter;
 import org.gnome.gtk.TextView;
 import org.gnome.gtk.Window;
+import org.gnome.pango.EllipsizeMode;
 import org.gnome.pango.WrapMode;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -45,6 +48,37 @@ public final class GtkWidgets {
         Label label = label(text);
         label.setSelectable(true);
         return label;
+    }
+
+    public static void compactLabel(Label label) {
+        label.setHalign(Align.START);
+        label.setEllipsize(EllipsizeMode.END);
+        label.setWidthChars(1);
+    }
+
+    public static Box copyableRow(String title, String value, String tooltip) {
+        Box row = new Box(Orientation.VERTICAL, 5);
+        Label heading = label(title);
+        heading.addCssClass("dim-label");
+        Box line = new Box(Orientation.HORIZONTAL, 8);
+        Label text = copyableLabel(value);
+        text.addCssClass("monospace");
+        text.setHexpand(true);
+        Button copy = new Button();
+        copy.setChild(SencentraIcons.create(SencentraIcons.Kind.COPY));
+        copy.addCssClass("sencentra-chat-action");
+        copy.setTooltipText(tooltip);
+        copy.onClicked(() -> copy.getClipboard().setText(value));
+        line.append(text);
+        line.append(copy);
+        row.append(heading);
+        row.append(line);
+        return row;
+    }
+
+    public static void configureVerticalScroll(ScrolledWindow scroll) {
+        scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        scroll.setOverlayScrolling(false);
     }
 
     public static ScrolledWindow scroll(Box child) {
@@ -93,7 +127,7 @@ public final class GtkWidgets {
                 return false;
             if (window instanceof org.gnome.adw.Window adw && adw.getVisibleDialog() != null)
                 return false;
-            if (window instanceof org.gnome.adw.ApplicationWindow adw && adw.getVisibleDialog() != null)
+            if (window instanceof ApplicationWindow adw && adw.getVisibleDialog() != null)
                 return false;
             if (!back.getAsBoolean())
                 window.close();
@@ -147,9 +181,10 @@ public final class GtkWidgets {
         try (Arena arena = Arena.ofConfined()) {
             var start = new TextIter(arena);
             var end = new TextIter(arena);
-            view.getBuffer().getStartIter(start);
-            view.getBuffer().getEndIter(end);
-            return view.getBuffer().getText(start, end, true);
+            var buffer = view.getBuffer();
+            buffer.getStartIter(start);
+            buffer.getEndIter(end);
+            return buffer.getText(start, end, true);
         }
     }
 

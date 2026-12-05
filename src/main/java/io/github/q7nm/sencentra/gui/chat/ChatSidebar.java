@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
 
@@ -22,7 +23,6 @@ import org.gnome.gtk.Separator;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.Window;
-import org.gnome.pango.EllipsizeMode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -172,10 +172,10 @@ final class ChatSidebar {
         profileRow.append(selfPicture.widget());
         Box labels = new Box(Orientation.VERTICAL, 3);
         labels.setHexpand(true);
-        compact(self);
+        GtkWidgets.compactLabel(self);
         self.addCssClass("heading");
         labels.append(self);
-        compact(connection);
+        GtkWidgets.compactLabel(connection);
         connection.addCssClass("dim-label");
         labels.append(connection);
         profileRow.append(labels);
@@ -212,12 +212,6 @@ final class ChatSidebar {
         box.setMarginEnd(value);
         box.setMarginTop(value);
         box.setMarginBottom(value);
-    }
-
-    private static void compact(Label label) {
-        label.setHalign(Align.START);
-        label.setEllipsize(EllipsizeMode.END);
-        label.setWidthChars(1);
     }
 
     private static void iconButton(Button button, SencentraIcons.Kind kind, String tooltip) {
