@@ -160,20 +160,20 @@ final class ConversationStorage {
             String priorityOrder = priority.isEmpty() ? ""
                     : "(r.peer_id IN (" + String.join(",", Collections.nCopies(priority.size(), "?")) + ")) DESC,";
             String sql = """
-                    WITH ranked AS (
-                        SELECT m.created_at,
-                               CASE WHEN source_id = ? THEN destination_id ELSE source_id END AS peer_id,
-                               ROW_NUMBER() OVER (
-                                   PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
-                                   ORDER BY created_at DESC, m.rowid DESC
-                               ) AS position,
-                               SUM(unread) OVER (
-                                   PARTITION BY CASE WHEN source_id = ? THEN destination_id ELSE source_id END
-                               ) AS unread_count,
-                               m.rowid AS sequence
+                    WITH moments AS (
+                        SELECT CASE WHEN source_id = ? THEN destination_id ELSE source_id END AS peer_id,
+                               created_at, MAX(m.rowid) AS sequence, SUM(unread) AS unread_count
                         FROM messages m
                         WHERE (control=0 OR attachment_metadata IS NOT NULL) AND (local_payload IS NOT NULL OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
                           AND (source_id = ? OR destination_id = ?)
+                        GROUP BY peer_id, created_at
+                    ), totals AS (
+                        SELECT peer_id, MAX(created_at) AS created_at, SUM(unread_count) AS unread_count
+                        FROM moments GROUP BY peer_id
+                    ), ranked AS (
+                        SELECT totals.peer_id, totals.created_at, totals.unread_count, moments.sequence
+                        FROM totals
+                        JOIN moments ON moments.peer_id=totals.peer_id AND moments.created_at=totals.created_at
                     )
                     SELECT %s,
                            r.peer_id, r.unread_count,
@@ -186,7 +186,7 @@ final class ConversationStorage {
                     LEFT JOIN peers p ON p.node_id = r.peer_id
                     LEFT JOIN settings settings_state ON settings_state.setting_key='conversation_state_'||r.peer_id
                     %s
-                    WHERE r.position = 1 AND %s
+                    WHERE %s
                     ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,%s r.created_at DESC, r.sequence DESC
                     LIMIT ? OFFSET ?
                     """
@@ -206,9 +206,9 @@ final class ConversationStorage {
                         }
                     });
                 try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                    for (int parameter = 1; parameter <= 5; parameter++)
+                    for (int parameter = 1; parameter <= 3; parameter++)
                         statement.setString(parameter, localId);
-                    int parameter = 6;
+                    int parameter = 4;
                     if (term == null)
                         statement.setInt(parameter++, archived ? 1 : 0);
                     else

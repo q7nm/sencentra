@@ -2,7 +2,8 @@ package io.github.q7nm.sencentra;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.identity.*;
+import io.github.q7nm.sencentra.identity.IdentityManager;
+import io.github.q7nm.sencentra.identity.IdentityStorage;
 import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.messaging.HistoryExport;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
@@ -10,17 +11,28 @@ import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-import io.github.q7nm.sencentra.routing.*;
+import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.routing.RoutingTable;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
 import io.github.q7nm.sencentra.security.session.EncryptionService;
-import io.github.q7nm.sencentra.security.vault.*;
-import io.github.q7nm.sencentra.storage.*;
-import io.github.q7nm.sencentra.storage.directory.*;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.directory.ContactStorage;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
-import java.nio.file.*;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 public final class ConversationManagementCheck {
         private static void check(boolean value, String message) {
@@ -28,11 +40,86 @@ public final class ConversationManagementCheck {
                         throw new AssertionError(message);
         }
 
+        private static void checkGroupedConversations(Path path) throws Exception {
+                String local = "a".repeat(64), peer = "b".repeat(64), other = "c".repeat(64);
+                var db = new DatabaseManager(path);
+                db.initialize();
+                var storage = new MessageStorage(db);
+                try (var connection = db.getConnection();
+                                var insert = connection.prepareStatement("""
+                                                INSERT INTO messages(message_id,source_id,destination_id,
+                                                    encrypted_payload,local_payload,created_at,status,unread,control,
+                                                    file_offer_record,attachment_metadata)
+                                                VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                                                """)) {
+                        insertConversationMessage(insert, "z-first", peer, local, 100, "RECEIVED", true, false,
+                                        false, new byte[] { 1 });
+                        insertConversationMessage(insert, "a-latest", local, peer, 100, "DELIVERED", false, false,
+                                        false, new byte[] { 1 });
+                        insertConversationMessage(insert, "old-import", peer, local, 90, "RECEIVED", true, false,
+                                        false, new byte[] { 1 });
+                        insertConversationMessage(insert, "hidden-control", peer, local, 200, "RECEIVED", false, true,
+                                        false, new byte[] { 1 });
+                        insertConversationMessage(insert, "deleted", peer, local, 300, "DELETED", false, false,
+                                        false, null);
+                        insertConversationMessage(insert, "hidden-payload", peer, local, 400, "RECEIVED", true, false,
+                                        false, null);
+                        insertConversationMessage(insert, "visible-attachment", other, local, 100, "RECEIVED", true,
+                                        true, true, null);
+                        insertConversationMessage(insert, "self", local, local, 80, "RECEIVED", true, false,
+                                        false, new byte[] { 1 });
+                        insertConversationMessage(insert, "foreign", other, peer, 500, "RECEIVED", true, false,
+                                        false, new byte[] { 1 });
+                }
+                var chats = storage.findConversations(local, 10, 0);
+                check(chats.size() == 3 && chats.getFirst().peerId().equals(other),
+                                "Equal conversation timestamp must use rowid");
+                check(chats.getFirst().lastMessage().messageId().equals("visible-attachment")
+                                && chats.getFirst().lastHistory().attachment().isPresent(),
+                                "Visible attachment was excluded");
+                var chat = chats.get(1);
+                check(chat.peerId().equals(peer) && chat.lastMessage().messageId().equals("a-latest")
+                                && chat.unreadCount() == 2, "Latest row or total unread count changed");
+                check(chats.getLast().peerId().equals(local) && chats.getLast().unreadCount() == 1,
+                                "Self conversation duplicated");
+                storage.setConversationState(local, peer, ConversationState.PINNED);
+                check(storage.findConversations(local, 1, 0).getFirst().peerId().equals(peer),
+                                "Pin ordering changed");
+                check(storage.findConversations(local, 1, 1).getFirst().peerId().equals(other),
+                                "Pagination changed");
+                check(storage.findConversationsPrefix(local, 2, false, Set.of(local)).get(1).peerId().equals(local),
+                                "Priority ordering changed");
+                storage.setConversationState(local, peer, ConversationState.ARCHIVED);
+                check(storage.findConversations(local, 10, 0).size() == 2
+                                && storage.findConversations(local, 10, 0, true).getFirst().unreadCount() == 2,
+                                "Archive filter changed");
+                check(storage.searchConversations(local, peer, 10, 0).getFirst().lastMessage().messageId()
+                                .equals("a-latest"), "Archived conversation search changed");
+        }
+
+        private static void insertConversationMessage(PreparedStatement insert, String id, String source,
+                        String destination, long createdAt, String status, boolean unread, boolean control,
+                        boolean attachment, byte[] payload) throws SQLException {
+                insert.setString(1, id);
+                insert.setString(2, source);
+                insert.setString(3, destination);
+                insert.setBytes(4, attachment || "DELETED".equals(status) ? new byte[0] : new byte[] { 1 });
+                insert.setBytes(5, payload);
+                insert.setLong(6, createdAt);
+                insert.setString(7, status);
+                insert.setBoolean(8, unread);
+                insert.setBoolean(9, control);
+                insert.setBoolean(10, attachment);
+                insert.setBytes(11, attachment ? new byte[] { 1 } : null);
+                insert.executeUpdate();
+        }
+
         public static void main(String[] args) throws Exception {
                 Path root = Files.createTempDirectory("sencentra-chat-management-");
                 char[] password = "conversation-password".toCharArray();
                 try (var vault = new VaultManager(root.resolve("local/vault.bin"));
                                 var senderVault = new VaultManager(root.resolve("sender/vault.bin"))) {
+                        checkGroupedConversations(root.resolve("grouped.db"));
                         vault.create(password);
                         senderVault.create(password);
                         var identity = new IdentityManager(
