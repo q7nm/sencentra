@@ -1845,6 +1845,7 @@ def run_suites(suites, classpath):
         for check in ("io.github.q7nm.sencentra.network.transport.TransportHardeningCheck",
                       "io.github.q7nm.sencentra.routing.RouteValidationCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyFrameCheck",
+                      "io.github.q7nm.sencentra.network.transport.netty.NetworkInputFuzzCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyConnectionCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyTransportCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyEdgeCheck",
