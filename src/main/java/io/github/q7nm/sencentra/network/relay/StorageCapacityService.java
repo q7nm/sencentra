@@ -16,7 +16,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.security.PublicKey;
-import java.security.Signature;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -98,12 +97,10 @@ public final class StorageCapacityService {
         if (packet.type() == PacketType.STORAGE_QUERY) {
             var capacity = storage.capacityFor(peerId);
             long retention = RelayStorage.MAX_RETENTION_MILLIS;
-            Signature signer = Signature.getInstance("Ed25519");
-            signer.initSign(identity.keyPair().getPrivate());
-            signer.update(signedData(identity.nodeId(), peerId, packet.requestId(),
-                    capacity.available(), capacity.fileAvailable(), capacity.availableSlots(), retention));
+            byte[] data = signedData(identity.nodeId(), peerId, packet.requestId(),
+                    capacity.available(), capacity.fileAvailable(), capacity.availableSlots(), retention);
             var response = new StorageCapacityPayload(capacity.available(), capacity.fileAvailable(),
-                    capacity.availableSlots(), retention, signer.sign());
+                    capacity.availableSlots(), retention, RelayProtocol.sign(identity, data));
             connection.send(new Packet(PacketType.STORAGE_CAPACITY, identity.nodeId(), peerId,
                     packet.requestId(), 0, List.of(), 0, mapper.valueToTree(response)));
             return;
@@ -113,12 +110,10 @@ public final class StorageCapacityService {
         if (request == null || !request.peerId().equals(peerId))
             return;
         var response = JsonDecoding.tree(mapper, packet.payload(), StorageCapacityPayload.class);
-        Signature verifier = Signature.getInstance("Ed25519");
-        verifier.initVerify(peerKey);
-        verifier.update(signedData(peerId, identity.nodeId(), packet.requestId(),
+        byte[] data = signedData(peerId, identity.nodeId(), packet.requestId(),
                 response.availableBytes(), response.availableFileBytes(),
-                response.availableSlots(), response.maxRetentionMillis()));
-        if (!verifier.verify(response.signature())) {
+                response.availableSlots(), response.maxRetentionMillis());
+        if (!RelayProtocol.verify(peerKey, data, response.signature())) {
             throw new SecurityException("Invalid storage capacity signature");
         }
         request.future().complete(response);

@@ -41,6 +41,22 @@ public record Route(
             throw new IllegalArgumentException("Invalid route lifetime");
         }
 
+        requireDistinctNodes(path);
+    }
+
+    static void requireForwardPath(List<String> path, String destinationId) {
+        if (path == null || path.size() < 2 || path.size() > 33) {
+            throw new IllegalArgumentException("Invalid route path");
+        }
+
+        requireDistinctNodes(path);
+
+        if (!destinationId.equals(path.getLast())) {
+            throw new IllegalArgumentException("Invalid route destination");
+        }
+    }
+
+    private static void requireDistinctNodes(List<String> path) {
         if (path.stream().anyMatch(id -> id == null || id.isBlank())) {
             throw new IllegalArgumentException("Route contains invalid node ID");
         }

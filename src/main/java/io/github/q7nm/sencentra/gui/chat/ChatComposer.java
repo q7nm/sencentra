@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import org.gnome.gtk.Align;
@@ -16,7 +17,6 @@ import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.TextView;
 import org.gnome.gtk.WrapMode;
-import org.gnome.pango.EllipsizeMode;
 
 final class ChatComposer {
     final TextView field = new TextView();
@@ -35,10 +35,8 @@ final class ChatComposer {
         Box contextRow = new Box(Orientation.HORIZONTAL, 8);
         contextRow.addCssClass("sencentra-composer-context");
         context.setHexpand(true);
-        context.setHalign(Align.START);
+        GtkWidgets.compactLabel(context);
         context.setXalign(0);
-        context.setWidthChars(1);
-        context.setEllipsize(EllipsizeMode.END);
         contextRow.append(context);
         icon(cancel, SencentraIcons.Kind.CLOSE, "Cancel reply or edit");
         contextRow.append(cancel);

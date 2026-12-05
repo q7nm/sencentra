@@ -88,6 +88,13 @@ public final class FileShardUploadCheck {
                         });
                         senderPeers.registerAuthenticatedPeer(relay.nodeId(), a);
                         relayPeers.registerAuthenticatedPeer(sender.nodeId(), r);
+                        var capacity = client.query(relay.nodeId()).get(8, TimeUnit.SECONDS);
+                        var expectedCapacity = relayStore.capacityFor(sender.nodeId());
+                        require(capacity.availableBytes() == expectedCapacity.available()
+                                && capacity.availableFileBytes() == expectedCapacity.fileAvailable()
+                                && capacity.availableSlots() == expectedCapacity.availableSlots()
+                                && capacity.maxRetentionMillis() == RelayStorage.MAX_RETENTION_MILLIS,
+                                "Authenticated capacity query changed");
                         var manifest = spool.prepareOutgoing(source, recipient.nodeId(),
                                 "application/octet-stream");
                         long now = System.currentTimeMillis();

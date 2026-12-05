@@ -1843,6 +1843,7 @@ def main():
 def run_suites(suites, classpath):
     if "core-hardening" in suites:
         for check in ("io.github.q7nm.sencentra.network.transport.TransportHardeningCheck",
+                      "io.github.q7nm.sencentra.routing.RouteValidationCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyFrameCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyConnectionCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyTransportCheck",

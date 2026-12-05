@@ -165,7 +165,7 @@ public class RouteProbeService {
 
         List<String> path = packet.path();
 
-        validatePath(path, packet.destinationId());
+        Route.requireForwardPath(path, packet.destinationId());
 
         int currentIndex = packet.hopIndex();
 
@@ -265,7 +265,7 @@ public class RouteProbeService {
 
         if (path.size() < 2)
             throw new IllegalArgumentException("Invalid acknowledgment path");
-        validatePath(path, path.getLast());
+        Route.requireForwardPath(path, path.getLast());
 
         int currentIndex = packet.hopIndex();
 
@@ -328,26 +328,6 @@ public class RouteProbeService {
         sendToPeer(previousPeerId, forwardedPacket);
 
         return true;
-    }
-
-    private void validatePath(
-            List<String> path,
-            String destinationId) {
-        if (path == null || path.size() < 2 || path.size() > 33) {
-            throw new IllegalArgumentException("Invalid route path");
-        }
-
-        if (path.stream().anyMatch(id -> id == null || id.isBlank())) {
-            throw new IllegalArgumentException("Route contains invalid node ID");
-        }
-
-        if (path.stream().distinct().count() != path.size()) {
-            throw new IllegalArgumentException("Route contains a loop");
-        }
-
-        if (!destinationId.equals(path.get(path.size() - 1))) {
-            throw new IllegalArgumentException("Invalid route destination");
-        }
     }
 
     private void sendToPeer(

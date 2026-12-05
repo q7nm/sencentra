@@ -139,7 +139,7 @@ public class DataRoutingService {
             List<String> path) throws IOException {
 
         validateRoutablePacket(packet);
-        validatePath(path, packet.destinationId());
+        Route.requireForwardPath(path, packet.destinationId());
         if (!fileRelayPolicy.permitsPath(path))
             throw new IOException("Excluded route intermediary");
 
@@ -176,7 +176,7 @@ public class DataRoutingService {
 
         List<String> path = packet.path();
 
-        validatePath(path, packet.destinationId());
+        Route.requireForwardPath(path, packet.destinationId());
 
         if (!packet.sourceId().equals(path.get(0))) {
             throw new SecurityException("Invalid packet source");
@@ -312,27 +312,6 @@ public class DataRoutingService {
                 || type == PacketType.E2E_HELLO_REPLY
                 || type == PacketType.E2E_AUTH
                 || type == PacketType.E2E_READY;
-    }
-
-    private void validatePath(
-            List<String> path,
-            String destinationId) {
-
-        if (path == null || path.size() < 2 || path.size() > 33) {
-            throw new IllegalArgumentException("Invalid route path");
-        }
-
-        if (path.stream().anyMatch(id -> id == null || id.isBlank())) {
-            throw new IllegalArgumentException("Route contains invalid node ID");
-        }
-
-        if (path.stream().distinct().count() != path.size()) {
-            throw new IllegalArgumentException("Route contains a loop");
-        }
-
-        if (!destinationId.equals(path.get(path.size() - 1))) {
-            throw new IllegalArgumentException("Invalid route destination");
-        }
     }
 
     private int sendToPeer(

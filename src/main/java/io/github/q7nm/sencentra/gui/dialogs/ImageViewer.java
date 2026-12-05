@@ -3,12 +3,22 @@ package io.github.q7nm.sencentra.gui.dialogs;
 import io.github.q7nm.sencentra.gui.AttachmentSize;
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import org.gnome.gdk.Texture;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Picture;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
 import org.gnome.pango.EllipsizeMode;
 import java.util.Arrays;
 
@@ -111,10 +121,8 @@ final class ImageViewer {
         Box footer = new Box(Orientation.HORIZONTAL, 6);
         footer.addCssClass("sencentra-viewer-footer");
         info.setHexpand(true);
-        info.setHalign(Align.START);
+        GtkWidgets.compactLabel(info);
         info.addCssClass("dim-label");
-        info.setWidthChars(1);
-        info.setEllipsize(EllipsizeMode.END);
         footer.append(info);
         for (Button mode : new Button[] { fit, actual }) {
             mode.addCssClass("sencentra-chat-action");

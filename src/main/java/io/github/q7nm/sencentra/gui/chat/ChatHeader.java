@@ -2,6 +2,7 @@ package io.github.q7nm.sencentra.gui.chat;
 
 import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
 import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import org.gnome.gtk.Align;
@@ -9,7 +10,6 @@ import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-import org.gnome.pango.EllipsizeMode;
 
 final class ChatHeader {
     private final Box root = new Box(Orientation.HORIZONTAL, 8);
@@ -26,11 +26,8 @@ final class ChatHeader {
         Box labels = new Box(Orientation.VERTICAL, 3);
         labels.setHexpand(true);
         labels.setValign(Align.CENTER);
-        for (Label label : new Label[] { title, status, typing }) {
-            label.setHalign(Align.START);
-            label.setWidthChars(1);
-            label.setEllipsize(EllipsizeMode.END);
-        }
+        for (Label label : new Label[] { title, status, typing })
+            GtkWidgets.compactLabel(label);
         title.addCssClass("heading");
         status.addCssClass("dim-label");
         status.addCssClass("caption");
