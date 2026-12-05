@@ -13,8 +13,11 @@ public final class FileAttemptTracker {
 
     private static final int MAX_PENDING = 1024;
     private static final long TTL = TimeUnit.SECONDS.toNanos(30);
-    private final Map<String, Pending> pending = new HashMap<>();
+    private final Map<Key, Pending> pending = new HashMap<>();
     private final LongSupplier clock;
+
+    private record Key(String transferId, int index) {
+    }
 
     public record Pending(FileRouteRefusal.Attempt attempt, int nextChunk, long retryAt, long expiresAt) {
     }
@@ -35,39 +38,47 @@ public final class FileAttemptTracker {
         pending.values().removeIf(value -> now - value.expiresAt() >= TimeUnit.MINUTES.toNanos(5));
         if (pending.size() >= MAX_PENDING)
             pending.values().removeIf(value -> now - value.expiresAt() >= 0);
-        if (!pending.containsKey(attempt.transferId()) && pending.size() >= MAX_PENDING)
+        var key = new Key(attempt.transferId(), attempt.index());
+        if (!pending.containsKey(key) && pending.size() >= MAX_PENDING)
             return null;
         Pending value = new Pending(attempt, nextChunk, retryAt, now + TTL);
-        pending.put(attempt.transferId(), value);
+        pending.put(key, value);
         return value;
     }
 
     public synchronized Accepted accept(Packet packet, ObjectMapper mapper) throws Exception {
         var payload = FileRouteRefusal.read(packet, mapper);
-        Pending value = pending.get(payload.transferId());
+        var key = new Key(payload.transferId(), payload.index());
+        Pending value = pending.get(key);
         if (value == null || clock.getAsLong() - value.expiresAt() >= 0
                 || !FileRouteRefusal.verifies(packet, payload, value.attempt()))
             return null;
-        pending.remove(payload.transferId());
+        pending.remove(key);
         return new Accepted(value, packet.sourceId(), payload.reason());
     }
 
     public synchronized Pending takeDue(String transferId, int nextChunk, long nowMillis) {
-        Pending value = pending.get(transferId);
-        if (value == null || value.nextChunk() != nextChunk || value.retryAt() > nowMillis)
+        Pending value = find(transferId, nextChunk);
+        if (value == null || value.retryAt() > nowMillis)
             return null;
-        pending.remove(transferId);
+        discard(value);
         return value;
     }
 
     public synchronized void discard(Pending value) {
         if (value != null)
-            pending.remove(value.attempt().transferId(), value);
+            pending.remove(new Key(value.attempt().transferId(), value.attempt().index()), value);
     }
 
     public synchronized void acknowledged(String transferId, int nextChunk) {
-        Pending value = pending.get(transferId);
+        discard(find(transferId, nextChunk));
+    }
+
+    private Pending find(String transferId, int nextChunk) {
+        Pending value = pending.get(new Key(transferId, nextChunk));
         if (value != null && value.nextChunk() == nextChunk)
-            pending.remove(transferId);
+            return value;
+        Pending finish = pending.get(new Key(transferId, -1));
+        return finish != null && finish.nextChunk() == nextChunk ? finish : null;
     }
 }

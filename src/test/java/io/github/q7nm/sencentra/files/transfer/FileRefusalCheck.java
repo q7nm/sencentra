@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.security.GeneralSecurityException;
 
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
@@ -81,8 +82,54 @@ public final class FileRefusalCheck {
         tracker.register(newer, 0, 2000);
         require(rejected(tracker, refusal), "superseded attempt");
 
+        checkWindowAttempts(relay, path);
         checkRelay(relay);
         System.out.println("Sencentra authenticated file relay refusal checks passed");
+    }
+
+    private static void checkWindowAttempts(NodeIdentity relay, List<String> path) throws Exception {
+        var clock = new AtomicLong();
+        var tracker = new FileAttemptTracker(clock::get);
+        String id = UUID.randomUUID().toString();
+        long bytes = FileManifest.CHUNK_BYTES + 1L;
+        var first = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK,
+                id, bytes, 0, path);
+        var second = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK,
+                id, bytes, 1, path);
+        var firstRefusal = FileRouteRefusal.create(relay, first, FileRouteRefusal.Reason.RATE, MAPPER);
+        var secondRefusal = FileRouteRefusal.create(relay, second, FileRouteRefusal.Reason.POLICY, MAPPER);
+        var firstPending = tracker.register(first, 0, 1000);
+        tracker.register(second, 1, 2000);
+        var accepted = tracker.accept(secondRefusal, MAPPER);
+        require(accepted != null && accepted.pending().attempt().equals(second), "later chunk refusal matched");
+        require(rejected(tracker, secondRefusal), "later chunk refusal consumed once");
+        require(tracker.takeDue(id, 0, 1000).equals(firstPending), "earlier chunk still pending");
+
+        tracker.register(first, 0, 3000);
+        tracker.register(second, 1, 3000);
+        tracker.acknowledged(id, 1);
+        require(rejected(tracker, secondRefusal), "acknowledged later chunk refusal rejected");
+        require(tracker.accept(firstRefusal, MAPPER) != null, "earlier chunk refusal still valid");
+
+        tracker.register(first, 0, 4000);
+        var replacement = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK,
+                id, bytes, 1, path);
+        tracker.register(second, 1, 4000);
+        var replacementPending = tracker.register(replacement, 1, 5000);
+        require(rejected(tracker, secondRefusal), "superseded later chunk refusal rejected");
+        require(tracker.accept(firstRefusal, MAPPER) != null, "replacement leaves earlier chunk intact");
+        require(tracker.takeDue(id, 1, 4999) == null, "replacement deadline retained");
+        require(tracker.takeDue(id, 1, 5000).equals(replacementPending), "replacement due once");
+
+        var finish = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_FINISH,
+                id, bytes, -1, path);
+        var finishPending = tracker.register(finish, 2, 6000);
+        require(tracker.takeDue(id, 1, 6000) == null, "finish not confused with chunk");
+        require(tracker.takeDue(id, 2, 6000).equals(finishPending), "finish uses completion prefix");
+        tracker.register(finish, 2, 7000);
+        tracker.acknowledged(id, 2);
+        require(rejected(tracker, FileRouteRefusal.create(relay, finish, FileRouteRefusal.Reason.RATE, MAPPER)),
+                "completed finish refusal rejected");
     }
 
     private static void checkRelay(NodeIdentity relay) throws Exception {
