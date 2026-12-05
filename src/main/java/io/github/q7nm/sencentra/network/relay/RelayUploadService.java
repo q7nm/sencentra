@@ -16,13 +16,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.security.PublicKey;
-import java.security.Signature;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 public final class RelayUploadService {
 
@@ -52,7 +49,7 @@ public final class RelayUploadService {
     private final PeerManager peers;
     private final ObjectMapper mapper;
     private final RelayStorage storage;
-    private final ConcurrentHashMap<String, Pending> pending = new ConcurrentHashMap<>();
+    private final RelayPendingRequests<Pending> pending = new RelayPendingRequests<>(MAX_PENDING, 10);
     private final HashMap<String, Long> seen = new HashMap<>();
 
     public RelayUploadService(NodeIdentity identity, PeerManager peers, ObjectMapper mapper,
@@ -98,20 +95,16 @@ public final class RelayUploadService {
         String id = UUID.randomUUID().toString();
         var result = new CompletableFuture<Result>();
         var entry = new Pending(relayId, operation, reservationId, result);
-        synchronized (pending) {
-            if (pending.size() >= MAX_PENDING) {
-                return CompletableFuture.failedFuture(new IOException("Too many pending relay requests"));
-            }
-            pending.put(id, entry);
+        if (!pending.register(id, entry, result)) {
+            return CompletableFuture.failedFuture(new IOException("Too many pending relay requests"));
         }
-        result.orTimeout(10, TimeUnit.SECONDS).whenComplete((value, error) -> pending.remove(id, entry));
         try {
             var unsigned = new Command(operation, reservationId, recipientId, kind, bytes,
                     retentionMillis, index, ciphertext, System.currentTimeMillis() + REQUEST_LIFETIME, null);
             validate(unsigned);
             var command = new Command(operation, reservationId, recipientId, kind, bytes,
                     retentionMillis, index, ciphertext, unsigned.expiresAt(),
-                    sign(commandData(identity.nodeId(), relayId, id, unsigned)));
+                    RelayProtocol.sign(identity, commandData(identity.nodeId(), relayId, id, unsigned)));
             connection.send(new Packet(PacketType.STORAGE_UPLOAD, identity.nodeId(), relayId,
                     id, 0, List.of(), 0, mapper.valueToTree(command)));
         } catch (Exception exception) {
@@ -122,11 +115,7 @@ public final class RelayUploadService {
 
     public void handle(Packet packet, String peerId, PeerConnection connection,
             PublicKey peerKey) throws Exception {
-        if (!peerId.equals(packet.sourceId()) || !identity.nodeId().equals(packet.destinationId())
-                || packet.requestId() == null || !packet.path().isEmpty()
-                || packet.ttl() != 0 || packet.hopIndex() != 0) {
-            throw new SecurityException("Invalid relay upload packet");
-        }
+        RelayProtocol.requireDirect(packet, peerId, identity.nodeId(), "Invalid relay upload packet");
         validateUuid(packet.requestId());
         if (packet.type() == PacketType.STORAGE_UPLOAD_RESULT) {
             var entry = pending.get(packet.requestId());
@@ -135,7 +124,7 @@ public final class RelayUploadService {
             var result = JsonDecoding.tree(mapper, packet.payload(), Result.class);
             if (result.operation() != entry.operation()
                     || !entry.reservationId().equals(result.reservationId())
-                    || !verify(peerKey, resultData(peerId, identity.nodeId(), packet.requestId(), result),
+                    || !RelayProtocol.verify(peerKey, resultData(peerId, identity.nodeId(), packet.requestId(), result),
                             result.signature())) {
                 throw new SecurityException("Invalid relay upload result");
             }
@@ -149,7 +138,7 @@ public final class RelayUploadService {
         validate(command);
         long now = System.currentTimeMillis();
         if (command.expiresAt() <= now || command.expiresAt() > now + REQUEST_LIFETIME + CLOCK_TOLERANCE
-                || !verify(peerKey, commandData(peerId, identity.nodeId(), packet.requestId(), command),
+                || !RelayProtocol.verify(peerKey, commandData(peerId, identity.nodeId(), packet.requestId(), command),
                         command.signature())) {
             throw new SecurityException("Invalid or expired relay upload signature");
         }
@@ -177,7 +166,7 @@ public final class RelayUploadService {
         }
         var unsigned = new Result(command.operation(), command.reservationId(), accepted, deadline, expires, null);
         var result = new Result(command.operation(), command.reservationId(), accepted, deadline, expires,
-                sign(resultData(identity.nodeId(), peerId, packet.requestId(), unsigned)));
+                RelayProtocol.sign(identity, resultData(identity.nodeId(), peerId, packet.requestId(), unsigned)));
         connection.send(new Packet(PacketType.STORAGE_UPLOAD_RESULT, identity.nodeId(), peerId,
                 packet.requestId(), 0, List.of(), 0, mapper.valueToTree(result)));
     }
@@ -225,22 +214,6 @@ public final class RelayUploadService {
         if (value == null || !CanonicalUuid.matchesParsed(value)) {
             throw new IllegalArgumentException("Invalid relay UUID");
         }
-    }
-
-    private byte[] sign(byte[] data) throws Exception {
-        Signature signature = Signature.getInstance("Ed25519");
-        signature.initSign(identity.keyPair().getPrivate());
-        signature.update(data);
-        return signature.sign();
-    }
-
-    private static boolean verify(PublicKey key, byte[] data, byte[] signed) throws Exception {
-        if (signed == null || signed.length != 64)
-            return false;
-        Signature signature = Signature.getInstance("Ed25519");
-        signature.initVerify(key);
-        signature.update(data);
-        return signature.verify(signed);
     }
 
     private static byte[] commandData(String source, String destination, String requestId,

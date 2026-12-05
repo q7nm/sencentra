@@ -16,14 +16,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.security.PublicKey;
-import java.security.Signature;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 public final class RelayDownloadService {
 
@@ -50,7 +47,7 @@ public final class RelayDownloadService {
     private final PeerManager peers;
     private final ObjectMapper mapper;
     private final RelayStorage storage;
-    private final ConcurrentHashMap<String, Pending> pending = new ConcurrentHashMap<>();
+    private final RelayPendingRequests<Pending> pending = new RelayPendingRequests<>(MAX_PENDING, 10);
 
     public RelayDownloadService(NodeIdentity identity, PeerManager peers, ObjectMapper mapper,
             RelayStorage storage) {
@@ -80,17 +77,13 @@ public final class RelayDownloadService {
         var unsigned = new Request(operation, objectId, index,
                 System.currentTimeMillis() + REQUEST_LIFETIME, null);
         var entry = new Pending(relayId, unsigned, result);
-        synchronized (pending) {
-            if (pending.size() >= MAX_PENDING) {
-                return CompletableFuture.failedFuture(new IOException("Too many pending relay downloads"));
-            }
-            pending.put(id, entry);
+        if (!pending.register(id, entry, result)) {
+            return CompletableFuture.failedFuture(new IOException("Too many pending relay downloads"));
         }
-        result.orTimeout(10, TimeUnit.SECONDS).whenComplete((value, error) -> pending.remove(id, entry));
         try {
             validate(unsigned);
             var signed = new Request(operation, objectId, index, unsigned.expiresAt(),
-                    sign(requestData(identity.nodeId(), relayId, id, unsigned)));
+                    RelayProtocol.sign(identity, requestData(identity.nodeId(), relayId, id, unsigned)));
             connection.send(new Packet(PacketType.STORAGE_DOWNLOAD, identity.nodeId(), relayId,
                     id, 0, List.of(), 0, mapper.valueToTree(signed)));
         } catch (Exception exception) {
@@ -101,11 +94,7 @@ public final class RelayDownloadService {
 
     public void handle(Packet packet, String peerId, PeerConnection connection,
             PublicKey peerKey) throws Exception {
-        if (!peerId.equals(packet.sourceId()) || !identity.nodeId().equals(packet.destinationId())
-                || packet.requestId() == null || !packet.path().isEmpty()
-                || packet.ttl() != 0 || packet.hopIndex() != 0) {
-            throw new SecurityException("Invalid relay download packet");
-        }
+        RelayProtocol.requireDirect(packet, peerId, identity.nodeId(), "Invalid relay download packet");
         validateUuid(packet.requestId());
         if (packet.type() == PacketType.STORAGE_DOWNLOAD_RESULT) {
             var entry = pending.get(packet.requestId());
@@ -113,7 +102,7 @@ public final class RelayDownloadService {
                 return;
             var reply = JsonDecoding.tree(mapper, packet.payload(), Reply.class);
             validateReply(entry.request(), reply);
-            if (!verify(peerKey, replyData(peerId, identity.nodeId(), packet.requestId(), reply),
+            if (!RelayProtocol.verify(peerKey, replyData(peerId, identity.nodeId(), packet.requestId(), reply),
                     reply.signature())) {
                 throw new SecurityException("Invalid relay download signature");
             }
@@ -127,7 +116,7 @@ public final class RelayDownloadService {
         validate(request);
         long now = System.currentTimeMillis();
         if (request.expiresAt() <= now || request.expiresAt() > now + REQUEST_LIFETIME + CLOCK_TOLERANCE
-                || !verify(peerKey, requestData(peerId, identity.nodeId(), packet.requestId(), request),
+                || !RelayProtocol.verify(peerKey, requestData(peerId, identity.nodeId(), packet.requestId(), request),
                         request.signature())) {
             throw new SecurityException("Invalid or expired relay download request");
         }
@@ -140,7 +129,8 @@ public final class RelayDownloadService {
         var unsigned = new Reply(request.operation(), request.objectId(), request.index(),
                 objects, ciphertext, null);
         var reply = new Reply(unsigned.operation(), unsigned.objectId(), unsigned.index(),
-                objects, ciphertext, sign(replyData(identity.nodeId(), peerId, packet.requestId(), unsigned)));
+                objects, ciphertext,
+                RelayProtocol.sign(identity, replyData(identity.nodeId(), peerId, packet.requestId(), unsigned)));
         connection.send(new Packet(PacketType.STORAGE_DOWNLOAD_RESULT, identity.nodeId(), peerId,
                 packet.requestId(), 0, List.of(), 0, mapper.valueToTree(reply)));
     }
@@ -190,22 +180,6 @@ public final class RelayDownloadService {
         if (value == null || !CanonicalUuid.matchesParsed(value)) {
             throw new IllegalArgumentException("Invalid download UUID");
         }
-    }
-
-    private byte[] sign(byte[] data) throws Exception {
-        Signature signature = Signature.getInstance("Ed25519");
-        signature.initSign(identity.keyPair().getPrivate());
-        signature.update(data);
-        return signature.sign();
-    }
-
-    private static boolean verify(PublicKey key, byte[] data, byte[] signed) throws Exception {
-        if (signed == null || signed.length != 64)
-            return false;
-        Signature signature = Signature.getInstance("Ed25519");
-        signature.initVerify(key);
-        signature.update(data);
-        return signature.verify(signed);
     }
 
     private static void writeHeader(DataOutputStream out, String domain, String source,

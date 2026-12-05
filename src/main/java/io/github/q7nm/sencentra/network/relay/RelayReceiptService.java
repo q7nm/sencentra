@@ -18,15 +18,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.security.PublicKey;
-import java.security.Signature;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 public final class RelayReceiptService {
 
@@ -53,7 +50,7 @@ public final class RelayReceiptService {
     private final PeerManager peers;
     private final ObjectMapper mapper;
     private final RelayStorage storage;
-    private final ConcurrentHashMap<String, Pending> pending = new ConcurrentHashMap<>();
+    private final RelayPendingRequests<Pending> pending = new RelayPendingRequests<>(MAX_PENDING, 10);
 
     public RelayReceiptService(NodeIdentity identity, PeerManager peers, ObjectMapper mapper,
             RelayStorage storage) {
@@ -115,17 +112,13 @@ public final class RelayReceiptService {
         var unsigned = new Request(operation, cursor, receipt, fileReceipt,
                 System.currentTimeMillis() + REQUEST_LIFETIME, null);
         var entry = new Pending(relayId, unsigned, result);
-        synchronized (pending) {
-            if (pending.size() >= MAX_PENDING) {
-                return CompletableFuture.failedFuture(new IOException("Too many pending receipt requests"));
-            }
-            pending.put(id, entry);
+        if (!pending.register(id, entry, result)) {
+            return CompletableFuture.failedFuture(new IOException("Too many pending receipt requests"));
         }
-        result.orTimeout(10, TimeUnit.SECONDS).whenComplete((value, error) -> pending.remove(id, entry));
         try {
             validate(unsigned);
             var signed = new Request(operation, cursor, receipt, fileReceipt, unsigned.expiresAt(),
-                    sign(requestData(identity.nodeId(), relayId, id, unsigned)));
+                    RelayProtocol.sign(identity, requestData(identity.nodeId(), relayId, id, unsigned)));
             connection.send(new Packet(PacketType.STORAGE_RECEIPT, identity.nodeId(), relayId,
                     id, 0, List.of(), 0, mapper.valueToTree(signed)));
         } catch (Exception exception) {
@@ -136,11 +129,7 @@ public final class RelayReceiptService {
 
     public void handle(Packet packet, String peerId, PeerConnection connection, PublicKey peerKey)
             throws Exception {
-        if (!peerId.equals(packet.sourceId()) || !identity.nodeId().equals(packet.destinationId())
-                || packet.requestId() == null || !packet.path().isEmpty()
-                || packet.ttl() != 0 || packet.hopIndex() != 0) {
-            throw new SecurityException("Invalid relay receipt packet");
-        }
+        RelayProtocol.requireDirect(packet, peerId, identity.nodeId(), "Invalid relay receipt packet");
         validateUuid(packet.requestId());
         if (packet.type() == PacketType.STORAGE_RECEIPT_RESULT) {
             var entry = pending.get(packet.requestId());
@@ -148,7 +137,7 @@ public final class RelayReceiptService {
                 return;
             var reply = JsonDecoding.tree(mapper, packet.payload(), Reply.class);
             validateReply(entry.request(), reply, peerId);
-            if (!verify(peerKey, replyData(peerId, identity.nodeId(), packet.requestId(), reply),
+            if (!RelayProtocol.verify(peerKey, replyData(peerId, identity.nodeId(), packet.requestId(), reply),
                     reply.signature()))
                 throw new SecurityException("Invalid receipt reply signature");
             entry.future().complete(reply);
@@ -161,7 +150,7 @@ public final class RelayReceiptService {
         validate(request);
         long now = System.currentTimeMillis();
         if (request.expiresAt() <= now || request.expiresAt() > now + REQUEST_LIFETIME + CLOCK_TOLERANCE
-                || !verify(peerKey, requestData(peerId, identity.nodeId(), packet.requestId(), request),
+                || !RelayProtocol.verify(peerKey, requestData(peerId, identity.nodeId(), packet.requestId(), request),
                         request.signature()))
             throw new SecurityException("Invalid signed receipt request");
 
@@ -180,7 +169,7 @@ public final class RelayReceiptService {
                 : List.of();
         var unsigned = new Reply(request.operation(), accepted, receipts, fileReceipts, null);
         var reply = new Reply(unsigned.operation(), accepted, receipts, fileReceipts,
-                sign(replyData(identity.nodeId(), peerId, packet.requestId(), unsigned)));
+                RelayProtocol.sign(identity, replyData(identity.nodeId(), peerId, packet.requestId(), unsigned)));
         connection.send(new Packet(PacketType.STORAGE_RECEIPT_RESULT, identity.nodeId(), peerId,
                 packet.requestId(), 0, List.of(), 0, mapper.valueToTree(reply)));
     }
@@ -254,22 +243,6 @@ public final class RelayReceiptService {
         if (value == null || !CanonicalUuid.matchesParsed(value)) {
             throw new IllegalArgumentException("Invalid receipt request UUID");
         }
-    }
-
-    private byte[] sign(byte[] data) throws Exception {
-        Signature signer = Signature.getInstance("Ed25519");
-        signer.initSign(identity.keyPair().getPrivate());
-        signer.update(data);
-        return signer.sign();
-    }
-
-    private static boolean verify(PublicKey key, byte[] data, byte[] signed) throws Exception {
-        if (signed == null || signed.length != 64)
-            return false;
-        Signature verifier = Signature.getInstance("Ed25519");
-        verifier.initVerify(key);
-        verifier.update(data);
-        return verifier.verify(signed);
     }
 
     private static void header(DataOutputStream out, String domain, String source, String destination,

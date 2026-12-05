@@ -20,8 +20,6 @@ import java.security.Signature;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 public final class StorageCapacityService {
 
@@ -32,7 +30,7 @@ public final class StorageCapacityService {
     private final RelayUploadService uploads;
     private final RelayDownloadService downloads;
     private final RelayReceiptService receipts;
-    private final ConcurrentHashMap<String, Pending> pending = new ConcurrentHashMap<>();
+    private final RelayPendingRequests<Pending> pending = new RelayPendingRequests<>(128, 5);
 
     public StorageCapacityService(NodeIdentity identity, PeerManager peers,
             ObjectMapper mapper, RelayStorage storage) {
@@ -66,13 +64,9 @@ public final class StorageCapacityService {
         String id = UUID.randomUUID().toString();
         var result = new CompletableFuture<StorageCapacityPayload>();
         var request = new Pending(peerId, result);
-        synchronized (pending) {
-            if (pending.size() >= 128)
-                return CompletableFuture.failedFuture(
-                        new IOException("Too many pending storage queries"));
-            pending.put(id, request);
+        if (!pending.register(id, request, result)) {
+            return CompletableFuture.failedFuture(new IOException("Too many pending storage queries"));
         }
-        result.orTimeout(5, TimeUnit.SECONDS).whenComplete((value, error) -> pending.remove(id, request));
         try {
             connection.send(new Packet(PacketType.STORAGE_QUERY, identity.nodeId(), peerId,
                     id, 0, List.of(), 0, null));
@@ -84,11 +78,7 @@ public final class StorageCapacityService {
 
     public void handle(Packet packet, String peerId, PeerConnection connection,
             PublicKey peerKey) throws Exception {
-        if (!peerId.equals(packet.sourceId()) || !identity.nodeId().equals(packet.destinationId())
-                || packet.requestId() == null || !packet.path().isEmpty()
-                || packet.ttl() != 0 || packet.hopIndex() != 0) {
-            throw new SecurityException("Invalid storage capacity packet");
-        }
+        RelayProtocol.requireDirect(packet, peerId, identity.nodeId(), "Invalid storage capacity packet");
 
         if (packet.type() == PacketType.STORAGE_UPLOAD || packet.type() == PacketType.STORAGE_UPLOAD_RESULT) {
             uploads.handle(packet, peerId, connection, peerKey);

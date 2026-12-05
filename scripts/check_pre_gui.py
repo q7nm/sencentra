@@ -1965,6 +1965,8 @@ def run_suites(suites, classpath):
                        cwd=ROOT, check=True)
 
     if "file-upload" in suites:
+        subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.network.relay.RelayProtocolCheck"],
+                       cwd=ROOT, check=True)
         subprocess.run([*JAVA, "-cp", classpath, "io.github.q7nm.sencentra.FileShardUploadCheck"],
                        cwd=ROOT, check=True)
 
