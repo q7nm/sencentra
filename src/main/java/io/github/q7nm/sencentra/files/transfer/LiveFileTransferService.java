@@ -78,6 +78,20 @@ public final class LiveFileTransferService implements AutoCloseable {
     private static final class RelayWindowSendEvent extends Event {
         @Label("Registered pending attempts in window")
         int pendingAttempts;
+        @Label("Effective wire rate (bytes/s)")
+        long effectiveRate;
+    }
+
+    @Name("sencentra.FileRelayRateChange")
+    @Label("Relayed file sender rate change")
+    @Category({ "Sencentra", "Network" })
+    @Enabled(false)
+    @StackTrace(false)
+    private static final class RelayRateChangeEvent extends Event {
+        @Label("Reason")
+        String reason;
+        @Label("Effective wire rate (bytes/s)")
+        long effectiveRate;
     }
 
     @Name("sencentra.FileRelayRefusal")
@@ -340,8 +354,10 @@ public final class LiveFileTransferService implements AutoCloseable {
                     return;
                 }
                 var event = new RelayWindowSendEvent();
-                if (event.isEnabled())
+                if (event.isEnabled()) {
                     event.pendingAttempts = attempts.pendingInWindow(row.transferId(), window.retryAt());
+                    event.effectiveRate = relayPacer.getEffectiveRate();
+                }
                 try {
                     routing.sendAlongPath(packet, window.route().path());
                     event.commit();
@@ -537,6 +553,17 @@ public final class LiveFileTransferService implements AutoCloseable {
         return row;
     }
 
+    private static void recordRelayRateChange(String reason, long rate) {
+        if (rate == 0)
+            return;
+        var event = new RelayRateChangeEvent();
+        if (event.isEnabled()) {
+            event.reason = reason;
+            event.effectiveRate = rate;
+            event.commit();
+        }
+    }
+
     private void receiveRefusal(Packet packet) throws Exception {
         var accepted = attempts.accept(packet, mapper);
         if (accepted == null)
@@ -555,6 +582,8 @@ public final class LiveFileTransferService implements AutoCloseable {
         }
         long delay = accepted.reason() == FileRouteRefusal.Reason.RATE ? 1_000 : 2_000;
         if (progress.retryRejected(row, pending.retryAt(), System.currentTimeMillis() + delay)) {
+            if (accepted.reason() == FileRouteRefusal.Reason.RATE)
+                recordRelayRateChange("RATE", relayPacer.rateRefused());
             planner.refused(row.transferId(), accepted.relayId(), accepted.reason(), attempt.path());
             var event = new RelayRefusalEvent();
             if (event.isEnabled()) {
@@ -635,6 +664,8 @@ public final class LiveFileTransferService implements AutoCloseable {
             if (accepted) {
                 offlineUntil.remove(row.transferId());
                 attempts.acknowledged(row.transferId(), ack.index() == -1 ? row.nextChunk() : ack.index());
+                if (packet.path().size() > 2 && ack.index() >= 0)
+                    recordRelayRateChange("ACK", relayPacer.acknowledged());
                 if (ack.index() == -1) {
                     attempts.discardTransfer(row.transferId());
                     planner.complete(row.transferId());

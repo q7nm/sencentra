@@ -220,7 +220,8 @@ def scenario(root, output, classpath, args):
             command("jcmd", pid, "JFR.start", "name=baseline", "settings=profile",
                     "+sencentra.SQLiteConnection#enabled=true", "+sencentra.SQLiteConnection#threshold=0ns",
                     "+sencentra.SQLiteOperation#enabled=true", "+sencentra.SQLiteOperation#threshold=0ns",
-                    "+sencentra.FileRelayRefusal#enabled=true", "+sencentra.FileRelayWindowSend#enabled=true")
+                    "+sencentra.FileRelayRefusal#enabled=true", "+sencentra.FileRelayWindowSend#enabled=true",
+                    "+sencentra.FileRelayRateChange#enabled=true")
             recordings.append(node)
             recording_starts[node.name] = time.monotonic()
         sampler = threading.Thread(target=sample_processes, args=(nodes, samples, stop, errors))
@@ -326,6 +327,12 @@ def scenario(root, output, classpath, args):
         pending_counts = [event["values"]["pendingAttempts"] for event in window_events["recording"]["events"]]
         window_evidence = {"sends": len(pending_counts), "max_pending_attempts": max(pending_counts, default=0),
                            "sends_with_multiple_pending": sum(count > 1 for count in pending_counts)}
+        rate_events = json.loads(command("jfr", "print", "--json", "--events",
+                                         "sencentra.FileRelayRateChange", str(output / (a.name + ".jfr"))))
+        rate_changes = [{"time": event["values"]["startTime"], "reason": event["values"]["reason"],
+                         "effective_bytes_per_second": event["values"]["effectiveRate"]}
+                        for event in rate_events["recording"]["events"]]
+        effective_rates = [event["values"]["effectiveRate"] for event in window_events["recording"]["events"]]
         sender_ops = operation_metrics[a.name]["whole_recording"]
         recipient_ops = operation_metrics[b.name]["whole_recording"]
         direct_count = sender_ops.get("FileProgressStorage.acknowledgeDirect", {}).get("count", 0)
@@ -354,6 +361,9 @@ def scenario(root, output, classpath, args):
                 "sqlite_connection_setup": sqlite_metrics, "sqlite_operations": operation_metrics,
                 "accepted_relay_refusals": relay_refusals,
                 "relay_window": window_evidence,
+                "relay_adaptation": {"changes": rate_changes,
+                                     "min_send_bytes_per_second": min(effective_rates, default=None),
+                                     "max_send_bytes_per_second": max(effective_rates, default=None)},
                 "processes": {name: summarize_process(rows) for name, rows in samples.items()}}
     finally:
         observation_stop.set()
@@ -390,6 +400,8 @@ def main():
     parser.add_argument("--file-timeout", type=int, default=600)
     parser.add_argument("--relay-rate-kib", type=int, default=4096)
     parser.add_argument("--relay-send-rate-kib", type=int, default=3584)
+    parser.add_argument("--exercise-relay-rate-feedback", action="store_true",
+                        help="Allow isolated sender rate above relay rate to exercise congestion feedback")
     parser.add_argument("--relay-limit-mib", type=int, default=256,
                         help="File policy of the isolated benchmark relay, not the application default")
     parser.add_argument("--idle-seconds", type=int, default=10)
@@ -402,7 +414,7 @@ def main():
         parser.error("Invalid workload (history must be positive and even; file 1-256 MiB)")
     if not 1024 <= args.relay_rate_kib <= 16384 or not 1024 <= args.relay_send_rate_kib <= 16384:
         parser.error("Relay rates must be 1024-16384 KiB/s")
-    if args.relay_send_rate_kib > args.relay_rate_kib:
+    if args.relay_send_rate_kib > args.relay_rate_kib and not args.exercise_relay_rate_feedback:
         parser.error("Sender relay rate must not exceed the benchmark forwarding rate")
     if not 1 <= args.relay_limit_mib <= 1024:
         parser.error("Relay limit must be 1-1024 MiB")

@@ -61,6 +61,7 @@ public final class FileFailoverCheck {
         require(tracker.takeDue(id, 0, 1000).equals(pending), "due attempt retains failed path");
         require(tracker.takeDue(id, 0, 1000) == null, "timeout consumed once");
         checkPacing();
+        checkAdaptivePacing();
         System.out.println("Sencentra file route failover, cooldown and pacing checks passed");
     }
 
@@ -82,6 +83,40 @@ public final class FileFailoverCheck {
         require(pacer.delayMillis(bytes) == 250, "rate change preserves outstanding deadline");
         clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(250));
         require(pacer.delayMillis(bytes) == 0 && pacer.delayMillis(bytes) == 125, "new rate applies to next frame");
+    }
+
+    private static void checkAdaptivePacing() {
+        AtomicLong clock = new AtomicLong();
+        var pacer = new RelaySendPacer(clock::get);
+        long mib = 1024L * 1024;
+        pacer.setBytesPerSecond(8 * mib);
+        require(pacer.rateRefused() == 4 * mib, "RATE halves effective rate");
+        require(pacer.getBytesPerSecond() == 8 * mib, "configured ceiling unchanged");
+        require(pacer.delayMillis(mib) == 0 && pacer.delayMillis(mib) == 250, "reduced pacing");
+        for (int i = 0; i < 8; i++)
+            require(pacer.acknowledged() == 0, "no recovery before interval");
+        clock.addAndGet(TimeUnit.SECONDS.toNanos(2));
+        require(pacer.acknowledged() == 4 * mib + mib / 4, "bounded additive recovery");
+        clock.addAndGet(TimeUnit.SECONDS.toNanos(10));
+        require(pacer.getEffectiveRate() == 4 * mib + mib / 4, "idle cannot increase rate");
+        for (int i = 0; i < 3; i++)
+            require(pacer.acknowledged() == 0, "recovery requires new ACKs");
+        require(pacer.acknowledged() == 4 * mib + mib / 2, "next recovery step");
+        pacer.setBytesPerSecond(2 * mib);
+        require(pacer.getEffectiveRate() == 2 * mib, "lower ceiling applies immediately");
+        for (int i = 0; i < 8; i++)
+            pacer.rateRefused();
+        require(pacer.getEffectiveRate() == mib / 4, "bounded minimum effective rate");
+        require(pacer.rateRefused() == 0, "no change below floor");
+        pacer.setBytesPerSecond(8 * mib);
+        require(pacer.getEffectiveRate() == mib / 4, "raising ceiling does not reset congestion");
+        for (int i = 0; i < 40; i++) {
+            clock.addAndGet(TimeUnit.SECONDS.toNanos(2));
+            for (int j = 0; j < 4; j++)
+                pacer.acknowledged();
+        }
+        require(pacer.getEffectiveRate() == 8 * mib, "recovery never exceeds ceiling");
+        require(pacer.acknowledged() == 0, "no recovery above ceiling");
     }
 
     private static Route route(String... nodes) {
