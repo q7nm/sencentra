@@ -187,6 +187,10 @@ def scenario(root, output, classpath, args):
         for node in nodes:
             node.start()
         if args.topology == "relay":
+            r.command("relay-limit " + str(args.relay_limit_mib))
+            wait("relay file policy", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='max_relay_file_bytes'")
+                == str(args.relay_limit_mib * 1024 * 1024))
             r.command("storage-limit 0 0")
             wait("relay storage disabled", lambda: r.scalar(
                 "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "0:0")
@@ -272,6 +276,11 @@ def scenario(root, output, classpath, args):
             active.extend(values)
         observer.join()
         if observation_errors or not observed:
+            failure = {"topology": args.topology, "file_mib": args.file_mib,
+                       "relay_limit_mib": args.relay_limit_mib if args.topology == "relay" else None,
+                       "elapsed_seconds": time.monotonic() - accepted, "errors": observation_errors,
+                       "progress_observed": progress, "sha256_verified": False}
+            (output / "failure.json").write_text(json.dumps(failure, indent=2) + "\n")
             raise RuntimeError("Delivery observation failed: " + "; ".join(observation_errors))
         transfer_seconds = observed["monotonic"] - accepted
         poll("recipient verified", lambda: b.scalar(
@@ -306,6 +315,7 @@ def scenario(root, output, classpath, args):
         if args.topology == "relay" and (direct_count or direct_batches or not ack_count or not single_appends):
             raise RuntimeError("Unexpected or missing relayed data/acknowledgement evidence")
         return {"topology": args.topology,
+                "relay_limit_mib": args.relay_limit_mib if args.topology == "relay" else None,
                 "path_evidence": {"direct_ack_calls": direct_count, "ack_calls": ack_count,
                                   "direct_append_batches": direct_batches, "single_append_calls": single_appends},
                 "history_requested_total": args.history, "baseline_messages": describe(baseline),
@@ -350,6 +360,8 @@ def main():
     parser.add_argument("--topology", choices=("direct", "relay"), default="relay")
     parser.add_argument("--matrix", action="store_true", help="Run both topologies at 16, 64 and 256 MiB")
     parser.add_argument("--file-timeout", type=int, default=600)
+    parser.add_argument("--relay-limit-mib", type=int, default=256,
+                        help="File policy of the isolated benchmark relay, not the application default")
     parser.add_argument("--idle-seconds", type=int, default=10)
     parser.add_argument("--repeat", type=int, default=3)
     args = parser.parse_args()
@@ -358,6 +370,11 @@ def main():
     if args.history < 2 or args.history % 2 or args.pairs < 1 or not 1 <= args.file_mib <= 256 \
             or args.idle_seconds < 2 or args.repeat < 1 or args.file_timeout < 1:
         parser.error("Invalid workload (history must be positive and even; file 1-256 MiB)")
+    if not 1 <= args.relay_limit_mib <= 1024:
+        parser.error("Relay limit must be 1-1024 MiB")
+    required_relay_mib = 256 if args.matrix else args.file_mib if args.topology == "relay" else 0
+    if args.relay_limit_mib < required_relay_mib:
+        parser.error("Benchmark file exceeds the configured relay file policy")
     for tool in ("git", "mvn", "java", "jcmd", "jfr"):
         if shutil.which(tool) is None:
             parser.error("Missing " + tool)
