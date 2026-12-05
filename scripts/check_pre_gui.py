@@ -1848,6 +1848,7 @@ def run_suites(suites, classpath):
                       "io.github.q7nm.sencentra.network.transport.netty.NettyConnectionCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyTransportCheck",
                       "io.github.q7nm.sencentra.network.transport.netty.NettyEdgeCheck",
+                      "io.github.q7nm.sencentra.network.transport.ConnectionAdmissionCheck",
                       "io.github.q7nm.sencentra.app.CoreConcurrencyCheck",
                       "io.github.q7nm.sencentra.concurrent.ShutdownWaitCheck",
                       "io.github.q7nm.sencentra.CryptoAdversarialCheck",
