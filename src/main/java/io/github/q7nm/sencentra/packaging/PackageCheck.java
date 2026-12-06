@@ -153,5 +153,4 @@ public final class PackageCheck {
         if (marker != null)
             Files.writeString(Path.of(marker), "OK");
     }
-
 }

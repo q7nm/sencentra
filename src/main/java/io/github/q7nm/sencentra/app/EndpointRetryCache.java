@@ -22,7 +22,6 @@ final class EndpointRetryCache {
                     : host.substring(0, zone).toLowerCase(Locale.ROOT) + host.substring(zone);
             return new Key(address.nodeId(), normalized, address.port());
         }
-
     }
 
     private record Failure(int count, long retryAt) {
@@ -54,5 +53,4 @@ final class EndpointRetryCache {
     synchronized void succeeded(PeerAddress address) {
         failures.remove(Key.of(address));
     }
-
 }

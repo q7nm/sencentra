@@ -151,5 +151,4 @@ public final class DistributionLauncher {
         String previous = env.get(key);
         env.put(key, directory + (previous == null || previous.isBlank() ? "" : File.pathSeparator + previous));
     }
-
 }

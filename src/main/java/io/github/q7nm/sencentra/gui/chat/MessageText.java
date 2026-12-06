@@ -48,5 +48,4 @@ final class MessageText {
     private static boolean lineBreak(int cp) {
         return cp == '\r' || cp == '\n' || cp == 0x85 || cp == 0x2028 || cp == 0x2029;
     }
-
 }

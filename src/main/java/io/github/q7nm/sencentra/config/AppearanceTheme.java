@@ -33,5 +33,4 @@ public enum AppearanceTheme {
     public void save(SettingsStorage settings) throws SQLException {
         settings.saveSetting(KEY, name());
     }
-
 }

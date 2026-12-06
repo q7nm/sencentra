@@ -33,5 +33,4 @@ public final class ApplicationIcon {
         }
         return "application-x-executable";
     }
-
 }
