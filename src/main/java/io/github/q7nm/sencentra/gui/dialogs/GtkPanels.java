@@ -55,7 +55,7 @@ public final class GtkPanels {
     private Panel active;
     private NotificationPreferences notificationDraft;
     private long notificationRevision;
-    private Consumer<NotificationPreferences> notificationRollback = ignored -> {
+    private Consumer<NotificationPreferences> notificationRollback = _ -> {
     };
 
     public GtkPanels(ApplicationWindow parent, NodeRuntime runtime, ExecutorService commands, ExecutorService reads,
@@ -141,7 +141,7 @@ public final class GtkPanels {
             status.addCssClass("dim-label");
             if (settings) {
                 status.setText(" ");
-                status.onNotify("label", ignored -> {
+                status.onNotify("label", _ -> {
                     if (status.getText().isEmpty())
                         status.setText(" ");
                 });
@@ -151,7 +151,7 @@ public final class GtkPanels {
                 nativeDialog().addController(inputGuard);
             } else {
                 status.setVisible(false);
-                status.onNotify("label", ignored -> status.setVisible(!status.getText().isBlank()));
+                status.onNotify("label", _ -> status.setVisible(!status.getText().isBlank()));
             }
             if (compact) {
                 body.setMarginTop(20);
@@ -174,7 +174,7 @@ public final class GtkPanels {
                     settingsPages.setVexpand(true);
                     settingsPages.setHexpand(true);
                     settingsPages.setTransitionType(StackTransitionType.CROSSFADE);
-                    settingsPages.onNotify("transition-running", ignored -> scheduleSettingsCleanup());
+                    settingsPages.onNotify("transition-running", _ -> scheduleSettingsCleanup());
                     settingsScroll = contentScroll;
                     settingsPages.addNamed(contentScroll, "page0");
                     settingsToasts = new ToastFeedback();
@@ -252,7 +252,7 @@ public final class GtkPanels {
                 settingsToasts.dismiss();
             if (active == this) {
                 active = null;
-                notificationRollback = ignored -> {
+                notificationRollback = _ -> {
                 };
             }
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {

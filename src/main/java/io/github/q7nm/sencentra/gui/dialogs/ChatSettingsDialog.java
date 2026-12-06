@@ -80,18 +80,18 @@ final class ChatSettingsDialog {
                 false, () -> panel.run(() -> {
                     runtime.getNotificationService().setMuted(peer, !view.muted());
                     return null;
-                }, ignored -> done()));
+                }, _ -> done()));
         action(conversation, SencentraIcons.Kind.PIN,
                 view.state() == ConversationState.PINNED ? "Unpin chat" : "Pin chat", false,
                 () -> panel.stage(() -> runtime.getChatService().setConversationState(peer,
                         view.state() == ConversationState.PINNED ? ConversationState.NORMAL : ConversationState.PINNED),
-                        ignored -> done()));
+                        _ -> done()));
         action(conversation, SencentraIcons.Kind.ARCHIVE,
                 view.state() == ConversationState.ARCHIVED ? "Unarchive chat" : "Archive chat", false,
                 () -> panel.stage(() -> runtime.getChatService().setConversationState(peer,
                         view.state() == ConversationState.ARCHIVED ? ConversationState.NORMAL
                                 : ConversationState.ARCHIVED),
-                        ignored -> done()));
+                        _ -> done()));
 
         Box danger = section("Privacy and history");
         action(danger, SencentraIcons.Kind.PRIVACY, view.blocked() ? "Unblock" : "Block…", !view.blocked(),
@@ -99,16 +99,16 @@ final class ChatSettingsDialog {
                         view.blocked() ? "Unblock" : "Block", () -> panel.run(() -> {
                             runtime.setBlocked(peer, !view.blocked());
                             return null;
-                        }, ignored -> done())));
+                        }, _ -> done())));
         if (entry.contact())
             action(danger, SencentraIcons.Kind.CONTACTS, "Remove contact…", true,
                     () -> ask("Remove contact? History is retained.", "Remove", () -> panel.run(() -> {
                         runtime.getContactService().removeContact(peer);
                         return null;
-                    }, ignored -> done())));
+                    }, _ -> done())));
         action(danger, SencentraIcons.Kind.TRASH, "Clear local history…", true,
                 () -> ask("Permanently clear local history? This cannot be undone.", "Clear history",
-                        () -> panel.stage(() -> runtime.getChatService().clearHistory(peer, true), ignored -> done())));
+                        () -> panel.stage(() -> runtime.getChatService().clearHistory(peer, true), _ -> done())));
         if (!view.blocked())
             remote.request(runtime, worker, this::profileVisible);
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 3000, () -> {
@@ -177,11 +177,11 @@ final class ChatSettingsDialog {
             if (!runtime.getBlockedPeers().contains(peer)) {
                 try {
                     service.resolveContact(peer);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException _) {
                 }
             }
             return null;
-        }, ignored -> done());
+        }, _ -> done());
     }
 
     private void ask(String prompt, String accept, Runnable action) {

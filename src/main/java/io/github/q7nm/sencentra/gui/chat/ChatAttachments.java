@@ -179,7 +179,7 @@ final class ChatAttachments {
                 AttachmentDialog.Preview prepared = null;
                 try {
                     prepared = AttachmentDialog.prepare(source);
-                } catch (Exception | LinkageError ignored) {
+                } catch (Exception | LinkageError _) {
                 }
                 AttachmentDialog.Preview preview = prepared;
                 if (closed.get()) {

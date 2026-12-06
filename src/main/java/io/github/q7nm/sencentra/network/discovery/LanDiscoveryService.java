@@ -93,10 +93,10 @@ public final class LanDiscoveryService implements AutoCloseable {
                                     : group;
                             socket.joinGroup(new InetSocketAddress(scoped, NetworkLimits.DEFAULT_PORT), iface);
                             memberships.add(new Membership(scoped, iface));
-                        } catch (IOException | RuntimeException ignored) {
+                        } catch (IOException | RuntimeException _) {
                         }
                     }
-                } catch (IOException | RuntimeException ignored) {
+                } catch (IOException | RuntimeException _) {
                 }
             }
 
@@ -200,7 +200,7 @@ public final class LanDiscoveryService implements AutoCloseable {
                             sender.send(packet);
                         }
                     }
-                } catch (IOException | RuntimeException ignored) {
+                } catch (IOException | RuntimeException _) {
                 }
             }
         } catch (Exception exception) {
@@ -258,7 +258,7 @@ public final class LanDiscoveryService implements AutoCloseable {
                 }
                 if (updated)
                     changed.run();
-            } catch (Exception ignored) {
+            } catch (Exception _) {
             }
         }
     }

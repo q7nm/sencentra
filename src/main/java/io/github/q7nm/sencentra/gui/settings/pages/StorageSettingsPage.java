@@ -102,7 +102,7 @@ public final class StorageSettingsPage {
                     form.invalid();
                     return;
                 }
-                Runnable save = () -> panel.stage(() -> files.setPolicy(next).completion(), ignored -> {
+                Runnable save = () -> panel.stage(() -> files.setPolicy(next).completion(), _ -> {
                     saved[0] = next;
                     form.saved("File storage policy saved.");
                 });

@@ -39,11 +39,11 @@ public record RouteReplyPayload(String requestId, String originId, String destin
 
         path = List.copyOf(path);
 
-        if (!originId.equals(path.get(0))) {
+        if (!originId.equals(path.getFirst())) {
             throw new IllegalArgumentException("Path must start with origin");
         }
 
-        if (!destinationId.equals(path.get(path.size() - 1))) {
+        if (!destinationId.equals(path.getLast())) {
             throw new IllegalArgumentException("Path must end with destination");
         }
 

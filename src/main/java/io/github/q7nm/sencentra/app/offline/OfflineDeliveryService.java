@@ -208,7 +208,7 @@ public final class OfflineDeliveryService {
 
         try {
             CompletableFuture.allOf(queries.toArray(CompletableFuture[]::new)).get(6, TimeUnit.SECONDS);
-        } catch (ExecutionException | TimeoutException ignored) {
+        } catch (ExecutionException | TimeoutException _) {
         }
 
         return queries.stream().filter(nonnullValue -> Objects.requireNonNull(nonnullValue).isDone())

@@ -111,7 +111,7 @@ public final class NetworkSettingsPage {
                         panel.run(() -> {
                             runtime.setLanDiscoveryEnabled(enabled);
                             return null;
-                        }, ignored -> form.saved("LAN discovery settings saved."));
+                        }, _ -> form.saved("LAN discovery settings saved."));
                     });
                     form.section("Next startup");
                     form.info("These settings take effect after restart. Explicit launch arguments override them.");
@@ -143,7 +143,7 @@ public final class NetworkSettingsPage {
                         panel.run(() -> {
                             runtime.setNetworkPreferences(next);
                             return null;
-                        }, ignored -> {
+                        }, _ -> {
                             renderFields.accept(next);
                             form.saved("Startup settings saved.");
                             panel.status.setText("Restart Sencentra to apply.");

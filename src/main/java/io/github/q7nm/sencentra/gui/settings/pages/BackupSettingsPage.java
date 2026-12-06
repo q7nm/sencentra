@@ -267,7 +267,7 @@ public final class BackupSettingsPage {
                     if (secret != null)
                         Arrays.fill(secret, (byte) 0);
                 }
-            }, ignored -> {
+            }, _ -> {
                 var saved = service.policy();
                 directory[0] = saved.directory();
                 directoryLabel.setText(pathText(directory[0]));

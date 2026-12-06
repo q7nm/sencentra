@@ -58,7 +58,7 @@ public final class AvatarImages {
                         }
                     }
                 }
-            } catch (IOException | RuntimeException ignored) {
+            } catch (IOException | RuntimeException _) {
                 if (photo != null)
                     photo.flush();
                 photo = null;

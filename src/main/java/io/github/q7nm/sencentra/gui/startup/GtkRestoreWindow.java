@@ -82,7 +82,7 @@ public final class GtkRestoreWindow {
         pages.setTransitionType(StackTransitionType.CROSSFADE);
         pages.setHhomogeneous(false);
         pages.setVhomogeneous(false);
-        pages.onNotify("transition-running", ignored -> discardRestorePage());
+        pages.onNotify("transition-running", _ -> discardRestorePage());
         pages.addNamed(outer, "restore");
         window.setChild(pages);
         window.onCloseRequest(() -> {
@@ -212,7 +212,7 @@ public final class GtkRestoreWindow {
                                 BackupRestore.Result result = null;
                                 try {
                                     result = restore.restore(file, secret, key, next, replaceExisting);
-                                } catch (Exception ignored) {
+                                } catch (Exception _) {
                                 } finally {
                                     wipe(secret);
                                     wipe(next);

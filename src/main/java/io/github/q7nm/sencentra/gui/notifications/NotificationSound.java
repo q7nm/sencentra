@@ -34,7 +34,7 @@ final class NotificationSound {
             try {
                 Toolkit.getDefaultToolkit().beep();
                 played = true;
-            } catch (RuntimeException | LinkageError ignored) {
+            } catch (RuntimeException | LinkageError _) {
             }
         }
         if (!played && !reported) {

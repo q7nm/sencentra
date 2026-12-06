@@ -160,7 +160,7 @@ final class AddContactDialog {
                 if (!runtime.getBlockedPeers().contains(node)) {
                     try {
                         service.resolveContact(node);
-                    } catch (RuntimeException ignored) {
+                    } catch (RuntimeException _) {
                     }
                 }
                 return service.getEntry(node);

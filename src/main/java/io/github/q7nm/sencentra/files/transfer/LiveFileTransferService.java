@@ -3,7 +3,6 @@ package io.github.q7nm.sencentra.files.transfer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -189,7 +188,7 @@ public final class LiveFileTransferService implements AutoCloseable {
                 nextPoll = 0;
                 sendNext();
             });
-        } catch (RejectedExecutionException ignored) {
+        } catch (RejectedExecutionException _) {
             wakePending.set(false);
         }
     }
@@ -382,7 +381,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             if (!closed) {
                 try {
                     retryRelayWindow(window);
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                 }
             }
         }
@@ -460,7 +459,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             return;
         try {
             receiver.execute(new ReceiveTask(packet));
-        } catch (RejectedExecutionException ignored) {
+        } catch (RejectedExecutionException _) {
         }
     }
 
@@ -678,8 +677,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     private void acknowledge(Packet original, FileManifest manifest, byte[] key, int index) throws Exception {
         var proof = new FileProofPayload(manifest.transferId(), manifest.size(), index,
                 FileProof.create(manifest, key, true, index));
-        var reverse = new ArrayList<>(original.path());
-        Collections.reverse(reverse);
+        var reverse = new ArrayList<>(original.path().reversed());
         routing.sendAlongPath(packet(PacketType.FILE_ACK, original.sourceId(), proof), reverse);
     }
 

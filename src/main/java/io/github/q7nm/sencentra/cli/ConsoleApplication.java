@@ -57,10 +57,11 @@ public final class ConsoleApplication implements AutoCloseable {
     }
 
     private void handleEvent(AppEvent event) {
-        if (event instanceof AppEvent.MessageReceived received) {
-            printIncomingMessage(received.message());
-        } else if (event instanceof AppEvent.MessageDelivered delivered) {
-            printDeliveryConfirmation(delivered.messageId());
+        switch (event) {
+            case AppEvent.MessageReceived(var message) -> printIncomingMessage(message);
+            case AppEvent.MessageDelivered(var messageId) -> printDeliveryConfirmation(messageId);
+            case null, default -> {
+            }
         }
     }
 

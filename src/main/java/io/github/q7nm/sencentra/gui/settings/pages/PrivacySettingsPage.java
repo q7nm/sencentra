@@ -30,7 +30,7 @@ public final class PrivacySettingsPage {
             panel.run(() -> {
                 runtime.configurePrivacy(next);
                 return null;
-            }, ignored -> form.saved("Privacy saved."));
+            }, _ -> form.saved("Privacy saved."));
         });
         form.section("Blocked nodes");
         form.button("Blocked nodes…", () -> form.manageIds("Blocked nodes", runtime::getBlockedPeers,

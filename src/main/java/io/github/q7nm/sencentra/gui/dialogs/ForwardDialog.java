@@ -74,9 +74,9 @@ final class ForwardDialog {
         status.addCssClass("dim-label");
         panel.body.append(status);
         var adjustment = scroll.getVadjustment();
-        adjustment.onNotify("value", ignored -> schedule());
-        adjustment.onNotify("upper", ignored -> schedule());
-        adjustment.onNotify("page-size", ignored -> schedule());
+        adjustment.onNotify("value", _ -> schedule());
+        adjustment.onNotify("upper", _ -> schedule());
+        adjustment.onNotify("page-size", _ -> schedule());
         query.onChanged(this::restart);
         restart();
         query.grabFocus();
@@ -133,7 +133,7 @@ final class ForwardDialog {
                             image = avatars.render(entry.nodeId(), entry.label(), null);
                         entries.add(new Recipient(entry, image));
                     }
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                     entries = null;
                 }
                 List<Recipient> batch = entries;

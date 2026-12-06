@@ -5,7 +5,6 @@ import java.security.GeneralSecurityException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -93,8 +92,7 @@ final class ConversationHistory {
         for (var row : storedMessages) {
             history.add(toConversationMessage(row, peerId));
         }
-        Collections.reverse(history);
-        return List.copyOf(history);
+        return List.copyOf(history.reversed());
     }
 
     boolean hasHistoryMessage(String peerId, String messageId) throws SQLException {

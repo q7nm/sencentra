@@ -66,7 +66,7 @@ public final class DesktopNotifications implements AutoCloseable {
                         String name = null;
                         try {
                             name = runtime.getPeerLabel(notice.peerId());
-                        } catch (Exception ignored) {
+                        } catch (Exception _) {
                         }
                         title = senderTitle(name, notice.peerId());
                         if ("linux".equals(os)) {
@@ -75,7 +75,7 @@ public final class DesktopNotifications implements AutoCloseable {
                             try {
                                 avatar = AvatarImages.render(original, "Unknown sender".equals(title) ? null : title,
                                         notice.peerId());
-                            } catch (IOException | RuntimeException ignored) {
+                            } catch (IOException | RuntimeException _) {
                             }
                         }
                     } else if (type.equals(body)) {
@@ -116,7 +116,7 @@ public final class DesktopNotifications implements AutoCloseable {
                         Arrays.fill(original, (byte) 0);
                 }
             });
-        } catch (RejectedExecutionException ignored) {
+        } catch (RejectedExecutionException _) {
         }
     }
 
@@ -164,7 +164,7 @@ public final class DesktopNotifications implements AutoCloseable {
                 if (backend != null)
                     backend.close();
             });
-        } catch (RejectedExecutionException ignored) {
+        } catch (RejectedExecutionException _) {
         }
         worker.shutdown();
     }

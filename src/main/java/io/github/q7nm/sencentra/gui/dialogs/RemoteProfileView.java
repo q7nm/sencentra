@@ -64,7 +64,7 @@ final class RemoteProfileView {
                 try {
                     var observation = runtime.observePeerProfile(peer);
                     loaded = new Snapshot(observation, images.peer(peer, name, observation));
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException _) {
                 }
                 Snapshot snapshot = loaded;
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {

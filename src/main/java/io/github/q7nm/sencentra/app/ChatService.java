@@ -146,7 +146,7 @@ public final class ChatService implements AutoCloseable {
                 } catch (Exception exception) {
                     return CompletableFuture.failedFuture(exception);
                 }
-            }).whenComplete((ignored, error) -> {
+            }).whenComplete((_, error) -> {
                 pendingPreparations.remove(destinationId, preparation);
 
                 if (error == null) {
@@ -516,7 +516,7 @@ public final class ChatService implements AutoCloseable {
 
         List<CompletableFuture<Boolean>> checks = candidates.stream().map(this::checkCandidate).toList();
 
-        return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new)).thenApply(ignored -> {
+        return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new)).thenApply(_ -> {
             Set<List<String>> verified = new HashSet<>();
             for (int i = 0; i < candidates.size(); i++) {
                 if (checks.get(i).join())

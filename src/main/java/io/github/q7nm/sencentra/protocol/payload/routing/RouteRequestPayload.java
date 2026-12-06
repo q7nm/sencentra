@@ -43,7 +43,7 @@ public record RouteRequestPayload(String requestId, String originId, String dest
 
         path = List.copyOf(path);
 
-        if (!originId.equals(path.get(0))) {
+        if (!originId.equals(path.getFirst())) {
             throw new IllegalArgumentException("Path must start with origin");
         }
 

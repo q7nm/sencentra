@@ -156,15 +156,15 @@ final class GlobalSearchPage {
             pane.status.addCssClass("dim-label");
             pane.root.append(pane.status);
             var adjustment = pane.scroll.getVadjustment();
-            adjustment.onNotify("value", ignored -> {
+            adjustment.onNotify("value", _ -> {
                 if (scope == value)
                     schedulePrefetch();
             });
-            adjustment.onNotify("upper", ignored -> {
+            adjustment.onNotify("upper", _ -> {
                 if (scope == value)
                     schedulePrefetch();
             });
-            adjustment.onNotify("page-size", ignored -> {
+            adjustment.onNotify("page-size", _ -> {
                 if (scope == value)
                     schedulePrefetch();
             });
@@ -445,7 +445,7 @@ final class GlobalSearchPage {
                 row = new ResultRow();
                 pane.views.put(key, row);
                 ResultRow created = row;
-                row.wrapper.onNotify("child-revealed", ignored -> scheduleRetirement(pane, key, created));
+                row.wrapper.onNotify("child-revealed", _ -> scheduleRetirement(pane, key, created));
                 row.wrapper.onUnmap(() -> scheduleRetirement(pane, key, created));
                 pane.rows.insertChildAfter(row.wrapper, previous);
             }
@@ -568,7 +568,7 @@ final class GlobalSearchPage {
                 try {
                     if (runtime.getChatService().hasHistoryMessage(result.peer(), result.messageId()))
                         target = new GtkPanels.Jump(result.peer(), result.label(), result.messageId());
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                 }
                 GtkPanels.Jump resolved = target;
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {

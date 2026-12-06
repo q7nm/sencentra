@@ -544,7 +544,7 @@ final class ChatHistory {
 
     private RowBinding createBinding(ListItem item, ConversationMessage message) {
         var binding = new RowBinding(item, message, actions, files);
-        binding.widget().onNotify("child-revealed", ignored -> finishRetirement(binding));
+        binding.widget().onNotify("child-revealed", _ -> finishRetirement(binding));
         binding.widget().onUnmap(() -> finishRetirement(binding));
         binding.widget().onMap(() -> {
             if (states.containsKey(binding.id))

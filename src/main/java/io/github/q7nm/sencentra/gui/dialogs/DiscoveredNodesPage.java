@@ -101,9 +101,9 @@ final class DiscoveredNodesPage {
         status.setVisible(false);
         root.append(status);
         var adjustment = scroll.getVadjustment();
-        adjustment.onNotify("value", ignored -> schedulePrefetch());
-        adjustment.onNotify("upper", ignored -> schedulePrefetch());
-        adjustment.onNotify("page-size", ignored -> schedulePrefetch());
+        adjustment.onNotify("value", _ -> schedulePrefetch());
+        adjustment.onNotify("upper", _ -> schedulePrefetch());
+        adjustment.onNotify("page-size", _ -> schedulePrefetch());
         search.onChanged(() -> {
             limit = BATCH_SIZE;
             more = false;

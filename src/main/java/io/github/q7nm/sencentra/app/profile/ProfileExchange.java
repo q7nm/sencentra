@@ -8,7 +8,6 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
@@ -181,10 +180,10 @@ public final class ProfileExchange implements AutoCloseable {
                         answer(packet);
                     else
                         accept(packet);
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                 }
             });
-        } catch (RejectedExecutionException ignored) {
+        } catch (RejectedExecutionException _) {
         }
     }
 
@@ -204,8 +203,7 @@ public final class ProfileExchange implements AutoCloseable {
             byte[] response = ProfileWire
                     .encode(blocked(packet.sourceId()) ? Optional.empty() : ProfileWire.permitted(local, contact));
             try {
-                var path = new ArrayList<>(packet.path());
-                Collections.reverse(path);
+                var path = new ArrayList<>(packet.path().reversed());
                 send(packet.sourceId(), packet.requestId(), PacketType.PROFILE_RESULT, response, path);
             } finally {
                 Arrays.fill(response, (byte) 0);
@@ -243,7 +241,7 @@ public final class ProfileExchange implements AutoCloseable {
         if (updated)
             try {
                 changed.run();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException _) {
             }
     }
 

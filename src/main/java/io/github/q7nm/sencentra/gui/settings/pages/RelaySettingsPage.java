@@ -58,7 +58,7 @@ public final class RelaySettingsPage {
                         panel.run(() -> {
                             runtime.setTextRelayPolicy(next);
                             return null;
-                        }, ignored -> form.saved("Text relay policy saved."));
+                        }, _ -> form.saved("Text relay policy saved."));
                     });
                     form.section("File relay");
                     Entry max = form.entry("Maximum size of each relayed file (MiB; 0 = off)",
@@ -74,7 +74,7 @@ public final class RelaySettingsPage {
                         panel.run(() -> {
                             runtime.setMaxRelayFileBytes(bytes);
                             return null;
-                        }, ignored -> form.saved("File relay limit saved."));
+                        }, _ -> form.saved("File relay limit saved."));
                     });
                     Entry relayRate = form.entry("Forwarding rate per peer (KiB/s; total twice this rate)",
                             units(view.relayRate(), 1024), 32);
@@ -90,7 +90,7 @@ public final class RelaySettingsPage {
                         panel.run(() -> {
                             runtime.setFileRelayBytesPerSecond(bytes);
                             return null;
-                        }, ignored -> form.saved("File forwarding rate saved."));
+                        }, _ -> form.saved("File forwarding rate saved."));
                     });
                     Entry sendRate = form.entry("Own file send rate through relay (KiB/s)",
                             units(view.sendRate(), 1024), 32);
@@ -106,7 +106,7 @@ public final class RelaySettingsPage {
                         panel.run(() -> {
                             runtime.setRelaySendBytesPerSecond(bytes);
                             return null;
-                        }, ignored -> form.saved("Relayed file send rate saved."));
+                        }, _ -> form.saved("Relayed file send rate saved."));
                     });
                     form.button("Excluded intermediaries…", () -> form.manageIds("Excluded intermediaries",
                             runtime::getAvoidedRelays, runtime::setAvoidedRelay, this::show, "Exclude", "Allow"));
@@ -159,7 +159,7 @@ public final class RelaySettingsPage {
                         panel.run(() -> {
                             runtime.setRelayStorageLimits(overall, file);
                             return null;
-                        }, ignored -> form.saved("Relay storage limits saved."));
+                        }, _ -> form.saved("Relay storage limits saved."));
                     });
                 });
     }

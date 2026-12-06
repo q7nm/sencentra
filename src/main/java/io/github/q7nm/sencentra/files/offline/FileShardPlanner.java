@@ -53,7 +53,7 @@ public final class FileShardPlanner {
                 throw new IllegalArgumentException("Foreign placement");
             if (placement.retryAfter() <= now)
                 continue;
-            byRelay.computeIfAbsent(h.relayId(), ignored -> new BitSet(chunks)).set(h.range().firstChunk(),
+            byRelay.computeIfAbsent(h.relayId(), _ -> new BitSet(chunks)).set(h.range().firstChunk(),
                     h.range().endExclusive());
             allocated.merge(h.relayId(), h.range().objectBytes(),
                     (left, right) -> Objects.requireNonNull(left) + Objects.requireNonNull(right));

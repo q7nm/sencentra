@@ -115,7 +115,7 @@ public class PeerAnnouncementService {
             try {
                 verifyAnnouncement(candidate);
                 announcements.add(candidate);
-            } catch (GeneralSecurityException | SecurityException ignored) {
+            } catch (GeneralSecurityException | SecurityException _) {
             }
         }
 

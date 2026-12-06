@@ -82,7 +82,7 @@ final class SidebarList {
     }
 
     void onScroll(Runnable callback) {
-        scroll.getVadjustment().onNotify("value", ignored -> callback.run());
+        scroll.getVadjustment().onNotify("value", _ -> callback.run());
     }
 
     void resetScroll() {
@@ -232,7 +232,7 @@ final class SidebarList {
                 views.put(row.peerId(), slot);
                 Slot created = slot;
                 String id = row.peerId();
-                slot.wrapper.onNotify("child-revealed", ignored -> {
+                slot.wrapper.onNotify("child-revealed", _ -> {
                     scheduleMoveCompletion();
                     scheduleRetirement(id, created);
                 });

@@ -20,7 +20,7 @@ public record Route(String destinationId, String nextHopId, List<String> path, i
 
         path = List.copyOf(path);
 
-        if (!destinationId.equals(path.get(path.size() - 1))) {
+        if (!destinationId.equals(path.getLast())) {
             throw new IllegalArgumentException("Route destination does not match path");
         }
 

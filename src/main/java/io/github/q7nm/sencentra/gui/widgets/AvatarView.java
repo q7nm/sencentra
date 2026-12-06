@@ -42,7 +42,7 @@ public final class AvatarView {
         images.setVisibleChildName("0");
         root.addOverlay(images);
         root.setMeasureOverlay(images, false);
-        images.onNotify("transition-running", ignored -> {
+        images.onNotify("transition-running", _ -> {
             if (!images.getTransitionRunning())
                 scheduleCompletion();
         });
@@ -92,7 +92,7 @@ public final class AvatarView {
             }
             if (!images.getTransitionRunning())
                 scheduleCompletion();
-        } catch (Exception ignored) {
+        } catch (Exception _) {
         }
     }
 

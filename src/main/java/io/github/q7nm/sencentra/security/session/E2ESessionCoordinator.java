@@ -2,7 +2,6 @@ package io.github.q7nm.sencentra.security.session;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -189,8 +188,7 @@ public class E2ESessionCoordinator {
 
     private void respond(Packet request, PacketType type, Object payload) throws IOException {
 
-        List<String> reversedPath = new ArrayList<>(request.path());
-        Collections.reverse(reversedPath);
+        List<String> reversedPath = new ArrayList<>(request.path().reversed());
 
         Packet response = new Packet(type, identity.nodeId(), request.sourceId(), request.requestId(), 0, List.of(), 0,
                 objectMapper.valueToTree(payload));

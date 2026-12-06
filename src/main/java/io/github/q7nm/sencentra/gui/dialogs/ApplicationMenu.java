@@ -46,7 +46,7 @@ public final class ApplicationMenu {
 
     private static void addAction(ApplicationWindow window, String name, Runnable handler) {
         var action = new SimpleAction(name, null);
-        action.onActivate(ignored -> handler.run());
+        action.onActivate(_ -> handler.run());
         window.addAction(action);
     }
 
@@ -76,7 +76,7 @@ public final class ApplicationMenu {
                 if (!value.isBlank() && !value.startsWith("$"))
                     return value;
             }
-        } catch (IOException ignored) {
+        } catch (IOException _) {
         }
         return "Development build";
     }

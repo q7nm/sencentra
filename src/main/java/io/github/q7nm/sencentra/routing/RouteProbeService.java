@@ -258,7 +258,7 @@ public class RouteProbeService {
                 return false;
             }
 
-            if (!pending.destinationId().equals(path.get(path.size() - 1)) || !pending.path().equals(path)
+            if (!pending.destinationId().equals(path.getLast()) || !pending.path().equals(path)
                     || !pending.requirements().equals(payload.requirements())) {
                 pending.result().completeExceptionally(new SecurityException("PROBE_ACK route mismatch"));
                 return false;

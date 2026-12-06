@@ -88,7 +88,7 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
                                     setImage.invokeExact(notification, image);
                             }
                         }
-                    } catch (Exception | LinkageError ignored) {
+                    } catch (Exception | LinkageError _) {
                     }
                 }
                 MemorySegment value = (MemorySegment) bool.invokeExact(1);

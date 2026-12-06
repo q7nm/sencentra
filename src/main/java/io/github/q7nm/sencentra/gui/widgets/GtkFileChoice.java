@@ -29,7 +29,7 @@ public final class GtkFileChoice {
                 Path path = null;
                 try {
                     path = local(dialog.openFinish(result));
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                 }
                 done.accept(path);
             });
@@ -38,7 +38,7 @@ public final class GtkFileChoice {
                 Path path = null;
                 try {
                     path = local(dialog.saveFinish(result));
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                 }
                 done.accept(path);
             });
@@ -47,7 +47,7 @@ public final class GtkFileChoice {
                 Path path = null;
                 try {
                     path = local(dialog.selectFolderFinish(result));
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                 }
                 done.accept(path);
             });

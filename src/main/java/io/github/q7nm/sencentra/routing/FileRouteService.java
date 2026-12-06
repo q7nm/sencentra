@@ -72,7 +72,7 @@ public final class FileRouteService {
                 && requirements.permitsPath(route.path()) && !cooledPaths.contains(route.path())).toList();
         List<CompletableFuture<Boolean>> checks = candidates.stream().map(route -> check(route, requirements)).toList();
 
-        return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new)).thenApply(ignored -> {
+        return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new)).thenApply(_ -> {
             var accepted = new ArrayList<Route>();
             for (int i = 0; i < candidates.size(); i++) {
                 Route route = candidates.get(i);

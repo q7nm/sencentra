@@ -88,7 +88,7 @@ public final class SettingsForm {
         row.setSelectable(false);
         row.setChild(widget);
         row.setVisible(widget.getVisible());
-        widget.onNotify("visible", ignored -> row.setVisible(widget.getVisible()));
+        widget.onNotify("visible", _ -> row.setVisible(widget.getVisible()));
         group().add(row);
     }
 
@@ -284,7 +284,7 @@ public final class SettingsForm {
                     panel.run(() -> {
                         change.set(peer, false);
                         return null;
-                    }, ignored -> {
+                    }, _ -> {
                         changed.run();
                         refresh();
                         panel.toast("Node list updated.");
@@ -311,7 +311,7 @@ public final class SettingsForm {
             panel.run(() -> {
                 change.set(peer, true);
                 return null;
-            }, ignored -> {
+            }, _ -> {
                 id.setText("");
                 changed.run();
                 nodes.refresh();

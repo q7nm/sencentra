@@ -144,7 +144,7 @@ public class PeerExchangeService {
                 if (offlineKeys.remember(bundle) && !newlyKnownPeers.contains(bundle.nodeId())) {
                     newlyKnownPeers.add(bundle.nodeId());
                 }
-            } catch (GeneralSecurityException | IOException | IllegalArgumentException ignored) {
+            } catch (GeneralSecurityException | IOException | IllegalArgumentException _) {
             }
         }
 

@@ -73,7 +73,7 @@ public final class FileSpool implements AutoCloseable {
     private HeldTransfer acquireTransfer(String id) {
         TransferLock entry;
         synchronized (transferLocks) {
-            entry = transferLocks.computeIfAbsent(id, ignored -> new TransferLock());
+            entry = transferLocks.computeIfAbsent(id, _ -> new TransferLock());
             entry.users++;
         }
         entry.lock.lock();

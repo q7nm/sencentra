@@ -30,7 +30,7 @@ public final class ApplicationIcon {
                 if (theme.hasIcon(id))
                     return id;
             }
-        } catch (IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException _) {
         }
         return "application-x-executable";
     }

@@ -190,7 +190,7 @@ public class RouteDiscoveryService {
             throw new SecurityException("Packet metadata mismatch");
         }
 
-        if (!payload.path().get(payload.path().size() - 1).equals(authenticatedPeerId)) {
+        if (!payload.path().getLast().equals(authenticatedPeerId)) {
             throw new SecurityException("Request path does not match sender");
         }
 
@@ -279,8 +279,8 @@ public class RouteDiscoveryService {
 
         if (path == null || path.size() < 2 || path.size() > MAX_TTL + 1
                 || path.stream().anyMatch(id -> id == null || id.isBlank())
-                || path.stream().distinct().count() != path.size() || !path.get(0).equals(reply.originId())
-                || !path.get(path.size() - 1).equals(reply.destinationId())) {
+                || path.stream().distinct().count() != path.size() || !path.getFirst().equals(reply.originId())
+                || !path.getLast().equals(reply.destinationId())) {
             throw new SecurityException("Invalid route reply path");
         }
 

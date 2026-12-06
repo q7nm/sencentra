@@ -72,7 +72,7 @@ final class FileOperationQueue implements AutoCloseable {
     private void signal() {
         try {
             changed.run();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
         }
     }
 

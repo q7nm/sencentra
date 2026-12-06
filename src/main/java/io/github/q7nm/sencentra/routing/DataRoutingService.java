@@ -140,7 +140,7 @@ public class DataRoutingService {
             throw new SecurityException("Invalid packet source");
         }
 
-        if (!localNodeId.equals(path.get(0))) {
+        if (!localNodeId.equals(path.getFirst())) {
             throw new SecurityException("Route does not start with local node");
         }
 
@@ -162,7 +162,7 @@ public class DataRoutingService {
 
         Route.requireForwardPath(path, packet.destinationId());
 
-        if (!packet.sourceId().equals(path.get(0))) {
+        if (!packet.sourceId().equals(path.getFirst())) {
             throw new SecurityException("Invalid packet source");
         }
 
@@ -251,7 +251,7 @@ public class DataRoutingService {
             var refusal = FileRouteRefusal.create(identity, FileRouteRefusal.Attempt.from(original, original.path()),
                     reason, refusalMapper);
             sendAlongPath(refusal, refusal.path());
-        } catch (Exception ignored) {
+        } catch (Exception _) {
         }
     }
 

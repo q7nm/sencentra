@@ -71,7 +71,7 @@ public final class SecuritySettingsPage {
                 } catch (Exception e) {
                     return CompletableFuture.failedFuture(e);
                 }
-            }, ignored -> form.saved("Master password changed."), wipe);
+            }, _ -> form.saved("Master password changed."), wipe);
         });
     }
 }

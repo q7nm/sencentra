@@ -8,7 +8,6 @@ import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -409,8 +408,7 @@ final class MessageTransport {
         var payload = new SessionMissingPayload(data.messageId(), hash, signature);
         Packet notice = new Packet(PacketType.SESSION_MISSING, identity.nodeId(), request.sourceId(), data.messageId(),
                 0, List.of(), 0, objectMapper.valueToTree(payload));
-        List<String> reversePath = new ArrayList<>(request.path());
-        Collections.reverse(reversePath);
+        List<String> reversePath = new ArrayList<>(request.path().reversed());
         dataRoutingService.sendAlongPath(notice, reversePath);
     }
 
@@ -453,8 +451,7 @@ final class MessageTransport {
         Packet acknowledgement = new Packet(PacketType.DELIVERY_ACK, identity.nodeId(), request.sourceId(), messageId,
                 0, List.of(), 0, objectMapper.valueToTree(payload));
 
-        List<String> reversePath = new ArrayList<>(request.path());
-        Collections.reverse(reversePath);
+        List<String> reversePath = new ArrayList<>(request.path().reversed());
 
         dataRoutingService.sendAlongPath(acknowledgement, reversePath);
     }

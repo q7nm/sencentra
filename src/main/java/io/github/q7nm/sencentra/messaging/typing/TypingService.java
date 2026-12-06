@@ -112,7 +112,7 @@ public final class TypingService implements AutoCloseable {
                             sent = true;
                         }
                     }
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                 } finally {
                     if (!sent) {
                         synchronized (this) {
@@ -157,7 +157,7 @@ public final class TypingService implements AutoCloseable {
                     && state.receive(packet.sourceId(), timestamp, flag == 1, System.currentTimeMillis())) {
                 changed.run();
             }
-        } catch (Exception ignored) {
+        } catch (Exception _) {
         }
     }
 

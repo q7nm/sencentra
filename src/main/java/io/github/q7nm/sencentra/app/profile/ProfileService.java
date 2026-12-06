@@ -85,7 +85,7 @@ public final class ProfileService {
         }
         try {
             changed.run();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
         }
         return next;
     }

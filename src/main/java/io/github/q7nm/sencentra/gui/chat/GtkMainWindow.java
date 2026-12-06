@@ -294,7 +294,7 @@ public final class GtkMainWindow {
         chatPages.addNamed(conversation, "chat");
         chatPages.addNamed(localSearch.widget(), "search");
         chatPages.setVisibleChildName("chat");
-        typing.onNotify("visible", ignored -> UiUpdates.visible(peerProfileStatus,
+        typing.onNotify("visible", _ -> UiUpdates.visible(peerProfileStatus,
                 !typing.getVisible() && !peerProfileStatus.getText().isBlank()));
         peerDetails.onClicked(() -> {
             if (selected != null && !actionPending && !attachments.busy())
@@ -308,7 +308,7 @@ public final class GtkMainWindow {
             latestHistory(selected);
             refresh(HISTORY);
         });
-        historyView.widget().getVadjustment().onNotify("value", ignored -> {
+        historyView.widget().getVadjustment().onNotify("value", _ -> {
             if (!refreshCoordinator.loading() && !historyView.scrollPending())
                 historyPrefetchFailed = false;
         });
@@ -454,7 +454,7 @@ public final class GtkMainWindow {
             if (!refreshCoordinator.loading())
                 sidebarPrefetchFailed = false;
         });
-        window.onNotify("is-active", ignored -> {
+        window.onNotify("is-active", _ -> {
             if (!window.isActive() && !historyView.menuOpen())
                 historyView.clearSelections();
         });

@@ -44,7 +44,7 @@ public final class FormFields {
             if (hasPrevious)
                 separator.setVisible(widget.getVisible());
         };
-        widget.onNotify("visible", ignored -> visibility.run());
+        widget.onNotify("visible", _ -> visibility.run());
         visibility.run();
     }
 

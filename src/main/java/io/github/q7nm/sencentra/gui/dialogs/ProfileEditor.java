@@ -255,7 +255,7 @@ final class ProfileEditor {
                     if ("file".equalsIgnoreCase(uri.getScheme()))
                         selected = Path.of(uri);
                 }
-            } catch (Exception ignored) {
+            } catch (Exception _) {
             }
             panel.setBusy(false);
             panel.body.setSensitive(true);

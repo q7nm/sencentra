@@ -46,7 +46,7 @@ public final class NetworkAddresses {
             return true;
         try {
             return NetworkInterface.getByInetAddress(address) != null;
-        } catch (SocketException ignored) {
+        } catch (SocketException _) {
             return false;
         }
     }
@@ -66,7 +66,7 @@ public final class NetworkAddresses {
                                 && !address.isMulticastAddress() && !address.isLinkLocalAddress())
                         .forEach(addresses::add);
             }
-        } catch (SocketException ignored) {
+        } catch (SocketException _) {
         }
         List<String> ipv6 = addresses.stream().filter(Inet6Address.class::isInstance).map(NetworkAddresses::unscoped)
                 .distinct().sorted().toList();

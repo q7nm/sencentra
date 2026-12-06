@@ -472,7 +472,7 @@ public final class NodeRuntime implements AutoCloseable {
             }
             profileRefreshOffset = page.size() < 16 ? 0 : profileRefreshOffset + page.size();
             profileRefresh.offerBackground(reachable);
-        } catch (Exception ignored) {
+        } catch (Exception _) {
             profileRefreshOffset = 0;
         }
         profileRefresh.tick(peer -> !privacy.isBlocked(peer) && !identity.nodeId().equals(peer),

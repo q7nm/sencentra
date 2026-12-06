@@ -138,7 +138,7 @@ public final class DistributionLauncher {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toList()) {
                     try {
                         Files.deleteIfExists(path);
-                    } catch (IOException ignored) {
+                    } catch (IOException _) {
                     }
                 }
             }

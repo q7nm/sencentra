@@ -6,8 +6,6 @@ import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -148,9 +146,7 @@ public final class FileRouteRefusal {
         if (position <= 0 || position >= path.size() - 1) {
             throw new IllegalArgumentException("Refusal source is not an intermediate relay");
         }
-        var reverse = new ArrayList<>(path.subList(0, position + 1));
-        Collections.reverse(reverse);
-        return List.copyOf(reverse);
+        return List.copyOf(path.subList(0, position + 1).reversed());
     }
 
     private static byte[] canonical(Attempt attempt, String relay, Reason reason) throws Exception {

@@ -54,7 +54,7 @@ public final class SettingsLayout {
         contentToolbar.setContent(outer);
         var contentPage = new NavigationPage(contentToolbar, "Settings");
         split.setContent(contentPage);
-        navigation.onNotify("sensitive", ignored -> {
+        navigation.onNotify("sensitive", _ -> {
             boolean ready = navigation.getSensitive();
             contentPage.setCanPop(ready);
             progress.setSpinning(!ready);

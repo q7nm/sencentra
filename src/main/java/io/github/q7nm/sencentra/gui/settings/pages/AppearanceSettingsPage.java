@@ -19,7 +19,7 @@ public final class AppearanceSettingsPage {
         form.section("Theme");
         var panel = form.panel();
         var row = form.choice("Color scheme", ThemeStyle.current().ordinal(), "System", "Light", "Dark");
-        row.onNotify("selected", ignored -> {
+        row.onNotify("selected", _ -> {
             if (panel.closed || !panel.currentPage(row))
                 return;
             int index = row.getSelected();

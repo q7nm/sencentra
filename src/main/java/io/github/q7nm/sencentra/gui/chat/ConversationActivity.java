@@ -162,7 +162,7 @@ final class ConversationActivity {
                         conversationAttempts.remove(conversationAttempts.keySet().iterator().next());
                     conversationAttempts.put(peer, now);
                     conversationPreparation = runtime.requestPeerProfile(peer);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException _) {
                 } finally {
                     conversationWork.set(false);
                 }
