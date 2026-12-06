@@ -16,6 +16,7 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 final class LinuxNotifications implements DesktopNotifications.Backend {
+
     private final Arena libraries = Arena.ofShared();
     private final MethodHandle create, show, unref, hint, bool, loaderNew, loaderWrite, loaderClose, loaderPixbuf,
             setImage;
@@ -104,6 +105,5 @@ final class LinuxNotifications implements DesktopNotifications.Backend {
 
     @Override
     public void close() {
-        // Keep the native libraries loaded for libnotify's process-global state.
     }
 }

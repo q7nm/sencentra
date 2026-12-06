@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 
 public final class ProfileTrafficCheck {
+
     private static final ObjectMapper MAPPER = JsonDecoding.createMapper();
     private static final FrameCodec CODEC = new FrameCodec(new NetworkStatistics());
     private static final String SOURCE = "a".repeat(64), DESTINATION = "b".repeat(64);

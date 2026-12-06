@@ -23,10 +23,12 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public final class FileShardUploader {
+
     private static final long REQUEST_MARGIN = 35_000;
     private static final long CLOCK_TOLERANCE = 5_000;
 
     public enum Outcome {
+
         STORED, NO_PLAN, DEFERRED, REFUSED, UNCERTAIN
     }
 

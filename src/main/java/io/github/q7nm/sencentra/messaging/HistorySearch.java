@@ -13,6 +13,7 @@ import java.text.Normalizer;
 import java.util.*;
 
 public final class HistorySearch {
+
     public static final int MAX_RESULTS = 50;
     public static final int MAX_SCANNED = 128;
     private static final int BATCH = 16;

@@ -48,7 +48,9 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class ChatHistory {
+
     interface Actions extends AttachmentWidgets.Actions {
+
         void restoreFocus();
 
         void retry(ConversationMessage message);
@@ -686,6 +688,7 @@ final class ChatHistory {
     }
 
     private static final class ScrollRestore {
+
         final String anchor;
         final double delta, fallback;
         final boolean center, bottom;
@@ -703,6 +706,7 @@ final class ChatHistory {
     }
 
     private record ScrollGeometry(double lower, double upper, double page, double position, double target) {
+
         boolean stableAgainst(ScrollGeometry other) {
             return other != null && close(lower, other.lower) && close(upper, other.upper)
                     && close(page, other.page) && close(position, other.position) && close(target, other.target);
@@ -859,6 +863,7 @@ final class ChatHistory {
     }
 
     private static final class RowBinding {
+
         final ListItem item;
         final String id;
         final MessageBubble bubble;

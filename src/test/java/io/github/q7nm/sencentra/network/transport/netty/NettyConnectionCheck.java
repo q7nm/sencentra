@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class NettyConnectionCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

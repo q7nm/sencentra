@@ -32,6 +32,7 @@ public final class RelayReceiptService {
     private static final int MAX_PENDING = 32;
 
     public enum Operation {
+
         SUBMIT, LIST, FILE_SUBMIT, FILE_LIST
     }
 

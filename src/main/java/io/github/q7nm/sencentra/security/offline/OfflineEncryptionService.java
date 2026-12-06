@@ -31,6 +31,7 @@ public final class OfflineEncryptionService {
 
     public record PublicBundle(String nodeId, byte[] identityKey, byte[] encryptionKey,
             byte[] signature) {
+
         public PublicBundle {
             validateNodeId(nodeId);
             identityKey = copy(identityKey, 1, 256);
@@ -57,6 +58,7 @@ public final class OfflineEncryptionService {
     public record Envelope(String messageId, String sourceId, String destinationId,
             long createdAt, byte[] senderIdentityKey, byte[] recipientKeyId,
             byte[] encapsulation, byte[] ciphertext, byte[] signature) {
+
         public Envelope {
             validateMessageId(messageId);
             validateNodeId(sourceId);

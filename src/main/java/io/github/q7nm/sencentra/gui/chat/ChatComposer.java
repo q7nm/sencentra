@@ -19,6 +19,7 @@ import org.gnome.gtk.TextView;
 import org.gnome.gtk.WrapMode;
 
 final class ChatComposer {
+
     final TextView field = new TextView();
     final Button send = new Button(), attach = new Button(), cancel = new Button();
     final Label context = new Label("");

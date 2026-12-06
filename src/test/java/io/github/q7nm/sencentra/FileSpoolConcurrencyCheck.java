@@ -36,6 +36,7 @@ public final class FileSpoolConcurrencyCheck {
     private static final long TIMEOUT = 15;
 
     private static final class Gate implements FileWorkProgress {
+
         private final Phase target;
         private final boolean cancel;
         private final AtomicBoolean entered = new AtomicBoolean();
@@ -446,7 +447,6 @@ public final class FileSpoolConcurrencyCheck {
             spool.copyFileKey(manifest.transferId());
             throw new AssertionError("Closed spool exposed key");
         } catch (IllegalStateException expected) {
-            // Expected: the key must not be accessible after close.
         }
     }
 
@@ -466,7 +466,6 @@ public final class FileSpoolConcurrencyCheck {
             operation.get(100, TimeUnit.MILLISECONDS);
             throw new AssertionError(message);
         } catch (TimeoutException expected) {
-            // A held gate must prevent completion of the competing operation.
         }
     }
 

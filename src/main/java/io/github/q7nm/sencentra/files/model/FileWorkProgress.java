@@ -4,7 +4,9 @@ import java.io.InterruptedIOException;
 
 @FunctionalInterface
 public interface FileWorkProgress {
+
     enum Phase {
+
         QUEUED, COMPRESSING, HASHING, ENCRYPTING, VERIFYING, PUBLISHING, EXPORTING, APPLYING
     }
 

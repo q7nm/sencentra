@@ -8,11 +8,8 @@ import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.security.Signature;
 
-/**
- * Shared direct relay envelope and signature operations; signed payloads stay
- * service-specific.
- */
 final class RelayProtocol {
+
     private RelayProtocol() {
     }
 

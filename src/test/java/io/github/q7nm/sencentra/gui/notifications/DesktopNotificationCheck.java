@@ -10,6 +10,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
 public final class DesktopNotificationCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

@@ -549,11 +549,13 @@ final class MessageTransport {
 
     @FunctionalInterface
     interface PendingSendCheck {
+
         boolean allow(Message message) throws Exception;
     }
 
     @FunctionalInterface
     interface ContentImporter {
+
         boolean importContent(Message received, MessageContent content, byte[] plaintext) throws Exception;
     }
 }

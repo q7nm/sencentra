@@ -14,6 +14,7 @@ import java.sql.Statement;
 import java.util.Objects;
 
 public final class StorageMaintenance {
+
     public record Report(long databaseBytes, long sidecarBytes, long profileOtherBytes, long freeDiskBytes,
             long reusableDatabaseBytes, long historyPayloadBytes, long localStoredBytes, long localReservedBytes,
             long relayMessageBytes, long relayFileBytes, long relayReservedBytes, long localQuotaBytes,

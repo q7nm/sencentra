@@ -25,6 +25,7 @@ final class FileRoutePlanner {
     }
 
     private static final class State {
+
         final Map<String, Long> nodes = new LinkedHashMap<>();
         final Map<List<String>, Long> paths = new LinkedHashMap<>();
         final Map<List<String>, Long> transientPaths = new LinkedHashMap<>();

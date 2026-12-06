@@ -397,7 +397,7 @@ public class MessagingService {
 
     @FunctionalInterface
     public interface E2ESessionAccess {
-        /** Returns a caller-owned snapshot that must be closed. */
+
         Optional<SessionKeys> findSession(String remoteNodeId);
 
         default boolean hasSession(String remoteNodeId) {

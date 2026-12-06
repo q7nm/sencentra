@@ -29,6 +29,7 @@ public final class RelayUploadService {
     private static final int MAX_PENDING = 128;
 
     public enum Operation {
+
         RESERVE, APPEND, COMMIT, CANCEL
     }
 

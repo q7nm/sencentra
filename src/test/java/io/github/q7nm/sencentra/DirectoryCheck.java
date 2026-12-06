@@ -10,6 +10,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class DirectoryCheck {
+
         private static String id(int n) {
                 return String.format(Locale.ROOT, "%064x", n);
         }

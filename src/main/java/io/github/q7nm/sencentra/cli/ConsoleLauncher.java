@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 
 public final class ConsoleLauncher {
+
     private ConsoleLauncher() {
     }
 
@@ -93,5 +94,4 @@ public final class ConsoleLauncher {
                 Arrays.fill(confirmation, '\0');
         }
     }
-
 }

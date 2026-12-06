@@ -4,6 +4,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 
 final class WindowsNotifications implements DesktopNotifications.Backend {
+
     private final SystemTray tray;
     private final TrayIcon icon;
 

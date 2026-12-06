@@ -10,7 +10,9 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class DesktopNotifications implements AutoCloseable {
+
     interface Backend extends AutoCloseable {
+
         void show(String title, String body, byte[] avatar) throws Throwable;
 
         default void close() {

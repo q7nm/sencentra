@@ -7,6 +7,7 @@ import java.util.Objects;
 public record FileAttachment(String transferId, String fileName, String mediaType, long size,
         String state, boolean delivered, boolean outgoing, boolean localPaused, boolean remotePaused,
         String spoolState, long confirmedBytes, boolean exported, Presentation presentation) {
+
     public FileAttachment(String transferId, String fileName, String mediaType, long size, String state,
             boolean delivered, boolean outgoing, boolean localPaused, boolean remotePaused,
             String spoolState, long confirmedBytes, boolean exported) {
@@ -19,6 +20,7 @@ public record FileAttachment(String transferId, String fileName, String mediaTyp
     }
 
     public enum Phase {
+
         PENDING, TRANSFERRING, PAUSED, VERIFYING, DELIVERED, REJECTED, CANCELLED, EXPIRED
     }
 

@@ -23,6 +23,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
 final class ChatSettingsNavigation {
+
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final ExecutorService worker;

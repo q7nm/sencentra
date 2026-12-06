@@ -7,6 +7,7 @@ import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 import java.sql.SQLException;
 
 public final class AppearanceSettingsPage {
+
     private final SettingsForm form;
 
     public AppearanceSettingsPage(SettingsForm form) {

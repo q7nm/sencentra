@@ -39,6 +39,7 @@ public final class FileSpoolContentionMeasure {
     private static final ThreadMXBean THREADS = ManagementFactory.getThreadMXBean();
 
     private enum Work {
+
         PREPARE(Phase.HASHING), COPY(Phase.ENCRYPTING), EXPORT(Phase.EXPORTING);
 
         final Phase phase;
@@ -49,6 +50,7 @@ public final class FileSpoolContentionMeasure {
     }
 
     private enum Probe {
+
         READ, APPEND
     }
 
@@ -273,6 +275,7 @@ public final class FileSpoolContentionMeasure {
 
     @FunctionalInterface
     private interface CheckedOperation {
+
         void run() throws Exception;
     }
 

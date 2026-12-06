@@ -4,6 +4,7 @@ import java.util.concurrent.TimeUnit;
 import io.github.q7nm.sencentra.files.offline.FileShardUploader.Outcome;
 
 public final class FilePlacementRetryCheck {
+
     public static void main(String[] args) {
         var retry = new FilePlacementRetry();
         long now = System.nanoTime();

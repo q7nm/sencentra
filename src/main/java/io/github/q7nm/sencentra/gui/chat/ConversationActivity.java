@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 final class ConversationActivity {
+
     static final String TYPING_LABEL = "Typing…";
     private final NodeRuntime runtime;
     private final ExecutorService worker;
@@ -239,5 +240,4 @@ final class ConversationActivity {
             typingPeer = null;
         }
     }
-
 }

@@ -11,6 +11,7 @@ public record E2EHandshakeState(
         Role role) {
 
     public enum Role {
+
         INITIATOR,
         RESPONDER
     }

@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 public final class FileShardCheck {
+
     public static void main(String[] args) throws Exception {
         var sender = identity();
         var recipient = identity();
@@ -159,6 +160,7 @@ public final class FileShardCheck {
 
     @FunctionalInterface
     private interface Action {
+
         void run() throws Exception;
     }
 }

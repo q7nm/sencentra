@@ -18,7 +18,9 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class SencentraIcons {
+
     public enum Kind {
+
         APPEARANCE, NETWORK, PRIVACY, BELL, RELAY, STORAGE, BACKUP, SECURITY, CHAT, CONTACTS, ARCHIVE, PLUS, SEARCH,
         SETTINGS, LOGOUT, LEFT, RIGHT, PIN, DOWN, REPLY, COPY, EDIT, FORWARD, RETRY, TRASH, CHECK, CLOSE, PLAY, PAUSE,
         DOWNLOAD, IMAGE, CLOCK, SENT, DELIVERED, READ, DELIVERY_ERROR, PAPERCLIP, SEND, SAVE_EDIT, DOCUMENT,

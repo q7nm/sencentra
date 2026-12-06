@@ -29,6 +29,7 @@ import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
 public final class NettyPeerConnection implements PeerConnection {
+
     private static final String READ_TIMEOUT = "sencentraReadTimeout";
     private final SocketChannel channel;
     private final FrameCodec codec;
@@ -232,6 +233,7 @@ public final class NettyPeerConnection implements PeerConnection {
     }
 
     private final class ApplicationReadTimeout extends ReadTimeoutHandler {
+
         ApplicationReadTimeout(int timeoutMillis) {
             super(timeoutMillis, TimeUnit.MILLISECONDS);
         }
@@ -246,6 +248,7 @@ public final class NettyPeerConnection implements PeerConnection {
     }
 
     private final class PacketHandler extends SimpleChannelInboundHandler<byte[]> {
+
         private List<byte[]> batch = new ArrayList<>();
 
         @Override

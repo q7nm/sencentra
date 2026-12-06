@@ -31,8 +31,10 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 final class ChatSidebar {
+
     record Row(String peerId, String label, String detail, long unread, boolean pinned, long timestamp,
             boolean connected, byte[] avatar, String draft) {
+
         Row(String peerId, String label, String detail) {
             this(peerId, label, detail, 0, false, 0, false, null, null);
         }

@@ -42,11 +42,6 @@ import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
-/**
- * File operations on independent transfers may overlap. Progress callbacks must
- * not
- * call back into this spool or wait for another operation on it.
- */
 public final class FileSpool implements AutoCloseable {
 
     private static final int KEY_BYTES = 32;
@@ -62,6 +57,7 @@ public final class FileSpool implements AutoCloseable {
     private boolean closed;
 
     private static final class TransferLock {
+
         final ReentrantLock lock = new ReentrantLock();
         int users;
     }
@@ -69,8 +65,6 @@ public final class FileSpool implements AutoCloseable {
     private record HeldTransfer(String id, TransferLock entry) {
     }
 
-    // Lifecycle is always acquired before transfer locks. Keep entries only while
-    // held or awaited.
     private void requireExternalOperation() {
         if (lifecycle.getReadHoldCount() != 0 || lifecycle.isWriteLockedByCurrentThread())
             throw new IllegalStateException("Reentrant file spool operation");
@@ -96,6 +90,7 @@ public final class FileSpool implements AutoCloseable {
     }
 
     private final class Operation {
+
         private final List<HeldTransfer> held = new ArrayList<>(2);
 
         void release() {
@@ -134,10 +129,12 @@ public final class FileSpool implements AutoCloseable {
     }
 
     public enum Direction {
+
         IN, OUT
     }
 
     public enum State {
+
         PREPARING, RECEIVING, COMPLETE
     }
 
@@ -154,6 +151,7 @@ public final class FileSpool implements AutoCloseable {
     }
 
     private record Secret(FileManifest manifest, byte[] key) implements AutoCloseable {
+
         @Override
         public void close() {
             Arrays.fill(key, (byte) 0);
@@ -269,6 +267,7 @@ public final class FileSpool implements AutoCloseable {
 
     @FunctionalInterface
     private interface SourceInput {
+
         InputStream open() throws IOException;
     }
 
@@ -380,6 +379,7 @@ public final class FileSpool implements AutoCloseable {
 
     @FunctionalInterface
     private interface PlainChunk {
+
         byte[] read(int index) throws SQLException, IOException, GeneralSecurityException;
     }
 
@@ -709,6 +709,7 @@ public final class FileSpool implements AutoCloseable {
     }
 
     public record IncomingChunk(int index, byte[] ciphertext) {
+
         public IncomingChunk {
             if (index < 0 || ciphertext == null
                     || ciphertext.length > FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD)
@@ -1122,9 +1123,6 @@ public final class FileSpool implements AutoCloseable {
             while (true) {
                 var batch = new ArrayList<byte[]>(VERIFICATION_BATCH);
                 query.setInt(2, index);
-                // Close the read cursor before decrypting, writing or reporting progress.
-                // The caller holds the transfer lock; SQLite can commit unrelated writes
-                // between batches.
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
                         int expected = index + batch.size();

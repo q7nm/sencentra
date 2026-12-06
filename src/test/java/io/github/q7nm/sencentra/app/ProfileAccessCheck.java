@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 public final class ProfileAccessCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);
@@ -30,6 +31,7 @@ public final class ProfileAccessCheck {
 
     @FunctionalInterface
     private interface Operation {
+
         void run() throws Exception;
     }
 

@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class BackupScheduleCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

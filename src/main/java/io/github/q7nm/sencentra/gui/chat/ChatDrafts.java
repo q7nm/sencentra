@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 
 final class ChatDrafts {
+
     private static final int LIMIT = 64;
 
     record Draft(String text, String reply, String edit, String original, String description) {

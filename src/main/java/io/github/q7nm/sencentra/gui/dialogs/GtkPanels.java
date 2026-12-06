@@ -43,6 +43,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 public final class GtkPanels {
+
     public record Jump(String peer, String label, String messageId) {
     }
 
@@ -51,7 +52,6 @@ public final class GtkPanels {
     private final ExecutorService commands, reads;
     private final Runnable changed;
     private Panel active;
-    // GTK-thread state shared across reopening the settings window.
     private NotificationPreferences notificationDraft;
     private long notificationRevision;
     private Consumer<NotificationPreferences> notificationRollback = ignored -> {
@@ -86,6 +86,7 @@ public final class GtkPanels {
     }
 
     public final class Panel {
+
         public final Window window;
         private final Dialog dialog;
         public Box body = new Box(Orientation.VERTICAL, 8);
@@ -139,7 +140,6 @@ public final class GtkPanels {
             status.setMarginBottom(10);
             status.addCssClass("dim-label");
             if (settings) {
-                // Reserve a normal text line even when no persistent message is shown.
                 status.setText(" ");
                 status.onNotify("label", ignored -> {
                     if (status.getText().isEmpty())
@@ -415,8 +415,6 @@ public final class GtkPanels {
                 navigation.setSensitive(false);
                 status.setText("Working…");
             } else {
-                // Short operations must not flash the whole form disabled.
-                // Input is blocked immediately by the capture controller and busy guards.
                 GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 180, () -> {
                     if (!closed && busy && generation == operationGeneration) {
                         body.setSensitive(false);

@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.function.Predicate;
 
 public final class ProfileCacheStorage {
+
     private static final String PREFIX = "profile_cache_v1_";
     private static final String PATTERN = PREFIX + "*";
     private static final int CAPACITY = 256;

@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.security.session;
 import java.util.Arrays;
 
 public final class SessionKeys implements AutoCloseable {
+
     private final byte[] sendKey;
     private final byte[] receiveKey;
     private boolean closed;

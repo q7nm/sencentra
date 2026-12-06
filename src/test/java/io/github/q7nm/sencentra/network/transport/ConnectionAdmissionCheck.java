@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
 public final class ConnectionAdmissionCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);
@@ -72,6 +73,7 @@ public final class ConnectionAdmissionCheck {
     }
 
     private static final class FakeConnection implements PeerConnection {
+
         private final InetAddress address;
         private final boolean outbound;
         private boolean open = true;

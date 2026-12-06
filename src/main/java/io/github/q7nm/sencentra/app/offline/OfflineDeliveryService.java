@@ -73,6 +73,7 @@ public final class OfflineDeliveryService {
 
     @FunctionalInterface
     public interface Admission {
+
         boolean allowed() throws Exception;
     }
 
@@ -80,8 +81,6 @@ public final class OfflineDeliveryService {
         return place(message, () -> true);
     }
 
-    // The database atomically claims each message; no network wait needs a global
-    // monitor.
     public Optional<Placement> place(Message message, Admission admission) throws Exception {
         Objects.requireNonNull(message);
         Objects.requireNonNull(admission);

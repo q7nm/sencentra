@@ -14,6 +14,7 @@ import org.gnome.gtk.Label;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class RemoteProfileView {
+
     private final String peer, name;
     private final Box root;
     private final AvatarView avatar;

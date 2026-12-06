@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
 public final class BackupSettingsPage {
+
     private final GtkPanels.Panel panel;
     private final SettingsForm form;
     private long pageGeneration;
@@ -93,6 +94,7 @@ public final class BackupSettingsPage {
     }
 
     private static final class Selection {
+
         final CheckButton contacts, settings, profile, directory, history, attachments;
 
         Selection(SettingsForm form, BackupSelection saved) {

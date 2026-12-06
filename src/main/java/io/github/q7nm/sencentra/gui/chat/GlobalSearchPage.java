@@ -37,11 +37,13 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 final class GlobalSearchPage {
+
     private static final int BATCH = 30;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm")
             .withZone(ZoneId.systemDefault());
 
     private enum Scope {
+
         MESSAGES, CHATS
     }
 
@@ -53,6 +55,7 @@ final class GlobalSearchPage {
     }
 
     private record Result(String peer, String label, String detail, String date, String messageId, byte[] avatar) {
+
         Key key() {
             return new Key(peer, messageId);
         }
@@ -75,6 +78,7 @@ final class GlobalSearchPage {
     private final Map<Scope, ResultPane> panes = new LinkedHashMap<>();
 
     private static final class ResultPane {
+
         final Box root = new Box(Orientation.VERTICAL, 8), rows = new Box(Orientation.VERTICAL, 0);
         final Map<Key, ResultRow> views = new LinkedHashMap<>();
         final Label status = new Label("Search messages or chats");
@@ -345,6 +349,7 @@ final class GlobalSearchPage {
     }
 
     private interface LoadBatch {
+
         Batch get() throws Exception;
     }
 
@@ -484,6 +489,7 @@ final class GlobalSearchPage {
     }
 
     private final class ResultRow {
+
         final Revealer wrapper = new Revealer();
         final Button button = new Button();
         final AvatarView avatar = new AvatarView(40);

@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
 final class ContactPreview {
+
     private record Result(String name, boolean known, boolean shared, byte[] avatar) {
     }
 

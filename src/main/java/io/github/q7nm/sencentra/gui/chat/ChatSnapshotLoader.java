@@ -17,9 +17,11 @@ import java.util.Objects;
 import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
 
 final class ChatSnapshotLoader {
+
     static final int HISTORY_WINDOW = 100;
 
     enum Mode {
+
         CHATS, CONTACTS, ARCHIVE
     }
 
@@ -174,5 +176,4 @@ final class ChatSnapshotLoader {
             return "Node not yet discovered";
         return runtime.getCachedPeerProfile(peer).map(profile -> Objects.requireNonNull(profile).status()).orElse(null);
     }
-
 }

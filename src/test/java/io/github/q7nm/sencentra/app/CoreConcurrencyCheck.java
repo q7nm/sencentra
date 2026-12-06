@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CoreConcurrencyCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

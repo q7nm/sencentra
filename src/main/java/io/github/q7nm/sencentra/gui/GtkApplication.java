@@ -47,11 +47,13 @@ public final class GtkApplication {
 
     @FunctionalInterface
     private interface Startup {
+
         Session open(char[] password, char[] confirmation) throws Exception;
     }
 
     @FunctionalInterface
     public interface Restore {
+
         BackupRestore.Result restore(Path archive, char[] password,
                 Path recovery, char[] newPassword, boolean replace) throws Exception;
     }
@@ -334,5 +336,4 @@ public final class GtkApplication {
         content.setMarginEnd(28);
         return content;
     }
-
 }

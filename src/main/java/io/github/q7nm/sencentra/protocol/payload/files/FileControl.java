@@ -13,6 +13,7 @@ import java.util.UUID;
 public final class FileControl implements AutoCloseable {
 
     public enum Type {
+
         OFFER, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, COMPLETE
     }
 

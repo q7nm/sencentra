@@ -29,6 +29,7 @@ public record FileShardHeader(String transferId, String reservationId, String so
     private static final long CLOCK_TOLERANCE = TimeUnit.MINUTES.toMillis(5);
 
     public record Range(long fileBytes, int firstChunk, int chunkCount) {
+
         public Range {
             if (fileBytes <= 0 || fileBytes > FileManifest.MAX_FILE_BYTES
                     || firstChunk < 0 || chunkCount < 1 || chunkCount > MAX_CHUNKS
@@ -166,6 +167,7 @@ public record FileShardHeader(String transferId, String reservationId, String so
     }
 
     public static final class Digest {
+
         private final Range range;
         private final MessageDigest digest;
         private int next;

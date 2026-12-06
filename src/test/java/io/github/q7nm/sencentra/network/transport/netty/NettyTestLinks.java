@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 public final class NettyTestLinks implements AutoCloseable {
+
     private final NettyTransport transport;
     private final LinkedBlockingQueue<PeerConnection> incoming = new LinkedBlockingQueue<>();
 

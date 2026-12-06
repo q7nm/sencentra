@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
 final class NotificationSound {
+
     private static final int RATE = 16000;
     private long lastPlayed;
     private boolean reported;

@@ -16,12 +16,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 public final class FileShardImporter {
+
     private static final long MAX_OBJECT_BYTES = FileShardHeader.ENCODED_BYTES
             + (long) FileShardHeader.MAX_CHUNKS * (FileManifest.CHUNK_BYTES
                     + FileManifest.CHUNK_OVERHEAD);
     private static final long LEASE_MARGIN = 45_000;
 
     public enum Outcome {
+
         IMPORTED, DEFERRED, RECEIPT_PENDING
     }
 

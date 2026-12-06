@@ -317,7 +317,6 @@ public class EndToEndHandshakeService implements AutoCloseable {
         abortHandshake(handshakeId);
     }
 
-    /** The caller owns and must close the returned snapshot. */
     public synchronized Optional<SessionKeys> findSession(String remoteNodeId) {
         validateRemoteId(remoteNodeId);
         return sessions.find(remoteNodeId);

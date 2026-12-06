@@ -14,6 +14,7 @@ public class KeyConfirmationService {
     private static final String DOMAIN = "SENCENTRA-KEY-CONFIRMATION-V1";
 
     public enum Phase {
+
         INITIATOR,
         RESPONDER
     }

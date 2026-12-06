@@ -10,6 +10,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class ProfileIdentityView {
+
     private ProfileIdentityView() {
     }
 

@@ -13,6 +13,7 @@ import java.nio.ByteBuffer;
 import java.util.function.IntPredicate;
 
 public final class StreamFrameCodec extends FrameCodec {
+
     public StreamFrameCodec(NetworkStatistics statistics) {
         super(statistics);
     }

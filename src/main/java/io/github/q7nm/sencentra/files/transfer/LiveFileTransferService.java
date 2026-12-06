@@ -76,6 +76,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     @Enabled(false)
     @StackTrace(false)
     private static final class RelayWindowSendEvent extends Event {
+
         @Label("Registered pending attempts in window")
         int pendingAttempts;
         @Label("Effective wire rate (bytes/s)")
@@ -88,6 +89,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     @Enabled(false)
     @StackTrace(false)
     private static final class RelayRateChangeEvent extends Event {
+
         @Label("Reason")
         String reason;
         @Label("Effective wire rate (bytes/s)")
@@ -100,6 +102,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     @Enabled(false)
     @StackTrace(false)
     private static final class RelayRefusalEvent extends Event {
+
         @Label("Reason")
         String reason;
     }
@@ -111,6 +114,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             * ((FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD + 2L) / 3) + 4096;
 
     private static final class DirectBudget {
+
         final TokenBucket bytes = new TokenBucket(NetworkLimits.DIRECT_FILE_BYTE_BURST,
                 NetworkLimits.DIRECT_FILE_BYTES_PER_SECOND);
         final TokenBucket frames = new TokenBucket(NetworkLimits.DIRECT_FILE_FRAME_BURST,
@@ -466,6 +470,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     }
 
     private final class ReceiveTask implements Runnable {
+
         private final Packet packet;
 
         ReceiveTask(Packet packet) {

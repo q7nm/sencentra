@@ -132,6 +132,7 @@ public final class NetworkStatistics {
     public record RouteMetrics(List<String> path, long successes, long failures,
             double lastRttMillis, double smoothedRttMillis, long lastMeasuredAt,
             double recentFailureRate, int consecutiveFailures) {
+
         public RouteMetrics {
             path = List.copyOf(path);
         }

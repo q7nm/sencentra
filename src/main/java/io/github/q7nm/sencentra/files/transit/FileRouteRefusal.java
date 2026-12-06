@@ -27,11 +27,13 @@ public final class FileRouteRefusal {
     }
 
     public enum Reason {
+
         POLICY, CAPACITY, RATE, UNREACHABLE
     }
 
     public record Attempt(String requestId, PacketType type, String transferId, long fileBytes,
             int index, List<String> path) {
+
         public Attempt {
             if (!CanonicalUuid.isValid(requestId) || !CanonicalUuid.isValid(transferId)
                     || (type != PacketType.FILE_CHUNK && type != PacketType.FILE_FINISH)
@@ -62,6 +64,7 @@ public final class FileRouteRefusal {
 
     public record Payload(PacketType originalType, String transferId, long fileBytes, int index,
             List<String> originalPath, Reason reason, byte[] publicKey, byte[] signature) {
+
         public Payload {
             originalPath = List.copyOf(originalPath);
             if (reason == null || publicKey == null || publicKey.length != 44

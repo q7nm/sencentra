@@ -9,16 +9,15 @@ import java.util.LinkedHashMap;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Bounded, process-local correlation and admission for session recovery hints.
- */
 final class SessionRecovery {
+
     private static final long PEER_COOLDOWN_NANOS = TimeUnit.SECONDS.toNanos(5);
     private final LinkedHashMap<String, Attempt> attempts = new LinkedHashMap<>();
     private final Budget outgoing = new Budget();
     private final Budget incoming = new Budget();
 
     record Attempt(String peer, byte[] hash, long retryAt) {
+
         Attempt {
             hash = hash.clone();
         }
@@ -64,6 +63,7 @@ final class SessionRecovery {
     }
 
     private static final class Budget {
+
         private final TokenBucket global = new TokenBucket(16, 4);
         private final LinkedHashMap<String, Long> peers = new LinkedHashMap<>();
 

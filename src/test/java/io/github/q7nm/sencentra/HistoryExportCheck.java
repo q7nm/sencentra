@@ -16,9 +16,11 @@ import java.security.GeneralSecurityException;
 import java.util.*;
 
 public final class HistoryExportCheck {
+
     private static final String LOCAL = "a".repeat(64), PEER = "b".repeat(64), OTHER = "c".repeat(64);
 
     private interface Checked {
+
         void run() throws Exception;
     }
 

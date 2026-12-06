@@ -21,6 +21,7 @@ import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 public final class BackupService implements AutoCloseable {
+
     private static final String POLICY_SETTING = "backup_policy";
     private static final String STATUS_SETTING = "backup_status";
     private static final long RETRY_MILLIS = TimeUnit.MINUTES.toMillis(5);
@@ -28,6 +29,7 @@ public final class BackupService implements AutoCloseable {
             .compile("auto-([0-9]{19}-[0-9a-f]{32})-([0-9a-f]{32})\\.sencentrabackup");
 
     public enum Error {
+
         NONE, CONFIG_INVALID, COPY_FAILED, ROTATION_FAILED, STATE_FAILED
     }
 

@@ -43,6 +43,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 public final class NettyTransport implements TransportListener, TransportDialer {
+
     private final int port;
     private final InetAddress bindAddress;
     private final FrameCodec codec;

@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final class FileShardImportStorage {
+
     private static final int MAX_ROWS = 32768;
     private static final int MAX_PER_TRANSFER = 17480;
     private final DatabaseManager database;

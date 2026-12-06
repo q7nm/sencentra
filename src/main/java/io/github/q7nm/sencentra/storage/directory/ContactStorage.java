@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 
 public final class ContactStorage {
+
     private final DatabaseManager databaseManager;
 
     public ContactStorage(DatabaseManager databaseManager) {

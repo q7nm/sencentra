@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class FileOperationQueueCheck {
+
     public static void main(String[] args) throws Exception {
         var notifications = new AtomicInteger();
         var entered = new CountDownLatch(1);

@@ -18,6 +18,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class ChatSettingsDialog {
+
     private record View(DirectoryEntry entry, boolean blocked, boolean muted, ConversationState state) {
     }
 

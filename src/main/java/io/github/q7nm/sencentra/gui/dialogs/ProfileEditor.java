@@ -27,6 +27,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.text;
 
 final class ProfileEditor {
+
     private record Self(String name, ProfileDetails details, byte[] image) {
     }
 

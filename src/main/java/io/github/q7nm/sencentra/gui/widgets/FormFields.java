@@ -4,6 +4,7 @@ import org.gnome.gtk.*;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 public final class FormFields {
+
     private static CssProvider styles;
 
     private FormFields() {

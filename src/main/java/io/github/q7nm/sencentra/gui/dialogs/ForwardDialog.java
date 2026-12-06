@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
 final class ForwardDialog {
+
     private static final int BATCH = 50;
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;

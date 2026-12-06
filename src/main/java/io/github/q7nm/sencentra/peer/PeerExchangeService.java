@@ -73,6 +73,7 @@ public class PeerExchangeService {
     }
 
     public final class PeerListSnapshot {
+
         private final List<PeerAnnouncePayload> announcements;
         private final List<PublicBundle> bundles;
 

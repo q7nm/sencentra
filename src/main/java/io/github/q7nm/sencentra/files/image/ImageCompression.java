@@ -25,7 +25,9 @@ import java.util.Arrays;
 import java.util.zip.CRC32;
 
 public final class ImageCompression {
+
     public enum Mode {
+
         ORIGINAL, COMPRESSED
     }
 
@@ -41,6 +43,7 @@ public final class ImageCompression {
 
     public record Result(byte[] bytes, String fileName, String mediaType, int width, int height)
             implements AutoCloseable {
+
         @Override
         public void close() {
             Arrays.fill(bytes, (byte) 0);

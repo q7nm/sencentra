@@ -26,8 +26,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Local-only SVG import; never used to decode received profile data. */
 final class SvgAvatarRenderer {
+
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final String SVG = "http://www.w3.org/2000/svg";
     private static final Set<String> ELEMENTS = Set.of("svg", "g", "defs", "title", "desc", "metadata",
@@ -141,6 +141,7 @@ final class SvgAvatarRenderer {
     }
 
     private static final class Rasterizer extends ImageTranscoder {
+
         private BufferedImage image;
 
         @Override

@@ -24,6 +24,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.function.Consumer;
 
 final class SidebarRow {
+
     final Button button = new Button();
     private final AvatarView avatar = new AvatarView(44);
     private final Stack connectionDot = new Stack();

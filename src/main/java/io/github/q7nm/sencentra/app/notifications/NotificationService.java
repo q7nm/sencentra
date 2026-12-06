@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 public final class NotificationService {
+
     private static final String PREFERENCES = "notification_preferences";
     private static final String MUTE_PREFIX = "notification_muted_";
     private static final int MAX_MUTED = 10000;

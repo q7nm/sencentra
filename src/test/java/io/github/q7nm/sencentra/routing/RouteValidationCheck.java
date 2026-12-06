@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public final class RouteValidationCheck {
+
     private static void rejected(String message, Runnable action) {
         try {
             action.run();

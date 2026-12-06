@@ -19,7 +19,9 @@ import java.util.Arrays;
 import java.util.Objects;
 
 public final class HistoryExport {
+
     public enum Format {
+
         TXT, JSON
     }
 

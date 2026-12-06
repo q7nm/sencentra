@@ -7,6 +7,7 @@ import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 import org.gnome.adw.SwitchRow;
 
 public final class NotificationsSettingsPage {
+
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
@@ -65,5 +66,4 @@ public final class NotificationsSettingsPage {
                 () -> form.manageIds("Muted conversations", service::mutedPeers, service::setMuted,
                         this::show, "Mute", "Unmute"));
     }
-
 }

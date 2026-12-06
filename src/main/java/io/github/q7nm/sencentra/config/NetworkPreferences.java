@@ -4,6 +4,7 @@ import io.github.q7nm.sencentra.storage.SettingsStorage;
 import java.sql.SQLException;
 
 public record NetworkPreferences(int port, String bindHost, String advertisedHost) {
+
     private static final String KEY = "network_startup_v1";
 
     public NetworkPreferences {

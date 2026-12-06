@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Optional;
 
 final class SessionKeyCache {
+
     private final LinkedHashMap<String, SessionKeys> sessions = new LinkedHashMap<>(16, 0.75f, true);
     private final int limit;
 

@@ -69,6 +69,7 @@ public final class TypingCheck {
 
     @FunctionalInterface
     private interface Action {
+
         void run() throws Exception;
     }
 }

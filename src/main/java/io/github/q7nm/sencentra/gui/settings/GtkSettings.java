@@ -21,6 +21,7 @@ import java.util.Map;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
 public final class GtkSettings {
+
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final SettingsForm form;

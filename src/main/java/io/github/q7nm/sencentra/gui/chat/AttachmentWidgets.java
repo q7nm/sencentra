@@ -35,6 +35,7 @@ import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.TRASH;
 import java.util.function.Supplier;
 
 final class AttachmentWidgets {
+
     final Box info = new Box(Orientation.VERTICAL, 5);
     private final Button card = new Button();
     private final Button photo = new Button();
@@ -346,6 +347,7 @@ final class AttachmentWidgets {
     }
 
     interface Actions {
+
         boolean available(ConversationMessage message);
 
         void reply(ConversationMessage message);

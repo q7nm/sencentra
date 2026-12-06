@@ -25,6 +25,7 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 public final class FileShardProgressCheck {
+
         public static void main(String[] args) throws Exception {
                 var sender = identity();
                 var recipient = identity();
@@ -209,6 +210,7 @@ public final class FileShardProgressCheck {
 
         @FunctionalInterface
         private interface Action {
+
                 void run() throws Exception;
         }
 }

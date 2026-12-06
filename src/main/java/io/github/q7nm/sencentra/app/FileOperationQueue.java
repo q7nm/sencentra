@@ -14,10 +14,12 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 final class FileOperationQueue implements AutoCloseable {
+
     static final int CAPACITY = 8;
 
     @FunctionalInterface
     interface Work<T> {
+
         T run(FileWorkProgress progress) throws Exception;
     }
 
@@ -76,6 +78,7 @@ final class FileOperationQueue implements AutoCloseable {
     }
 
     private final class Job<T> implements Runnable {
+
         private final String id = UUID.randomUUID().toString();
         private final FileOperations.Kind kind;
         private final String target;

@@ -10,6 +10,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 public final class GuiWorkers implements AutoCloseable {
+
     private final ThreadLocal<Boolean> workerThread = new ThreadLocal<>();
     private final ExecutorService commands = lane("commands", 128);
     private final ExecutorService queries = lane("queries", 8);

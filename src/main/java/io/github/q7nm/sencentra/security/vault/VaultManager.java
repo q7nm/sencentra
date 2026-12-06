@@ -567,5 +567,4 @@ public final class VaultManager implements AutoCloseable {
         return Files.getFileStore(path)
                 .supportsFileAttributeView("posix");
     }
-
 }

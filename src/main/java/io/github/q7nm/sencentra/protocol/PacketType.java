@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.protocol;
 
 public enum PacketType {
+
     HELLO,
     AUTH,
     PEER_ANNOUNCE,

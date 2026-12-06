@@ -5,6 +5,7 @@ import org.gnome.adw.ToastOverlay;
 import org.gnome.gtk.Widget;
 
 public final class ToastFeedback {
+
     private final ToastOverlay overlay = new ToastOverlay();
     private Toast active;
 

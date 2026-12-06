@@ -22,6 +22,7 @@ import org.gnome.pango.EllipsizeMode;
 import java.util.Arrays;
 
 final class ImageViewer {
+
     private final GtkPanels.Panel panel;
     private final FileOperations files;
     private final ConversationMessage message;

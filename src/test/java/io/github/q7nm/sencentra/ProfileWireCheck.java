@@ -11,6 +11,7 @@ import java.security.SecureRandom;
 import java.util.*;
 
 public final class ProfileWireCheck {
+
         private static void check(boolean value, String message) {
                 if (!value)
                         throw new AssertionError(message);

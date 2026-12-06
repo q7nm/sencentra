@@ -29,6 +29,7 @@ public final class RelayDownloadService {
     private static final int MAX_PENDING = 32;
 
     public enum Operation {
+
         LIST, FETCH
     }
 

@@ -389,6 +389,7 @@ public final class FileSpoolCheck {
 
         @FunctionalInterface
         private interface Action {
+
                 void run() throws Exception;
         }
 }

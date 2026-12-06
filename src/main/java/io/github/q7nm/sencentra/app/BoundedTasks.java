@@ -14,6 +14,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 final class BoundedTasks implements AutoCloseable {
+
     private final ThreadPoolExecutor executor;
     private final Set<CompletableFuture<?>> pending = new HashSet<>();
     private boolean closed;

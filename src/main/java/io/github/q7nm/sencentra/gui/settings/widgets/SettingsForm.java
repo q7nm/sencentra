@@ -33,6 +33,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 public final class SettingsForm {
+
     public static final long MIB = 1024L * 1024;
     public static final long DAY = 86_400_000L;
     private final GtkPanels.Panel panel;
@@ -202,6 +203,7 @@ public final class SettingsForm {
 
     @FunctionalInterface
     public interface IdChange {
+
         void set(String id, boolean enabled) throws Exception;
     }
 
@@ -225,6 +227,7 @@ public final class SettingsForm {
         append(content);
 
         class NodeList {
+
             final TreeMap<String, ListBoxRow> rows = new TreeMap<>();
             long generation;
 

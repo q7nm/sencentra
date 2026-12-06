@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
 public final class GtkRestoreWindow {
+
     private final ApplicationWindow parent;
     private final ExecutorService worker;
     private final GtkApplication.Restore restore;

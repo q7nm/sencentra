@@ -11,6 +11,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 public final class ProfileRefreshQueue {
+
     private static final int MAX_QUEUED = 256, MAX_TRACKED = 2048, MAX_PENDING = 2;
     private static final long INTERVAL = TimeUnit.SECONDS.toNanos(60);
     private final LinkedHashSet<String> priority = new LinkedHashSet<>(), waiting = new LinkedHashSet<>();

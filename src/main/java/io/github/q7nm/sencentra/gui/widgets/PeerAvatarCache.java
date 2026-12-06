@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 
 public final class PeerAvatarCache {
+
     private final int size, capacity;
 
     public PeerAvatarCache(int size) {

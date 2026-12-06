@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class FileTransitCheck {
+
     private static final ObjectMapper MAPPER = JsonDecoding.createMapper();
     private static final String A = "a".repeat(64), B = "b".repeat(64), R = "c".repeat(64), S = "d".repeat(64);
     private static final long LIMIT = 100L * 1024 * 1024;

@@ -24,8 +24,10 @@ import java.util.function.Consumer;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class MessageMenu {
+
     @FunctionalInterface
     interface Items {
+
         void add(SencentraIcons.Kind icon, String title, Runnable action);
     }
 

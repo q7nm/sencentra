@@ -32,6 +32,7 @@ import java.lang.foreign.Arena;
 import java.util.Arrays;
 
 public final class GtkWidgets {
+
     private GtkWidgets() {
     }
 

@@ -141,6 +141,7 @@ public class MessageStorage {
     public record FileOfferRow(String transferId, String sourceId, String destinationId,
             FileOffer.State state, long sourceRevision, long destinationRevision,
             boolean sourcePaused, boolean destinationPaused, boolean delivered) {
+
         public boolean paused() {
             return sourcePaused || destinationPaused;
         }
@@ -208,6 +209,7 @@ public class MessageStorage {
             String state, boolean delivered, boolean sourcePaused, boolean destinationPaused,
             String spoolState, boolean exported, int prefix, int selectiveCount, int selectiveLast,
             long receivedBytes) {
+
         public AttachmentRow {
             metadata = metadata.clone();
         }
@@ -271,6 +273,7 @@ public class MessageStorage {
 
     @FunctionalInterface
     public interface ExportVisitor {
+
         void accept(SearchRow row) throws Exception;
     }
 
@@ -302,6 +305,7 @@ public class MessageStorage {
     }
 
     public record HistorySlice(List<HistoryRow> rows, boolean older, boolean newer, boolean anchorFound) {
+
         public HistorySlice {
             rows = List.copyOf(rows);
         }
@@ -326,6 +330,7 @@ public class MessageStorage {
     }
 
     public enum ConversationState {
+
         NORMAL, PINNED, ARCHIVED
     }
 
@@ -406,6 +411,7 @@ public class MessageStorage {
     }
 
     public record Edit(long revision, byte[] localPayload) {
+
         public Edit {
             localPayload = localPayload.clone();
         }
@@ -436,6 +442,7 @@ public class MessageStorage {
 
     public record ConversationRow(String peerId, String label, HistoryRow lastHistory,
             long unreadCount, boolean pinned, boolean archived) {
+
         public Message lastMessage() {
             return lastHistory.message();
         }

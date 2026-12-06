@@ -226,5 +226,4 @@ final class OutboxStorage {
             return statement.executeUpdate() == 1;
         }
     }
-
 }

@@ -247,6 +247,7 @@ public final class FileOfferCheck {
 
         @FunctionalInterface
         private interface Action {
+
                 void run() throws Exception;
         }
 }

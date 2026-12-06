@@ -5,11 +5,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final class ProfileCache {
+
     public record Observation(Optional<ProfileDetails> details, boolean withdrawn, boolean avatarAbsent,
             boolean avatarKnown) {
     }
 
     private enum AvatarState {
+
         WITHDRAWN, NO_AVATAR, HAS_AVATAR
     }
 

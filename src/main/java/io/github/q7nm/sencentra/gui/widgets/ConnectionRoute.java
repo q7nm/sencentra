@@ -7,11 +7,10 @@ import org.gnome.gtk.Widget;
 
 import java.util.List;
 
-/**
- * Local observation, not a proof of end-to-end availability or a message trace.
- */
 public record ConnectionRoute(Kind kind, List<String> path) {
+
     public enum Kind {
+
         DIRECT, RELAYED, NONE, UNKNOWN
     }
 

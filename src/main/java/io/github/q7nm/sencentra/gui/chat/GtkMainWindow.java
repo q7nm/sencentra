@@ -65,6 +65,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class GtkMainWindow {
+
     private static final int PAGE_SIZE = 50;
     private static final int HISTORY_STEP = 50;
 
@@ -1184,5 +1185,4 @@ public final class GtkMainWindow {
         lastInput = 0;
         activity.updateTyping(null);
     }
-
 }

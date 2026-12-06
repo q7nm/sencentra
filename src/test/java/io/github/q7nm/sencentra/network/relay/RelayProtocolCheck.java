@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 public final class RelayProtocolCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.util.Objects;
 
 public record FileShardReceipt(FileShardHeader header, byte[] recipientKey, byte[] signature) {
+
     private static final int MAGIC = 0x53535231;
     public static final int ENCODED_BYTES = Integer.BYTES + FileShardHeader.ENCODED_BYTES
             + FileShardHeader.KEY_BYTES + FileShardHeader.SIGNATURE_BYTES;

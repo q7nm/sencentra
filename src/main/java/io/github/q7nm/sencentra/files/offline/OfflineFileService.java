@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
 public final class OfflineFileService implements AutoCloseable {
+
     private final String localId;
     private final PeerManager peers;
     private final FileSpool spool;
@@ -227,6 +228,7 @@ public final class OfflineFileService implements AutoCloseable {
 
     @FunctionalInterface
     private interface Action {
+
         void run() throws Exception;
     }
 }

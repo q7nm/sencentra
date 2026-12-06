@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.protocol;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 
 final class ProfileTrafficBudget {
+
     private final TokenBucket packets;
     private final TokenBucket bytes;
 

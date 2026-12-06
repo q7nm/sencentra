@@ -4,8 +4,8 @@ import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-/** A refusal bound to exactly one signed DATA ciphertext. */
 public record SessionMissingPayload(String messageId, byte[] ciphertextHash, byte[] signature) {
+
     public static final int MAX_FRAME_BYTES = 4096;
 
     public SessionMissingPayload {

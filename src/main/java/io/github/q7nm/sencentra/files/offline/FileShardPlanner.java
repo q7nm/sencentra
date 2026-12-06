@@ -14,11 +14,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final class FileShardPlanner {
+
     public static final long MIN_RETENTION = 60_000;
     public static final long LEASE_MARGIN = 5_000;
     public static final int MAX_CANDIDATES = 8;
 
     public record Candidate(String relayId, StorageCapacityPayload capacity) {
+
         public Candidate {
             if (relayId == null || !NodeIdentity.isCanonicalId(relayId))
                 throw new IllegalArgumentException("Invalid relay ID");
@@ -108,5 +110,4 @@ public final class FileShardPlanner {
         }
         return Optional.empty();
     }
-
 }

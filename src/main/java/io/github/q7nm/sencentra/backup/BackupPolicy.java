@@ -5,6 +5,7 @@ import java.util.Objects;
 
 public record BackupPolicy(boolean enabled, Path directory, int intervalHours,
         int retention, BackupSelection selection, boolean recoveryEnabled) {
+
     public BackupPolicy {
         Objects.requireNonNull(selection);
         if (intervalHours != 6 && intervalHours != 12 && intervalHours != 24 && intervalHours != 168)

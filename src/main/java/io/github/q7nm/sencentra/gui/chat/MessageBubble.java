@@ -47,6 +47,7 @@ import java.util.Objects;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class MessageBubble {
+
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMM yyyy");
     final Box row = new Box(Orientation.VERTICAL, 5);

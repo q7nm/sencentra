@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 public final class ReplayStorageCheck {
+
     private static final String LOCAL = "a".repeat(64);
     private static final String PEER = "b".repeat(64);
     private static final String OTHER = "c".repeat(64);
@@ -91,8 +92,6 @@ public final class ReplayStorageCheck {
         check(!restored.markDelivered(target), "Delivery acknowledgement changed deleted state");
         check(restored.findMessagesWithPeer(LOCAL, PEER, 10, 0).isEmpty(), "Tombstone visible in history");
 
-        // Seed the remaining slots in one transaction; exercise admission via the real
-        // import API.
         try (var connection = reopened.getConnection(); var insert = connection.prepareStatement("""
                 INSERT INTO pending_message_deletions(message_id,source_id,destination_id) VALUES(?,?,?)
                 """)) {

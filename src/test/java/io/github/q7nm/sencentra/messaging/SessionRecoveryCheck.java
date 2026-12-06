@@ -35,6 +35,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class SessionRecoveryCheck {
+
     private static final ObjectMapper MAPPER = JsonDecoding.createMapper();
     private static final MessageSignatureService SIGNATURES = new MessageSignatureService();
 
@@ -48,7 +49,6 @@ public final class SessionRecoveryCheck {
             action.run();
             throw new AssertionError("Invalid packet was accepted");
         } catch (IllegalStateException expected) {
-            // MessageTransport wraps validation failures.
         }
     }
 
@@ -59,6 +59,7 @@ public final class SessionRecoveryCheck {
     }
 
     private static final class CaptureRouting extends DataRoutingService {
+
         private final List<Packet> sent = new ArrayList<>();
         private final String relay;
 
@@ -221,7 +222,6 @@ public final class SessionRecoveryCheck {
             am.sendQueuedMessage(as.findMessageById(next).orElseThrow());
             Packet dropped = ar.take(PacketType.DATA);
             bm.handleDelivered(dropped);
-            // Ignore any notice: the sender must retain the fallback deadline.
             check(retryAt(adb, next) > System.currentTimeMillis() + 20_000, "Fallback timer lost");
         }
     }

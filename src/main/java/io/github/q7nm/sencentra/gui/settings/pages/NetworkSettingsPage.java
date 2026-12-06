@@ -14,6 +14,7 @@ import io.github.q7nm.sencentra.gui.settings.widgets.SettingsMetrics;
 import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.*;
 
 public final class NetworkSettingsPage {
+
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
@@ -41,7 +42,6 @@ public final class NetworkSettingsPage {
     public void show() {
         form.page("Network");
         form.section("Startup recovery");
-        // Even a corrupt saved preference must not hide the reset action.
         Consumer<NetworkPreferences> resetFields = defaults -> show();
         var reset = new AtomicReference<>(resetFields);
         form.button("Reset saved startup network settings",

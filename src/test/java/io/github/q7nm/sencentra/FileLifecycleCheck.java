@@ -48,7 +48,6 @@ public final class FileLifecycleCheck {
                     messages.recordFileDecision(message(null, B, A, false), transfer, true);
                     require(progress.nextOutgoing(A, Long.MAX_VALUE).isPresent(), "accepted transfer ready");
 
-                    // A sender may resume before the receiver sees its control packet.
                     messages.recordFileLifecycle(message(null, A, B, true), transfer, Type.PAUSE, 1);
                     messages.recordFileLifecycle(message(null, A, B, true), transfer, Type.RESUME, 2);
                     long retryNow = System.currentTimeMillis();
@@ -138,6 +137,7 @@ public final class FileLifecycleCheck {
 
     @FunctionalInterface
     private interface Action {
+
         void run() throws Exception;
     }
 }

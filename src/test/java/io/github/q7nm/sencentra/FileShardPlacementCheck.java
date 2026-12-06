@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class FileShardPlacementCheck {
+
         private static final long NOW = System.currentTimeMillis();
         private static final long DAY = FileShardHeader.DEFAULT_RETENTION;
 

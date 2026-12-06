@@ -29,6 +29,7 @@ import java.util.*;
 import javax.imageio.ImageIO;
 
 public final class MessageCopyCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

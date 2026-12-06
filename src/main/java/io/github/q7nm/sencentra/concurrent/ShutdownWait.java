@@ -5,6 +5,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public final class ShutdownWait {
+
     private static final ThreadLocal<Boolean> CORE_WORKER = new ThreadLocal<>();
 
     private ShutdownWait() {
@@ -29,6 +30,7 @@ public final class ShutdownWait {
     }
 
     public static final class Once {
+
         private final CountDownLatch finished = new CountDownLatch(1);
         private boolean started;
         private Thread owner;
@@ -85,6 +87,7 @@ public final class ShutdownWait {
 
     @FunctionalInterface
     public interface Awaiter {
+
         boolean awaitTermination(long millis) throws InterruptedException;
     }
 

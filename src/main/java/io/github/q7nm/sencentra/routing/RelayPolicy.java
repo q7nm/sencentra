@@ -12,6 +12,7 @@ public final class RelayPolicy {
     public static final long DEFAULT_FILE_BYTES = 100L * 1024 * 1024;
 
     public record TextPolicy(boolean enabled, boolean contactsOnly, long bytesPerSecond) {
+
         public TextPolicy {
             if (bytesPerSecond < 0 || bytesPerSecond > 64L * 1024 * 1024
                     || bytesPerSecond > 0 && bytesPerSecond < 128L * 1024)

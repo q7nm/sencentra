@@ -8,7 +8,9 @@ import java.nio.file.Path;
 import java.util.function.Consumer;
 
 public final class GtkFileChoice {
+
     public enum Mode {
+
         OPEN, SAVE, DIRECTORY
     }
 

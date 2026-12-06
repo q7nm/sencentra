@@ -26,6 +26,7 @@ import java.util.Random;
 import java.util.UUID;
 
 public final class StorageMaintenanceCheck {
+
         private static void check(boolean value, String message) {
                 if (!value)
                         throw new AssertionError(message);

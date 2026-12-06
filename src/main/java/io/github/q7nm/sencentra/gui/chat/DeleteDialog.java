@@ -16,6 +16,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.check;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class DeleteDialog {
+
     private DeleteDialog() {
     }
 

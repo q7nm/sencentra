@@ -7,7 +7,9 @@ import java.sql.SQLException;
 import java.util.*;
 
 public final class PrivacyService {
+
     public record Preferences(boolean contactsOnly, boolean readReceipts, boolean typing) {
+
         public static Preferences defaults() {
             return new Preferences(false, true, true);
         }

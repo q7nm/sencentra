@@ -190,6 +190,7 @@ public final class FileProgressStorage {
     }
 
     public enum WindowChunkState {
+
         INACTIVE, CONFIRMED, PENDING
     }
 

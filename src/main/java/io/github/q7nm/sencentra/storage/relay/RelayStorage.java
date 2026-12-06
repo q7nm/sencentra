@@ -41,6 +41,7 @@ public final class RelayStorage {
     public static final long UPLOAD_WINDOW_MILLIS = 5 * 60_000;
 
     public enum Kind {
+
         MESSAGE, FILE
     }
 
@@ -57,6 +58,7 @@ public final class RelayStorage {
 
     public record StoredObject(String id, String ownerId, Kind kind, long bytes,
             int chunkCount, long expiresAt) {
+
         public StoredObject {
             validateReservationId(id);
             validateId(ownerId);

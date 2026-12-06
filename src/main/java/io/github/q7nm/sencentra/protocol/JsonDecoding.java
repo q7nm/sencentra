@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 
 public final class JsonDecoding {
+
     private JsonDecoding() {
     }
 

@@ -67,6 +67,7 @@ public final class ChatService implements AutoCloseable {
     private final ConcurrentMap<String, Preparation> pendingPreparations = new ConcurrentHashMap<>();
 
     private static final class Preparation {
+
         private final CompletableFuture<Void> future = new CompletableFuture<>();
         private boolean refresh;
 
@@ -144,7 +145,6 @@ public final class ChatService implements AutoCloseable {
                             if (closed || preparation.future.isDone())
                                 return CompletableFuture.failedFuture(new CancellationException());
                             if (!preparation.refresh && cached) {
-                                // A later forced request must start a new preparation, not join this result.
                                 pendingPreparations.remove(destinationId, preparation);
                                 return CompletableFuture.completedFuture(null);
                             }

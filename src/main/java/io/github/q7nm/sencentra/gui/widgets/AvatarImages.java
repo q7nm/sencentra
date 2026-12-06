@@ -11,6 +11,7 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 public final class AvatarImages {
+
     private static final int SIZE = 128;
     private static final int[] COLORS = { 0x316ca1, 0x7856a6, 0x23776b, 0xa44c66, 0x946025, 0x476c89, 0x536e36 };
 

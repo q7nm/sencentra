@@ -21,7 +21,7 @@ public class DatabaseManager {
 
         private static final String JDBC_PREFIX = "jdbc:sqlite:";
         private static final int SCHEMA_VERSION = 1;
-        private static final int APPLICATION_ID = 0x534E4442; // SNDB
+        private static final int APPLICATION_ID = 0x534E4442;  
 
         private final Path databasePath;
 
@@ -40,6 +40,7 @@ public class DatabaseManager {
         @StackTrace(false)
         @Threshold("0 ns")
         private static final class SQLiteConnectionEvent extends Event {
+
                 @Label("Successful")
                 boolean successful;
         }
@@ -574,5 +575,4 @@ public class DatabaseManager {
         public Path getDatabasePath() {
                 return databasePath;
         }
-
 }

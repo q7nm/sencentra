@@ -7,7 +7,9 @@ import java.util.Objects;
 
 public record ProfileDetails(String description, String status, byte[] avatar,
         Visibility visibility, long revision) {
+
     public enum Visibility {
+
         LOCAL, CONTACTS, PUBLIC
     }
 

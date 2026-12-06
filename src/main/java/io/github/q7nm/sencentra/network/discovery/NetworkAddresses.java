@@ -34,10 +34,6 @@ public final class NetworkAddresses {
                 .toList();
     }
 
-    /**
-     * A local address is only our own listener when its port and bind also match.
-     * Other Sencentra profiles on the same host may use different ports or binds.
-     */
     public static boolean isLocalListener(InetAddress address, int port,
             InetAddress bind, int listenerPort) {
         if (port != listenerPort)
@@ -49,7 +45,6 @@ public final class NetworkAddresses {
         try {
             return NetworkInterface.getByInetAddress(address) != null;
         } catch (SocketException ignored) {
-            // The authenticated HELLO checks remain the fallback.
             return false;
         }
     }

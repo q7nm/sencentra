@@ -4,6 +4,7 @@ import io.github.q7nm.sencentra.gui.AttachmentSize;
 import java.util.Locale;
 
 public final class MessageTextCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

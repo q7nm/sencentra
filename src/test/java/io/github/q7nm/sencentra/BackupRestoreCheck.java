@@ -33,7 +33,9 @@ import java.security.GeneralSecurityException;
 import java.util.*;
 
 public final class BackupRestoreCheck {
+
     private interface Checked {
+
         void run() throws Exception;
     }
 

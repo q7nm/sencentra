@@ -6,8 +6,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-/** Independent bounded registry for one relay operation family. */
 final class RelayPendingRequests<P> {
+
     private final ConcurrentHashMap<String, P> entries = new ConcurrentHashMap<>();
     private final int limit;
     private final long timeoutSeconds;

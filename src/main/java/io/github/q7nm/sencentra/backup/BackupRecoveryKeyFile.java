@@ -7,6 +7,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 
 public final class BackupRecoveryKeyFile {
+
     private BackupRecoveryKeyFile() {
     }
 

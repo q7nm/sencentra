@@ -24,6 +24,7 @@ import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class NetworkInputFuzzCheck {
+
     private static final long SEED = 0x53454e43454e5452L;
     private static final String SOURCE = "a".repeat(64);
     private static final String DESTINATION = "b".repeat(64);

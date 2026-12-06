@@ -12,6 +12,7 @@ import io.github.q7nm.sencentra.gui.settings.widgets.SettingsMetrics;
 import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.*;
 
 public final class RelaySettingsPage {
+
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;

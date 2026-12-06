@@ -9,6 +9,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
 
 public final class ProfileLock implements AutoCloseable {
+
     private final Path profile;
     private final FileChannel channel;
     private final FileLock lock;

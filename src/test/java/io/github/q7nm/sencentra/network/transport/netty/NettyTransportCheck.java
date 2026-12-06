@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.Objects;
 
 public final class NettyTransportCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

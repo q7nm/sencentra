@@ -20,6 +20,7 @@ import io.github.q7nm.sencentra.files.image.ImageCompression;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
 final class AttachmentDialog {
+
     record Selection(boolean compressed, String caption) {
     }
 

@@ -17,13 +17,16 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 public final class FileOperations implements AutoCloseable {
+
     public enum Kind {
+
         OFFER, IMAGE, FORWARD, RETRY, EXPORT, ACCEPT, REJECT, PAUSE, RESUME, CANCEL, REMOVE, POLICY, CLEAN, OPTIMIZE,
         QUERY
     }
 
     public record Snapshot(String operationId, Kind kind, String target, FileWorkProgress.Phase phase,
             long processedBytes, long totalBytes) {
+
         public Snapshot {
             if (processedBytes < 0 || totalBytes < -1 || totalBytes >= 0 && processedBytes > totalBytes)
                 throw new IllegalArgumentException("Invalid local file progress");

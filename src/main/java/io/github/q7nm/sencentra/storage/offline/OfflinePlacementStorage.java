@@ -10,6 +10,7 @@ import java.util.Optional;
 public final class OfflinePlacementStorage {
 
     public enum State {
+
         UPLOADING, COMMITTING, STORED
     }
 

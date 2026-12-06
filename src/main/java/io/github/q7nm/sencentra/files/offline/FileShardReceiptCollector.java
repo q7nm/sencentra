@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 public final class FileShardReceiptCollector {
+
     private final String localId;
     private final FileSpool spool;
     private final FileShardPlacementStorage placements;

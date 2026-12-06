@@ -348,6 +348,7 @@ public class RouteProbeService {
             List<String> path,
             RouteRequirements requirements,
             CompletableFuture<Boolean> result) {
+
         private PendingProbe {
             path = List.copyOf(path);
         }

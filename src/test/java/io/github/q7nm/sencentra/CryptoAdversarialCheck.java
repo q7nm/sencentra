@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class CryptoAdversarialCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);
@@ -42,6 +43,7 @@ public final class CryptoAdversarialCheck {
 
     @FunctionalInterface
     interface Attempt {
+
         void run() throws Exception;
     }
 

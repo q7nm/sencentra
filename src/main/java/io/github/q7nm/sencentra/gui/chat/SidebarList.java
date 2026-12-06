@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 final class SidebarList {
+
     private final String mode;
     private final Box listing = new Box(Orientation.VERTICAL, 6);
     private final Box rows = new Box(Orientation.VERTICAL, 0);
@@ -36,6 +37,7 @@ final class SidebarList {
     private Set<String> typingPeers = Set.of();
 
     private static final class Slot {
+
         final SidebarRow row;
         final Revealer wrapper = new Revealer();
         boolean retiring;

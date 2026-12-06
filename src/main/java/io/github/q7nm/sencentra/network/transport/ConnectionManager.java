@@ -90,6 +90,7 @@ public class ConnectionManager implements AutoCloseable {
     }
 
     private static final class Admission {
+
         private final TokenBucket bucket = new TokenBucket(
                 NetworkLimits.INBOUND_CONNECT_BURST, NetworkLimits.INBOUND_CONNECTS_PER_SECOND);
         private long lastSeen;

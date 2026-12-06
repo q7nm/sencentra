@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 public record ProfilePayload(byte[] ciphertext, byte[] signature) {
+
     public static final int MAX_CIPHERTEXT = ProfileLimits.MAX_CIPHERTEXT_BYTES;
     private static final int QUERY_CIPHERTEXT = 30;
     private static final int FRAME_OVERHEAD = 4096;

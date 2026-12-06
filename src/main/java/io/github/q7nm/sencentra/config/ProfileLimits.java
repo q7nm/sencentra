@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.config;
 
 public final class ProfileLimits {
+
     public static final int MAX_AVATAR_EDGE = 512;
     public static final int MAX_AVATAR_BYTES = 384 * 1024;
     public static final int MAX_DESCRIPTION_CODE_POINTS = 500;

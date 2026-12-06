@@ -5,6 +5,7 @@ import java.io.Console;
 import java.io.IOException;
 
 public final class PasswordInput {
+
     private static boolean warningShown;
 
     private PasswordInput() {

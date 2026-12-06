@@ -36,6 +36,7 @@ public final class FileTransitGuard {
     }
 
     private static final class Transfer {
+
         final long fileBytes;
         final BitSet chunks = new BitSet();
         long lastSeen;
@@ -50,6 +51,7 @@ public final class FileTransitGuard {
     }
 
     private static final class PeerBudget {
+
         final TokenBucket wire;
         final TokenBucket retries = new TokenBucket(2 * MIB, MIB);
         final Map<TransferKey, Transfer> transfers = new HashMap<>();
@@ -102,6 +104,7 @@ public final class FileTransitGuard {
     }
 
     public enum Decision {
+
         ALLOW, INVALID, POLICY, CAPACITY, RATE
     }
 

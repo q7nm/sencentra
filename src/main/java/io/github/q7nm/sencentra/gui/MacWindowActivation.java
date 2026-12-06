@@ -10,6 +10,7 @@ import java.util.Locale;
 import static java.lang.foreign.ValueLayout.*;
 
 public final class MacWindowActivation {
+
     private MacWindowActivation() {
     }
 

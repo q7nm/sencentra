@@ -20,6 +20,7 @@ import java.util.Base64;
 import java.util.Objects;
 
 public final class ProfileService {
+
     public static final String SETTING = "profile_details_v1";
     private final String nodeId;
     private final SettingsStorage settings;

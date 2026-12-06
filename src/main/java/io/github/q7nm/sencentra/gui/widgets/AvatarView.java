@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class AvatarView {
+
     private static final Map<Integer, byte[]> DEFAULTS = new HashMap<>();
     private final Overlay root = new Overlay();
     private final Stack images = new Stack();

@@ -398,6 +398,7 @@ public final class LanDiscoveryService implements AutoCloseable {
     }
 
     private static final class Run {
+
         final MulticastSocket socket;
         final List<Membership> memberships;
         Thread reader;
@@ -427,6 +428,7 @@ public final class LanDiscoveryService implements AutoCloseable {
     }
 
     private static final class Source {
+
         final TokenBucket bucket = new TokenBucket(8, 2);
         long lastSeen;
     }

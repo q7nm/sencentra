@@ -15,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
 public final class ContactService {
+
     private final String localNodeId;
     private final ContactStorage contacts;
     private final PeerStorage peers;

@@ -12,6 +12,7 @@ import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 
 final class ChatHeader {
+
     private final Box root = new Box(Orientation.HORIZONTAL, 8);
     final Button profile = new Button(), search = new Button();
     final Label title = new Label(""), status = new Label(""), typing = new Label(""),

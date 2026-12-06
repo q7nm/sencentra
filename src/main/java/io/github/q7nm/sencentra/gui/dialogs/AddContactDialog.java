@@ -29,6 +29,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class AddContactDialog {
+
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;
     private final Consumer<DirectoryEntry> saved;

@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class ProfileAccess implements AutoCloseable {
+
     private static final Set<ProfileAccess> FAILED_SHUTDOWNS = ConcurrentHashMap.newKeySet();
 
     private final ProfileLock profileLock;

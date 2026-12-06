@@ -11,6 +11,7 @@ import java.nio.file.*;
 import java.util.*;
 
 public final class TextRelayCheck {
+
         private static final String A = "a".repeat(64), B = "b".repeat(64), R = "c".repeat(64), S = "d".repeat(64);
 
         private static void check(boolean value, String message) {

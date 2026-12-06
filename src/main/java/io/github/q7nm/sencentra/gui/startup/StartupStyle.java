@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.gui.startup;
 import org.gnome.gtk.*;
 
 public final class StartupStyle {
+
     private static CssProvider styles;
 
     private StartupStyle() {

@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 public final class FileShardPlacementStorage {
+
     public static final int MAX_ROWS = 32768;
     public static final int MAX_PER_TRANSFER = 17480;
     public static final long CLOCK_MARGIN = TimeUnit.MINUTES.toMillis(5);
@@ -25,10 +26,12 @@ public final class FileShardPlacementStorage {
     public static final long RECEIPT_HISTORY = TimeUnit.DAYS.toMillis(7);
 
     public enum State {
+
         UPLOADING, COMMITTING, STORED
     }
 
     public record Placement(FileShardHeader header, State state, long retryAfter) {
+
         public Placement {
             Objects.requireNonNull(header);
             Objects.requireNonNull(state);

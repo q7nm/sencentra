@@ -34,8 +34,10 @@ import java.util.function.Consumer;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class ConnectionRouteSection {
+
     record Participant(String id, String name, String role, byte[] avatar, ProfileDetails self,
             NetworkEndpoint connectedEndpoint, List<NetworkEndpoint> knownEndpoints) {
+
         @Override
         public boolean equals(Object other) {
             return other instanceof Participant p && id.equals(p.id) && name.equals(p.name)
@@ -264,6 +266,7 @@ final class ConnectionRouteSection {
     }
 
     private final class ParticipantRow {
+
         final Button button = new Button();
         final AvatarView avatar = new AvatarView(40);
         final Label name = label(""), role = label(""), address = label("");

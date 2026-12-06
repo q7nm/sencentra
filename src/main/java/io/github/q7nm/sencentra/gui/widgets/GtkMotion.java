@@ -4,6 +4,7 @@ import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 
 public final class GtkMotion {
+
     private GtkMotion() {
     }
 

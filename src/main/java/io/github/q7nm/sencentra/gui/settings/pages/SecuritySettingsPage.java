@@ -10,6 +10,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 
 public final class SecuritySettingsPage {
+
     private final SettingsForm form;
     private final GtkPanels.Panel panel;
     private final NodeRuntime runtime;

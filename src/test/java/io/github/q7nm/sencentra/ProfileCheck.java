@@ -29,6 +29,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class ProfileCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

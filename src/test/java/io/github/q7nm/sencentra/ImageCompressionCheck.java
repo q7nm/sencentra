@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.zip.CRC32;
 
 public final class ImageCompressionCheck {
+
     public static void main(String[] args) throws Exception {
         Path dir = Files.createTempDirectory("sencentra-image-check-");
         try {

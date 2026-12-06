@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class ConversationManagementCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

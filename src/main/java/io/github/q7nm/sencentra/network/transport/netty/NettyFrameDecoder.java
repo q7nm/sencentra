@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.IntPredicate;
 
 final class NettyFrameDecoder extends LengthFieldBasedFrameDecoder {
+
     private final FrameCodec codec;
     private final IntPredicate admission;
     private final long deadlineNanos;

@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.gui;
 import java.util.Locale;
 
 public final class AttachmentSize {
+
     private AttachmentSize() {
     }
 

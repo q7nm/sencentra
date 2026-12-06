@@ -34,6 +34,7 @@ import java.util.Comparator;
 import java.util.List;
 
 public final class TransportHardeningCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

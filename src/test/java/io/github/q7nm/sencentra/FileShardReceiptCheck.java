@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class FileShardReceiptCheck {
+
     public static void main(String[] args) throws Exception {
         var sender = identity();
         var recipient = identity();
@@ -267,6 +268,7 @@ public final class FileShardReceiptCheck {
 
     @FunctionalInterface
     private interface Action {
+
         void run() throws Exception;
     }
 }

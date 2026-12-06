@@ -30,6 +30,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalS
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 final class DiscoveredNodesPage {
+
     private static final int BATCH_SIZE = 30;
     private static final double PREFETCH_DISTANCE = 160;
 
@@ -297,6 +298,7 @@ final class DiscoveredNodesPage {
     }
 
     private final class NodeRow {
+
         final Button button = new Button();
         private final Label name = new Label("");
         private final AvatarView avatar = new AvatarView(40);

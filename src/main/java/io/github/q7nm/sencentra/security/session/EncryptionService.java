@@ -122,10 +122,6 @@ public class EncryptionService {
         }
     }
 
-    /**
-     * Checks the envelope structure without claiming to authenticate its
-     * ciphertext.
-     */
     public void validateEnvelope(byte[] encryptedPayload) throws GeneralSecurityException {
         if (encryptedPayload == null
                 || encryptedPayload.length < HEADER_SIZE + TAG_BYTES

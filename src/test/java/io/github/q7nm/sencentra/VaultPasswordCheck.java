@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.UUID;
 
 public final class VaultPasswordCheck {
+
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("sencentra-vault-password-");
         Path file = root.resolve("vault.bin"), identityFile = root.resolve("identity.bin");
@@ -132,6 +133,7 @@ public final class VaultPasswordCheck {
 
     @FunctionalInterface
     private interface Action {
+
         void run() throws Exception;
     }
 }

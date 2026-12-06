@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.gui.chat;
 import org.gnome.gtk.*;
 
 final class ChatStyle {
+
     private static CssProvider styles;
 
     private ChatStyle() {

@@ -7,6 +7,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class PhotoCache {
+
     private static final int CAPACITY = 24, PARALLEL = 2;
     private final FileOperations files;
     private final AtomicBoolean closed;

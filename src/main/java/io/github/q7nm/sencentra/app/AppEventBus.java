@@ -102,6 +102,7 @@ final class AppEventBus implements AutoCloseable {
     }
 
     private static final class Subscription {
+
         private final Consumer<AppEvent> listener;
 
         private Subscription(Consumer<AppEvent> listener) {

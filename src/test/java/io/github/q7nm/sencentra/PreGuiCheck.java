@@ -406,6 +406,7 @@ public final class PreGuiCheck {
 
     @FunctionalInterface
     private interface CheckedAction {
+
         void run() throws Exception;
     }
 }

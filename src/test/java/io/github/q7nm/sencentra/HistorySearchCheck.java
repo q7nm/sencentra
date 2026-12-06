@@ -24,6 +24,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 public final class HistorySearchCheck {
+
     private static final String LOCAL = "a".repeat(64), PEER = "b".repeat(64), OTHER = "c".repeat(64);
 
     private static void checkWindow(MessageStorage storage, List<MessageStorage.HistoryRow> ordered, int limit,

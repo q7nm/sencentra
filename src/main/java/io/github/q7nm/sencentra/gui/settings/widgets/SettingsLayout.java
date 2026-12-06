@@ -17,6 +17,7 @@ import org.gnome.gtk.Spinner;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
 public final class SettingsLayout {
+
     private static CssProvider styles;
 
     private SettingsLayout() {

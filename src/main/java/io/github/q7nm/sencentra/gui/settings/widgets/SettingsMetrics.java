@@ -6,10 +6,12 @@ import java.util.Locale;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 public final class SettingsMetrics {
+
     private SettingsMetrics() {
     }
 
     public static final class Metric {
+
         private final Box widget = new Box(Orientation.VERTICAL, 4);
         private final Label count = label("—");
 
@@ -32,6 +34,7 @@ public final class SettingsMetrics {
     }
 
     public static final class Detail {
+
         private final Box widget = new Box(Orientation.HORIZONTAL, 12);
         private final Label amount = label("—");
 
@@ -54,6 +57,7 @@ public final class SettingsMetrics {
     }
 
     public static final class Usage {
+
         private final Box widget = new Box(Orientation.VERTICAL, 6);
         private final Detail amount;
         private final ProgressBar bar = new ProgressBar();

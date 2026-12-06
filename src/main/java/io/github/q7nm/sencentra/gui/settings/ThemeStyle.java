@@ -5,6 +5,7 @@ import org.gnome.adw.ColorScheme;
 import org.gnome.adw.StyleManager;
 
 public final class ThemeStyle {
+
     private ThemeStyle() {
     }
 

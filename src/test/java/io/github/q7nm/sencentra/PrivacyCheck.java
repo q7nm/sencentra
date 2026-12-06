@@ -20,6 +20,7 @@ import java.nio.file.*;
 import java.util.*;
 
 public final class PrivacyCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

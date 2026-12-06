@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class NotificationCheck {
+
         private static final String PEER = "a".repeat(64), OTHER = "b".repeat(64);
 
         private static void check(boolean value, String message) {

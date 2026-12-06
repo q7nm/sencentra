@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 public final class SessionLifecycleCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);
@@ -87,6 +88,7 @@ public final class SessionLifecycleCheck {
     }
 
     private static final class TrackingAgreement extends KeyAgreementService {
+
         private final ArrayList<SessionKeys> derived = new ArrayList<>();
 
         @Override

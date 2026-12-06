@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.UUID;
 
 public final class FileExpiryCheck {
+
         private static final String A = "a".repeat(64), B = "b".repeat(64), C = "c".repeat(64);
         private static final long NOW = System.currentTimeMillis();
         private static final long WEEK = MessageStorage.FILE_OFFER_TTL, MONTH = MessageStorage.FILE_IDLE_TTL;

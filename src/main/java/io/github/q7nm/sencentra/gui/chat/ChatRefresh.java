@@ -14,8 +14,10 @@ import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HISTORY;
 import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.PROFILE;
 
 final class ChatRefresh {
+
     @FunctionalInterface
     interface Completion {
+
         void apply(Request requested, Request current, Snapshot result, int accepted);
     }
 

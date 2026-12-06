@@ -9,7 +9,9 @@ import java.security.GeneralSecurityException;
 import java.util.*;
 
 public final class BackupArchiveCheck {
+
     private interface Checked {
+
         void run() throws Exception;
     }
 

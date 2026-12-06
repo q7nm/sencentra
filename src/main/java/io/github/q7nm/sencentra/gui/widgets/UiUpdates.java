@@ -7,6 +7,7 @@ import org.gnome.gtk.Widget;
 import java.util.Objects;
 
 public final class UiUpdates {
+
     private UiUpdates() {
     }
 

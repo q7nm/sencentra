@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 
 public final class BackupSnapshotCheck {
+
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);

@@ -12,7 +12,9 @@ import java.util.UUID;
 
 public record FileAttachmentMetadata(FileManifest manifest, String caption, String replyToMessageId, boolean forwarded,
         Presentation presentation) {
+
     public enum Presentation {
+
         DOCUMENT, PHOTO
     }
 

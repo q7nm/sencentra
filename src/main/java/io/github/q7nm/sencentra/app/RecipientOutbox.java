@@ -13,13 +13,11 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/**
- * Dispatches persisted, due messages without waiting for another recipient's
- * network work.
- */
 final class RecipientOutbox implements AutoCloseable {
+
     @FunctionalInterface
     interface Pending {
+
         Optional<Message> next(Set<String> excludedRecipients) throws SQLException;
     }
 
@@ -32,6 +30,7 @@ final class RecipientOutbox implements AutoCloseable {
 
     @FunctionalInterface
     interface Wake {
+
         void reset(Set<String> recipients) throws SQLException;
     }
 

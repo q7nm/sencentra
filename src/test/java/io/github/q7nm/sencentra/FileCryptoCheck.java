@@ -117,6 +117,7 @@ public final class FileCryptoCheck {
 
     @FunctionalInterface
     private interface Action {
+
         void run() throws Exception;
     }
 }

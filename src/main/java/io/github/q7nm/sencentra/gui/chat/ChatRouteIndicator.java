@@ -14,11 +14,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * One bounded, asynchronous route snapshot for the chat header and visible
- * sidebar page.
- */
 final class ChatRouteIndicator {
+
     private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final AtomicBoolean closed;
@@ -57,7 +54,6 @@ final class ChatRouteIndicator {
             generation++;
             invalidate();
         }
-        // New/reused rows may have just been rendered by a directory refresh.
         render();
         tick();
     }

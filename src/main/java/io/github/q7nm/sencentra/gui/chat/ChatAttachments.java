@@ -29,7 +29,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 final class ChatAttachments {
+
     interface Host {
+
         boolean canAttach();
 
         String peer();
@@ -375,5 +377,4 @@ final class ChatAttachments {
                     "Verified file saved.");
         });
     }
-
 }
