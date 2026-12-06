@@ -36,7 +36,15 @@ public final class HistoryLayoutCheck {
         require(ChatHistory.retainRetiringRows(old, old, Set.of("b")).equals(old), "returning row not duplicated");
         require(ChatHistory.retainRetiringRows(List.of("spacer", "message:d", "operations"), old, Set.of("b"))
                 .equals(List.of("spacer", "message:b", "message:d", "operations")), "only active retirements retained");
-        System.out.println("Sencentra history layout key checks passed: " + (cases + 2));
+        require(ChatHistory.paddingForHistory(530, 530, 110) == 110, "initial bottom alignment");
+        require(ChatHistory.paddingForHistory(530, 340, 110) == 300, "middle deletion grows spacer");
+        require(ChatHistory.paddingForHistory(530, 530, 300) == 300, "repeated alignment is stable");
+        require(ChatHistory.paddingForHistory(530, 600, 300) == 230, "new message shrinks spacer");
+        require(ChatHistory.paddingForHistory(530, 900, 110) == 12, "long history uses minimum spacer");
+        require(ChatHistory.paddingForHistory(430, 530, 300) == 200, "viewport shrink");
+        require(ChatHistory.paddingForHistory(630, 530, 300) == 400, "viewport growth");
+        require(ChatHistory.paddingForHistory(530, 580, 300) == 250, "remaining operations included");
+        System.out.println("Sencentra history layout checks passed: " + (cases + 10));
     }
 
     private static void require(boolean value, String reason) {

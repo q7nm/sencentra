@@ -30,10 +30,12 @@ import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.ScrollablePolicy;
 import org.gnome.gtk.SignalListItemFactory;
 import org.gnome.gtk.StringList;
 import org.gnome.gtk.StringObject;
 import org.gnome.gtk.Widget;
+import org.javagi.base.Out;
 import java.lang.foreign.Arena;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -559,6 +561,7 @@ final class ChatHistory {
             if (!closed.get() && retiring.values().removeIf(this::retirementFinished)) {
                 syncModel(displayKeys());
                 UiUpdates.visible(empty, lastHistory.isEmpty() && retiring.isEmpty());
+                alignShortHistory();
                 messages.queueAllocate();
             }
             return false;
@@ -653,31 +656,27 @@ final class ChatHistory {
             setTopPadding(BASE_PADDING);
             return;
         }
-        if (messages.getHeight() <= 0)
+        int height = messages.getHeight(), width = messages.getWidth();
+        if (height <= 0 || width <= 0)
             return;
-        if (rows.size() != modelKeys.size() - 2 || !spacer.getMapped()) {
+        if (rows.size() != modelKeys.size() - 2 || spacer.getParent() == null
+                || operationCards.getParent() == null) {
             var value = historyScroll.getVadjustment();
             if (retiring.isEmpty() && value.getPageSize() > 0
                     && value.getUpper() - value.getPageSize() > topPadding - BASE_PADDING + 0.5)
                 setTopPadding(BASE_PADDING);
             return;
         }
-        RowBinding last = rows.get(modelKeys.get(modelKeys.size() - 2).substring(MESSAGE_PREFIX.length()));
-        Widget firstRow = spacer.getParent();
-        Widget lastRow = operationCards.getVisible() ? operationCards.getParent()
-                : last == null ? null : last.widget().getParent();
-        if (firstRow == null || lastRow == null || !lastRow.getMapped())
-            return;
-        try (var arena = Arena.ofConfined()) {
-            var first = new Rect(arena);
-            var end = new Rect(arena);
-            if (!firstRow.computeBounds(messages, first) || !lastRow.computeBounds(messages, end)
-                    || end.getHeight() <= 0)
-                return;
-            double rest = end.getY() + end.getHeight() - first.getY() - first.getHeight();
-            int padding = Math.max(BASE_PADDING, (int) Math.floor(messages.getHeight() - rest));
-            setTopPadding(padding);
-        }
+        var minimum = new Out<Integer>();
+        var natural = new Out<Integer>();
+        messages.measure(Orientation.VERTICAL, width, minimum, natural, null, null);
+        Integer measured = messages.getVscrollPolicy() == ScrollablePolicy.NATURAL ? natural.get() : minimum.get();
+        if (measured != null && measured >= topPadding)
+            setTopPadding(paddingForHistory(height, measured, topPadding));
+    }
+
+    static int paddingForHistory(int viewport, int measured, int currentPadding) {
+        return Math.max(BASE_PADDING, viewport - (measured - currentPadding));
     }
 
     private int positionOf(String id) {
