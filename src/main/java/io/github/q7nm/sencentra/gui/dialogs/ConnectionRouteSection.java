@@ -1,29 +1,14 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.app.AppEvent;
-import io.github.q7nm.sencentra.app.NetworkEndpoint;
-import io.github.q7nm.sencentra.app.profile.ProfileDetails;
-import io.github.q7nm.sencentra.gui.widgets.AvatarView;
-import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import org.gnome.glib.GLib;
-import org.gnome.gtk.Box;
-import org.gnome.gtk.Button;
-import org.gnome.gtk.Label;
-import org.gnome.gtk.Orientation;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.HashSet;
-import org.gnome.gtk.Widget;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -31,7 +16,23 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Widget;
+
+import io.github.q7nm.sencentra.app.AppEvent;
+import io.github.q7nm.sencentra.app.NetworkEndpoint;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.app.profile.ProfileDetails;
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 final class ConnectionRouteSection {
 
@@ -40,8 +41,8 @@ final class ConnectionRouteSection {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Participant p && id.equals(p.id) && name.equals(p.name)
-                    && role.equals(p.role) && Arrays.equals(avatar, p.avatar) && Objects.equals(self, p.self)
+            return other instanceof Participant p && id.equals(p.id) && name.equals(p.name) && role.equals(p.role)
+                    && Arrays.equals(avatar, p.avatar) && Objects.equals(self, p.self)
                     && Objects.equals(connectedEndpoint, p.connectedEndpoint)
                     && Objects.equals(knownEndpoints, p.knownEndpoints);
         }

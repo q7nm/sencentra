@@ -1,8 +1,5 @@
 package io.github.q7nm.sencentra.security.offline;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -13,8 +10,11 @@ import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.HexFormat;
 
-public record OfflineReceipt(String relayId, String reservationId, String messageId,
-        String senderId, String recipientId, byte[] recipientKey, byte[] signature) {
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+
+public record OfflineReceipt(String relayId, String reservationId, String messageId, String senderId,
+        String recipientId, byte[] recipientKey, byte[] signature) {
 
     public OfflineReceipt {
         validateId(relayId);
@@ -40,23 +40,21 @@ public record OfflineReceipt(String relayId, String reservationId, String messag
         return signature.clone();
     }
 
-    public static OfflineReceipt create(NodeIdentity identity, String relayId,
-            String reservationId, String messageId, String senderId)
-            throws GeneralSecurityException, IOException {
-        var unsigned = new OfflineReceipt(relayId, reservationId, messageId, senderId,
-                identity.nodeId(), identity.keyPair().getPublic().getEncoded(), new byte[64]);
+    public static OfflineReceipt create(NodeIdentity identity, String relayId, String reservationId, String messageId,
+            String senderId) throws GeneralSecurityException, IOException {
+        var unsigned = new OfflineReceipt(relayId, reservationId, messageId, senderId, identity.nodeId(),
+                identity.keyPair().getPublic().getEncoded(), new byte[64]);
         Signature signer = Signature.getInstance("Ed25519");
         signer.initSign(identity.keyPair().getPrivate());
         signer.update(unsigned.signedData());
-        return new OfflineReceipt(relayId, reservationId, messageId, senderId,
-                identity.nodeId(), unsigned.recipientKey(), signer.sign());
+        return new OfflineReceipt(relayId, reservationId, messageId, senderId, identity.nodeId(),
+                unsigned.recipientKey(), signer.sign());
     }
 
     public void verify() throws GeneralSecurityException, IOException {
         var key = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(recipientKey));
-        if (!MessageDigest.isEqual(key.getEncoded(), recipientKey)
-                || !recipientId.equals(HexFormat.of().formatHex(
-                        MessageDigest.getInstance("SHA-256").digest(recipientKey)))) {
+        if (!MessageDigest.isEqual(key.getEncoded(), recipientKey) || !recipientId
+                .equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(recipientKey)))) {
             throw new GeneralSecurityException("Receipt key does not match recipient");
         }
         Signature verifier = Signature.getInstance("Ed25519");

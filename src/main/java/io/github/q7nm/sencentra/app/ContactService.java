@@ -1,18 +1,18 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.peer.Contact;
-import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import io.github.q7nm.sencentra.peer.PeerInfo;
-import io.github.q7nm.sencentra.storage.directory.ContactStorage;
-import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.peer.Contact;
+import io.github.q7nm.sencentra.peer.DirectoryEntry;
+import io.github.q7nm.sencentra.peer.PeerInfo;
+import io.github.q7nm.sencentra.storage.directory.ContactStorage;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
 public final class ContactService {
 
@@ -23,8 +23,8 @@ public final class ContactService {
     private final ChatService chat;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
-    public ContactService(String localNodeId, ContactStorage contacts,
-            PeerStorage peers, Predicate<String> connected, ChatService chat) {
+    public ContactService(String localNodeId, ContactStorage contacts, PeerStorage peers, Predicate<String> connected,
+            ChatService chat) {
         this.localNodeId = localNodeId;
         this.contacts = contacts;
         this.peers = peers;
@@ -43,8 +43,7 @@ public final class ContactService {
         notifyChanged();
     }
 
-    public CompletableFuture<Void> addAndResolveContact(String nodeId, String nickname)
-            throws SQLException {
+    public CompletableFuture<Void> addAndResolveContact(String nodeId, String nickname) throws SQLException {
         addContact(nodeId, nickname);
         return resolveContact(nodeId);
     }
@@ -71,8 +70,7 @@ public final class ContactService {
         if (host != null) {
             host = host.strip();
             if (host.isEmpty() || host.length() > 255
-                    || host.chars().anyMatch(c -> Character.isWhitespace(c)
-                            || Character.isISOControl(c))
+                    || host.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))
                     || port == null || port < 1 || port > 65535) {
                 throw new IllegalArgumentException("Invalid host or port");
             }
@@ -108,10 +106,9 @@ public final class ContactService {
     }
 
     private List<DirectoryEntry> withConnectionState(List<DirectoryEntry> entries) {
-        return entries.stream()
-                .<DirectoryEntry>map(
-                        e -> new DirectoryEntry(e.nodeId(), e.displayName(), e.nickname(), e.contact(), e.discovered(),
-                                connected.test(e.nodeId()), e.manualHost(), e.manualPort()))
+        return entries
+                .stream().<DirectoryEntry>map(e -> new DirectoryEntry(e.nodeId(), e.displayName(), e.nickname(),
+                        e.contact(), e.discovered(), connected.test(e.nodeId()), e.manualHost(), e.manualPort()))
                 .toList();
     }
 
@@ -121,8 +118,7 @@ public final class ContactService {
     }
 
     public String getLabel(String nodeId) throws SQLException {
-        return toEntry(nodeId, peers.findPeerById(nodeId).orElse(null),
-                contacts.find(nodeId).orElse(null)).label();
+        return toEntry(nodeId, peers.findPeerById(nodeId).orElse(null), contacts.find(nodeId).orElse(null)).label();
     }
 
     public Runnable subscribe(Runnable listener) {
@@ -143,9 +139,8 @@ public final class ContactService {
 
     private DirectoryEntry toEntry(String nodeId, PeerInfo peer, Contact contact) {
         return new DirectoryEntry(nodeId, peer == null ? null : peer.displayName(),
-                contact == null ? null : contact.nickname(), contact != null,
-                peer != null, connected.test(nodeId), contact == null ? null : contact.manualHost(),
-                contact == null ? null : contact.manualPort());
+                contact == null ? null : contact.nickname(), contact != null, peer != null, connected.test(nodeId),
+                contact == null ? null : contact.manualHost(), contact == null ? null : contact.manualPort());
     }
 
     private void validateId(String nodeId) {

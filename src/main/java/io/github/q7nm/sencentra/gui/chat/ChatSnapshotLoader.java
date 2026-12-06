@@ -1,20 +1,22 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.app.FileOperations;
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.messaging.model.ConversationSummary;
-import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
-import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
+import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import io.github.q7nm.sencentra.gui.chat.ChatDrafts.Preview;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
 import java.util.Map;
 import java.util.Objects;
-import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
+
+import io.github.q7nm.sencentra.app.FileOperations;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.chat.ChatDrafts.Preview;
+import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
+import io.github.q7nm.sencentra.messaging.model.ConversationSummary;
+import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
+import io.github.q7nm.sencentra.peer.DirectoryEntry;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
 
 final class ChatSnapshotLoader {
 
@@ -47,8 +49,8 @@ final class ChatSnapshotLoader {
     record NetworkSnapshot(int connected, int port) {
     }
 
-    record Snapshot(SidebarSnapshot sidebar, HistoryWindow history, ProfileSnapshot profile,
-            NetworkSnapshot network, List<FileOperations.Snapshot> operations, int failed) {
+    record Snapshot(SidebarSnapshot sidebar, HistoryWindow history, ProfileSnapshot profile, NetworkSnapshot network,
+            List<FileOperations.Snapshot> operations, int failed) {
     }
 
     private final NodeRuntime runtime;
@@ -119,8 +121,8 @@ final class ChatSnapshotLoader {
             boolean archived = request.mode() == Mode.ARCHIVE;
             var drafts = request.drafts();
             int extra = Math.min(drafts.size(), Integer.MAX_VALUE - request.limit() - 1);
-            List<ConversationSummary> found = runtime.getChatService().getConversationsPrefix(
-                    request.limit() + 1 + extra, archived, drafts.keySet());
+            List<ConversationSummary> found = runtime.getChatService()
+                    .getConversationsPrefix(request.limit() + 1 + extra, archived, drafts.keySet());
             var ordered = new ArrayList<Row>();
             var seen = new HashSet<String>();
             for (var entry : found) {
@@ -130,9 +132,8 @@ final class ChatSnapshotLoader {
                         entry.lastMessage() == null ? "No messages yet"
                                 : (entry.lastMessage().outgoing() ? "You: " : "") + preview(entry.lastMessage()),
                         entry.unreadCount(), entry.pinned(),
-                        entry.lastMessage() == null ? 0 : entry.lastMessage().createdAt(),
-                        false, avatars.peer(runtime, entry.peerId(), entry.label()),
-                        draft == null ? null : draft.text()));
+                        entry.lastMessage() == null ? 0 : entry.lastMessage().createdAt(), false,
+                        avatars.peer(runtime, entry.peerId(), entry.label()), draft == null ? null : draft.text()));
             }
             for (var entry : drafts.entrySet()) {
                 String peer = entry.getKey();
@@ -142,8 +143,8 @@ final class ChatSnapshotLoader {
                 if ((state == ConversationState.ARCHIVED) != archived)
                     continue;
                 String label = runtime.getPeerLabel(peer);
-                ordered.add(new Row(peer, label, "No messages yet", 0, state == ConversationState.PINNED, 0,
-                        false, avatars.peer(runtime, peer, label), entry.getValue().text()));
+                ordered.add(new Row(peer, label, "No messages yet", 0, state == ConversationState.PINNED, 0, false,
+                        avatars.peer(runtime, peer, label), entry.getValue().text()));
             }
             ordered.sort(Comparator.comparing((Row row) -> Objects.requireNonNull(row).pinned()).reversed()
                     .thenComparing(Comparator.comparingLong((Row row) -> {
@@ -159,8 +160,8 @@ final class ChatSnapshotLoader {
     private HistoryWindow loadHistory(HistoryRequest request) throws Exception {
         if (request.peerId() == null)
             return new HistoryWindow(List.of(), Map.of(), false, false, true);
-        return runtime.getChatService().getHistoryWindow(request.peerId(), HISTORY_WINDOW,
-                request.anchor(), request.fallback(), request.newerCount());
+        return runtime.getChatService().getHistoryWindow(request.peerId(), HISTORY_WINDOW, request.anchor(),
+                request.fallback(), request.newerCount());
     }
 
     private ProfileSnapshot loadProfile(String peer) throws Exception {

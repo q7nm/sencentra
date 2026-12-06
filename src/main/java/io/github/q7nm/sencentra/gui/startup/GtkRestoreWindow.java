@@ -1,13 +1,14 @@
 package io.github.q7nm.sencentra.gui.startup;
 
-import io.github.q7nm.sencentra.backup.BackupRestore;
-import io.github.q7nm.sencentra.gui.GtkApplication;
-import io.github.q7nm.sencentra.gui.widgets.GtkFileChoice;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
-import org.gnome.glib.GLib;
+
 import org.gnome.adw.StatusPage;
+import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
@@ -20,10 +21,12 @@ import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.Window;
-import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.concurrent.ExecutorService;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+
+import io.github.q7nm.sencentra.backup.BackupRestore;
+import io.github.q7nm.sencentra.gui.GtkApplication;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.GtkFileChoice;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 
 public final class GtkRestoreWindow {
 

@@ -1,14 +1,14 @@
 package io.github.q7nm.sencentra.protocol.payload.files;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 
 public final class FileControl implements AutoCloseable {
 
@@ -40,8 +40,8 @@ public final class FileControl implements AutoCloseable {
             throw new IllegalArgumentException("Invalid file control revision");
         this.revision = revision;
         if (type == Type.OFFER) {
-            if (attachment == null || !transferId.equals(attachment.manifest().transferId())
-                    || key == null || key.length != KEY_BYTES) {
+            if (attachment == null || !transferId.equals(attachment.manifest().transferId()) || key == null
+                    || key.length != KEY_BYTES) {
                 throw new IllegalArgumentException("Invalid file offer");
             }
             this.key = key.clone();
@@ -124,8 +124,7 @@ public final class FileControl implements AutoCloseable {
     }
 
     public static boolean matches(byte[] data) {
-        return data != null && data.length >= 4 && data[0] == (byte) 0xff
-                && data[1] == 'S' && data[2] == 'P'
+        return data != null && data.length >= 4 && data[0] == (byte) 0xff && data[1] == 'S' && data[2] == 'P'
                 && (data[3] >= OFFER && data[3] <= COMPLETE);
     }
 
@@ -143,16 +142,15 @@ public final class FileControl implements AutoCloseable {
             if (key == null)
                 throw new IllegalStateException("File offer is closed");
             byte[] metadata = attachment.encode();
-            return ByteBuffer.allocate(4 + KEY_BYTES + metadata.length)
-                    .put((byte) 0xff).put((byte) 'S').put((byte) 'P').put(tag)
-                    .put(key).put(metadata).array();
+            return ByteBuffer.allocate(4 + KEY_BYTES + metadata.length).put((byte) 0xff).put((byte) 'S').put((byte) 'P')
+                    .put(tag).put(key).put(metadata).array();
         }
         UUID id = UUID.fromString(transferId);
         if (type == Type.COMPLETE && key == null)
             throw new IllegalStateException("File completion is closed");
         ByteBuffer result = ByteBuffer.allocate(type == Type.COMPLETE ? 52 : isLifecycle(type) ? 28 : 20)
-                .put((byte) 0xff).put((byte) 'S').put((byte) 'P')
-                .put(tag).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
+                .put((byte) 0xff).put((byte) 'S').put((byte) 'P').put(tag).putLong(id.getMostSignificantBits())
+                .putLong(id.getLeastSignificantBits());
         if (isLifecycle(type))
             result.putLong(revision);
         if (type == Type.COMPLETE)

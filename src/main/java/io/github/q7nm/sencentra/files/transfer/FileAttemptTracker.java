@@ -1,13 +1,13 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
-import io.github.q7nm.sencentra.protocol.Packet;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+
+import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
+import io.github.q7nm.sencentra.protocol.Packet;
+import tools.jackson.databind.ObjectMapper;
 
 public final class FileAttemptTracker {
 
@@ -72,8 +72,7 @@ public final class FileAttemptTracker {
 
     synchronized int pendingInWindow(String transferId, long retryAt) {
         return (int) pending.values().stream()
-                .filter(value -> value.attempt().transferId().equals(transferId) && value.retryAt() == retryAt)
-                .count();
+                .filter(value -> value.attempt().transferId().equals(transferId) && value.retryAt() == retryAt).count();
     }
 
     synchronized void discardTransfer(String transferId) {

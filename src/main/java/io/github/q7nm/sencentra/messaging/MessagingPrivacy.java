@@ -1,5 +1,12 @@
 package io.github.q7nm.sencentra.messaging;
 
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.Message;
@@ -7,13 +14,6 @@ import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
 
 final class MessagingPrivacy {
 
@@ -36,8 +36,7 @@ final class MessagingPrivacy {
         privacy = Objects.requireNonNull(value);
     }
 
-    void configurePrivacy(PrivacyService.Preferences next)
-            throws Exception {
+    void configurePrivacy(PrivacyService.Preferences next) throws Exception {
         if (!next.readReceipts() || !privacy.preferences().readReceipts())
             discardReads(null);
         privacy.configure(next);
@@ -106,8 +105,8 @@ final class MessagingPrivacy {
         byte[] local = null;
         try {
             local = historyEncryptionService.encrypt(plaintext, id, identity.nodeId(), target.peerId());
-            messageStorage.queueReadReceipt(target.messageId(), new Message(id, identity.nodeId(),
-                    target.peerId(), new byte[0], local, System.currentTimeMillis(), "QUEUED", false, true));
+            messageStorage.queueReadReceipt(target.messageId(), new Message(id, identity.nodeId(), target.peerId(),
+                    new byte[0], local, System.currentTimeMillis(), "QUEUED", false, true));
         } finally {
             Arrays.fill(plaintext, (byte) 0);
             if (local != null)

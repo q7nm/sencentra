@@ -1,8 +1,8 @@
 package io.github.q7nm.sencentra.protocol.payload.routing;
 
-import io.github.q7nm.sencentra.protocol.RouteRequirements;
-
 import java.util.Objects;
+
+import io.github.q7nm.sencentra.protocol.RouteRequirements;
 
 public record ProbeAckPayload(String probeId, long acknowledgedAt, RouteRequirements requirements) {
 

@@ -1,12 +1,12 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.app.ProfileAccess;
-import io.github.q7nm.sencentra.cli.ConsoleLauncher;
-import io.github.q7nm.sencentra.gui.GtkApplication;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.cli.ConsoleColors;
-
 import java.nio.file.Path;
+
+import io.github.q7nm.sencentra.app.ProfileAccess;
+import io.github.q7nm.sencentra.cli.ConsoleColors;
+import io.github.q7nm.sencentra.cli.ConsoleLauncher;
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.gui.GtkApplication;
 
 public final class SencentraApplication {
 
@@ -31,17 +31,16 @@ public final class SencentraApplication {
 
             try (ProfileAccess profile = ProfileAccess.open()) {
                 if (options.gui()) {
-                    GtkApplication.run(profile, options.networkDefaults(),
-                            options.port(), options.bindHost(), options.advertisedHost());
+                    GtkApplication.run(profile, options.networkDefaults(), options.port(), options.bindHost(),
+                            options.advertisedHost());
                 } else {
-                    ConsoleLauncher.run(profile, options.networkDefaults(),
-                            options.port(), options.bindHost(), options.advertisedHost());
+                    ConsoleLauncher.run(profile, options.networkDefaults(), options.port(), options.bindHost(),
+                            options.advertisedHost());
                 }
             }
 
         } catch (Exception | LinkageError exception) {
-            System.err.println(ConsoleColors.red(
-                    "Sencentra could not start: " + exception.getMessage()));
+            System.err.println(ConsoleColors.red("Sencentra could not start: " + exception.getMessage()));
             exception.printStackTrace();
             System.exit(1);
         }
@@ -107,8 +106,7 @@ public final class SencentraApplication {
                 case "--help", "-h" -> {
                     return new Options(port, bindHost, advertisedHost, true, null, null, false, false, networkDefaults);
                 }
-                default -> throw new IllegalArgumentException(
-                        "Unknown argument: " + args[i]);
+                default -> throw new IllegalArgumentException("Unknown argument: " + args[i]);
             }
         }
 
@@ -136,10 +134,7 @@ public final class SencentraApplication {
         System.out.println("  --help          Show this help");
     }
 
-    private record Options(
-            Integer port,
-            String bindHost,
-            String advertisedHost,
-            boolean help, Path restore, Path recoveryKey, boolean replace, boolean gui, boolean networkDefaults) {
+    private record Options(Integer port, String bindHost, String advertisedHost, boolean help, Path restore,
+            Path recoveryKey, boolean replace, boolean gui, boolean networkDefaults) {
     }
 }

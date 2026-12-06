@@ -1,17 +1,5 @@
 package io.github.q7nm.sencentra.network.relay;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import io.github.q7nm.sencentra.network.transport.PeerConnection;
-
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -20,6 +8,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.network.transport.PeerConnection;
+import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
+import tools.jackson.databind.ObjectMapper;
 
 public final class RelayUploadService {
 

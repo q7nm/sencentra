@@ -1,42 +1,40 @@
 package io.github.q7nm.sencentra.messaging;
 
-import io.github.q7nm.sencentra.app.privacy.PrivacyService;
-import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
-import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
-
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
-import io.github.q7nm.sencentra.messaging.model.FileAttachment;
-import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
-import io.github.q7nm.sencentra.messaging.model.ConversationSummary;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.messaging.model.MessageContent;
-import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.routing.DataRoutingService;
-import io.github.q7nm.sencentra.security.session.EncryptionService;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.security.MessageSignatureService;
-import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
-import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
-import io.github.q7nm.sencentra.security.session.SessionKeys;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Optional;
 import java.util.List;
-import java.util.Set;
-import java.util.function.Consumer;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+
+import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import io.github.q7nm.sencentra.messaging.model.ConversationSummary;
+import io.github.q7nm.sencentra.messaging.model.FileAttachment;
+import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
+import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.messaging.model.MessageContent;
+import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
+import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
+import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.security.MessageSignatureService;
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
+import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
+import io.github.q7nm.sencentra.security.session.EncryptionService;
+import io.github.q7nm.sencentra.security.session.SessionKeys;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
+import tools.jackson.databind.ObjectMapper;
 
 public class MessagingService {
 
@@ -54,8 +52,7 @@ public class MessagingService {
         messagingPrivacy.setPrivacy(value);
     }
 
-    public synchronized void configurePrivacy(PrivacyService.Preferences next)
-            throws Exception {
+    public synchronized void configurePrivacy(PrivacyService.Preferences next) throws Exception {
         messagingPrivacy.configurePrivacy(next);
     }
 
@@ -70,22 +67,14 @@ public class MessagingService {
     private volatile Runnable fileOffersChanged = () -> {
     };
 
-    public MessagingService(
-            NodeIdentity identity,
-            E2ESessionAccess sessionAccess,
-            DataRoutingService dataRoutingService,
-            PeerStorage peerStorage,
-            MessageStorage messageStorage,
-            EncryptionService encryptionService,
-            HistoryEncryptionService historyEncryptionService,
-            MessageSignatureService signatureService,
-            ObjectMapper objectMapper) {
+    public MessagingService(NodeIdentity identity, E2ESessionAccess sessionAccess,
+            DataRoutingService dataRoutingService, PeerStorage peerStorage, MessageStorage messageStorage,
+            EncryptionService encryptionService, HistoryEncryptionService historyEncryptionService,
+            MessageSignatureService signatureService, ObjectMapper objectMapper) {
 
-        if (identity == null || identity.keyPair() == null
-                || sessionAccess == null || dataRoutingService == null
-                || peerStorage == null || messageStorage == null
-                || encryptionService == null || historyEncryptionService == null
-                || signatureService == null || objectMapper == null) {
+        if (identity == null || identity.keyPair() == null || sessionAccess == null || dataRoutingService == null
+                || peerStorage == null || messageStorage == null || encryptionService == null
+                || historyEncryptionService == null || signatureService == null || objectMapper == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -100,9 +89,9 @@ public class MessagingService {
                 conversationHistory, fileMessaging, messagingPrivacy, this::notifyConversationsChanged,
                 this::notifyFileOffersChanged);
         this.messageTransport = new MessageTransport(identity, sessionAccess::findSession, dataRoutingService,
-                peerStorage,
-                messageStorage, encryptionService, historyEncryptionService, signatureService, objectMapper,
-                fileMessaging, this::allowPendingSend, this::importContent, this::notifyConversationsChanged);
+                peerStorage, messageStorage, encryptionService, historyEncryptionService, signatureService,
+                objectMapper, fileMessaging, this::allowPendingSend, this::importContent,
+                this::notifyConversationsChanged);
     }
 
     public Runnable subscribeConversations(Runnable listener) {
@@ -225,13 +214,11 @@ public class MessagingService {
         return id;
     }
 
-    public synchronized long editMessage(String destinationId, String messageId, String text)
-            throws Exception {
+    public synchronized long editMessage(String destinationId, String messageId, String text) throws Exception {
         return messageOperations.editMessage(destinationId, messageId, text);
     }
 
-    public synchronized boolean deleteMessage(String peerId, String messageId, boolean forEveryone)
-            throws Exception {
+    public synchronized boolean deleteMessage(String peerId, String messageId, boolean forEveryone) throws Exception {
         return messageOperations.deleteMessage(peerId, messageId, forEveryone);
     }
 
@@ -248,8 +235,7 @@ public class MessagingService {
         return messageStorage.findNextPending(identity.nodeId(), now);
     }
 
-    public Optional<Message> findNextPending(long now, Set<String> excludedRecipients)
-            throws SQLException {
+    public Optional<Message> findNextPending(long now, Set<String> excludedRecipients) throws SQLException {
         return messageStorage.findNextPending(identity.nodeId(), now, excludedRecipients);
     }
 
@@ -257,8 +243,7 @@ public class MessagingService {
         messageStorage.wakePendingRecipients(identity.nodeId(), recipients, now);
     }
 
-    public boolean reserveAttempt(String messageId, long now, long retryAt)
-            throws SQLException {
+    public boolean reserveAttempt(String messageId, long now, long retryAt) throws SQLException {
         return messageStorage.reserveAttempt(messageId, now, retryAt);
     }
 
@@ -279,24 +264,21 @@ public class MessagingService {
         messageTransport.importOfflineMessage(envelope, offlineEncryption);
     }
 
-    public HistoryExport.Result exportHistory(String peerId, Path destination,
-            HistoryExport.Format format, boolean confirmPlaintext) throws Exception {
+    public HistoryExport.Result exportHistory(String peerId, Path destination, HistoryExport.Format format,
+            boolean confirmPlaintext) throws Exception {
         return conversationHistory.exportHistory(peerId, destination, format, confirmPlaintext);
     }
 
-    public HistorySearchPage searchHistory(
-            String peerId, String query, int limit,
-            HistorySearchPage.Cursor before) throws Exception {
+    public HistorySearchPage searchHistory(String peerId, String query, int limit, HistorySearchPage.Cursor before)
+            throws Exception {
         return conversationHistory.searchHistory(peerId, query, limit, before);
     }
 
-    public List<ConversationMessage> getConversationHistory(String peerId, int limit)
-            throws Exception {
+    public List<ConversationMessage> getConversationHistory(String peerId, int limit) throws Exception {
         return conversationHistory.getConversationHistory(peerId, limit);
     }
 
-    public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
-            throws Exception {
+    public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset) throws Exception {
         return conversationHistory.getConversationHistory(peerId, limit, offset);
     }
 
@@ -390,8 +372,7 @@ public class MessagingService {
         return conversationHistory.findFileAttachment(transferId);
     }
 
-    public void acceptOfflineReceipt(OfflineReceipt receipt, String authenticatedRelayId)
-            throws Exception {
+    public void acceptOfflineReceipt(OfflineReceipt receipt, String authenticatedRelayId) throws Exception {
         messageTransport.acceptOfflineReceipt(receipt, authenticatedRelayId);
     }
 

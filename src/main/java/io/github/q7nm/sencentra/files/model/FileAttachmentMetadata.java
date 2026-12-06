@@ -1,14 +1,14 @@
 package io.github.q7nm.sencentra.files.model;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.UUID;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.image.ImageCompression;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 
 public record FileAttachmentMetadata(FileManifest manifest, String caption, String replyToMessageId, boolean forwarded,
         Presentation presentation) {
@@ -41,8 +41,8 @@ public record FileAttachmentMetadata(FileManifest manifest, String caption, Stri
             throw new IllegalArgumentException("Invalid photo attachment");
         caption = caption == null ? "" : caption;
         validateCaption(caption);
-        if (replyToMessageId != null && (!CanonicalUuid.matchesParsed(replyToMessageId)
-                || manifest.transferId().equals(replyToMessageId)))
+        if (replyToMessageId != null
+                && (!CanonicalUuid.matchesParsed(replyToMessageId) || manifest.transferId().equals(replyToMessageId)))
             throw new IllegalArgumentException("Invalid attachment reply");
     }
 
@@ -78,9 +78,8 @@ public record FileAttachmentMetadata(FileManifest manifest, String caption, Stri
         int flags = Byte.toUnsignedInt(buffer.get());
         int reply = flags & ~PHOTO_FLAG;
         Presentation presentation = (flags & PHOTO_FLAG) == 0 ? Presentation.DOCUMENT : Presentation.PHOTO;
-        if (manifestBytes == 0 || manifestBytes > FileManifest.MAX_MANIFEST_BYTES
-                || captionBytes > MAX_CAPTION_BYTES || reply > 2
-                || buffer.remaining() != manifestBytes + captionBytes + (reply == 1 ? 16 : 0))
+        if (manifestBytes == 0 || manifestBytes > FileManifest.MAX_MANIFEST_BYTES || captionBytes > MAX_CAPTION_BYTES
+                || reply > 2 || buffer.remaining() != manifestBytes + captionBytes + (reply == 1 ? 16 : 0))
             throw new IOException("Invalid attachment metadata geometry");
         byte[] file = new byte[manifestBytes];
         buffer.get(file);

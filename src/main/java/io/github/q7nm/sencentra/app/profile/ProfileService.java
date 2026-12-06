@@ -1,12 +1,5 @@
 package io.github.q7nm.sencentra.app.profile;
 
-import io.github.q7nm.sencentra.config.ProfileLimits;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -18,6 +11,13 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Objects;
+
+import io.github.q7nm.sencentra.config.ProfileLimits;
+import io.github.q7nm.sencentra.files.image.ImageCompression;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class ProfileService {
 
@@ -45,8 +45,7 @@ public final class ProfileService {
     }
 
     public synchronized ProfileDetails updateText(String description, String status,
-            ProfileDetails.Visibility visibility)
-            throws SQLException, IOException, GeneralSecurityException {
+            ProfileDetails.Visibility visibility) throws SQLException, IOException, GeneralSecurityException {
         return save(new ProfileDetails(description, status, current.avatar(), visibility, nextRevision()));
     }
 

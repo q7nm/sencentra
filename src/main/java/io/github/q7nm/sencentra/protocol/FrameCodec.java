@@ -1,22 +1,21 @@
 package io.github.q7nm.sencentra.protocol;
 
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.cfg.EnumFeature;
-import tools.jackson.databind.ObjectMapper;
-
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.StreamReadFeature;
-import tools.jackson.core.json.JsonFactory;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.core.StreamReadConstraints;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
-import io.github.q7nm.sencentra.protocol.payload.messaging.SessionMissingPayload;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-
 import java.io.IOException;
 import java.util.Objects;
 import java.util.function.IntPredicate;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
+import io.github.q7nm.sencentra.protocol.payload.messaging.SessionMissingPayload;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.EnumFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 public class FrameCodec {
 

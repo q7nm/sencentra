@@ -1,13 +1,16 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import org.jspecify.annotations.Nullable;
-import io.github.q7nm.sencentra.gui.AttachmentSize;
-import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.app.FileOperations;
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import java.lang.foreign.Arena;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import org.gnome.gdk.ModifierType;
 import org.gnome.glib.GLib;
 import org.gnome.graphene.Rect;
@@ -29,23 +32,22 @@ import org.gnome.gtk.ProgressBar;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
-import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.ScrollablePolicy;
+import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.SignalListItemFactory;
 import org.gnome.gtk.StringList;
 import org.gnome.gtk.StringObject;
 import org.gnome.gtk.Widget;
 import org.javagi.base.Out;
-import java.lang.foreign.Arena;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.Nullable;
+
+import io.github.q7nm.sencentra.app.FileOperations;
+import io.github.q7nm.sencentra.gui.AttachmentSize;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 
 final class ChatHistory {
 

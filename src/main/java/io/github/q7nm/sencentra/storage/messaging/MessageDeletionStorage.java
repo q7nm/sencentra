@@ -1,11 +1,11 @@
 package io.github.q7nm.sencentra.storage.messaging;
 
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 final class MessageDeletionStorage {
 
@@ -20,8 +20,8 @@ final class MessageDeletionStorage {
         try (var c = databaseManager.getConnection(); var transaction = c.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
-                try (var q = c.prepareStatement("SELECT 1 FROM file_offers WHERE " + pair +
-                        " AND delivered=0 AND state IN ('PENDING','ACCEPTED') LIMIT 1")) {
+                try (var q = c.prepareStatement("SELECT 1 FROM file_offers WHERE " + pair
+                        + " AND delivered=0 AND state IN ('PENDING','ACCEPTED') LIMIT 1")) {
                     MessageStorage.bindConversation(q, localId, peer);
                     try (var rows = q.executeQuery()) {
                         if (rows.next())
@@ -31,21 +31,21 @@ final class MessageDeletionStorage {
                 int visible;
                 try (var q = c.prepareStatement(
                         "UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL,"
-                                + "next_attempt_at=0,unread=0,read_receipt_pending=0 WHERE " + pair +
-                                " AND status<>'DELETED' AND (control=0 OR file_offer_record=1)")) {
+                                + "next_attempt_at=0,unread=0,read_receipt_pending=0 WHERE " + pair
+                                + " AND status<>'DELETED' AND (control=0 OR file_offer_record=1)")) {
                     MessageStorage.bindConversation(q, localId, peer);
                     visible = q.executeUpdate();
                 }
                 for (String table : List.of("file_spools", "file_offers")) {
-                    try (var q = c.prepareStatement("DELETE FROM " + table + " WHERE " + pair +
-                            " AND transfer_id IN (SELECT message_id FROM messages WHERE status='DELETED' AND file_offer_record=1)")) {
+                    try (var q = c.prepareStatement("DELETE FROM " + table + " WHERE " + pair
+                            + " AND transfer_id IN (SELECT message_id FROM messages WHERE status='DELETED' AND file_offer_record=1)")) {
                         MessageStorage.bindConversation(q, localId, peer);
                         q.executeUpdate();
                     }
                 }
                 try (var q = c.prepareStatement(
-                        "DELETE FROM message_edits WHERE message_id IN (SELECT message_id FROM messages WHERE "
-                                + pair + " AND status='DELETED')")) {
+                        "DELETE FROM message_edits WHERE message_id IN (SELECT message_id FROM messages WHERE " + pair
+                                + " AND status='DELETED')")) {
                     MessageStorage.bindConversation(q, localId, peer);
                     q.executeUpdate();
                 }
@@ -93,8 +93,7 @@ final class MessageDeletionStorage {
         }
     }
 
-    boolean deleteLocal(String localId, String peerId, String messageId, Message deletion)
-            throws SQLException {
+    boolean deleteLocal(String localId, String peerId, String messageId, Message deletion) throws SQLException {
         if (deletion != null && (!deletion.control() || !"QUEUED".equals(deletion.status())
                 || !localId.equals(deletion.sourceId()) || !peerId.equals(deletion.destinationId()))) {
             throw new IllegalArgumentException("Invalid queued deletion");
@@ -166,8 +165,7 @@ final class MessageDeletionStorage {
                     return false;
                 }
                 boolean known;
-                try (var query = connection.prepareStatement(
-                        """
+                try (var query = connection.prepareStatement("""
                                 SELECT source_id,destination_id,control,status,file_offer_record FROM messages WHERE message_id=?
                                 """)) {
                     query.setString(1, originalId);
@@ -183,8 +181,7 @@ final class MessageDeletionStorage {
                     }
                 }
                 if (known) {
-                    try (var erase = connection.prepareStatement(
-                            """
+                    try (var erase = connection.prepareStatement("""
                                     UPDATE messages SET status='DELETED', encrypted_payload=X'', local_payload=NULL,
                                         next_attempt_at=0, unread=0, read_receipt_pending=0
                                     WHERE message_id=? AND source_id=? AND destination_id=? AND (control=0 OR file_offer_record=1)
@@ -196,8 +193,7 @@ final class MessageDeletionStorage {
                     }
                     FileOfferStorage.eraseAttachment(connection, originalId);
                     MessageEditStorage.eraseRelatedEdits(connection, originalId);
-                } else if (!hasPendingDeletion(connection, originalId, deletion.sourceId(),
-                        deletion.destinationId())) {
+                } else if (!hasPendingDeletion(connection, originalId, deletion.sourceId(), deletion.destinationId())) {
                     try (var insert = connection.prepareStatement("""
                             INSERT INTO pending_message_deletions(message_id,source_id,destination_id)
                             SELECT ?,?,? WHERE

@@ -1,8 +1,33 @@
 package io.github.q7nm.sencentra.packaging;
 
+import java.awt.GraphicsEnvironment;
+import java.awt.image.BufferedImage;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
+import org.bouncycastle.crypto.params.Argon2Parameters;
+import org.gnome.adw.Adw;
+import org.gnome.adw.AlertDialog;
+import org.gnome.adw.Application;
+import org.gnome.adw.ApplicationWindow;
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.ToolbarView;
+import org.gnome.gio.ApplicationFlags;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.FileDialog;
+import org.gnome.gtk.Gtk;
+
 import io.github.q7nm.sencentra.gui.GtkApplication;
 import io.github.q7nm.sencentra.gui.MacWindowActivation;
-
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -14,30 +39,6 @@ import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
-import java.awt.GraphicsEnvironment;
-import java.awt.image.BufferedImage;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.sql.DriverManager;
-import java.util.Locale;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.Arrays;
-import org.gnome.adw.Adw;
-import org.gnome.adw.AlertDialog;
-import org.gnome.adw.Application;
-import org.gnome.adw.ApplicationWindow;
-import org.gnome.adw.HeaderBar;
-import org.gnome.adw.ToolbarView;
-import org.gnome.gtk.Button;
-import org.gnome.gtk.FileDialog;
-import org.gnome.gtk.Gtk;
-import org.gnome.gio.ApplicationFlags;
-import org.gnome.glib.GLib;
-import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
-import org.bouncycastle.crypto.params.Argon2Parameters;
 
 public final class PackageCheck {
 

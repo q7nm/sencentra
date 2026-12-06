@@ -1,13 +1,14 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
 
 final class ProfileIdentityView {
 

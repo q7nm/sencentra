@@ -1,6 +1,15 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import java.nio.file.Files;
+import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.offline.FileShardHeader;
 import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
@@ -12,20 +21,11 @@ import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.network.transport.netty.NettyTestLinks;
 import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-
-import java.nio.file.Files;
-import java.security.GeneralSecurityException;
-import java.security.KeyPairGenerator;
-import java.security.MessageDigest;
-import java.util.Comparator;
-import java.util.HexFormat;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 public final class FileShardReceiptCheck {
 

@@ -1,5 +1,10 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.check;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.function.Consumer;
+
 import org.gnome.adw.AlertDialog;
 import org.gnome.adw.ResponseAppearance;
 import org.gnome.gtk.Box;
@@ -10,11 +15,6 @@ import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.Window;
 
-import java.util.function.Consumer;
-
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.check;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
-
 final class DeleteDialog {
 
     private DeleteDialog() {
@@ -22,9 +22,9 @@ final class DeleteDialog {
 
     static void show(Window parent, boolean outgoing, boolean activeTransfer, Consumer<Boolean> accepted,
             Runnable cancelled) {
-        var dialog = new AlertDialog("Delete message?", activeTransfer
-                ? "Deleting an active attachment also cancels its transfer."
-                : "This message will be removed from your device.");
+        var dialog = new AlertDialog("Delete message?",
+                activeTransfer ? "Deleting an active attachment also cancels its transfer."
+                        : "This message will be removed from your device.");
         dialog.addResponse("cancel", "Cancel");
         dialog.addResponse("delete", "Delete");
         dialog.setResponseAppearance("delete", ResponseAppearance.DESTRUCTIVE);

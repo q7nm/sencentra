@@ -1,9 +1,9 @@
 package io.github.q7nm.sencentra.protocol.payload.peer;
 
-import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService.PublicBundle;
-
 import java.util.List;
 import java.util.Objects;
+
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService.PublicBundle;
 
 public record PeerListPayload(List<PeerAnnouncePayload> peers, List<PublicBundle> offlineKeys) {
 
@@ -18,8 +18,7 @@ public record PeerListPayload(List<PeerAnnouncePayload> peers, List<PublicBundle
             throw new IllegalArgumentException("Missing peer list");
         if (offlineKeys == null)
             throw new IllegalArgumentException("Missing offline key list");
-        if (peers.size() > MAX_PEERS || offlineKeys.size() > MAX_PEERS
-                || (peers.isEmpty() && offlineKeys.isEmpty())) {
+        if (peers.size() > MAX_PEERS || offlineKeys.size() > MAX_PEERS || (peers.isEmpty() && offlineKeys.isEmpty())) {
             throw new IllegalArgumentException("Invalid peer list size");
         }
 

@@ -1,15 +1,16 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.HashSet;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 
 final class AppEventBus implements AutoCloseable {
 
@@ -41,8 +42,7 @@ final class AppEventBus implements AutoCloseable {
         if (closed || subscriptions.isEmpty())
             return;
 
-        boolean refresh = !(event instanceof AppEvent.MessageReceived)
-                && !(event instanceof AppEvent.MessageDelivered)
+        boolean refresh = !(event instanceof AppEvent.MessageReceived) && !(event instanceof AppEvent.MessageDelivered)
                 && !(event instanceof AppEvent.NotificationRequested);
         Class<? extends AppEvent> type = event.getClass();
         if (refresh && !pendingRefreshes.add(type))
@@ -75,8 +75,7 @@ final class AppEventBus implements AutoCloseable {
                 try {
                     subscription.listener.accept(event);
                 } catch (RuntimeException exception) {
-                    System.err.println("[sencentra] Application event listener failed: "
-                            + exception.getMessage());
+                    System.err.println("[sencentra] Application event listener failed: " + exception.getMessage());
                 }
             }
         });

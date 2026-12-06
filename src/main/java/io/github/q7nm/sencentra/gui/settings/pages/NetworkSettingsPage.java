@@ -1,17 +1,22 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.quantity;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.config.NetworkPreferences;
-import java.util.function.Consumer;
-import java.util.concurrent.atomic.AtomicReference;
-import org.gnome.gtk.*;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsMetrics;
-
-import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.*;
 
 public final class NetworkSettingsPage {
 
@@ -35,8 +40,8 @@ public final class NetworkSettingsPage {
                 runtime.isLanDiscoveryRunning());
     }
 
-    private record NetworkView(NetworkPreferences preferences, boolean lan, boolean lanRunning,
-            int port, String bind, String host, int connected, int known, int routes) {
+    private record NetworkView(NetworkPreferences preferences, boolean lan, boolean lanRunning, int port, String bind,
+            String host, int connected, int known, int routes) {
     }
 
     public void show() {
@@ -106,8 +111,7 @@ public final class NetworkSettingsPage {
                         panel.run(() -> {
                             runtime.setLanDiscoveryEnabled(enabled);
                             return null;
-                        },
-                                ignored -> form.saved("LAN discovery settings saved."));
+                        }, ignored -> form.saved("LAN discovery settings saved."));
                     });
                     form.section("Next startup");
                     form.info("These settings take effect after restart. Explicit launch arguments override them.");
@@ -139,12 +143,11 @@ public final class NetworkSettingsPage {
                         panel.run(() -> {
                             runtime.setNetworkPreferences(next);
                             return null;
-                        },
-                                ignored -> {
-                                    renderFields.accept(next);
-                                    form.saved("Startup settings saved.");
-                                    panel.status.setText("Restart Sencentra to apply.");
-                                });
+                        }, ignored -> {
+                            renderFields.accept(next);
+                            form.saved("Startup settings saved.");
+                            panel.status.setText("Restart Sencentra to apply.");
+                        });
                     });
                 });
     }

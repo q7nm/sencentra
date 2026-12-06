@@ -1,6 +1,15 @@
 package io.github.q7nm.sencentra.files.image;
 
-import io.github.q7nm.sencentra.config.ProfileLimits;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+
 import org.apache.batik.bridge.ExternalResourceSecurity;
 import org.apache.batik.bridge.NoLoadExternalResourceSecurity;
 import org.apache.batik.bridge.NoLoadScriptSecurity;
@@ -17,22 +26,15 @@ import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 import org.xml.sax.helpers.DefaultHandler;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.util.Locale;
-import java.util.Set;
-import java.util.regex.Pattern;
+import io.github.q7nm.sencentra.config.ProfileLimits;
 
 final class SvgAvatarRenderer {
 
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final String SVG = "http://www.w3.org/2000/svg";
-    private static final Set<String> ELEMENTS = Set.of("svg", "g", "defs", "title", "desc", "metadata",
-            "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "linearGradient",
-            "radialGradient", "stop", "clipPath", "text", "tspan", "style");
+    private static final Set<String> ELEMENTS = Set.of("svg", "g", "defs", "title", "desc", "metadata", "path", "rect",
+            "circle", "ellipse", "line", "polyline", "polygon", "linearGradient", "radialGradient", "stop", "clipPath",
+            "text", "tspan", "style");
     private static final Pattern LOCAL_URL = Pattern.compile("url\\(\\s*['\"]?#[A-Za-z0-9_.:-]+['\"]?\\s*\\)",
             Pattern.CASE_INSENSITIVE);
 
@@ -53,6 +55,7 @@ final class SvgAvatarRenderer {
             factory.setExpandEntityReferences(false);
             var builder = factory.newDocumentBuilder();
             builder.setErrorHandler(new DefaultHandler() {
+
                 @Override
                 public void error(SAXParseException error) throws SAXException {
                     throw error;
@@ -147,6 +150,7 @@ final class SvgAvatarRenderer {
         @Override
         protected UserAgent createUserAgent() {
             return new SVGAbstractTranscoderUserAgent() {
+
                 @Override
                 public ExternalResourceSecurity getExternalResourceSecurity(ParsedURL resource, ParsedURL document) {
                     return new NoLoadExternalResourceSecurity();

@@ -2,14 +2,8 @@ package io.github.q7nm.sencentra.protocol.payload.peer;
 
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 
-public record PeerAnnouncePayload(
-        String nodeId,
-        byte[] publicKey,
-        String displayName,
-        String host,
-        int port,
-        long announcedAt,
-        byte[] signature) {
+public record PeerAnnouncePayload(String nodeId, byte[] publicKey, String displayName, String host, int port,
+        long announcedAt, byte[] signature) {
 
     public PeerAnnouncePayload {
         if (nodeId == null || !NodeIdentity.isCanonicalId(nodeId)) {

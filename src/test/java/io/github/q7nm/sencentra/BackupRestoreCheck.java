@@ -1,5 +1,11 @@
 package io.github.q7nm.sencentra;
 
+import java.io.IOException;
+import java.nio.file.*;
+import java.security.GeneralSecurityException;
+import java.sql.*;
+import java.util.*;
+
 import io.github.q7nm.sencentra.app.profile.ProfileDetails;
 import io.github.q7nm.sencentra.app.profile.ProfileService;
 import io.github.q7nm.sencentra.backup.*;
@@ -14,6 +20,7 @@ import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.routing.RoutingTable;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
@@ -24,13 +31,6 @@ import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import java.io.IOException;
-import java.nio.file.*;
-import java.sql.*;
-import java.security.GeneralSecurityException;
-import java.util.*;
 
 public final class BackupRestoreCheck {
 

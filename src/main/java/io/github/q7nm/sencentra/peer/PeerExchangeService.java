@@ -1,22 +1,20 @@
 package io.github.q7nm.sencentra.peer;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 
 import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
 import io.github.q7nm.sencentra.protocol.payload.peer.PeerListPayload;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService.PublicBundle;
 import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
-
-import java.security.GeneralSecurityException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
+import tools.jackson.databind.ObjectMapper;
 
 public class PeerExchangeService {
 
@@ -26,15 +24,9 @@ public class PeerExchangeService {
     private final OfflineKeyStorage offlineKeys;
     private final PublicBundle localOfflineKey;
 
-    public PeerExchangeService(
-            NodeIdentity localIdentity,
-            PeerAnnouncementService announcementService,
-            ObjectMapper objectMapper,
-            OfflineKeyStorage offlineKeys,
-            PublicBundle localOfflineKey) {
-        if (localIdentity == null
-                || announcementService == null
-                || objectMapper == null) {
+    public PeerExchangeService(NodeIdentity localIdentity, PeerAnnouncementService announcementService,
+            ObjectMapper objectMapper, OfflineKeyStorage offlineKeys, PublicBundle localOfflineKey) {
+        if (localIdentity == null || announcementService == null || objectMapper == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -45,26 +37,17 @@ public class PeerExchangeService {
         this.localOfflineKey = Objects.requireNonNull(localOfflineKey);
     }
 
-    public Packet createAnnouncementPacket(String destinationId)
-            throws GeneralSecurityException {
+    public Packet createAnnouncementPacket(String destinationId) throws GeneralSecurityException {
         PeerAnnouncePayload announcement = announcementService.createAnnouncement();
 
-        return new Packet(
-                PacketType.PEER_ANNOUNCE,
-                localIdentity.nodeId(),
-                destinationId,
-                null,
-                0,
-                List.of(),
-                0,
+        return new Packet(PacketType.PEER_ANNOUNCE, localIdentity.nodeId(), destinationId, null, 0, List.of(), 0,
                 objectMapper.valueToTree(announcement));
     }
 
     public PeerListSnapshot createPeerListSnapshot() throws Exception {
         List<PeerAnnouncePayload> announcements = announcementService.createKnownAnnouncements();
         List<PublicBundle> bundles = offlineKeys.list().stream()
-                .filter(bundle -> !bundle.nodeId().equals(localIdentity.nodeId()))
-                .toList();
+                .filter(bundle -> !bundle.nodeId().equals(localIdentity.nodeId())).toList();
         return new PeerListSnapshot(announcements, bundles);
     }
 
@@ -84,16 +67,14 @@ public class PeerExchangeService {
 
         public List<Packet> packetsFor(String destinationId) {
             List<Packet> packets = new ArrayList<>();
-            packets.add(createPeerListPacket(destinationId,
-                    new PeerListPayload(List.of(), List.of(localOfflineKey))));
+            packets.add(createPeerListPacket(destinationId, new PeerListPayload(List.of(), List.of(localOfflineKey))));
             for (int start = 0; start < announcements.size(); start += PeerListPayload.MAX_PEERS) {
                 int end = Math.min(start + PeerListPayload.MAX_PEERS, announcements.size());
                 PeerListPayload payload = new PeerListPayload(announcements.subList(start, end));
                 packets.add(createPeerListPacket(destinationId, payload));
             }
             List<PublicBundle> recipientBundles = bundles.stream()
-                    .filter(bundle -> !bundle.nodeId().equals(destinationId))
-                    .toList();
+                    .filter(bundle -> !bundle.nodeId().equals(destinationId)).toList();
             for (int start = 0; start < recipientBundles.size(); start += PeerListPayload.MAX_PEERS) {
                 int end = Math.min(start + PeerListPayload.MAX_PEERS, recipientBundles.size());
                 packets.add(createPeerListPacket(destinationId,
@@ -104,13 +85,11 @@ public class PeerExchangeService {
     }
 
     private Packet createPeerListPacket(String destinationId, PeerListPayload payload) {
-        return new Packet(PacketType.PEER_LIST, localIdentity.nodeId(), destinationId,
-                null, 0, List.of(), 0, objectMapper.valueToTree(payload));
+        return new Packet(PacketType.PEER_LIST, localIdentity.nodeId(), destinationId, null, 0, List.of(), 0,
+                objectMapper.valueToTree(payload));
     }
 
-    public boolean processAnnouncementPacket(
-            Packet packet,
-            String authenticatedPeerId) throws Exception {
+    public boolean processAnnouncementPacket(Packet packet, String authenticatedPeerId) throws Exception {
 
         if (packet == null || packet.type() != PacketType.PEER_ANNOUNCE) {
             throw new IllegalArgumentException("Invalid packet type");
@@ -122,9 +101,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Announcement payload is missing");
         }
 
-        PeerAnnouncePayload announcement = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                PeerAnnouncePayload.class);
+        PeerAnnouncePayload announcement = JsonDecoding.tree(objectMapper, packet.payload(), PeerAnnouncePayload.class);
 
         if (!authenticatedPeerId.equals(announcement.nodeId())) {
             throw new SecurityException("Announcement identity mismatch");
@@ -133,9 +110,7 @@ public class PeerExchangeService {
         return announcementService.processAnnouncement(announcement);
     }
 
-    public List<String> processPeerListPacket(
-            Packet packet,
-            String authenticatedPeerId) throws Exception {
+    public List<String> processPeerListPacket(Packet packet, String authenticatedPeerId) throws Exception {
 
         if (packet == null || packet.type() != PacketType.PEER_LIST) {
             throw new IllegalArgumentException("Invalid peer list packet");
@@ -147,9 +122,7 @@ public class PeerExchangeService {
             throw new IllegalArgumentException("Peer list payload is missing");
         }
 
-        PeerListPayload payload = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                PeerListPayload.class);
+        PeerListPayload payload = JsonDecoding.tree(objectMapper, packet.payload(), PeerListPayload.class);
 
         List<String> newlyKnownPeers = new ArrayList<>();
 
@@ -177,9 +150,7 @@ public class PeerExchangeService {
         return List.copyOf(newlyKnownPeers);
     }
 
-    private void validatePacketSender(
-            Packet packet,
-            String authenticatedPeerId) {
+    private void validatePacketSender(Packet packet, String authenticatedPeerId) {
 
         if (authenticatedPeerId == null || authenticatedPeerId.isBlank()) {
             throw new SecurityException("Peer is not authenticated");

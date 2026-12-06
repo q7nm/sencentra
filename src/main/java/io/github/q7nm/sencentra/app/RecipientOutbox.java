@@ -1,10 +1,8 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.messaging.model.Message;
 import java.sql.SQLException;
-import java.util.Optional;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -12,6 +10,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.messaging.model.Message;
 
 final class RecipientOutbox implements AutoCloseable {
 

@@ -1,7 +1,19 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
@@ -10,21 +22,13 @@ import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.messaging.model.FileAttachment;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.storage.directory.ContactStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.sql.SQLException;
-import java.util.*;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class FileTransferService implements AutoCloseable {
 
@@ -34,15 +38,15 @@ public final class FileTransferService implements AutoCloseable {
     private final ContactStorage contacts;
     private final MessagingService messaging;
     private final Runnable changed;
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
-            task -> ShutdownWait.newWorker(task, "sencentra-file-offers"));
+    private final ScheduledExecutorService worker = Executors
+            .newSingleThreadScheduledExecutor(task -> ShutdownWait.newWorker(task, "sencentra-file-offers"));
     private final AtomicBoolean started = new AtomicBoolean();
     private volatile boolean closed;
     private int scanOffset;
     private long nextCleanup;
 
-    public FileTransferService(String localId, FileSpool spool, MessageStorage messages,
-            ContactStorage contacts, MessagingService messaging, Runnable changed) {
+    public FileTransferService(String localId, FileSpool spool, MessageStorage messages, ContactStorage contacts,
+            MessagingService messaging, Runnable changed) {
         this.localId = Objects.requireNonNull(localId);
         this.spool = Objects.requireNonNull(spool);
         this.messages = Objects.requireNonNull(messages);
@@ -96,13 +100,13 @@ public final class FileTransferService implements AutoCloseable {
         return publish(spool.prepareOutgoing(source, peerId, mediaType, progress), caption, replyToMessageId, progress);
     }
 
-    public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode,
-            String caption, String replyToMessageId) throws Exception {
+    public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode, String caption,
+            String replyToMessageId) throws Exception {
         return offerImage(peerId, source, mode, caption, replyToMessageId, FileWorkProgress.NONE);
     }
 
-    public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode,
-            String caption, String replyToMessageId, FileWorkProgress progress) throws Exception {
+    public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode, String caption,
+            String replyToMessageId, FileWorkProgress progress) throws Exception {
         validateRecipient(peerId);
         Objects.requireNonNull(mode);
         Objects.requireNonNull(progress);
@@ -111,8 +115,7 @@ public final class FileTransferService implements AutoCloseable {
         FileWorkProgress.report(progress, FileWorkProgress.Phase.COMPRESSING, 0, -1);
         try (var image = ImageCompression.compress(source)) {
             return publish(spool.prepareOutgoing(image.bytes(), image.fileName(), peerId, image.mediaType(), progress),
-                    caption, replyToMessageId, progress, false,
-                    FileAttachmentMetadata.Presentation.PHOTO);
+                    caption, replyToMessageId, progress, false, FileAttachmentMetadata.Presentation.PHOTO);
         }
     }
 
@@ -130,8 +133,7 @@ public final class FileTransferService implements AutoCloseable {
                 return publish(spool.prepareOutgoing(png, "clipboard.png", peerId, "image/png", progress), caption,
                         replyToMessageId, progress);
             return publish(spool.prepareOutgoing(image.bytes(), image.fileName(), peerId, image.mediaType(), progress),
-                    caption, replyToMessageId, progress, false,
-                    FileAttachmentMetadata.Presentation.PHOTO);
+                    caption, replyToMessageId, progress, false, FileAttachmentMetadata.Presentation.PHOTO);
         }
     }
 
@@ -172,8 +174,8 @@ public final class FileTransferService implements AutoCloseable {
     }
 
     private FileManifest publish(FileManifest manifest, String caption, String replyToMessageId,
-            FileWorkProgress progress,
-            boolean forwarded, FileAttachmentMetadata.Presentation presentation) throws Exception {
+            FileWorkProgress progress, boolean forwarded, FileAttachmentMetadata.Presentation presentation)
+            throws Exception {
         byte[] key = null;
         try {
             FileWorkProgress.report(progress, FileWorkProgress.Phase.PUBLISHING, 0, -1);

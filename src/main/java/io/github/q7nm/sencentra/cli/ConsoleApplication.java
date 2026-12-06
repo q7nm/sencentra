@@ -1,27 +1,27 @@
 package io.github.q7nm.sencentra.cli;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.app.AppEvent;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
-import io.github.q7nm.sencentra.peer.PeerInfo;
-import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.routing.Route;
-
-import io.github.q7nm.sencentra.backup.BackupPolicy;
-import io.github.q7nm.sencentra.backup.BackupSelection;
-import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
-import java.nio.file.Path;
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.SQLException;
-import java.util.List;
-import java.util.Arrays;
-import java.util.Locale;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.app.AppEvent;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.backup.BackupPolicy;
+import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
+import io.github.q7nm.sencentra.backup.BackupSelection;
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
+import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
+import io.github.q7nm.sencentra.peer.DirectoryEntry;
+import io.github.q7nm.sencentra.peer.PeerInfo;
+import io.github.q7nm.sencentra.routing.Route;
 
 public final class ConsoleApplication implements AutoCloseable {
 
@@ -167,17 +167,15 @@ public final class ConsoleApplication implements AutoCloseable {
                 case "quit", "exit" -> {
                     return false;
                 }
-                default -> System.out.println(
-                        ConsoleColors.red("Unknown command.")
-                                + " Type " + ConsoleColors.yellow("help") + ".");
+                default -> System.out
+                        .println(ConsoleColors.red("Unknown command.") + " Type " + ConsoleColors.yellow("help") + ".");
             }
         } catch (Exception exception) {
             if (exception instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
 
-            System.out.println(ConsoleColors.red("Error: ")
-                    + rootMessage(exception));
+            System.out.println(ConsoleColors.red("Error: ") + rootMessage(exception));
         }
 
         return true;
@@ -251,8 +249,8 @@ public final class ConsoleApplication implements AutoCloseable {
         var old = service.policy();
         BackupPolicy next;
         if ("off".equalsIgnoreCase(tail)) {
-            next = new BackupPolicy(false, old.directory(), old.intervalHours(), old.retention(),
-                    old.selection(), old.recoveryEnabled());
+            next = new BackupPolicy(false, old.directory(), old.intervalHours(), old.retention(), old.selection(),
+                    old.recoveryEnabled());
         } else {
             String[] args = tail.split("\\s+", 3);
             if (args.length != 3)
@@ -284,8 +282,8 @@ public final class ConsoleApplication implements AutoCloseable {
         }
         var service = runtime.getBackupService();
         var old = service.policy();
-        service.configureAsync(new BackupPolicy(old.enabled(), old.directory(), old.intervalHours(),
-                old.retention(), selected, old.recoveryEnabled()), null).toCompletableFuture().get();
+        service.configureAsync(new BackupPolicy(old.enabled(), old.directory(), old.intervalHours(), old.retention(),
+                selected, old.recoveryEnabled()), null).toCompletableFuture().get();
         System.out.println("Backup categories configured.");
     }
 
@@ -323,8 +321,8 @@ public final class ConsoleApplication implements AutoCloseable {
         var peers = runtime.getLanPeers();
         for (var peer : peers) {
             String state = runtime.isConnected(peer.nodeId()) ? "CONNECTED" : "ANNOUNCED";
-            System.out.println(state + "  " + peer.nodeId() + "  "
-                    + NetworkAddresses.endpoint(peer.host(), peer.port()));
+            System.out
+                    .println(state + "  " + peer.nodeId() + "  " + NetworkAddresses.endpoint(peer.host(), peer.port()));
         }
         if (peers.isEmpty())
             System.out.println(ConsoleColors.gray("No current LAN announcements."));
@@ -375,8 +373,8 @@ public final class ConsoleApplication implements AutoCloseable {
                     return;
                 }
             }
-            p = files.setLocalStorage(quota ? value * 1048576 : -1, quota ? -1 : value * 86400000)
-                    .completion().toCompletableFuture().get();
+            p = files.setLocalStorage(quota ? value * 1048576 : -1, quota ? -1 : value * 86400000).completion()
+                    .toCompletableFuture().get();
         }
         System.out.println("Local storage: quota=" + p.quotaBytes() / 1048576 + " MiB retention="
                 + p.retentionMillis() / 86400000 + " days (0 = off)");
@@ -428,11 +426,10 @@ public final class ConsoleApplication implements AutoCloseable {
             runtime.setRelayStorageLimits(total * 1024 * 1024, files * 1024 * 1024);
         }
         var capacity = runtime.getRelayStorageCapacity();
-        System.out.printf(Locale.ROOT,
-                "Relay storage: quota=%d MiB, file quota=%d MiB, allocated=%d bytes%n",
+        System.out.printf(Locale.ROOT, "Relay storage: quota=%d MiB, file quota=%d MiB, allocated=%d bytes%n",
                 capacity.quota() / 1048576, capacity.fileQuota() / 1048576, capacity.allocated());
-        System.out.printf(Locale.ROOT, "Available=%d bytes, files=%d bytes, slots=%d%n",
-                capacity.available(), capacity.fileAvailable(), capacity.availableSlots());
+        System.out.printf(Locale.ROOT, "Available=%d bytes, files=%d bytes, slots=%d%n", capacity.available(),
+                capacity.fileAvailable(), capacity.availableSlots());
         System.out.println(
                 "Offline text and accepted file placement, retrieval and signed delivery receipts are enabled.");
     }
@@ -465,9 +462,8 @@ public final class ConsoleApplication implements AutoCloseable {
                     yield new io.github.q7nm.sencentra.routing.RelayPolicy.TextPolicy(old.enabled(),
                             parts[1].equals("contacts"), old.bytesPerSecond());
                 }
-                case "traffic-limit" ->
-                    new io.github.q7nm.sencentra.routing.RelayPolicy.TextPolicy(old.enabled(), old.contactsOnly(),
-                            Math.multiplyExact(Long.parseLong(parts[1]), 1024L));
+                case "traffic-limit" -> new io.github.q7nm.sencentra.routing.RelayPolicy.TextPolicy(old.enabled(),
+                        old.contactsOnly(), Math.multiplyExact(Long.parseLong(parts[1]), 1024L));
                 default -> throw new IllegalArgumentException("Unknown relay setting");
             };
             runtime.setTextRelayPolicy(next);
@@ -503,8 +499,8 @@ public final class ConsoleApplication implements AutoCloseable {
                 runtime.setRelaySendBytesPerSecond(bytes);
         }
         long rate = forwarding ? runtime.getFileRelayBytesPerSecond() : runtime.getRelaySendBytesPerSecond();
-        System.out.println((forwarding ? "File relay per-peer rate: " : "Relayed file send rate: ")
-                + rate / 1024 + " KiB/s");
+        System.out.println(
+                (forwarding ? "File relay per-peer rate: " : "Relayed file send rate: ") + rate / 1024 + " KiB/s");
     }
 
     private void manageRelayLimit(String[] parts) throws Exception {
@@ -518,8 +514,8 @@ public final class ConsoleApplication implements AutoCloseable {
             }
             runtime.setMaxRelayFileBytes(mib * 1024 * 1024);
         }
-        System.out.println("Configured maximum relay file size: "
-                + runtime.getMaxRelayFileBytes() / (1024 * 1024) + " MiB");
+        System.out.println(
+                "Configured maximum relay file size: " + runtime.getMaxRelayFileBytes() / (1024 * 1024) + " MiB");
         System.out.println("This limit applies to files forwarded through this node, not direct transfers.");
     }
 
@@ -531,8 +527,7 @@ public final class ConsoleApplication implements AutoCloseable {
         int port = parts.length == 3 ? Integer.parseInt(parts[2]) : NetworkLimits.DEFAULT_PORT;
         runtime.connect(parts[1], port);
 
-        System.out.println(ConsoleColors.green("Connection started.")
-                + " Waiting for peer authentication.");
+        System.out.println(ConsoleColors.green("Connection started.") + " Waiting for peer authentication.");
     }
 
     private void disconnect(String[] parts) throws Exception {
@@ -549,12 +544,10 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println(ConsoleColors.bold("Automatic reconnect neighbors"));
 
         for (var neighbor : neighbors) {
-            String status = runtime.isConnected(neighbor.nodeId())
-                    ? ConsoleColors.green("CONNECTED")
+            String status = runtime.isConnected(neighbor.nodeId()) ? ConsoleColors.green("CONNECTED")
                     : ConsoleColors.gray("WAITING");
             System.out.println(status + "  " + ConsoleColors.cyan(neighbor.nodeId()));
-            System.out.println("           " + ConsoleColors.gray(
-                    neighbor.host() + ":" + neighbor.port()));
+            System.out.println("           " + ConsoleColors.gray(neighbor.host() + ":" + neighbor.port()));
         }
 
         if (neighbors.isEmpty()) {
@@ -572,16 +565,13 @@ public final class ConsoleApplication implements AutoCloseable {
             throw new IllegalArgumentException("Invalid file size in MiB");
         }
         var excluded = java.util.Arrays.asList(options).subList(1, options.length);
-        var routes = runtime.findFileRoutes(parts[1], mib * 1024 * 1024, excluded)
-                .get(35, TimeUnit.SECONDS);
+        var routes = runtime.findFileRoutes(parts[1], mib * 1024 * 1024, excluded).get(35, TimeUnit.SECONDS);
 
         System.out.println(ConsoleColors.bold("Permitted file routes (" + mib + " MiB)"));
         for (int i = 0; i < routes.size(); i++) {
             Route route = routes.get(i);
-            System.out.printf(Locale.ROOT, "%s hops=%d cost=%.1f %s%n",
-                    i == 0 ? "[PRIMARY]" : "[BACKUP " + i + "]",
-                    route.hopCount(), runtime.getRouteScore(route),
-                    String.join(" -> ", route.path()));
+            System.out.printf(Locale.ROOT, "%s hops=%d cost=%.1f %s%n", i == 0 ? "[PRIMARY]" : "[BACKUP " + i + "]",
+                    route.hopCount(), runtime.getRouteScore(route), String.join(" -> ", route.path()));
         }
         System.out.println("Policy checked; no file was transferred.");
     }
@@ -592,8 +582,7 @@ public final class ConsoleApplication implements AutoCloseable {
         }
 
         String requestId = runtime.discoverRoute(parts[1]);
-        System.out.println(ConsoleColors.green("Route discovery started.")
-                + " Request ID: " + requestId);
+        System.out.println(ConsoleColors.green("Route discovery started.") + " Request ID: " + requestId);
     }
 
     private void probe(String[] parts) throws Exception {
@@ -604,9 +593,8 @@ public final class ConsoleApplication implements AutoCloseable {
         int rank = parts.length == 3 ? Integer.parseInt(parts[2]) : 1;
         boolean reachable = runtime.probeRoute(parts[1], rank).get(6, TimeUnit.SECONDS);
 
-        System.out.println(reachable
-                ? ConsoleColors.green("Route is reachable.")
-                : ConsoleColors.red("Route is not reachable."));
+        System.out.println(
+                reachable ? ConsoleColors.green("Route is reachable.") : ConsoleColors.red("Route is not reachable."));
     }
 
     private void establishSession(String[] parts) throws Exception {
@@ -614,8 +602,8 @@ public final class ConsoleApplication implements AutoCloseable {
             throw new IllegalArgumentException("Usage: session <nodeId>");
         }
 
-        System.out.println(ConsoleColors.blue(
-                "Trying a direct connection, selecting the best route and establishing a secure session..."));
+        System.out.println(ConsoleColors
+                .blue("Trying a direct connection, selecting the best route and establishing a secure session..."));
         runtime.getContactService().resolveContact(parts[1]).get(30, TimeUnit.SECONDS);
         System.out.println(ConsoleColors.green("Route ready. Secure session established."));
     }
@@ -645,12 +633,10 @@ public final class ConsoleApplication implements AutoCloseable {
             throw new IllegalArgumentException("Usage: send <nodeId> <message>");
         }
 
-        String messageId = runtime.getChatService()
-                .sendMessage(parts[1], parts[2])
-                .get(30, TimeUnit.SECONDS);
+        String messageId = runtime.getChatService().sendMessage(parts[1], parts[2]).get(30, TimeUnit.SECONDS);
 
-        System.out.println(ConsoleColors.green("Message saved to outbox.")
-                + " Waiting for delivery. ID: " + ConsoleColors.gray(messageId));
+        System.out.println(ConsoleColors.green("Message saved to outbox.") + " Waiting for delivery. ID: "
+                + ConsoleColors.gray(messageId));
     }
 
     private void replyMessage(String[] parts) throws Exception {
@@ -661,11 +647,8 @@ public final class ConsoleApplication implements AutoCloseable {
         if (reply.length != 2 || reply[1].isBlank()) {
             throw new IllegalArgumentException("Usage: reply <nodeId> <messageId> <text>");
         }
-        String messageId = runtime.getChatService()
-                .sendMessage(parts[1], reply[1], reply[0])
-                .get(30, TimeUnit.SECONDS);
-        System.out.println(ConsoleColors.green("Reply saved to outbox.")
-                + " ID: " + ConsoleColors.gray(messageId));
+        String messageId = runtime.getChatService().sendMessage(parts[1], reply[1], reply[0]).get(30, TimeUnit.SECONDS);
+        System.out.println(ConsoleColors.green("Reply saved to outbox.") + " ID: " + ConsoleColors.gray(messageId));
     }
 
     private void editMessage(String[] parts) throws Exception {
@@ -675,8 +658,7 @@ public final class ConsoleApplication implements AutoCloseable {
         if (edit.length != 2 || edit[1].isBlank()) {
             throw new IllegalArgumentException("Usage: edit <nodeId> <messageId> <text>");
         }
-        long revision = runtime.getChatService().editMessage(parts[1], edit[0], edit[1])
-                .get(30, TimeUnit.SECONDS);
+        long revision = runtime.getChatService().editMessage(parts[1], edit[0], edit[1]).get(30, TimeUnit.SECONDS);
         System.out.println(ConsoleColors.green("Edit queued.") + " Revision: " + revision);
     }
 
@@ -690,8 +672,7 @@ public final class ConsoleApplication implements AutoCloseable {
             throw new IllegalArgumentException("Usage: delete <nodeId> <messageId> [local|both]");
         }
         boolean both = deletion.length == 2 && "both".equals(deletion[1]);
-        boolean changed = runtime.getChatService().deleteMessage(parts[1], deletion[0], both)
-                .get(30, TimeUnit.SECONDS);
+        boolean changed = runtime.getChatService().deleteMessage(parts[1], deletion[0], both).get(30, TimeUnit.SECONDS);
         if (!changed)
             throw new IllegalArgumentException("Message not found or deletion is not permitted");
         System.out.println(ConsoleColors.green(both ? "Deleted locally; remote deletion queued." : "Deleted locally."));
@@ -702,10 +683,10 @@ public final class ConsoleApplication implements AutoCloseable {
             throw new IllegalArgumentException("Usage: file-progress <transferId>");
         var progress = runtime.getFileOperations().attachmentAsync(parts[1]).toCompletableFuture().get()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown attachment"));
-        System.out.println("File progress: " + progress.confirmedBytes() + "/" + progress.size()
-                + " bytes; " + progress.phase()
-                + "; localPaused=" + progress.localPaused() + "; remotePaused=" + progress.remotePaused()
-                + "; localCopy=" + progress.localCopyAvailable() + "; exported=" + progress.exported());
+        System.out.println(
+                "File progress: " + progress.confirmedBytes() + "/" + progress.size() + " bytes; " + progress.phase()
+                        + "; localPaused=" + progress.localPaused() + "; remotePaused=" + progress.remotePaused()
+                        + "; localCopy=" + progress.localCopyAvailable() + "; exported=" + progress.exported());
     }
 
     private void saveFile(String[] parts) throws Exception {
@@ -727,8 +708,8 @@ public final class ConsoleApplication implements AutoCloseable {
     private void offerFile(String[] parts) throws Exception {
         if (parts.length != 3)
             throw new IllegalArgumentException("Usage: file-offer <nodeId> <path>");
-        var id = runtime.getFileOperations().offer(parts[1], java.nio.file.Path.of(parts[2]), "", null)
-                .completion().toCompletableFuture().get();
+        var id = runtime.getFileOperations().offer(parts[1], java.nio.file.Path.of(parts[2]), "", null).completion()
+                .toCompletableFuture().get();
         System.out.println("File offer queued: " + id);
     }
 
@@ -765,9 +746,9 @@ public final class ConsoleApplication implements AutoCloseable {
             throw new IllegalArgumentException("Usage: file-offers [offset]");
         for (var offer : runtime.getFileTransfers().list(50, offset)) {
             var file = offer.manifest();
-            System.out.println(file.transferId() + " " + (offer.outgoing() ? "OUT" : "IN")
-                    + " " + offer.state() + (offer.paused() && offer.state().name().equals("ACCEPTED") ? "/PAUSED" : "")
-                    + " " + file.size() + " bytes " + file.fileName());
+            System.out.println(file.transferId() + " " + (offer.outgoing() ? "OUT" : "IN") + " " + offer.state()
+                    + (offer.paused() && offer.state().name().equals("ACCEPTED") ? "/PAUSED" : "") + " " + file.size()
+                    + " bytes " + file.fileName());
         }
     }
 
@@ -789,8 +770,7 @@ public final class ConsoleApplication implements AutoCloseable {
             case CANCEL -> runtime.getFileOperations().cancel(parts[1]);
             default -> throw new IllegalArgumentException("Invalid lifecycle command");
         };
-        System.out.println(operation.completion().toCompletableFuture().get()
-                ? "File lifecycle control queued."
+        System.out.println(operation.completion().toCompletableFuture().get() ? "File lifecycle control queued."
                 : "File lifecycle unchanged.");
     }
 
@@ -798,16 +778,14 @@ public final class ConsoleApplication implements AutoCloseable {
         if (parts.length != 3 || !("on".equals(parts[2]) || "off".equals(parts[2]))) {
             throw new IllegalArgumentException("Usage: typing <nodeId> <on|off>");
         }
-        boolean sent = runtime.getChatService().setTyping(parts[1], "on".equals(parts[2]))
-                .get(5, TimeUnit.SECONDS);
+        boolean sent = runtime.getChatService().setTyping(parts[1], "on".equals(parts[2])).get(5, TimeUnit.SECONDS);
         System.out.println("Typing signal sent: " + sent);
     }
 
     private void typingStatus(String[] parts) {
         if (parts.length != 2)
             throw new IllegalArgumentException("Usage: typing-status <nodeId>");
-        System.out.println("Typing: " + parts[1] + " "
-                + runtime.getChatService().getTypingPeers().contains(parts[1]));
+        System.out.println("Typing: " + parts[1] + " " + runtime.getChatService().getTypingPeers().contains(parts[1]));
     }
 
     private static String safeProfileText(String value) {
@@ -916,8 +894,8 @@ public final class ConsoleApplication implements AutoCloseable {
             runtime.configurePrivacy(next);
         }
         p = runtime.getPrivacyPreferences();
-        System.out.println("Privacy: incoming=" + (p.contactsOnly() ? "contacts" : "all")
-                + " read=" + (p.readReceipts() ? "on" : "off") + " typing=" + (p.typing() ? "on" : "off"));
+        System.out.println("Privacy: incoming=" + (p.contactsOnly() ? "contacts" : "all") + " read="
+                + (p.readReceipts() ? "on" : "off") + " typing=" + (p.typing() ? "on" : "off"));
     }
 
     private void blockPeer(String[] parts, boolean blocked) throws Exception {
@@ -1057,19 +1035,18 @@ public final class ConsoleApplication implements AutoCloseable {
             String direction = message.outgoing() ? "YOU" : "PEER";
             String timestamp = Instant.ofEpochMilli(message.createdAt()).toString();
 
-            System.out.println(ConsoleColors.gray(timestamp)
-                    + " " + ConsoleColors.cyan(direction)
-                    + " " + historyText(message)
-                    + (message.edited() ? " " + ConsoleColors.gray("(edited v" + message.revision() + ")") : "")
-                    + " " + ConsoleColors.gray("[" + message.status() + "]"));
+            System.out.println(
+                    ConsoleColors.gray(timestamp) + " " + ConsoleColors.cyan(direction) + " " + historyText(message)
+                            + (message.edited() ? " " + ConsoleColors.gray("(edited v" + message.revision() + ")") : "")
+                            + " " + ConsoleColors.gray("[" + message.status() + "]"));
             System.out.println(ConsoleColors.gray("  ID: " + message.messageId()
-                    + (message.replyToMessageId() == null ? ""
-                            : " | Reply to: " + message.replyToMessageId())));
+                    + (message.replyToMessageId() == null ? "" : " | Reply to: " + message.replyToMessageId())));
         }
 
-        runtime.getChatService().markRead(parts[1], messages.stream()
-                .filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).unread())
-                .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).messageId()).toList());
+        runtime.getChatService()
+                .markRead(parts[1], messages.stream()
+                        .filter(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).unread())
+                        .map(nonnullValue -> java.util.Objects.requireNonNull(nonnullValue).messageId()).toList());
     }
 
     private String historyText(ConversationMessage message) {
@@ -1133,20 +1110,17 @@ public final class ConsoleApplication implements AutoCloseable {
             var last = chat.lastMessage();
             String preview = historyText(last).replaceAll("\\p{Cntrl}", " ").strip();
             if (preview.length() > 80) {
-                int end = preview.offsetByCodePoints(0,
-                        Math.min(80, preview.codePointCount(0, preview.length())));
+                int end = preview.offsetByCodePoints(0, Math.min(80, preview.codePointCount(0, preview.length())));
                 preview = preview.substring(0, end) + "...";
             }
 
             System.out.println((chat.pinned() ? "[PIN] " : "") + ConsoleColors.bold(chat.label())
-                    + (chat.unreadCount() > 0
-                            ? "  " + ConsoleColors.cyan("[" + chat.unreadCount() + " unread]")
-                            : ""));
+                    + (chat.unreadCount() > 0 ? "  " + ConsoleColors.cyan("[" + chat.unreadCount() + " unread]") : ""));
             if (!chat.label().equals(chat.peerId())) {
                 System.out.println("  " + ConsoleColors.gray(chat.peerId()));
             }
-            System.out.println("  " + (last.outgoing() ? "YOU: " : "")
-                    + preview + " " + ConsoleColors.gray("[" + last.status() + "]"));
+            System.out.println("  " + (last.outgoing() ? "YOU: " : "") + preview + " "
+                    + ConsoleColors.gray("[" + last.status() + "]"));
             System.out.println("  " + ConsoleColors.gray(Instant.ofEpochMilli(last.createdAt()).toString()));
         }
         if (chats.isEmpty()) {
@@ -1183,8 +1157,7 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println(ConsoleColors.bold("Known peers"));
 
         for (PeerInfo peer : peers) {
-            String status = runtime.isConnected(peer.nodeId())
-                    ? ConsoleColors.green("ONLINE")
+            String status = runtime.isConnected(peer.nodeId()) ? ConsoleColors.green("ONLINE")
                     : ConsoleColors.gray("OFFLINE");
 
             String name = runtime.getPeerLabel(peer.nodeId());
@@ -1212,8 +1185,7 @@ public final class ConsoleApplication implements AutoCloseable {
     private void printDirectoryPage(boolean contacts, String query, int offset) throws Exception {
         if (!contacts)
             lastDiscoveredPage = List.of();
-        List<DirectoryEntry> entries = contacts
-                ? runtime.getContactService().getContacts(query, 100, offset)
+        List<DirectoryEntry> entries = contacts ? runtime.getContactService().getContacts(query, 100, offset)
                 : runtime.getContactService().searchDiscovered(query, 100, offset);
         if (!contacts)
             lastDiscoveredPage = List.copyOf(entries);
@@ -1250,8 +1222,7 @@ public final class ConsoleApplication implements AutoCloseable {
         if (parts.length < 2) {
             throw new IllegalArgumentException("Usage: add <nodeId> [nickname]");
         }
-        runtime.getContactService().addContact(parts[1],
-                parts.length == 3 ? parts[2] : null);
+        runtime.getContactService().addContact(parts[1], parts.length == 3 ? parts[2] : null);
         System.out.println(ConsoleColors.green("Contact saved."));
         try {
             runtime.getContactService().resolveContact(parts[1]).get(30, TimeUnit.SECONDS);
@@ -1260,8 +1231,7 @@ public final class ConsoleApplication implements AutoCloseable {
             Thread.currentThread().interrupt();
             throw exception;
         } catch (Exception exception) {
-            System.out.println(ConsoleColors.yellow("Contact saved, but resolution failed: ")
-                    + rootMessage(exception));
+            System.out.println(ConsoleColors.yellow("Contact saved, but resolution failed: ") + rootMessage(exception));
             System.out.println("Retry with session <nodeId> or set a manual address.");
         }
     }
@@ -1285,8 +1255,7 @@ public final class ConsoleApplication implements AutoCloseable {
             if (address.length != 2) {
                 throw new IllegalArgumentException("Host and port are required");
             }
-            runtime.getContactService().setManualAddress(parts[1],
-                    address[0], Integer.parseInt(address[1]));
+            runtime.getContactService().setManualAddress(parts[1], address[0], Integer.parseInt(address[1]));
         }
         System.out.println(ConsoleColors.green("Manual address updated."));
     }
@@ -1299,8 +1268,7 @@ public final class ConsoleApplication implements AutoCloseable {
         String nickname = parts[2].equals("-") ? null : parts[2];
         runtime.renamePeer(parts[1], nickname);
 
-        System.out.println(nickname == null
-                ? ConsoleColors.green("Contact name cleared.")
+        System.out.println(nickname == null ? ConsoleColors.green("Contact name cleared.")
                 : ConsoleColors.green("Contact renamed to ") + nickname);
     }
 
@@ -1308,8 +1276,7 @@ public final class ConsoleApplication implements AutoCloseable {
         if (parts.length == 1) {
             String profileName = runtime.getProfileName();
 
-            System.out.println(profileName == null
-                    ? ConsoleColors.gray("No public profile name is set.")
+            System.out.println(profileName == null ? ConsoleColors.gray("No public profile name is set.")
                     : "Public profile name: " + ConsoleColors.bold(profileName));
             return;
         }
@@ -1327,8 +1294,8 @@ public final class ConsoleApplication implements AutoCloseable {
         }
 
         runtime.setProfileName(profileName);
-        System.out.println(ConsoleColors.green("Public profile name updated.")
-                + " It will be shared with connected peers.");
+        System.out.println(
+                ConsoleColors.green("Public profile name updated.") + " It will be shared with connected peers.");
     }
 
     private void printStatistics() {
@@ -1341,14 +1308,14 @@ public final class ConsoleApplication implements AutoCloseable {
         System.out.println("Rejected frames: " + stats.rejectedFrames());
         System.out.println("Rate-limited control packets: " + stats.rejectedControlPackets());
         System.out.println("Invalid decoded packets: " + stats.invalidPackets());
-        System.out.println("Originated routed packets: " + stats.originatedPackets()
-                + ", " + stats.originatedBytes() + " bytes");
-        System.out.println("Relayed routed packets: " + stats.relayedPackets()
-                + ", " + stats.relayedBytes() + " bytes");
+        System.out.println(
+                "Originated routed packets: " + stats.originatedPackets() + ", " + stats.originatedBytes() + " bytes");
+        System.out
+                .println("Relayed routed packets: " + stats.relayedPackets() + ", " + stats.relayedBytes() + " bytes");
         System.out.println("Locally processed routed packets: " + stats.deliveredPackets());
         System.out.println("Failed forwarding attempts: " + stats.failedForwardings());
-        System.out.println("Route probes: " + stats.successfulProbes() + " successful, "
-                + stats.failedProbes() + " failed");
+        System.out.println(
+                "Route probes: " + stats.successfulProbes() + " successful, " + stats.failedProbes() + " failed");
     }
 
     private void printRoutes() {
@@ -1371,19 +1338,15 @@ public final class ConsoleApplication implements AutoCloseable {
                 rank++;
             }
             String quality = runtime.getRouteMetrics(route.path())
-                    .map(metrics -> String.format(Locale.ROOT,
-                            "  rtt=%s  probes=%d/%d",
+                    .map(metrics -> String.format(Locale.ROOT, "  rtt=%s  probes=%d/%d",
                             Double.isNaN(metrics.smoothedRttMillis()) ? "n/a"
                                     : String.format(Locale.ROOT, "%.1f ms", metrics.smoothedRttMillis()),
                             metrics.successes(), metrics.successes() + metrics.failures()))
                     .orElse("  rtt=n/a");
-            System.out.println(
-                    ConsoleColors.cyan(route.destinationId())
-                            + (rank == 1 ? "  [PRIMARY]" : "  [BACKUP " + (rank - 1) + "]")
-                            + "  hops=" + route.hopCount()
-                            + String.format(Locale.ROOT, "  cost=%.1f", runtime.getRouteScore(route))
-                            + quality
-                            + "  " + ConsoleColors.green(String.join(" -> ", route.path())));
+            System.out.println(ConsoleColors.cyan(route.destinationId())
+                    + (rank == 1 ? "  [PRIMARY]" : "  [BACKUP " + (rank - 1) + "]") + "  hops=" + route.hopCount()
+                    + String.format(Locale.ROOT, "  cost=%.1f", runtime.getRouteScore(route)) + quality + "  "
+                    + ConsoleColors.green(String.join(" -> ", route.path())));
         }
     }
 
@@ -1398,8 +1361,7 @@ public final class ConsoleApplication implements AutoCloseable {
             }
 
             System.out.println();
-            System.out.println(ConsoleColors.magenta("[NEW MESSAGE]")
-                    + " from " + ConsoleColors.bold(label));
+            System.out.println(ConsoleColors.magenta("[NEW MESSAGE]") + " from " + ConsoleColors.bold(label));
             System.out.println(ConsoleColors.gray(message.sourceId()));
             System.out.println(ConsoleColors.gray("ID: " + message.messageId()));
             if (message.replyToMessageId() != null) {
@@ -1413,8 +1375,7 @@ public final class ConsoleApplication implements AutoCloseable {
     private void printDeliveryConfirmation(String messageId) {
         synchronized (System.out) {
             System.out.println();
-            System.out.println(ConsoleColors.green("[DELIVERED]")
-                    + " Message " + ConsoleColors.gray(messageId));
+            System.out.println(ConsoleColors.green("[DELIVERED]") + " Message " + ConsoleColors.gray(messageId));
             printPrompt();
         }
     }
@@ -1530,9 +1491,7 @@ public final class ConsoleApplication implements AutoCloseable {
     }
 
     private void printCommand(String command, String description) {
-        System.out.printf("  %-36s %s%n",
-                ConsoleColors.yellow(command),
-                ConsoleColors.gray(description));
+        System.out.printf("  %-36s %s%n", ConsoleColors.yellow(command), ConsoleColors.gray(description));
     }
 
     private String rootMessage(Throwable error) {
@@ -1542,8 +1501,6 @@ public final class ConsoleApplication implements AutoCloseable {
             current = current.getCause();
         }
 
-        return current.getMessage() == null
-                ? current.getClass().getSimpleName()
-                : current.getMessage();
+        return current.getMessage() == null ? current.getClass().getSimpleName() : current.getMessage();
     }
 }

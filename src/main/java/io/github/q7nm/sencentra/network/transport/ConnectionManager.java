@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.network.transport;
 
-import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-
-import io.github.q7nm.sencentra.config.NetworkLimits;
-
 import java.net.InetAddress;
 import java.util.HashMap;
 import java.util.List;
@@ -12,6 +8,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 
 public class ConnectionManager implements AutoCloseable {
 
@@ -51,9 +50,7 @@ public class ConnectionManager implements AutoCloseable {
         }
 
         long sameAddress = connections.stream()
-                .filter(existing -> existing.remoteIpAddress()
-                        .equals(connection.remoteIpAddress()))
-                .count();
+                .filter(existing -> existing.remoteIpAddress().equals(connection.remoteIpAddress())).count();
 
         if (sameAddress >= NetworkLimits.MAX_CONNECTIONS_PER_IP) {
             throw new IllegalStateException("Connection limit for remote IP reached");
@@ -68,8 +65,7 @@ public class ConnectionManager implements AutoCloseable {
 
     private boolean admitIncoming(InetAddress address) {
         long now = System.nanoTime();
-        long idle = TimeUnit.MILLISECONDS.toNanos(
-                NetworkLimits.RATE_LIMIT_IDLE_MILLIS);
+        long idle = TimeUnit.MILLISECONDS.toNanos(NetworkLimits.RATE_LIMIT_IDLE_MILLIS);
         Admission admission = admissions.get(address);
         if (admission == null) {
             if (admissions.size() >= NetworkLimits.MAX_RATE_LIMIT_ADDRESSES) {
@@ -91,15 +87,14 @@ public class ConnectionManager implements AutoCloseable {
 
     private static final class Admission {
 
-        private final TokenBucket bucket = new TokenBucket(
-                NetworkLimits.INBOUND_CONNECT_BURST, NetworkLimits.INBOUND_CONNECTS_PER_SECOND);
+        private final TokenBucket bucket = new TokenBucket(NetworkLimits.INBOUND_CONNECT_BURST,
+                NetworkLimits.INBOUND_CONNECTS_PER_SECOND);
         private long lastSeen;
     }
 
     public synchronized void removeExpiredAdmissions() {
         long now = System.nanoTime();
-        long idle = TimeUnit.MILLISECONDS.toNanos(
-                NetworkLimits.RATE_LIMIT_IDLE_MILLIS);
+        long idle = TimeUnit.MILLISECONDS.toNanos(NetworkLimits.RATE_LIMIT_IDLE_MILLIS);
         admissions.entrySet().removeIf(entry -> now - entry.getValue().lastSeen >= idle);
     }
 

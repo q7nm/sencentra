@@ -1,11 +1,5 @@
 package io.github.q7nm.sencentra.storage.messaging;
 
-import io.github.q7nm.sencentra.files.model.FileOffer;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.FileOfferRow;
-
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,6 +7,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.files.model.FileOffer;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.FileOfferRow;
 
 final class FileOfferStorage {
 
@@ -77,8 +77,7 @@ final class FileOfferStorage {
         }
     }
 
-    boolean recordFileOffer(Message message, long manifestCreatedAt, byte[] attachmentMetadata)
-            throws SQLException {
+    boolean recordFileOffer(Message message, long manifestCreatedAt, byte[] attachmentMetadata) throws SQLException {
         if (attachmentMetadata != null && (attachmentMetadata.length == 0 || attachmentMetadata.length > 8192))
             throw new IllegalArgumentException("Invalid encrypted attachment metadata");
         long now = message.createdAt();
@@ -93,8 +92,8 @@ final class FileOfferStorage {
         try (var connection = databaseManager.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
-                if ("RECEIVED".equals(message.status()) && MessageDeletionStorage.hasPendingDeletion(connection, message.messageId(),
-                        message.sourceId(), message.destinationId())) {
+                if ("RECEIVED".equals(message.status()) && MessageDeletionStorage.hasPendingDeletion(connection,
+                        message.messageId(), message.sourceId(), message.destinationId())) {
                     var marker = new Message(message.messageId(), message.sourceId(), message.destinationId(),
                             new byte[0], null, now, "DELETED", false, true);
                     if (!MessageStorage.saveMessageIfAbsent(connection, marker)) {
@@ -138,8 +137,7 @@ final class FileOfferStorage {
                 if (attachmentMetadata != null)
                     ConversationStorage.unarchiveOnMessage(connection, message);
                 if ((expired || cancelled) && attachmentMetadata != null) {
-                    try (var retire = connection.prepareStatement(
-                            """
+                    try (var retire = connection.prepareStatement("""
                                     UPDATE messages SET local_payload=NULL,encrypted_payload=X'',next_attempt_at=0 WHERE message_id=?
                                     """)) {
                         retire.setString(1, message.messageId());
@@ -151,8 +149,7 @@ final class FileOfferStorage {
                     return true;
                 }
                 if (cancelled) {
-                    try (var insert = connection.prepareStatement(
-                            """
+                    try (var insert = connection.prepareStatement("""
                                     INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,last_progress_at,terminal_at)
                                     VALUES(?,?,?,'CANCELLED',?,?,?)
                                     """)) {
@@ -167,8 +164,7 @@ final class FileOfferStorage {
                     transaction.execute("COMMIT");
                     return true;
                 }
-                try (var insert = connection.prepareStatement(
-                        """
+                try (var insert = connection.prepareStatement("""
                                 INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,last_progress_at)
                                 SELECT ?,?,?,'PENDING',?,?
                                 WHERE (SELECT COUNT(*) FROM file_offers WHERE state IN ('PENDING','ACCEPTED') AND delivered=0)<4096
@@ -198,8 +194,7 @@ final class FileOfferStorage {
         }
     }
 
-    boolean recordFileDecision(Message decision, String transferId, boolean accepted)
-            throws SQLException {
+    boolean recordFileDecision(Message decision, String transferId, boolean accepted) throws SQLException {
         if (!decision.control() || !("QUEUED".equals(decision.status()) || "RECEIVED".equals(decision.status()))) {
             throw new IllegalArgumentException("Invalid file decision message");
         }
@@ -255,19 +250,16 @@ final class FileOfferStorage {
         }
     }
 
-    boolean recordFileLifecycle(Message message, String id,
-            FileControl.Type type, long revision) throws SQLException {
+    boolean recordFileLifecycle(Message message, String id, FileControl.Type type, long revision) throws SQLException {
         return recordFileLifecycle(message, id, type, revision, false);
     }
 
-    boolean recordFileLifecycle(Message message, String id,
-            FileControl.Type type, long revision,
+    boolean recordFileLifecycle(Message message, String id, FileControl.Type type, long revision,
             boolean eraseLocalMessage) throws SQLException {
-        if (eraseLocalMessage && (!"QUEUED".equals(message.status())
-                || type != FileControl.Type.CANCEL))
+        if (eraseLocalMessage && (!"QUEUED".equals(message.status()) || type != FileControl.Type.CANCEL))
             throw new IllegalArgumentException("Invalid local cancellation");
-        if (!message.control() || !FileControl.isLifecycle(type)
-                || revision <= 0 || !("QUEUED".equals(message.status()) || "RECEIVED".equals(message.status()))) {
+        if (!message.control() || !FileControl.isLifecycle(type) || revision <= 0
+                || !("QUEUED".equals(message.status()) || "RECEIVED".equals(message.status()))) {
             throw new IllegalArgumentException("Invalid file lifecycle message");
         }
         boolean outgoing = "QUEUED".equals(message.status());
@@ -319,17 +311,15 @@ final class FileOfferStorage {
                 boolean cancel = type == FileControl.Type.CANCEL;
                 boolean pause = type == FileControl.Type.PAUSE;
                 boolean terminal = row.delivered() || row.state() == FileOffer.State.CANCELLED
-                        || row.state() == FileOffer.State.REJECTED
-                        || row.state() == FileOffer.State.EXPIRED;
+                        || row.state() == FileOffer.State.REJECTED || row.state() == FileOffer.State.EXPIRED;
                 if (outgoing && (terminal || revision != previous + 1
                         || (!cancel && row.state() != FileOffer.State.ACCEPTED))) {
                     throw new IllegalStateException("File lifecycle no longer applicable");
                 }
                 if (!terminal && (cancel || revision > previous)) {
                     String column = source ? "source" : "destination";
-                    try (var update = connection.prepareStatement("UPDATE file_offers SET " + column
-                            + "_revision=?, " + column
-                            + "_paused=?, state=CASE WHEN ?=1 THEN 'CANCELLED' ELSE state END,"
+                    try (var update = connection.prepareStatement("UPDATE file_offers SET " + column + "_revision=?, "
+                            + column + "_paused=?, state=CASE WHEN ?=1 THEN 'CANCELLED' ELSE state END,"
                             + " terminal_at=CASE WHEN ?=1 THEN ? ELSE terminal_at END,"
                             + " next_attempt_at=0 WHERE transfer_id=? AND delivered=0 AND state IN ('PENDING','ACCEPTED')")) {
                         update.setLong(1, Math.max(revision, previous));
@@ -366,8 +356,8 @@ final class FileOfferStorage {
 
     boolean recordFileCompletion(Message completion, String id, int chunkCount) throws SQLException {
         boolean outgoing = "QUEUED".equals(completion.status());
-        if (!completion.control() || !(outgoing || "RECEIVED".equals(completion.status()))
-                || chunkCount < -1 || chunkCount > 4370 || (outgoing && chunkCount < 0))
+        if (!completion.control() || !(outgoing || "RECEIVED".equals(completion.status())) || chunkCount < -1
+                || chunkCount > 4370 || (outgoing && chunkCount < 0))
             throw new IllegalArgumentException("Invalid file completion");
         try (var connection = databaseManager.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
@@ -465,9 +455,8 @@ final class FileOfferStorage {
                 if (!result.next())
                     return false;
                 String source = result.getString(1), destination = result.getString(2);
-                return (source.equals(control.destinationId()) && destination.equals(control.sourceId()))
-                        || (!decision && source.equals(control.sourceId())
-                                && destination.equals(control.destinationId()));
+                return (source.equals(control.destinationId()) && destination.equals(control.sourceId())) || (!decision
+                        && source.equals(control.sourceId()) && destination.equals(control.destinationId()));
             }
         }
     }
@@ -531,8 +520,7 @@ final class FileOfferStorage {
     }
 
     int pruneTerminalFileOffers(String localId, long now) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var delete = connection.prepareStatement("""
+        try (var connection = databaseManager.getConnection(); var delete = connection.prepareStatement("""
                         DELETE FROM file_offers WHERE transfer_id IN (
                             SELECT f.transfer_id FROM file_offers f JOIN messages m ON m.message_id=f.transfer_id
                             WHERE (f.source_id=? OR f.destination_id=?) AND f.delivered=0
@@ -551,9 +539,7 @@ final class FileOfferStorage {
     }
 
     Optional<FileOfferRow> findFileOffer(String transferId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement(
-                        """
+        try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement("""
                                 SELECT transfer_id,source_id,destination_id,state,source_revision,destination_revision,source_paused,destination_paused,delivered
                                 FROM file_offers WHERE transfer_id=?
                                 """)) {
@@ -589,15 +575,12 @@ final class FileOfferStorage {
 
     private FileOfferRow mapFileOffer(ResultSet result) throws SQLException {
         return new FileOfferRow(result.getString(1), result.getString(2), result.getString(3),
-                FileOffer.State.valueOf(result.getString(4)),
-                result.getLong(5), result.getLong(6), result.getInt(7) != 0, result.getInt(8) != 0,
-                result.getInt(9) != 0);
+                FileOffer.State.valueOf(result.getString(4)), result.getLong(5), result.getLong(6),
+                result.getInt(7) != 0, result.getInt(8) != 0, result.getInt(9) != 0);
     }
 
-    boolean wakeResumedOutgoing(String transferId, String localId, String peerId, long revision)
-            throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var update = connection.prepareStatement("""
+    boolean wakeResumedOutgoing(String transferId, String localId, String peerId, long revision) throws SQLException {
+        try (var connection = databaseManager.getConnection(); var update = connection.prepareStatement("""
                         UPDATE file_offers SET next_attempt_at=0
                         WHERE transfer_id=? AND source_id=? AND destination_id=?
                             AND state='ACCEPTED' AND delivered=0

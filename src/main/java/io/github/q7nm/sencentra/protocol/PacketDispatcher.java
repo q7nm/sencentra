@@ -1,21 +1,26 @@
 package io.github.q7nm.sencentra.protocol;
 
-import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
-import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
-import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
-
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
-import io.github.q7nm.sencentra.config.NetworkLimits;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.metrics.TokenBucket;
+import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
+import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.peer.PeerExchangeService;
 import io.github.q7nm.sencentra.peer.PeerExchangeService.PeerListSnapshot;
 import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.routing.RouteDiscoveryService;
 import io.github.q7nm.sencentra.routing.RouteProbeService;
@@ -25,14 +30,8 @@ import io.github.q7nm.sencentra.security.session.HelloService;
 import io.github.q7nm.sencentra.security.session.HelloSession;
 import io.github.q7nm.sencentra.security.session.VerifiedHello;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-
-import java.io.IOException;
-import java.security.GeneralSecurityException;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
-import java.util.function.BooleanSupplier;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 public class PacketDispatcher {
 

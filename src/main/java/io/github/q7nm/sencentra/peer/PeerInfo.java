@@ -1,11 +1,6 @@
 package io.github.q7nm.sencentra.peer;
 
-public record PeerInfo(
-        String nodeId,
-        byte[] publicKey,
-        String displayName,
-        String nickname,
-        long firstSeen,
+public record PeerInfo(String nodeId, byte[] publicKey, String displayName, String nickname, long firstSeen,
         long lastSeen) {
 
     public PeerInfo {
@@ -20,12 +15,7 @@ public record PeerInfo(
         }
     }
 
-    public PeerInfo(
-            String nodeId,
-            byte[] publicKey,
-            String displayName,
-            long firstSeen,
-            long lastSeen) {
+    public PeerInfo(String nodeId, byte[] publicKey, String displayName, long firstSeen, long lastSeen) {
         this(nodeId, publicKey, displayName, null, firstSeen, lastSeen);
     }
 

@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
@@ -16,9 +12,13 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-public record FileShardHeader(String transferId, String reservationId, String sourceId,
-        String destinationId, String relayId, Range range, long createdAt, long expiresAt,
-        byte[] ciphertextHash, byte[] senderKey, byte[] signature) {
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+
+public record FileShardHeader(String transferId, String reservationId, String sourceId, String destinationId,
+        String relayId, Range range, long createdAt, long expiresAt, byte[] ciphertextHash, byte[] senderKey,
+        byte[] signature) {
 
     private static final int MAGIC = 0x53534831;
     static final int KEY_BYTES = 44, SIGNATURE_BYTES = 64, HASH_BYTES = 32;
@@ -31,10 +31,9 @@ public record FileShardHeader(String transferId, String reservationId, String so
     public record Range(long fileBytes, int firstChunk, int chunkCount) {
 
         public Range {
-            if (fileBytes <= 0 || fileBytes > FileManifest.MAX_FILE_BYTES
-                    || firstChunk < 0 || chunkCount < 1 || chunkCount > MAX_CHUNKS
-                    || (long) firstChunk + chunkCount > (fileBytes + FileManifest.CHUNK_BYTES - 1)
-                            / FileManifest.CHUNK_BYTES) {
+            if (fileBytes <= 0 || fileBytes > FileManifest.MAX_FILE_BYTES || firstChunk < 0 || chunkCount < 1
+                    || chunkCount > MAX_CHUNKS || (long) firstChunk
+                            + chunkCount > (fileBytes + FileManifest.CHUNK_BYTES - 1) / FileManifest.CHUNK_BYTES) {
                 throw new IllegalArgumentException("Invalid file shard range");
             }
         }
@@ -53,8 +52,7 @@ public record FileShardHeader(String transferId, String reservationId, String so
 
         public long ciphertextBytes() {
             return Math.min(fileBytes, (long) endExclusive() * FileManifest.CHUNK_BYTES)
-                    - (long) firstChunk * FileManifest.CHUNK_BYTES
-                    + (long) chunkCount * FileManifest.CHUNK_OVERHEAD;
+                    - (long) firstChunk * FileManifest.CHUNK_BYTES + (long) chunkCount * FileManifest.CHUNK_OVERHEAD;
         }
 
         public long objectBytes() {
@@ -118,13 +116,13 @@ public record FileShardHeader(String transferId, String reservationId, String so
         verifySignature(sourceId, senderKey, signedData(), signature);
     }
 
-    public void verifyFor(FileManifest manifest, String expectedRelay, String expectedReservation,
-            long now) throws GeneralSecurityException {
+    public void verifyFor(FileManifest manifest, String expectedRelay, String expectedReservation, long now)
+            throws GeneralSecurityException {
         verify();
         if (!transferId.equals(manifest.transferId()) || !sourceId.equals(manifest.sourceId())
                 || !destinationId.equals(manifest.destinationId()) || range.fileBytes() != manifest.size()
-                || !relayId.equals(expectedRelay) || !reservationId.equals(expectedReservation)
-                || now <= 0 || expiresAt <= now || (createdAt > now && createdAt - now > CLOCK_TOLERANCE)) {
+                || !relayId.equals(expectedRelay) || !reservationId.equals(expectedReservation) || now <= 0
+                || expiresAt <= now || (createdAt > now && createdAt - now > CLOCK_TOLERANCE)) {
             throw new GeneralSecurityException("Shard context or lifetime mismatch");
         }
     }
@@ -138,9 +136,8 @@ public record FileShardHeader(String transferId, String reservationId, String so
         putUuid(buffer, transferId);
         putUuid(buffer, reservationId);
         buffer.put(HexFormat.of().parseHex(sourceId)).put(HexFormat.of().parseHex(destinationId))
-                .put(HexFormat.of().parseHex(relayId)).putLong(range.fileBytes())
-                .putInt(range.firstChunk()).putInt(range.chunkCount()).putLong(createdAt).putLong(expiresAt)
-                .put(ciphertextHash).put(senderKey);
+                .put(HexFormat.of().parseHex(relayId)).putLong(range.fileBytes()).putInt(range.firstChunk())
+                .putInt(range.chunkCount()).putLong(createdAt).putLong(expiresAt).put(ciphertextHash).put(senderKey);
         return buffer.array();
     }
 
@@ -158,9 +155,8 @@ public record FileShardHeader(String transferId, String reservationId, String so
             String transfer = getUuid(buffer), reservation = getUuid(buffer);
             String source = getId(buffer), destination = getId(buffer), relay = getId(buffer);
             var range = new Range(buffer.getLong(), buffer.getInt(), buffer.getInt());
-            return new FileShardHeader(transfer, reservation, source, destination, relay, range,
-                    buffer.getLong(), buffer.getLong(), read(buffer, HASH_BYTES), read(buffer, KEY_BYTES),
-                    read(buffer, SIGNATURE_BYTES));
+            return new FileShardHeader(transfer, reservation, source, destination, relay, range, buffer.getLong(),
+                    buffer.getLong(), read(buffer, HASH_BYTES), read(buffer, KEY_BYTES), read(buffer, SIGNATURE_BYTES));
         } catch (IllegalArgumentException exception) {
             throw new IOException("Invalid shard header", exception);
         }
@@ -180,8 +176,8 @@ public record FileShardHeader(String transferId, String reservationId, String so
         }
 
         public void add(int index, byte[] ciphertext) {
-            if (finished || index != next || index >= range.endExclusive()
-                    || ciphertext == null || ciphertext.length != range.ciphertextBytes(index)) {
+            if (finished || index != next || index >= range.endExclusive() || ciphertext == null
+                    || ciphertext.length != range.ciphertextBytes(index)) {
                 throw new IllegalArgumentException("Invalid shard chunk sequence");
             }
             digest.update(ciphertext);
@@ -212,8 +208,8 @@ public record FileShardHeader(String transferId, String reservationId, String so
     static void verifySignature(String id, byte[] keyBytes, byte[] data, byte[] signature)
             throws GeneralSecurityException {
         var key = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(keyBytes));
-        if (!MessageDigest.isEqual(key.getEncoded(), keyBytes) || !id.equals(HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256").digest(keyBytes)))) {
+        if (!MessageDigest.isEqual(key.getEncoded(), keyBytes)
+                || !id.equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(keyBytes)))) {
             throw new GeneralSecurityException("Shard identity key mismatch");
         }
         var verifier = Signature.getInstance("Ed25519");

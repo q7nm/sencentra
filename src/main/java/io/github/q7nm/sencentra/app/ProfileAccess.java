@@ -1,8 +1,15 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
 import io.github.q7nm.sencentra.backup.BackupRestore;
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.config.AppPaths;
 import io.github.q7nm.sencentra.config.NetworkPreferences;
 import io.github.q7nm.sencentra.config.ProfileLock;
@@ -12,13 +19,6 @@ import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
-
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 public final class ProfileAccess implements AutoCloseable {
 
@@ -69,8 +69,8 @@ public final class ProfileAccess implements AutoCloseable {
         return !exists();
     }
 
-    public synchronized NodeRuntime createRuntime(char[] password, char[] confirmation,
-            boolean networkDefaults, Integer port, String bindHost, String advertisedHost) throws Exception {
+    public synchronized NodeRuntime createRuntime(char[] password, char[] confirmation, boolean networkDefaults,
+            Integer port, String bindHost, String advertisedHost) throws Exception {
         try {
             requireOpen();
             if (runtime != null)
@@ -84,8 +84,8 @@ public final class ProfileAccess implements AutoCloseable {
                     clearPasswords(password, confirmation);
                 }
                 var network = networkPreferences(networkDefaults, port, bindHost, advertisedHost);
-                runtime = new NodeRuntime(identity, network.port(), network.bindHost(),
-                        network.advertisedHost(), vaultManager);
+                runtime = new NodeRuntime(identity, network.port(), network.bindHost(), network.advertisedHost(),
+                        vaultManager);
                 return runtime;
             } catch (Exception | LinkageError failure) {
                 vaultManager.lock();
@@ -110,8 +110,8 @@ public final class ProfileAccess implements AutoCloseable {
         runtime.start();
     }
 
-    public synchronized BackupRestore.Result restore(Path archive, char[] password, Path recovery,
-            char[] newPassword, boolean replace) throws Exception {
+    public synchronized BackupRestore.Result restore(Path archive, char[] password, Path recovery, char[] newPassword,
+            boolean replace) throws Exception {
         requireOpen();
         if (runtime != null || vaultManager.isUnlocked())
             throw new IllegalStateException("Profile is unlocked");
@@ -196,8 +196,8 @@ public final class ProfileAccess implements AutoCloseable {
         }
     }
 
-    private static NetworkPreferences networkPreferences(boolean networkDefaults,
-            Integer port, String bindHost, String advertisedHost) throws Exception {
+    private static NetworkPreferences networkPreferences(boolean networkDefaults, Integer port, String bindHost,
+            String advertisedHost) throws Exception {
         NetworkPreferences saved;
         if (networkDefaults)
             saved = NetworkPreferences.defaults();

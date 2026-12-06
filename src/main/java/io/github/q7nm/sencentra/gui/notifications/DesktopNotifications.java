@@ -1,13 +1,17 @@
 package io.github.q7nm.sencentra.gui.notifications;
 
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.notifications.NotificationNotice;
-import java.util.Arrays;
-import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
 import io.github.q7nm.sencentra.app.notifications.NotificationService;
-import java.util.Locale;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
+import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
 
 public final class DesktopNotifications implements AutoCloseable {
 
@@ -122,9 +126,7 @@ public final class DesktopNotifications implements AutoCloseable {
 
     static String senderTitle(String label, String peer) {
         String name = label == null ? "" : clean(label);
-        return name.isBlank() || name.equals(peer) || name.matches("[0-9a-fA-F]{64}")
-                ? "Unknown sender"
-                : name;
+        return name.isBlank() || name.equals(peer) || name.matches("[0-9a-fA-F]{64}") ? "Unknown sender" : name;
     }
 
     static String clean(String text) {

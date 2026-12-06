@@ -1,17 +1,5 @@
 package io.github.q7nm.sencentra.security.session;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.payload.handshake.E2EAuthPayload;
-import io.github.q7nm.sencentra.protocol.payload.handshake.E2EHelloReplyPayload;
-import io.github.q7nm.sencentra.protocol.payload.handshake.E2EReadyPayload;
-import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.routing.DataRoutingService;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,6 +10,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.payload.handshake.E2EAuthPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.E2EHelloReplyPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.E2EReadyPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
+import io.github.q7nm.sencentra.routing.DataRoutingService;
+import tools.jackson.databind.ObjectMapper;
 
 public class E2ESessionCoordinator {
 
@@ -38,13 +37,9 @@ public class E2ESessionCoordinator {
         throw new IllegalStateException("Data handler is not set");
     };
 
-    public E2ESessionCoordinator(
-            NodeIdentity identity,
-            EndToEndHandshakeService handshakeService,
-            DataRoutingService dataRoutingService,
-            ObjectMapper objectMapper) {
-        if (identity == null || handshakeService == null
-                || dataRoutingService == null || objectMapper == null) {
+    public E2ESessionCoordinator(NodeIdentity identity, EndToEndHandshakeService handshakeService,
+            DataRoutingService dataRoutingService, ObjectMapper objectMapper) {
+        if (identity == null || handshakeService == null || dataRoutingService == null || objectMapper == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -70,8 +65,7 @@ public class E2ESessionCoordinator {
         return handshakeService.hasSession(remoteNodeId);
     }
 
-    public CompletableFuture<Void> establishSession(String destinationId)
-            throws Exception {
+    public CompletableFuture<Void> establishSession(String destinationId) throws Exception {
 
         E2EHandshakeState state = handshakeService.beginHandshake(destinationId);
         String handshakeId = state.handshakeId();
@@ -89,14 +83,7 @@ public class E2ESessionCoordinator {
             }
         });
 
-        Packet hello = new Packet(
-                PacketType.E2E_HELLO,
-                identity.nodeId(),
-                destinationId,
-                handshakeId,
-                0,
-                List.of(),
-                0,
+        Packet hello = new Packet(PacketType.E2E_HELLO, identity.nodeId(), destinationId, handshakeId, 0, List.of(), 0,
                 objectMapper.valueToTree(state.localSession().payload()));
 
         try {
@@ -117,11 +104,9 @@ public class E2ESessionCoordinator {
                 case E2E_AUTH -> onAuth(packet);
                 case E2E_READY -> onReady(packet);
                 case DATA, DELIVERY_ACK, SESSION_MISSING, TYPING, PROFILE_QUERY, PROFILE_RESULT, FILE_CHUNK,
-                        FILE_FINISH, FILE_ACK,
-                        FILE_REJECT ->
+                        FILE_FINISH, FILE_ACK, FILE_REJECT ->
                     dataHandler.accept(packet);
-                default -> throw new IllegalArgumentException(
-                        "Unsupported delivered packet: " + packet.type());
+                default -> throw new IllegalArgumentException("Unsupported delivered packet: " + packet.type());
             }
         } catch (Exception e) {
             throw new IllegalStateException("End-to-end processing failed", e);
@@ -129,14 +114,9 @@ public class E2ESessionCoordinator {
     }
 
     private void onHello(Packet packet) throws Exception {
-        HelloPayload hello = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                HelloPayload.class);
+        HelloPayload hello = JsonDecoding.tree(objectMapper, packet.payload(), HelloPayload.class);
 
-        E2EHelloReplyPayload reply = handshakeService.processHello(
-                packet.requestId(),
-                packet.sourceId(),
-                hello);
+        E2EHelloReplyPayload reply = handshakeService.processHello(packet.requestId(), packet.sourceId(), hello);
 
         try {
             respond(packet, PacketType.E2E_HELLO_REPLY, reply);
@@ -150,13 +130,9 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EHelloReplyPayload reply = JsonDecoding.tree(objectMapper,
-                    packet.payload(),
-                    E2EHelloReplyPayload.class);
+            E2EHelloReplyPayload reply = JsonDecoding.tree(objectMapper, packet.payload(), E2EHelloReplyPayload.class);
 
-            E2EAuthPayload auth = handshakeService.processHelloReply(
-                    handshakeId,
-                    reply);
+            E2EAuthPayload auth = handshakeService.processHelloReply(handshakeId, reply);
 
             respond(packet, PacketType.E2E_AUTH, auth);
 
@@ -170,13 +146,9 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EAuthPayload auth = JsonDecoding.tree(objectMapper,
-                    packet.payload(),
-                    E2EAuthPayload.class);
+            E2EAuthPayload auth = JsonDecoding.tree(objectMapper, packet.payload(), E2EAuthPayload.class);
 
-            E2EReadyPayload ready = handshakeService.processAuth(
-                    handshakeId,
-                    auth);
+            E2EReadyPayload ready = handshakeService.processAuth(handshakeId, auth);
 
             respond(packet, PacketType.E2E_READY, ready);
 
@@ -190,9 +162,7 @@ public class E2ESessionCoordinator {
         String handshakeId = packet.requestId();
 
         try {
-            E2EReadyPayload ready = JsonDecoding.tree(objectMapper,
-                    packet.payload(),
-                    E2EReadyPayload.class);
+            E2EReadyPayload ready = JsonDecoding.tree(objectMapper, packet.payload(), E2EReadyPayload.class);
 
             handshakeService.processReady(handshakeId, ready);
 
@@ -216,20 +186,12 @@ public class E2ESessionCoordinator {
         }
     }
 
-    private void respond(Packet request, PacketType type, Object payload)
-            throws IOException {
+    private void respond(Packet request, PacketType type, Object payload) throws IOException {
 
         List<String> reversedPath = new ArrayList<>(request.path());
         Collections.reverse(reversedPath);
 
-        Packet response = new Packet(
-                type,
-                identity.nodeId(),
-                request.sourceId(),
-                request.requestId(),
-                0,
-                List.of(),
-                0,
+        Packet response = new Packet(type, identity.nodeId(), request.sourceId(), request.requestId(), 0, List.of(), 0,
                 objectMapper.valueToTree(payload));
 
         dataRoutingService.sendAlongPath(response, reversedPath);

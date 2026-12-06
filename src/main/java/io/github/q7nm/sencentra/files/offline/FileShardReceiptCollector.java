@@ -1,13 +1,13 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.network.relay.RelayReceiptService;
-import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.network.relay.RelayReceiptService;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 
 public final class FileShardReceiptCollector {
 
@@ -19,8 +19,8 @@ public final class FileShardReceiptCollector {
     public record Page(String nextCursor, int changed) {
     }
 
-    public FileShardReceiptCollector(String localId, FileSpool spool,
-            FileShardPlacementStorage placements, RelayReceiptService receipts) {
+    public FileShardReceiptCollector(String localId, FileSpool spool, FileShardPlacementStorage placements,
+            RelayReceiptService receipts) {
         this.localId = Objects.requireNonNull(localId);
         this.spool = Objects.requireNonNull(spool);
         this.placements = Objects.requireNonNull(placements);
@@ -45,8 +45,7 @@ public final class FileShardReceiptCollector {
                 System.err.println("[sencentra] File receipt rejected: " + exception.getClass().getSimpleName());
             }
         }
-        return new Page(page.size() == RelayStorage.DOWNLOAD_PAGE_SIZE
-                ? page.getLast().header().reservationId()
-                : null, changed);
+        return new Page(page.size() == RelayStorage.DOWNLOAD_PAGE_SIZE ? page.getLast().header().reservationId() : null,
+                changed);
     }
 }

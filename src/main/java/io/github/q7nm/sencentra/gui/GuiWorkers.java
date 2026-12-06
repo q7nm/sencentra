@@ -1,13 +1,13 @@
 package io.github.q7nm.sencentra.gui;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 
 public final class GuiWorkers implements AutoCloseable {
 
@@ -51,8 +51,7 @@ public final class GuiWorkers implements AutoCloseable {
     }
 
     private ExecutorService lane(String name, int capacity) {
-        return new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(capacity),
+        return new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(capacity),
                 task -> Thread.ofPlatform().name("sencentra-gui-" + name).unstarted(() -> {
                     workerThread.set(true);
                     try {
@@ -60,13 +59,12 @@ public final class GuiWorkers implements AutoCloseable {
                     } finally {
                         workerThread.remove();
                     }
-                }),
-                new ThreadPoolExecutor.AbortPolicy());
+                }), new ThreadPoolExecutor.AbortPolicy());
     }
 
     public boolean isTerminated() {
-        return commands.isTerminated() && queries.isTerminated() && observations.isTerminated()
-                && search.isTerminated() && media.isTerminated() && dialogs.isTerminated();
+        return commands.isTerminated() && queries.isTerminated() && observations.isTerminated() && search.isTerminated()
+                && media.isTerminated() && dialogs.isTerminated();
     }
 
     @Override
@@ -80,8 +78,8 @@ public final class GuiWorkers implements AutoCloseable {
         List<ExecutorService> lanes = List.of(commands, queries, observations, search, media, dialogs);
         ShutdownWait.stopAll(commands::shutdown, queries::shutdown, observations::shutdown, search::shutdown,
                 media::shutdown, dialogs::shutdown);
-        ShutdownWait.finish("GUI operations", lanes.stream().map(ShutdownWait::executor)
-                .toArray(ShutdownWait.Awaiter[]::new));
+        ShutdownWait.finish("GUI operations",
+                lanes.stream().map(ShutdownWait::executor).toArray(ShutdownWait.Awaiter[]::new));
         cleanup.run();
     }
 }

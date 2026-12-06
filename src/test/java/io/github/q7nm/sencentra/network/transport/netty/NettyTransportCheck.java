@@ -1,25 +1,25 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.netty.util.concurrent.ImmediateEventExecutor;
-
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.Objects;
+
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.transport.PeerConnection;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.netty.util.concurrent.ImmediateEventExecutor;
 
 public final class NettyTransportCheck {
 
@@ -29,8 +29,8 @@ public final class NettyTransportCheck {
     }
 
     private static Packet packet(String request) {
-        return new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
-                request, 0, List.of(), 0, JsonDecoding.createMapper().createObjectNode());
+        return new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), request, 0, List.of(), 0,
+                JsonDecoding.createMapper().createObjectNode());
     }
 
     public static void main(String[] args) throws Exception {
@@ -95,21 +95,17 @@ public final class NettyTransportCheck {
         var errors = new LinkedBlockingQueue<Throwable>();
         var tracked = new LinkedBlockingQueue<PeerConnection>();
         var serverClose = new AtomicReference<Runnable>();
-        try (var server = new NettyTransport(0, address, codec,
-                packet -> {
-                    if (!outboundPreparation) {
-                        rejectSelfClose(Objects.requireNonNull(serverClose.get()));
-                        block(entered, release);
-                    }
-                },
-                errors::add, connection -> {
-                    rejectSelfClose(Objects.requireNonNull(serverClose.get()));
-                    tracked.add(connection);
-                }, 2000, endpoint -> true);
-                var client = new NettyTransport(0, address, codec, p -> {
-                }, errors::add,
-                        c -> {
-                        }, 2000, endpoint -> true)) {
+        try (var server = new NettyTransport(0, address, codec, packet -> {
+            if (!outboundPreparation) {
+                rejectSelfClose(Objects.requireNonNull(serverClose.get()));
+                block(entered, release);
+            }
+        }, errors::add, connection -> {
+            rejectSelfClose(Objects.requireNonNull(serverClose.get()));
+            tracked.add(connection);
+        }, 2000, endpoint -> true); var client = new NettyTransport(0, address, codec, p -> {
+        }, errors::add, c -> {
+        }, 2000, endpoint -> true)) {
             serverClose.set(server::close);
             server.start();
             var dial = CompletableFuture.runAsync(() -> {
@@ -187,17 +183,15 @@ public final class NettyTransportCheck {
         var incoming = new LinkedBlockingQueue<PeerConnection>();
         var atServer = new LinkedBlockingQueue<Packet>();
         var atClient = new LinkedBlockingQueue<Packet>();
-        try (var server = new NettyTransport(0, address, codec, atServer::add,
-                errors::add, incoming::add, 2000, endpoint -> true);
-                var client = new NettyTransport(0, address, codec, atClient::add,
-                        errors::add, connection -> {
-                        }, 2000, endpoint -> endpoint.getPort() == server.getPort())) {
+        try (var server = new NettyTransport(0, address, codec, atServer::add, errors::add, incoming::add, 2000,
+                endpoint -> true);
+                var client = new NettyTransport(0, address, codec, atClient::add, errors::add, connection -> {
+                }, 2000, endpoint -> endpoint.getPort() == server.getPort())) {
             server.start();
             check(server.isRunning() && server.getPort() > 0, "Listener not bound");
             try (var duplicate = new NettyTransport(server.getPort(), address, codec, p -> {
-            },
-                    errors::add, c -> {
-                    }, 2000, endpoint -> true)) {
+            }, errors::add, c -> {
+            }, 2000, endpoint -> true)) {
                 try {
                     duplicate.start();
                     throw new AssertionError("Duplicate listener bound");

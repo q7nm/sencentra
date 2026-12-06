@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.network.transport;
 
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.github.q7nm.sencentra.protocol.Packet;
-
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -12,20 +8,22 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.function.IntPredicate;
 
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.Packet;
+
 public final class StreamFrameCodec extends FrameCodec {
 
     public StreamFrameCodec(NetworkStatistics statistics) {
         super(statistics);
     }
 
-    public int write(OutputStream output, Packet packet)
-            throws IOException {
+    public int write(OutputStream output, Packet packet) throws IOException {
 
         return write(output, packet, length -> true);
     }
 
-    public int write(OutputStream output, Packet packet, IntPredicate admitFrame)
-            throws IOException {
+    public int write(OutputStream output, Packet packet, IntPredicate admitFrame) throws IOException {
 
         byte[] data = encodePayload(packet);
 
@@ -47,8 +45,7 @@ public final class StreamFrameCodec extends FrameCodec {
         return read(input, length -> true);
     }
 
-    public Packet read(InputStream input, IntPredicate admitFrame)
-            throws IOException {
+    public Packet read(InputStream input, IntPredicate admitFrame) throws IOException {
 
         DataInputStream in = new DataInputStream(input);
 

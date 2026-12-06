@@ -1,5 +1,16 @@
 package io.github.q7nm.sencentra.protocol;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import javax.imageio.ImageIO;
+
 import io.github.q7nm.sencentra.app.profile.ProfileDetails;
 import io.github.q7nm.sencentra.app.profile.ProfileWire;
 import io.github.q7nm.sencentra.config.NetworkLimits;
@@ -11,16 +22,6 @@ import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
 import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 
 public final class ProfileTrafficCheck {
 

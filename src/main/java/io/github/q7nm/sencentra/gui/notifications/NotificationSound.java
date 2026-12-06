@@ -1,9 +1,13 @@
 package io.github.q7nm.sencentra.gui.notifications;
 
-import javax.sound.sampled.*;
 import java.awt.Toolkit;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
+
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
+import javax.sound.sampled.LineUnavailableException;
 
 final class NotificationSound {
 

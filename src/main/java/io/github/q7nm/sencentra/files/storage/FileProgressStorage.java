@@ -1,23 +1,24 @@
 package io.github.q7nm.sencentra.files.storage;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Connection;
-import java.util.Objects;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 
 public final class FileProgressStorage {
 
     private final DatabaseManager database;
     public static final int DIRECT_WINDOW = 4;
 
-    public record Progress(String transferId, String sourceId, String destinationId,
-            int nextChunk, boolean delivered, boolean paused) {
+    public record Progress(String transferId, String sourceId, String destinationId, int nextChunk, boolean delivered,
+            boolean paused) {
     }
 
     public FileProgressStorage(DatabaseManager database) {
@@ -55,9 +56,7 @@ public final class FileProgressStorage {
     public Optional<Progress> nextOutgoing(String localId, long now) throws SQLException {
         var event = SQLiteOperationEvent.start("FileProgressStorage.nextOutgoing");
         try {
-            try (var connection = database.getConnection();
-                    var query = connection.prepareStatement(
-                            """
+            try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                                     SELECT transfer_id,source_id,destination_id,next_chunk,delivered,(source_paused OR destination_paused) FROM file_offers
                                     WHERE source_id=? AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0 AND next_attempt_at<=?
                                     ORDER BY next_attempt_at,created_at,transfer_id LIMIT 1
@@ -76,9 +75,7 @@ public final class FileProgressStorage {
     public Optional<Progress> find(String transferId) throws SQLException {
         var event = SQLiteOperationEvent.start("FileProgressStorage.find");
         try {
-            try (var connection = database.getConnection();
-                    var query = connection.prepareStatement(
-                            """
+            try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                                     SELECT transfer_id,source_id,destination_id,next_chunk,delivered,(source_paused OR destination_paused) FROM file_offers
                                     WHERE transfer_id=? AND state='ACCEPTED'
                                     """)) {
@@ -95,8 +92,7 @@ public final class FileProgressStorage {
     public boolean reserveAttempt(Progress progress, long now, long retryAt) throws SQLException {
         var event = SQLiteOperationEvent.start("FileProgressStorage.reserveAttempt");
         try {
-            try (var connection = database.getConnection();
-                    var update = connection.prepareStatement("""
+            try (var connection = database.getConnection(); var update = connection.prepareStatement("""
                             UPDATE file_offers SET next_attempt_at=?
                             WHERE transfer_id=? AND source_id=? AND state='ACCEPTED' AND delivered=0
                                 AND next_chunk=? AND next_attempt_at<=? AND source_paused=0 AND destination_paused=0
@@ -118,8 +114,7 @@ public final class FileProgressStorage {
         try {
             if (retryAt >= expectedRetryAt)
                 return false;
-            try (var connection = database.getConnection();
-                    var update = connection.prepareStatement("""
+            try (var connection = database.getConnection(); var update = connection.prepareStatement("""
                             UPDATE file_offers SET next_attempt_at=?
                             WHERE transfer_id=? AND source_id=? AND destination_id=?
                                 AND state='ACCEPTED' AND delivered=0 AND next_chunk=? AND next_attempt_at=?
@@ -197,8 +192,7 @@ public final class FileProgressStorage {
     public WindowChunkState windowChunkState(Progress progress, long retryAt, int index) throws SQLException {
         if (index < 0 || index >= 4370)
             throw new IllegalArgumentException("Invalid window chunk index");
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT next_chunk, EXISTS(SELECT 1 FROM file_chunk_confirmations c
                             WHERE c.transfer_id=file_offers.transfer_id AND c.chunk_index=?)
                         FROM file_offers
@@ -217,8 +211,8 @@ public final class FileProgressStorage {
                 int prefix = rows.getInt(1);
                 if (index < prefix || rows.getBoolean(2))
                     return WindowChunkState.CONFIRMED;
-                return prefix / DIRECT_WINDOW == index / DIRECT_WINDOW
-                        ? WindowChunkState.PENDING : WindowChunkState.INACTIVE;
+                return prefix / DIRECT_WINDOW == index / DIRECT_WINDOW ? WindowChunkState.PENDING
+                        : WindowChunkState.INACTIVE;
             }
         }
     }
@@ -358,8 +352,7 @@ public final class FileProgressStorage {
                     int prefix = rows.getInt(1);
                     if (prefix > manifest.chunkCount())
                         throw new SQLException("Invalid file progress");
-                    long bytes = Math.min(manifest.size(), (long) prefix
-                            * FileManifest.CHUNK_BYTES);
+                    long bytes = Math.min(manifest.size(), (long) prefix * FileManifest.CHUNK_BYTES);
                     do {
                         int index = rows.getInt(2);
                         if (!rows.wasNull())
@@ -377,8 +370,7 @@ public final class FileProgressStorage {
             throws SQLException {
         var event = SQLiteOperationEvent.start("FileProgressStorage.completeIncoming");
         try {
-            try (var connection = database.getConnection();
-                    var update = connection.prepareStatement("""
+            try (var connection = database.getConnection(); var update = connection.prepareStatement("""
                             UPDATE file_offers SET next_chunk=?,delivered=1
                             WHERE transfer_id=? AND source_id=? AND destination_id=?
                                 AND state='ACCEPTED' AND delivered=0
@@ -395,7 +387,7 @@ public final class FileProgressStorage {
     }
 
     private Progress map(ResultSet result) throws SQLException {
-        return new Progress(result.getString(1), result.getString(2), result.getString(3),
-                result.getInt(4), result.getInt(5) != 0, result.getInt(6) != 0);
+        return new Progress(result.getString(1), result.getString(2), result.getString(3), result.getInt(4),
+                result.getInt(5) != 0, result.getInt(6) != 0);
     }
 }

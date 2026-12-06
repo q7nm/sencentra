@@ -1,17 +1,20 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Request;
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Snapshot;
-import org.gnome.glib.GLib;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HISTORY;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.PROFILE;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SIDEBAR;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
-import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SIDEBAR;
-import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HISTORY;
-import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.PROFILE;
+
+import org.gnome.glib.GLib;
+
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Request;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Snapshot;
 
 final class ChatRefresh {
 
@@ -33,8 +36,8 @@ final class ChatRefresh {
     private boolean loading;
     private int dirty;
 
-    ChatRefresh(AtomicBoolean closed, ExecutorService queries, ChatSnapshotLoader loader,
-            IntFunction<Request> prepare, Supplier<Request> current, Completion completion) {
+    ChatRefresh(AtomicBoolean closed, ExecutorService queries, ChatSnapshotLoader loader, IntFunction<Request> prepare,
+            Supplier<Request> current, Completion completion) {
         this.closed = closed;
         this.queries = queries;
         this.loader = loader;

@@ -1,7 +1,23 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
-import io.github.q7nm.sencentra.config.NetworkLimits;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.util.ArrayList;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.network.transport.TransportDialer;
@@ -23,24 +39,8 @@ import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.util.concurrent.DefaultThreadFactory;
-import io.netty.util.concurrent.GlobalEventExecutor;
 import io.netty.util.concurrent.Future;
-
-import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.SocketTimeoutException;
-import java.util.ArrayList;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
-import java.util.function.Predicate;
+import io.netty.util.concurrent.GlobalEventExecutor;
 
 public final class NettyTransport implements TransportListener, TransportDialer {
 
@@ -64,9 +64,8 @@ public final class NettyTransport implements TransportListener, TransportDialer 
     private final ShutdownWait.Once shutdown = new ShutdownWait.Once();
     private int activeDials;
 
-    public NettyTransport(int port, InetAddress bindAddress, FrameCodec codec,
-            Consumer<Packet> packetHandler, Consumer<Throwable> errorHandler,
-            Consumer<PeerConnection> connectionHandler, int connectTimeout,
+    public NettyTransport(int port, InetAddress bindAddress, FrameCodec codec, Consumer<Packet> packetHandler,
+            Consumer<Throwable> errorHandler, Consumer<PeerConnection> connectionHandler, int connectTimeout,
             Predicate<InetSocketAddress> endpointAllowed) {
         if (port < 0 || port > 65535 || connectTimeout <= 0)
             throw new IllegalArgumentException("Invalid transport options");
@@ -86,15 +85,15 @@ public final class NettyTransport implements TransportListener, TransportDialer 
     public synchronized void start() throws IOException {
         if (closed || listener != null)
             throw new IllegalStateException("Transport already started or closed");
-        var bind = new ServerBootstrap().group(io)
-                .channel(NioServerSocketChannel.class)
-                .childOption(ChannelOption.AUTO_READ, false)
-                .childOption(ChannelOption.TCP_NODELAY, true)
+        var bind = new ServerBootstrap().group(io).channel(NioServerSocketChannel.class)
+                .childOption(ChannelOption.AUTO_READ, false).childOption(ChannelOption.TCP_NODELAY, true)
                 .childHandler(new ChannelInitializer<SocketChannel>() {
+
                     @Override
                     protected void initChannel(SocketChannel channel) {
                         channels.add(channel);
                         channel.pipeline().addLast(new ChannelInboundHandlerAdapter() {
+
                             @Override
                             public void channelActive(ChannelHandlerContext ctx) {
                                 accept(channel);
@@ -138,8 +137,8 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         }
     }
 
-    private NettyPeerConnection prepare(SocketChannel channel, boolean outbound,
-            Consumer<PeerConnection> handler) throws IOException {
+    private NettyPeerConnection prepare(SocketChannel channel, boolean outbound, Consumer<PeerConnection> handler)
+            throws IOException {
         NettyPeerConnection connection = null;
         try {
             if (closed || !channel.isActive())
@@ -179,8 +178,8 @@ public final class NettyTransport implements TransportListener, TransportDialer 
     }
 
     @Override
-    public PeerConnection connect(String host, int port, Consumer<PeerConnection> handler,
-            int timeout) throws IOException {
+    public PeerConnection connect(String host, int port, Consumer<PeerConnection> handler, int timeout)
+            throws IOException {
         if (host == null || host.isBlank() || port < 1 || port > 65535 || handler == null || timeout <= 0)
             throw new IllegalArgumentException("Invalid connection options");
         for (var loop : io) {
@@ -206,8 +205,8 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         }
     }
 
-    private PeerConnection dial(String host, int port, Consumer<PeerConnection> handler,
-            int timeout) throws IOException {
+    private PeerConnection dial(String host, int port, Consumer<PeerConnection> handler, int timeout)
+            throws IOException {
         var addresses = NetworkAddresses.resolve(host).stream()
                 .filter(address -> endpointAllowed.test(new InetSocketAddress(address, port))).toList();
         if (addresses.isEmpty())
@@ -224,10 +223,10 @@ public final class NettyTransport implements TransportListener, TransportDialer 
                     break;
                 int attempt = (int) Math.max(1, remaining / (addresses.size() - i));
                 var connect = new Bootstrap().group(io).channel(NioSocketChannel.class)
-                        .option(ChannelOption.AUTO_READ, false)
-                        .option(ChannelOption.TCP_NODELAY, true)
+                        .option(ChannelOption.AUTO_READ, false).option(ChannelOption.TCP_NODELAY, true)
                         .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, attempt)
                         .handler(new ChannelInitializer<SocketChannel>() {
+
                             @Override
                             protected void initChannel(SocketChannel channel) {
                                 channels.add(channel);
@@ -275,9 +274,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
     @Override
     public int getPort() {
         Channel current = listener;
-        return current != null && current.localAddress() instanceof InetSocketAddress address
-                ? address.getPort()
-                : -1;
+        return current != null && current.localAddress() instanceof InetSocketAddress address ? address.getPort() : -1;
     }
 
     private synchronized boolean awaitDials(long millis) throws InterruptedException {
@@ -319,8 +316,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
 
     private void closeConnections() {
         ShutdownWait.stopAll(preparation::shutdownNow, this::closePeers, this::closeChannels);
-        ShutdownWait.finish("network preparation and dials",
-                ShutdownWait.executor(preparation), this::awaitDials);
+        ShutdownWait.finish("network preparation and dials", ShutdownWait.executor(preparation), this::awaitDials);
         ShutdownWait.stopAll(this::closePeers, this::closeChannels);
         var workers = new ArrayList<>(peers);
         var waits = new ArrayList<ShutdownWait.Awaiter>(workers.size());

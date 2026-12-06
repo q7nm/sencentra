@@ -1,9 +1,9 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import io.github.q7nm.sencentra.config.NetworkLimits;
-
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
 
 final class RelaySendPacer {
 

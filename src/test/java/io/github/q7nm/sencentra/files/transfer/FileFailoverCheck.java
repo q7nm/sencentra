@@ -1,13 +1,13 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.routing.Route;
-
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+
+import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.routing.Route;
 
 public final class FileFailoverCheck {
 

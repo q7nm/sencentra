@@ -1,47 +1,18 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-import java.util.LinkedHashMap;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.crypto.FileProof;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress;
-import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
-import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
-import io.github.q7nm.sencentra.files.storage.FileProgressStorage.WindowChunkState;
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.messaging.MessagingService;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.protocol.payload.files.FileChunkPayload;
-import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
-import io.github.q7nm.sencentra.routing.DataRoutingService;
-import io.github.q7nm.sencentra.routing.FileRouteService;
-import io.github.q7nm.sencentra.routing.Route;
-
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.Objects;
 import java.util.UUID;
-
-import jdk.jfr.Category;
-import jdk.jfr.Enabled;
-import jdk.jfr.Event;
-import jdk.jfr.Label;
-import jdk.jfr.Name;
-import jdk.jfr.StackTrace;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -49,17 +20,44 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.crypto.FileProof;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
+import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
+import io.github.q7nm.sencentra.files.storage.FileProgressStorage.WindowChunkState;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
+import io.github.q7nm.sencentra.messaging.MessagingService;
+import io.github.q7nm.sencentra.network.metrics.TokenBucket;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.payload.files.FileChunkPayload;
+import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
+import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.routing.FileRouteService;
+import io.github.q7nm.sencentra.routing.Route;
+import jdk.jfr.Category;
+import jdk.jfr.Enabled;
+import jdk.jfr.Event;
+import jdk.jfr.Label;
+import jdk.jfr.Name;
+import jdk.jfr.StackTrace;
+import tools.jackson.databind.ObjectMapper;
+
 public final class LiveFileTransferService implements AutoCloseable {
 
-    public record Snapshot(String transferId, long totalBytes, long confirmedBytes,
-            boolean outgoing, boolean delivered, boolean localCopyAvailable, boolean paused) {
+    public record Snapshot(String transferId, long totalBytes, long confirmedBytes, boolean outgoing, boolean delivered,
+            boolean localCopyAvailable, boolean paused) {
     }
 
     private record Search(FileProgressStorage.Progress row, long retryAt, CompletableFuture<List<Route>> future) {
     }
 
-    private record RelayWindow(FileProgressStorage.Progress row, FileManifest manifest, Route route,
-            long retryAt, List<byte[]> chunks, int index) {
+    private record RelayWindow(FileProgressStorage.Progress row, FileManifest manifest, Route route, long retryAt,
+            List<byte[]> chunks, int index) {
 
         RelayWindow advance() {
             return new RelayWindow(row, manifest, route, retryAt, chunks, index + 1);
@@ -141,15 +139,14 @@ public final class LiveFileTransferService implements AutoCloseable {
     private final Map<String, Search> searches = new HashMap<>();
     private final ConcurrentHashMap<String, Long> offlineUntil = new ConcurrentHashMap<>();
     private final FileAttemptTracker attempts = new FileAttemptTracker();
-    private final ScheduledExecutorService sender = Executors.newSingleThreadScheduledExecutor(
-            task -> ShutdownWait.newWorker(task, "sencentra-file-send"));
-    private final ThreadPoolExecutor receiver = new ThreadPoolExecutor(1, 1, 0,
-            TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16),
-            task -> ShutdownWait.newWorker(task, "sencentra-file-receive"));
+    private final ScheduledExecutorService sender = Executors
+            .newSingleThreadScheduledExecutor(task -> ShutdownWait.newWorker(task, "sencentra-file-send"));
+    private final ThreadPoolExecutor receiver = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(16), task -> ShutdownWait.newWorker(task, "sencentra-file-receive"));
 
     public LiveFileTransferService(String localId, FileSpool spool, FileProgressStorage progress,
-            MessagingService messaging, FileRouteService routes, DataRoutingService routing,
-            ObjectMapper mapper, Runnable changed) {
+            MessagingService messaging, FileRouteService routes, DataRoutingService routing, ObjectMapper mapper,
+            Runnable changed) {
         this.localId = Objects.requireNonNull(localId);
         this.spool = Objects.requireNonNull(spool);
         this.progress = Objects.requireNonNull(progress);
@@ -236,8 +233,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             long now = System.currentTimeMillis();
             var candidate = progress.nextOutgoing(localId, now);
             if (candidate.isEmpty()) {
-                nextPoll = tick + TimeUnit.MILLISECONDS.toNanos(
-                        activeUntil != 0 && tick - activeUntil < 0 ? 25 : 250);
+                nextPoll = tick + TimeUnit.MILLISECONDS.toNanos(activeUntil != 0 && tick - activeUntil < 0 ? 25 : 250);
                 return;
             }
             activeUntil = tick + TimeUnit.SECONDS.toNanos(2);
@@ -270,9 +266,8 @@ public final class LiveFileTransferService implements AutoCloseable {
             offlineUntil.remove(row.transferId());
             if (closed || !progress.find(row.transferId()).filter(row::equals).isPresent())
                 return;
-            if (route.path().size() == 2 && !admitDirectWindow(row.destinationId(),
-                    Math.max(1, FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount())
-                            - row.nextChunk()))) {
+            if (route.path().size() == 2 && !admitDirectWindow(row.destinationId(), Math.max(1,
+                    FileProgressStorage.directWindowEnd(row.nextChunk(), manifest.chunkCount()) - row.nextChunk()))) {
                 progress.retryRejected(row, retryAt, System.currentTimeMillis() + 50);
                 return;
             }
@@ -350,8 +345,8 @@ public final class LiveFileTransferService implements AutoCloseable {
                 var chunk = new FileChunkPayload(row.transferId(), window.manifest().size(), index,
                         window.chunks().get(index - row.nextChunk()));
                 Packet packet = packet(PacketType.FILE_CHUNK, row.destinationId(), chunk);
-                var attempt = attempts.register(FileRouteRefusal.Attempt.from(packet, window.route().path()),
-                        index, window.retryAt());
+                var attempt = attempts.register(FileRouteRefusal.Attempt.from(packet, window.route().path()), index,
+                        window.retryAt());
                 if (attempt == null) {
                     relayWindow = null;
                     retryRelayWindow(window);
@@ -394,9 +389,8 @@ public final class LiveFileTransferService implements AutoCloseable {
 
     private void retryRelayWindow(RelayWindow window) throws Exception {
         var current = progress.find(window.row().transferId()).orElse(null);
-        if (current != null && !current.delivered() && !current.paused()
-                && current.nextChunk() / FileProgressStorage.DIRECT_WINDOW == window.row().nextChunk()
-                        / FileProgressStorage.DIRECT_WINDOW)
+        if (current != null && !current.delivered() && !current.paused() && current.nextChunk()
+                / FileProgressStorage.DIRECT_WINDOW == window.row().nextChunk() / FileProgressStorage.DIRECT_WINDOW)
             progress.retryRejected(current, window.retryAt(), System.currentTimeMillis() + 2_000);
     }
 
@@ -407,8 +401,8 @@ public final class LiveFileTransferService implements AutoCloseable {
             return;
         }
         try {
-            var future = routes.findRoutes(row.destinationId(), Math.max(1, manifest.size()),
-                    excluded.nodes(), excluded.paths(), excluded.retryablePaths()).orTimeout(25, TimeUnit.SECONDS);
+            var future = routes.findRoutes(row.destinationId(), Math.max(1, manifest.size()), excluded.nodes(),
+                    excluded.paths(), excluded.retryablePaths()).orTimeout(25, TimeUnit.SECONDS);
             searches.put(row.transferId(), new Search(row, retryAt, future));
         } catch (RuntimeException exception) {
             allowOffline(row.transferId());
@@ -547,11 +541,9 @@ public final class LiveFileTransferService implements AutoCloseable {
         }
     }
 
-    private FileProgressStorage.Progress authorize(Packet packet, String id, boolean acknowledgement)
-            throws Exception {
+    private FileProgressStorage.Progress authorize(Packet packet, String id, boolean acknowledgement) throws Exception {
         var row = progress.find(id).orElseThrow(() -> new SecurityException("File not accepted"));
-        if (acknowledgement
-                ? !localId.equals(row.sourceId()) || !packet.sourceId().equals(row.destinationId())
+        if (acknowledgement ? !localId.equals(row.sourceId()) || !packet.sourceId().equals(row.destinationId())
                 : !localId.equals(row.destinationId()) || !packet.sourceId().equals(row.sourceId())) {
             throw new SecurityException("Invalid file packet participants");
         }
@@ -576,8 +568,8 @@ public final class LiveFileTransferService implements AutoCloseable {
         var pending = accepted.pending();
         var attempt = pending.attempt();
         var row = progress.find(attempt.transferId()).orElse(null);
-        if (row == null || row.delivered() || !localId.equals(row.sourceId())
-                || row.paused() || !attempt.path().getLast().equals(row.destinationId()))
+        if (row == null || row.delivered() || !localId.equals(row.sourceId()) || row.paused()
+                || !attempt.path().getLast().equals(row.destinationId()))
             return;
         if (attempt.type() == PacketType.FILE_CHUNK && attempt.path().size() > 2) {
             if (progress.windowChunkState(row, pending.retryAt(), attempt.index()) != WindowChunkState.PENDING)

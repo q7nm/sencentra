@@ -1,7 +1,8 @@
 package io.github.q7nm.sencentra.config;
 
-import io.github.q7nm.sencentra.storage.SettingsStorage;
 import java.sql.SQLException;
+
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public record NetworkPreferences(int port, String bindHost, String advertisedHost) {
 
@@ -28,8 +29,8 @@ public record NetworkPreferences(int port, String bindHost, String advertisedHos
     }
 
     public NetworkPreferences override(Integer port, String bind, String host) {
-        return new NetworkPreferences(port == null ? this.port : port,
-                bind == null ? bindHost : bind, host == null ? advertisedHost : host);
+        return new NetworkPreferences(port == null ? this.port : port, bind == null ? bindHost : bind,
+                host == null ? advertisedHost : host);
     }
 
     public static NetworkPreferences load(SettingsStorage settings) throws SQLException {
@@ -47,7 +48,7 @@ public record NetworkPreferences(int port, String bindHost, String advertisedHos
     }
 
     public void save(SettingsStorage settings) throws SQLException {
-        settings.saveSetting(KEY, port + "\n" + (bindHost == null ? "" : bindHost)
-                + "\n" + (advertisedHost == null ? "" : advertisedHost));
+        settings.saveSetting(KEY, port + "\n" + (bindHost == null ? "" : bindHost) + "\n"
+                + (advertisedHost == null ? "" : advertisedHost));
     }
 }

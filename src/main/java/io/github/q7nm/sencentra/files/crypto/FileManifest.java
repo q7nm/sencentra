@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.files.crypto;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -16,8 +14,11 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
 
-public record FileManifest(String transferId, String sourceId, String destinationId,
-        long createdAt, String fileName, String mediaType, long size, String sha256) {
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+
+public record FileManifest(String transferId, String sourceId, String destinationId, long createdAt, String fileName,
+        String mediaType, long size, String sha256) {
 
     public static final long MAX_FILE_BYTES = 1024L * 1024 * 1024;
     public static final int CHUNK_BYTES = 240 * 1024;
@@ -32,9 +33,8 @@ public record FileManifest(String transferId, String sourceId, String destinatio
         }
         validateNodeId(sourceId);
         validateNodeId(destinationId);
-        if (sourceId.equals(destinationId) || createdAt <= 0 || size < 0 || size > MAX_FILE_BYTES
-                || sha256 == null || !sha256.matches("[0-9a-f]{64}")
-                || (size == 0 && !EMPTY_SHA256.equals(sha256))) {
+        if (sourceId.equals(destinationId) || createdAt <= 0 || size < 0 || size > MAX_FILE_BYTES || sha256 == null
+                || !sha256.matches("[0-9a-f]{64}") || (size == 0 && !EMPTY_SHA256.equals(sha256))) {
             throw new IllegalArgumentException("Invalid file metadata");
         }
         validateFileName(fileName);
@@ -50,12 +50,10 @@ public record FileManifest(String transferId, String sourceId, String destinatio
     }
 
     private static void validateFileName(String name) {
-        if (name == null || name.isBlank() || ".".equals(name) || "..".equals(name)
-                || name.endsWith(".") || name.endsWith(" ")
-                || !StandardCharsets.UTF_8.newEncoder().canEncode(name)
+        if (name == null || name.isBlank() || ".".equals(name) || "..".equals(name) || name.endsWith(".")
+                || name.endsWith(" ") || !StandardCharsets.UTF_8.newEncoder().canEncode(name)
                 || name.getBytes(StandardCharsets.UTF_8).length > 255
-                || name.codePoints().anyMatch(c -> Character.isISOControl(c)
-                        || Character.getType(c) == Character.FORMAT
+                || name.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT
                         || "/\\:<>\"|?*".indexOf(c) >= 0)) {
             throw new IllegalArgumentException("Invalid portable file name");
         }

@@ -1,12 +1,17 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import org.gnome.gtk.*;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PasswordEntry;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 
 public final class SecuritySettingsPage {

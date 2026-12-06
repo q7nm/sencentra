@@ -1,14 +1,5 @@
 package io.github.q7nm.sencentra.backup;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -19,6 +10,16 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class BackupService implements AutoCloseable {
 
@@ -43,8 +44,8 @@ public final class BackupService implements AutoCloseable {
     private final String nodeId;
     private final VaultManager vault;
     private final LongSupplier clock;
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
-            task -> ShutdownWait.newWorker(task, "sencentra-backup"));
+    private final ScheduledExecutorService worker = Executors
+            .newSingleThreadScheduledExecutor(task -> ShutdownWait.newWorker(task, "sencentra-backup"));
 
     private volatile BackupPolicy policy = BackupPolicy.defaults();
     private volatile Status status = new Status(false, 0, Error.NONE);
@@ -58,13 +59,13 @@ public final class BackupService implements AutoCloseable {
     private CompletableFuture<?> pendingOperation;
     private Runnable pendingCleanup;
 
-    public BackupService(DatabaseManager database, Path identityFile, Path profile,
-            String nodeId, VaultManager vault) throws SQLException {
+    public BackupService(DatabaseManager database, Path identityFile, Path profile, String nodeId, VaultManager vault)
+            throws SQLException {
         this(database, identityFile, profile, nodeId, vault, System::currentTimeMillis);
     }
 
-    BackupService(DatabaseManager database, Path identityFile, Path profile,
-            String nodeId, VaultManager vault, LongSupplier clock) throws SQLException {
+    BackupService(DatabaseManager database, Path identityFile, Path profile, String nodeId, VaultManager vault,
+            LongSupplier clock) throws SQLException {
         this.database = Objects.requireNonNull(database);
         this.settings = new SettingsStorage(database);
         this.identityFile = identityFile.toAbsolutePath().normalize();
@@ -160,9 +161,8 @@ public final class BackupService implements AutoCloseable {
         return submit(() -> manualCopy(destination, selection, useConfiguredRecovery, copy), () -> wipe(copy));
     }
 
-    private synchronized Path manualCopy(Path destination, BackupSelection selection,
-            boolean useConfiguredRecovery, byte[] explicit)
-            throws IOException, SQLException, GeneralSecurityException {
+    private synchronized Path manualCopy(Path destination, BackupSelection selection, boolean useConfiguredRecovery,
+            byte[] explicit) throws IOException, SQLException, GeneralSecurityException {
         ensureOpen();
         Path absolute = destination.toAbsolutePath().normalize();
         if (absolute.getParent() == null)
@@ -350,8 +350,7 @@ public final class BackupService implements AutoCloseable {
     }
 
     private String newName(long now) throws GeneralSecurityException {
-        String body = String.format(Locale.ROOT, "%019d-%s", now,
-                UUID.randomUUID().toString().replace("-", ""));
+        String body = String.format(Locale.ROOT, "%019d-%s", now, UUID.randomUUID().toString().replace("-", ""));
         return "auto-" + body + "-" + tag(body) + ".sencentrabackup";
     }
 
@@ -428,8 +427,8 @@ public final class BackupService implements AutoCloseable {
         int flags = Integer.parseInt(parts[5]);
         if (flags < 0 || flags > 63)
             throw new IllegalArgumentException("Invalid backup categories");
-        var selection = new BackupSelection((flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
-                (flags & 8) != 0, (flags & 16) != 0, (flags & 32) != 0);
+        var selection = new BackupSelection((flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0,
+                (flags & 16) != 0, (flags & 32) != 0);
         byte[] sealed = parts[6].isEmpty() ? null : decoder.decode(parts[6]);
         if (sealed != null && sealed.length != 61)
             throw new IllegalArgumentException("Invalid recovery envelope");

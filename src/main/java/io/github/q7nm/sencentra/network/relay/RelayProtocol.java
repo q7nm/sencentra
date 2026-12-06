@@ -1,12 +1,13 @@
 package io.github.q7nm.sencentra.network.relay;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.Packet;
-import org.jspecify.annotations.Nullable;
-
 import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.security.Signature;
+
+import org.jspecify.annotations.Nullable;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.Packet;
 
 final class RelayProtocol {
 

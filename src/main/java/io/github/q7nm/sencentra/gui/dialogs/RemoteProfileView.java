@@ -1,17 +1,20 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.concurrent.ExecutorService;
+import java.util.function.BooleanSupplier;
+
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Label;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.profile.ProfileCache;
 import io.github.q7nm.sencentra.app.profile.ProfileDetails;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import org.gnome.glib.GLib;
-import java.util.concurrent.ExecutorService;
-import java.util.function.BooleanSupplier;
 import io.github.q7nm.sencentra.gui.widgets.AvatarView;
 import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
-import org.gnome.gtk.Box;
-import org.gnome.gtk.Label;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 final class RemoteProfileView {
 

@@ -1,19 +1,5 @@
 package io.github.q7nm.sencentra.files.storage;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.crypto.FileProof;
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress.Phase;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
 import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -41,6 +27,20 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+
+import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.crypto.FileProof;
+import io.github.q7nm.sencentra.files.image.ImageCompression;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress.Phase;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class FileSpool implements AutoCloseable {
 

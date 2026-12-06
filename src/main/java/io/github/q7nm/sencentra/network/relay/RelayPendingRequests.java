@@ -1,10 +1,10 @@
 package io.github.q7nm.sencentra.network.relay;
 
-import org.jspecify.annotations.Nullable;
-
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+
+import org.jspecify.annotations.Nullable;
 
 final class RelayPendingRequests<P> {
 

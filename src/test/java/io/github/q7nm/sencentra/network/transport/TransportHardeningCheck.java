@@ -1,29 +1,5 @@
 package io.github.q7nm.sencentra.network.transport;
 
-import io.github.q7nm.sencentra.config.NetworkPreferences;
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
-import io.github.q7nm.sencentra.protocol.payload.files.FileChunkPayload;
-import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
-import java.util.UUID;
-import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.protocol.RouteRequirements;
-import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
-import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
-import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
-import io.github.q7nm.sencentra.protocol.payload.routing.RouteReplyPayload;
-import io.github.q7nm.sencentra.protocol.payload.routing.RouteRequestPayload;
-import tools.jackson.databind.node.ObjectNode;
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.protocol.payload.messaging.TypingPayload;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-import io.github.q7nm.sencentra.network.transport.netty.NettyTransport;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +8,31 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
+
+import io.github.q7nm.sencentra.config.NetworkPreferences;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
+import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.transport.netty.NettyTransport;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.RouteRequirements;
+import io.github.q7nm.sencentra.protocol.payload.files.FileChunkPayload;
+import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
+import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
+import io.github.q7nm.sencentra.protocol.payload.messaging.TypingPayload;
+import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
+import io.github.q7nm.sencentra.protocol.payload.routing.RouteReplyPayload;
+import io.github.q7nm.sencentra.protocol.payload.routing.RouteRequestPayload;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
+import tools.jackson.databind.node.ObjectNode;
 
 public final class TransportHardeningCheck {
 

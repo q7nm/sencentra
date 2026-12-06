@@ -54,8 +54,7 @@ public final class NetworkLimits {
     public static final long GOSSIP_INTERVAL_MILLIS = 5000;
 
     public static long validateFileRelayRate(long bytesPerSecond) {
-        if (bytesPerSecond < MIN_FILE_RELAY_BYTES_PER_SECOND
-                || bytesPerSecond > MAX_FILE_RELAY_BYTES_PER_SECOND)
+        if (bytesPerSecond < MIN_FILE_RELAY_BYTES_PER_SECOND || bytesPerSecond > MAX_FILE_RELAY_BYTES_PER_SECOND)
             throw new IllegalArgumentException("Invalid file relay rate");
         return bytesPerSecond;
     }

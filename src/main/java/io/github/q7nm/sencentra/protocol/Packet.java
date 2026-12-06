@@ -1,20 +1,13 @@
 package io.github.q7nm.sencentra.protocol;
 
+import java.util.List;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import tools.jackson.databind.JsonNode;
 
-import java.util.List;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-
-public record Packet(
-        PacketType type,
-        String sourceId,
-        String destinationId,
-        String requestId,
-        int ttl,
-        List<String> path,
-        int hopIndex,
-        JsonNode payload) {
+public record Packet(PacketType type, String sourceId, String destinationId, String requestId, int ttl,
+        List<String> path, int hopIndex, JsonNode payload) {
 
     public Packet {
         if (type == null) {
@@ -26,8 +19,7 @@ public record Packet(
             throw new IllegalArgumentException("Invalid packet identity");
         }
 
-        if (requestId != null && (requestId.isBlank()
-                || requestId.length() > NetworkLimits.MAX_REQUEST_ID_LENGTH)) {
+        if (requestId != null && (requestId.isBlank() || requestId.length() > NetworkLimits.MAX_REQUEST_ID_LENGTH)) {
             throw new IllegalArgumentException("Invalid packet request ID");
         }
 
@@ -40,8 +32,7 @@ public record Packet(
         }
 
         path = path == null ? List.of() : List.copyOf(path);
-        if (path.size() > NetworkLimits.MAX_HOPS + 1
-                || path.stream().anyMatch(id -> !NodeIdentity.isCanonicalId(id))) {
+        if (path.size() > NetworkLimits.MAX_HOPS + 1 || path.stream().anyMatch(id -> !NodeIdentity.isCanonicalId(id))) {
             throw new IllegalArgumentException("Invalid packet path");
         }
     }

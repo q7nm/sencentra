@@ -1,19 +1,9 @@
 package io.github.q7nm.sencentra.storage.relay;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
-import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.offline.FileShardHeader;
-import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
-
 import java.io.IOException;
+import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -22,6 +12,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.offline.FileShardHeader;
+import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class RelayStorage {
 
@@ -45,26 +44,23 @@ public final class RelayStorage {
         MESSAGE, FILE
     }
 
-    public record Capacity(long quota, long fileQuota, long allocated, long fileAllocated,
-            long diskAvailable, long available, long fileAvailable, int reservations,
-            int availableSlots) {
+    public record Capacity(long quota, long fileQuota, long allocated, long fileAllocated, long diskAvailable,
+            long available, long fileAvailable, int reservations, int availableSlots) {
     }
 
-    public record Reservation(String id, String ownerId, String destinationId, Kind kind,
-            long reservedBytes, long uploadDeadline, long expiresAt) {
+    public record Reservation(String id, String ownerId, String destinationId, Kind kind, long reservedBytes,
+            long uploadDeadline, long expiresAt) {
     }
 
     public static final int DOWNLOAD_PAGE_SIZE = 32;
 
-    public record StoredObject(String id, String ownerId, Kind kind, long bytes,
-            int chunkCount, long expiresAt) {
+    public record StoredObject(String id, String ownerId, Kind kind, long bytes, int chunkCount, long expiresAt) {
 
         public StoredObject {
             validateReservationId(id);
             validateId(ownerId);
             Objects.requireNonNull(kind);
-            if (bytes <= 0 || bytes > MAX_QUOTA || chunkCount <= 0
-                    || chunkCount > MAX_CHUNKS || expiresAt <= 0) {
+            if (bytes <= 0 || bytes > MAX_QUOTA || chunkCount <= 0 || chunkCount > MAX_CHUNKS || expiresAt <= 0) {
                 throw new IllegalArgumentException("Invalid stored object metadata");
             }
         }
@@ -91,8 +87,8 @@ public final class RelayStorage {
     }
 
     private long[] limits() throws SQLException {
-        String[] parts = settings.findSetting("relay_storage_limits")
-                .orElse(DEFAULT_QUOTA + ":" + DEFAULT_FILE_QUOTA).split(":", -1);
+        String[] parts = settings.findSetting("relay_storage_limits").orElse(DEFAULT_QUOTA + ":" + DEFAULT_FILE_QUOTA)
+                .split(":", -1);
         return new long[] { Long.parseLong(parts[0]), Long.parseLong(parts[1]) };
     }
 
@@ -117,24 +113,20 @@ public final class RelayStorage {
                 query.setString(1, ownerId);
                 try (var result = query.executeQuery()) {
                     result.next();
-                    int slots = Math.min(capacity.availableSlots(),
-                            Math.max(0, MAX_PER_OWNER - result.getInt(1)));
+                    int slots = Math.min(capacity.availableSlots(), Math.max(0, MAX_PER_OWNER - result.getInt(1)));
                     slots = Math.min(slots, receiptSlots(connection, ownerId));
                     long available = slots == 0 ? 0
-                            : Math.min(capacity.available(),
-                                    Math.max(0, limits[0] / 4 - result.getLong(2)));
-                    return new Capacity(capacity.quota(), capacity.fileQuota(),
-                            capacity.allocated(), capacity.fileAllocated(), capacity.diskAvailable(),
-                            available, Math.min(available, capacity.fileAvailable()),
-                            capacity.reservations(), slots);
+                            : Math.min(capacity.available(), Math.max(0, limits[0] / 4 - result.getLong(2)));
+                    return new Capacity(capacity.quota(), capacity.fileQuota(), capacity.allocated(),
+                            capacity.fileAllocated(), capacity.diskAvailable(), available,
+                            Math.min(available, capacity.fileAvailable()), capacity.reservations(), slots);
                 }
             }
         }
     }
 
     private Capacity capacity(Connection connection, long[] limits) throws SQLException, IOException {
-        try (var statement = connection.createStatement();
-                var result = statement.executeQuery("""
+        try (var statement = connection.createStatement(); var result = statement.executeQuery("""
                         SELECT COALESCE(SUM(reserved_bytes),0),
                             COALESCE(SUM(CASE WHEN kind='FILE' THEN reserved_bytes ELSE 0 END),0),
                             COALESCE(SUM(reserved_bytes-stored_bytes),0), COUNT(*)
@@ -145,48 +137,44 @@ public final class RelayStorage {
             long fileAllocated = result.getLong(2);
             long outstanding = result.getLong(3);
             try (var local = connection.createStatement();
-                    var rows = local.executeQuery(
-                            "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM file_spools")) {
+                    var rows = local
+                            .executeQuery("SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM file_spools")) {
                 rows.next();
                 outstanding = Math.addExact(outstanding, rows.getLong(1));
             }
             int count = result.getInt(4);
-            long disk = Math.max(0, Files.getFileStore(database.getDatabasePath())
-                    .getUsableSpace() - DISK_RESERVE);
+            long disk = Math.max(0, Files.getFileStore(database.getDatabasePath()).getUsableSpace() - DISK_RESERVE);
             long available = Math.max(0, Math.min(limits[0] - allocated, disk - outstanding));
-            int slots = Math.min(Math.max(0, MAX_RESERVATIONS - count),
-                    receiptSlots(connection, null));
+            int slots = Math.min(Math.max(0, MAX_RESERVATIONS - count), receiptSlots(connection, null));
             if (slots == 0)
                 available = 0;
-            return new Capacity(limits[0], limits[1], allocated, fileAllocated, disk,
-                    available, Math.max(0, Math.min(available, limits[1] - fileAllocated)),
-                    count, slots);
+            return new Capacity(limits[0], limits[1], allocated, fileAllocated, disk, available,
+                    Math.max(0, Math.min(available, limits[1] - fileAllocated)), count, slots);
         }
     }
 
-    public synchronized Optional<Reservation> reserve(String ownerId, String destinationId,
-            Kind kind, long bytes, long retentionMillis) throws SQLException, IOException {
+    public synchronized Optional<Reservation> reserve(String ownerId, String destinationId, Kind kind, long bytes,
+            long retentionMillis) throws SQLException, IOException {
         return reserve(ownerId, destinationId, kind, bytes, retentionMillis, UUID.randomUUID().toString());
     }
 
-    public synchronized Optional<Reservation> reserve(String ownerId, String destinationId,
-            Kind kind, long bytes, long retentionMillis, String reservationId) throws SQLException, IOException {
+    public synchronized Optional<Reservation> reserve(String ownerId, String destinationId, Kind kind, long bytes,
+            long retentionMillis, String reservationId) throws SQLException, IOException {
         if (!CanonicalUuid.matchesParsed(reservationId)) {
             throw new IllegalArgumentException("Invalid reservation ID");
         }
         validateId(ownerId);
         validateId(destinationId);
         Objects.requireNonNull(kind);
-        if (ownerId.equals(destinationId) || bytes <= 0 || bytes > MAX_QUOTA
-                || retentionMillis <= 0 || retentionMillis > MAX_RETENTION_MILLIS) {
+        if (ownerId.equals(destinationId) || bytes <= 0 || bytes > MAX_QUOTA || retentionMillis <= 0
+                || retentionMillis > MAX_RETENTION_MILLIS) {
             throw new IllegalArgumentException("Invalid relay reservation");
         }
         if (kind == Kind.MESSAGE && !messageAdmission.test(ownerId))
             return Optional.empty();
         long[] limits = limits();
         long now = System.currentTimeMillis();
-        try (Connection connection = database.getConnection();
-                var transaction = connection.createStatement()) {
+        try (Connection connection = database.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
                 cleanup(connection, now);
@@ -220,15 +208,13 @@ public final class RelayStorage {
                         ownerBytes = result.getLong(2);
                     }
                 }
-                if (bytes > available || ownerCount >= MAX_PER_OWNER
-                        || receiptSlots(connection, ownerId) == 0
+                if (bytes > available || ownerCount >= MAX_PER_OWNER || receiptSlots(connection, ownerId) == 0
                         || bytes > Math.max(0, limits[0] / 4 - ownerBytes)) {
                     transaction.execute("COMMIT");
                     return Optional.empty();
                 }
-                var reservation = new Reservation(reservationId, ownerId,
-                        destinationId, kind, bytes, now + Math.min(retentionMillis, UPLOAD_WINDOW_MILLIS),
-                        now + retentionMillis);
+                var reservation = new Reservation(reservationId, ownerId, destinationId, kind, bytes,
+                        now + Math.min(retentionMillis, UPLOAD_WINDOW_MILLIS), now + retentionMillis);
                 try (var insert = connection.prepareStatement("""
                         INSERT INTO relay_reservations(reservation_id,owner_id,destination_id,kind,
                             reserved_bytes,upload_deadline,expires_at) VALUES(?,?,?,?,?,?,?)
@@ -255,11 +241,10 @@ public final class RelayStorage {
         }
     }
 
-    public synchronized boolean append(String ownerId, String id, int index, byte[] ciphertext)
-            throws SQLException {
+    public synchronized boolean append(String ownerId, String id, int index, byte[] ciphertext) throws SQLException {
         validateId(ownerId);
-        if (index < 0 || index >= MAX_CHUNKS || ciphertext == null
-                || ciphertext.length == 0 || ciphertext.length > MAX_CHUNK_BYTES) {
+        if (index < 0 || index >= MAX_CHUNKS || ciphertext == null || ciphertext.length == 0
+                || ciphertext.length > MAX_CHUNK_BYTES) {
             throw new IllegalArgumentException("Invalid relay chunk");
         }
         long now = System.currentTimeMillis();
@@ -311,8 +296,7 @@ public final class RelayStorage {
     }
 
     public synchronized boolean commit(String ownerId, String id, String relayId) throws SQLException {
-        try (Connection connection = database.getConnection();
-                var update = connection.prepareStatement("""
+        try (Connection connection = database.getConnection(); var update = connection.prepareStatement("""
                         UPDATE relay_reservations SET committed=1
                         WHERE reservation_id=? AND owner_id=? AND committed=0
                             AND upload_deadline>? AND expires_at>? AND stored_bytes=reserved_bytes
@@ -357,8 +341,7 @@ public final class RelayStorage {
             }
         }
         if (relayId == null || bytes > FileShardHeader.ENCODED_BYTES
-                + (long) FileShardHeader.MAX_CHUNKS * (FileManifest.CHUNK_BYTES
-                        + FileManifest.CHUNK_OVERHEAD))
+                + (long) FileShardHeader.MAX_CHUNKS * (FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD))
             return false;
         try (var query = connection.prepareStatement("""
                 SELECT chunk_index,ciphertext FROM relay_chunks WHERE reservation_id=? ORDER BY chunk_index
@@ -389,8 +372,7 @@ public final class RelayStorage {
     }
 
     public synchronized boolean cancelUpload(String ownerId, String id) throws SQLException {
-        try (Connection connection = database.getConnection();
-                var delete = connection.prepareStatement("""
+        try (Connection connection = database.getConnection(); var delete = connection.prepareStatement("""
                         DELETE FROM relay_reservations
                         WHERE reservation_id=? AND owner_id=? AND committed=0
                         """)) {
@@ -400,13 +382,11 @@ public final class RelayStorage {
         }
     }
 
-    public List<StoredObject> listForRecipient(String recipientId, String afterId)
-            throws SQLException {
+    public List<StoredObject> listForRecipient(String recipientId, String afterId) throws SQLException {
         validateId(recipientId);
         if (afterId != null)
             validateReservationId(afterId);
-        try (Connection connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (Connection connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT r.reservation_id, r.owner_id, r.kind, r.reserved_bytes,
                             r.expires_at, (SELECT COUNT(*) FROM relay_chunks c
                                 WHERE c.reservation_id=r.reservation_id) AS chunk_count
@@ -422,25 +402,22 @@ public final class RelayStorage {
             var objects = new ArrayList<StoredObject>();
             try (var result = query.executeQuery()) {
                 while (result.next()) {
-                    objects.add(new StoredObject(result.getString("reservation_id"),
-                            result.getString("owner_id"), Kind.valueOf(result.getString("kind")),
-                            result.getLong("reserved_bytes"), result.getInt("chunk_count"),
-                            result.getLong("expires_at")));
+                    objects.add(new StoredObject(result.getString("reservation_id"), result.getString("owner_id"),
+                            Kind.valueOf(result.getString("kind")), result.getLong("reserved_bytes"),
+                            result.getInt("chunk_count"), result.getLong("expires_at")));
                 }
             }
             return List.copyOf(objects);
         }
     }
 
-    public Optional<byte[]> readChunk(String recipientId, String reservationId, int index)
-            throws SQLException {
+    public Optional<byte[]> readChunk(String recipientId, String reservationId, int index) throws SQLException {
         validateId(recipientId);
         validateReservationId(reservationId);
         if (index < 0 || index >= MAX_CHUNKS) {
             throw new IllegalArgumentException("Invalid chunk index");
         }
-        try (Connection connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (Connection connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT c.ciphertext FROM relay_chunks c
                         JOIN relay_reservations r ON r.reservation_id=c.reservation_id
                         WHERE r.destination_id=? AND r.reservation_id=? AND c.chunk_index=?
@@ -485,8 +462,7 @@ public final class RelayStorage {
 
     public synchronized boolean acceptReceipt(String localRelayId, String authenticatedRecipient,
             OfflineReceipt receipt) throws SQLException, GeneralSecurityException, IOException {
-        if (!localRelayId.equals(receipt.relayId())
-                || !authenticatedRecipient.equals(receipt.recipientId())) {
+        if (!localRelayId.equals(receipt.relayId()) || !authenticatedRecipient.equals(receipt.recipientId())) {
             throw new GeneralSecurityException("Receipt identity mismatch");
         }
         receipt.verify();
@@ -637,13 +613,11 @@ public final class RelayStorage {
         }
     }
 
-    public List<FileShardReceipt> listFileReceipts(String senderId, String afterId)
-            throws SQLException, IOException {
+    public List<FileShardReceipt> listFileReceipts(String senderId, String afterId) throws SQLException, IOException {
         validateId(senderId);
         if (afterId != null)
             validateReservationId(afterId);
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT receipt FROM relay_file_receipts WHERE sender_id=? AND reservation_id>?
                             AND expires_at>? ORDER BY reservation_id LIMIT ?
                         """)) {
@@ -664,8 +638,7 @@ public final class RelayStorage {
         validateId(senderId);
         if (afterId != null)
             validateReservationId(afterId);
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT relay_id, reservation_id, message_id, sender_id, recipient_id,
                             recipient_key, signature FROM relay_receipts
                         WHERE sender_id=? AND reservation_id>? AND expires_at>?
@@ -678,9 +651,8 @@ public final class RelayStorage {
             var receipts = new ArrayList<OfflineReceipt>();
             try (var result = query.executeQuery()) {
                 while (result.next())
-                    receipts.add(new OfflineReceipt(result.getString(1),
-                            result.getString(2), result.getString(3), result.getString(4),
-                            result.getString(5), result.getBytes(6), result.getBytes(7)));
+                    receipts.add(new OfflineReceipt(result.getString(1), result.getString(2), result.getString(3),
+                            result.getString(4), result.getString(5), result.getBytes(6), result.getBytes(7)));
             }
             return List.copyOf(receipts);
         }

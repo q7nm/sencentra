@@ -12,10 +12,8 @@ public final class ConsoleColors {
     private static final String CYAN = "\u001B[36m";
     private static final String GRAY = "\u001B[90m";
 
-    private static final boolean ENABLED = System.getenv("NO_COLOR") == null
-            && (System.getenv("FORCE_COLOR") != null
-                    || (System.getenv("TERM") != null
-                            && !"dumb".equalsIgnoreCase(System.getenv("TERM"))));
+    private static final boolean ENABLED = System.getenv("NO_COLOR") == null && (System.getenv("FORCE_COLOR") != null
+            || (System.getenv("TERM") != null && !"dumb".equalsIgnoreCase(System.getenv("TERM"))));
 
     private ConsoleColors() {
     }

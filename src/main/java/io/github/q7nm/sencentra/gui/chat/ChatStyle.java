@@ -1,6 +1,8 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import org.gnome.gtk.*;
+import org.gnome.gtk.CssProvider;
+import org.gnome.gtk.Gtk;
+import org.gnome.gtk.Window;
 
 final class ChatStyle {
 
@@ -13,8 +15,7 @@ final class ChatStyle {
         if (styles != null)
             return;
         styles = new CssProvider();
-        styles.loadFromString(
-                """
+        styles.loadFromString("""
                         .sencentra-chat-header { padding: 8px 10px; }
                         .sencentra-chat-search-header { padding: 12px 10px; min-height: 44px; }
                         .sencentra-chat-search .sencentra-sidebar-row, .sencentra-chat-search-header .sencentra-sidebar-action {

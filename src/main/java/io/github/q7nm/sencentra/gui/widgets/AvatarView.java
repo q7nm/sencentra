@@ -1,11 +1,19 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
-import org.gnome.gdk.Texture;
-import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+
+import org.gnome.gdk.Texture;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Overlay;
+import org.gnome.gtk.Picture;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
+import org.gnome.gtk.Widget;
 
 public final class AvatarView {
 

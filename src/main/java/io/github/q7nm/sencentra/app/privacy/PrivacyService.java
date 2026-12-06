@@ -1,10 +1,13 @@
 package io.github.q7nm.sencentra.app.privacy;
 
+import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 import io.github.q7nm.sencentra.storage.directory.ContactStorage;
-import java.sql.SQLException;
-import java.util.*;
 
 public final class PrivacyService {
 
@@ -77,8 +80,8 @@ public final class PrivacyService {
 
     public synchronized void configure(Preferences next) throws SQLException {
         Objects.requireNonNull(next);
-        settings.saveSetting(POLICY, "1:" + (next.contactsOnly() ? "1" : "0")
-                + (next.readReceipts() ? "1" : "0") + (next.typing() ? "1" : "0"));
+        settings.saveSetting(POLICY, "1:" + (next.contactsOnly() ? "1" : "0") + (next.readReceipts() ? "1" : "0")
+                + (next.typing() ? "1" : "0"));
         preferences = next;
     }
 

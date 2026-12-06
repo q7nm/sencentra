@@ -5,7 +5,11 @@ import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.net.UnknownHostException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
 
 public final class NetworkAddresses {
 
@@ -30,12 +34,10 @@ public final class NetworkAddresses {
 
     public static List<InetAddress> resolve(String host) throws UnknownHostException {
         return Arrays.stream(InetAddress.getAllByName(normalizeHost(host)))
-                .sorted(Comparator.comparingInt(address -> address instanceof Inet6Address ? 0 : 1))
-                .toList();
+                .sorted(Comparator.comparingInt(address -> address instanceof Inet6Address ? 0 : 1)).toList();
     }
 
-    public static boolean isLocalListener(InetAddress address, int port,
-            InetAddress bind, int listenerPort) {
+    public static boolean isLocalListener(InetAddress address, int port, InetAddress bind, int listenerPort) {
         if (port != listenerPort)
             return false;
         if (bind != null && !bind.isAnyLocalAddress())
@@ -59,14 +61,15 @@ public final class NetworkAddresses {
             for (NetworkInterface iface : NetworkInterface.networkInterfaces().toList()) {
                 if (!iface.isUp() || iface.isLoopback())
                     continue;
-                iface.inetAddresses().filter(address -> !address.isAnyLocalAddress()
-                        && !address.isLoopbackAddress() && !address.isMulticastAddress()
-                        && !address.isLinkLocalAddress()).forEach(addresses::add);
+                iface.inetAddresses()
+                        .filter(address -> !address.isAnyLocalAddress() && !address.isLoopbackAddress()
+                                && !address.isMulticastAddress() && !address.isLinkLocalAddress())
+                        .forEach(addresses::add);
             }
         } catch (SocketException ignored) {
         }
-        List<String> ipv6 = addresses.stream().filter(Inet6Address.class::isInstance)
-                .map(NetworkAddresses::unscoped).distinct().sorted().toList();
+        List<String> ipv6 = addresses.stream().filter(Inet6Address.class::isInstance).map(NetworkAddresses::unscoped)
+                .distinct().sorted().toList();
         List<String> ipv4 = addresses.stream().filter(address -> !(address instanceof Inet6Address))
                 .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getHostAddress()).distinct().sorted()
                 .toList();

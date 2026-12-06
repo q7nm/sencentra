@@ -4,7 +4,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -104,9 +103,7 @@ public class SettingsStorage {
                 ResultSet resultSet = statement.executeQuery()) {
 
             while (resultSet.next()) {
-                settings.put(
-                        resultSet.getString("setting_key"),
-                        resultSet.getString("setting_value"));
+                settings.put(resultSet.getString("setting_key"), resultSet.getString("setting_value"));
             }
         }
 

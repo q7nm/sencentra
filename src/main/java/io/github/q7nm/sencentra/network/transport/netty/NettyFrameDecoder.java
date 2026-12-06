@@ -1,18 +1,18 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.netty.buffer.ByteBuf;
-import io.netty.channel.ChannelHandlerContext;
-import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
-import io.netty.util.concurrent.ScheduledFuture;
-
 import java.io.EOFException;
 import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntPredicate;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.netty.buffer.ByteBuf;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
+import io.netty.util.concurrent.ScheduledFuture;
 
 final class NettyFrameDecoder extends LengthFieldBasedFrameDecoder {
 
@@ -25,8 +25,8 @@ final class NettyFrameDecoder extends LengthFieldBasedFrameDecoder {
     private boolean failed;
 
     NettyFrameDecoder(FrameCodec codec, IntPredicate admission, long deadlineMillis) {
-        super(NetworkLimits.MAX_FRAME_BYTES + FrameCodec.HEADER_SIZE,
-                0, FrameCodec.HEADER_SIZE, 0, FrameCodec.HEADER_SIZE);
+        super(NetworkLimits.MAX_FRAME_BYTES + FrameCodec.HEADER_SIZE, 0, FrameCodec.HEADER_SIZE, 0,
+                FrameCodec.HEADER_SIZE);
         if (deadlineMillis <= 0 || deadlineMillis > 60_000)
             throw new IllegalArgumentException("Invalid frame deadline");
         this.codec = Objects.requireNonNull(codec);
@@ -88,8 +88,7 @@ final class NettyFrameDecoder extends LengthFieldBasedFrameDecoder {
     }
 
     @Override
-    protected void decodeLast(ChannelHandlerContext ctx, ByteBuf in, List<Object> out)
-            throws Exception {
+    protected void decodeLast(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) throws Exception {
         try {
             super.decodeLast(ctx, in, out);
             if (!failed && (admitted || in.isReadable()))

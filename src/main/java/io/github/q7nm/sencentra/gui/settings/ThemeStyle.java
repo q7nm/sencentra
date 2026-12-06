@@ -1,8 +1,9 @@
 package io.github.q7nm.sencentra.gui.settings;
 
-import io.github.q7nm.sencentra.config.AppearanceTheme;
 import org.gnome.adw.ColorScheme;
 import org.gnome.adw.StyleManager;
+
+import io.github.q7nm.sencentra.config.AppearanceTheme;
 
 public final class ThemeStyle {
 

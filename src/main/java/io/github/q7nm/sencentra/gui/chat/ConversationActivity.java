@@ -1,14 +1,5 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import org.gnome.glib.GLib;
-import org.gnome.gtk.Box;
-import org.gnome.gtk.Label;
-import org.gnome.gtk.ScrolledWindow;
-import org.gnome.gtk.Widget;
-import org.gnome.graphene.Rect;
 import java.lang.foreign.Arena;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +14,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+
+import org.gnome.glib.GLib;
+import org.gnome.graphene.Rect;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Widget;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 
 final class ConversationActivity {
 
@@ -73,9 +75,8 @@ final class ConversationActivity {
         runtime.getNotificationService().setFocusedPeer(null);
     }
 
-    void tick(String selected, boolean active, boolean currentPage,
-            ScrolledWindow historyScroll, Widget content, List<ConversationMessage> history,
-            Map<String, Box> messageWidgets) {
+    void tick(String selected, boolean active, boolean currentPage, ScrolledWindow historyScroll, Widget content,
+            List<ConversationMessage> history, Map<String, Box> messageWidgets) {
         conversationIntent.set(active ? selected : null);
         if (selected != null && System.nanoTime() - nextProfilePoll >= 0) {
             nextProfilePoll = System.nanoTime() + 5_000_000_000L;
@@ -197,8 +198,7 @@ final class ConversationActivity {
             return;
         String peer = typingIntent.get();
         var chat = runtime.getChatService();
-        if (peer != null && (!runtime.getPrivacyPreferences().typing()
-                || runtime.getBlockedPeers().contains(peer))) {
+        if (peer != null && (!runtime.getPrivacyPreferences().typing() || runtime.getBlockedPeers().contains(peer))) {
             peer = null;
         }
         if (typingPeer != null && !typingPeer.equals(peer))

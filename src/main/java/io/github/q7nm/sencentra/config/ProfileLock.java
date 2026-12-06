@@ -4,7 +4,12 @@ import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
-import java.nio.file.*;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.OpenOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
 
@@ -26,8 +31,7 @@ public final class ProfileLock implements AutoCloseable {
             throw new IOException("Invalid profile directory");
         Files.createDirectories(absolute.getParent());
         Path profile = absolute.getParent().toRealPath().resolve(absolute.getFileName());
-        if (Files.exists(profile, LinkOption.NOFOLLOW_LINKS)
-                && !Files.isDirectory(profile, LinkOption.NOFOLLOW_LINKS))
+        if (Files.exists(profile, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(profile, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Profile must be a real directory");
         Path lockPath = profile.resolveSibling("." + profile.getFileName() + ".lock");
         var options = Set.<OpenOption>of(StandardOpenOption.CREATE, StandardOpenOption.WRITE,
@@ -64,8 +68,7 @@ public final class ProfileLock implements AutoCloseable {
         if (!lock.isValid())
             throw new IOException("Profile lock is not held");
         Path previous = previousProfile();
-        if (!Files.exists(profile, LinkOption.NOFOLLOW_LINKS)
-                && Files.exists(previous, LinkOption.NOFOLLOW_LINKS)) {
+        if (!Files.exists(profile, LinkOption.NOFOLLOW_LINKS) && Files.exists(previous, LinkOption.NOFOLLOW_LINKS)) {
             if (!Files.isDirectory(previous, LinkOption.NOFOLLOW_LINKS))
                 throw new IOException("Invalid retained profile");
             Files.move(previous, profile, StandardCopyOption.ATOMIC_MOVE);

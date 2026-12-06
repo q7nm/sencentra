@@ -1,21 +1,23 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
-import org.gnome.gdk.Texture;
-import org.gnome.gtk.Image;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
-import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
+
+import org.gnome.gdk.Texture;
+import org.gnome.gtk.Image;
 
 public final class SencentraIcons {
 

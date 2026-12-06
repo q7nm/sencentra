@@ -1,12 +1,5 @@
 package io.github.q7nm.sencentra.storage.offline;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
-import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService.PublicBundle;
-
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.sql.ResultSet;
@@ -16,6 +9,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService.PublicBundle;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+
 public final class OfflineKeyStorage {
 
     private final DatabaseManager database;
@@ -24,11 +23,9 @@ public final class OfflineKeyStorage {
         this.database = Objects.requireNonNull(database);
     }
 
-    public Optional<PublicBundle> find(String nodeId)
-            throws SQLException, GeneralSecurityException, IOException {
+    public Optional<PublicBundle> find(String nodeId) throws SQLException, GeneralSecurityException, IOException {
         validateNodeId(nodeId);
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT node_id, identity_key, encryption_key, signature
                         FROM offline_peer_keys WHERE node_id=?
                         """)) {
@@ -43,11 +40,9 @@ public final class OfflineKeyStorage {
         }
     }
 
-    public boolean remember(PublicBundle bundle)
-            throws SQLException, GeneralSecurityException, IOException {
+    public boolean remember(PublicBundle bundle) throws SQLException, GeneralSecurityException, IOException {
         Objects.requireNonNull(bundle);
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT 1 FROM offline_peer_keys WHERE node_id=?
                         """)) {
             query.setString(1, bundle.nodeId());
@@ -58,8 +53,7 @@ public final class OfflineKeyStorage {
         }
 
         OfflineEncryptionService.verifyBundle(bundle, bundle.nodeId());
-        try (var connection = database.getConnection();
-                var insert = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var insert = connection.prepareStatement("""
                         INSERT INTO offline_peer_keys(node_id, identity_key, encryption_key, signature)
                         SELECT node_id, ?, ?, ? FROM peers
                         WHERE node_id=? AND public_key=?
@@ -77,8 +71,7 @@ public final class OfflineKeyStorage {
     }
 
     public List<PublicBundle> list() throws SQLException {
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT k.node_id, k.identity_key, k.encryption_key, k.signature
                         FROM offline_peer_keys k JOIN peers p ON p.node_id=k.node_id
                         WHERE k.identity_key=p.public_key ORDER BY k.node_id LIMIT ?

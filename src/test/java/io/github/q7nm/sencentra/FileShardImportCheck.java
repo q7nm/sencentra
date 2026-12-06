@@ -1,26 +1,5 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.offline.FileShardHeader;
-import io.github.q7nm.sencentra.files.offline.FileShardImporter;
-import io.github.q7nm.sencentra.files.offline.FileShardImportStorage;
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
-import io.github.q7nm.sencentra.network.transport.ConnectionManager;
-import io.github.q7nm.sencentra.network.transport.netty.NettyTestLinks;
-import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.KeyPairGenerator;
@@ -32,6 +11,27 @@ import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.offline.FileShardHeader;
+import io.github.q7nm.sencentra.files.offline.FileShardImportStorage;
+import io.github.q7nm.sencentra.files.offline.FileShardImporter;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
+import io.github.q7nm.sencentra.network.transport.ConnectionManager;
+import io.github.q7nm.sencentra.network.transport.netty.NettyTestLinks;
+import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 
 public final class FileShardImportCheck {
 

@@ -1,11 +1,12 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
-import org.gnome.gio.File;
-import org.gnome.gtk.FileDialog;
-import org.gnome.gtk.Window;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.function.Consumer;
+
+import org.gnome.gio.File;
+import org.gnome.gtk.FileDialog;
+import org.gnome.gtk.Window;
 
 public final class GtkFileChoice {
 

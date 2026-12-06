@@ -1,7 +1,9 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import org.jspecify.annotations.Nullable;
-import io.github.q7nm.sencentra.gui.widgets.ApplicationIcon;
+import java.io.IOException;
+import java.util.Properties;
+import java.util.function.BooleanSupplier;
+
 import org.gnome.adw.AboutDialog;
 import org.gnome.adw.ApplicationWindow;
 import org.gnome.adw.HeaderBar;
@@ -9,10 +11,9 @@ import org.gnome.gio.Menu;
 import org.gnome.gio.SimpleAction;
 import org.gnome.gtk.License;
 import org.gnome.gtk.MenuButton;
+import org.jspecify.annotations.Nullable;
 
-import java.io.IOException;
-import java.util.Properties;
-import java.util.function.BooleanSupplier;
+import io.github.q7nm.sencentra.gui.widgets.ApplicationIcon;
 
 public final class ApplicationMenu {
 

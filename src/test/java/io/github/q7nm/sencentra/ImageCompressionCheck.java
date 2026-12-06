@@ -1,10 +1,7 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
 import java.awt.Color;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,6 +14,10 @@ import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.zip.CRC32;
+
+import javax.imageio.ImageIO;
+
+import io.github.q7nm.sencentra.files.image.ImageCompression;
 
 public final class ImageCompressionCheck {
 
@@ -47,10 +48,9 @@ public final class ImageCompressionCheck {
             }
             require(Arrays.equals(original, Files.readAllBytes(jpeg)), "original changed");
 
-            byte[] tiff = ByteBuffer.allocate(26).order(ByteOrder.LITTLE_ENDIAN)
-                    .putShort((short) 0x4949).putShort((short) 42).putInt(8).putShort((short) 1)
-                    .putShort((short) 274).putShort((short) 3).putInt(1).putShort((short) 6)
-                    .putShort((short) 0).putInt(0).array();
+            byte[] tiff = ByteBuffer.allocate(26).order(ByteOrder.LITTLE_ENDIAN).putShort((short) 0x4949)
+                    .putShort((short) 42).putInt(8).putShort((short) 1).putShort((short) 274).putShort((short) 3)
+                    .putInt(1).putShort((short) 6).putShort((short) 0).putInt(0).array();
             var orientedBytes = new ByteArrayOutputStream();
             orientedBytes.write(original, 0, 2);
             orientedBytes.write(new byte[] { (byte) 255, (byte) 225, 0, 34, 'E', 'x', 'i', 'f', 0, 0 });
@@ -106,8 +106,7 @@ public final class ImageCompressionCheck {
             Files.write(oversized, invalid);
             reject(oversized);
             Path huge = dir.resolve("too-big.jpg");
-            try (var channel = FileChannel.open(huge, StandardOpenOption.CREATE_NEW,
-                    StandardOpenOption.WRITE)) {
+            try (var channel = FileChannel.open(huge, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
                 channel.position(ImageCompression.MAX_INPUT_BYTES);
                 channel.write(ByteBuffer.wrap(new byte[] { 1 }));
             }

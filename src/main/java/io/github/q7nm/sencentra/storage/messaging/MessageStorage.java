@@ -1,22 +1,21 @@
 package io.github.q7nm.sencentra.storage.messaging;
 
-import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.model.FileOffer;
-import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.model.FileOffer;
+import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public class MessageStorage {
 
@@ -138,9 +137,9 @@ public class MessageStorage {
         }
     }
 
-    public record FileOfferRow(String transferId, String sourceId, String destinationId,
-            FileOffer.State state, long sourceRevision, long destinationRevision,
-            boolean sourcePaused, boolean destinationPaused, boolean delivered) {
+    public record FileOfferRow(String transferId, String sourceId, String destinationId, FileOffer.State state,
+            long sourceRevision, long destinationRevision, boolean sourcePaused, boolean destinationPaused,
+            boolean delivered) {
 
         public boolean paused() {
             return sourcePaused || destinationPaused;
@@ -164,18 +163,16 @@ public class MessageStorage {
         return fileOfferStorage.recordFileOffer(message, manifestCreatedAt, attachmentMetadata);
     }
 
-    public boolean recordFileDecision(Message decision, String transferId, boolean accepted)
-            throws SQLException {
+    public boolean recordFileDecision(Message decision, String transferId, boolean accepted) throws SQLException {
         return fileOfferStorage.recordFileDecision(decision, transferId, accepted);
     }
 
-    public boolean recordFileLifecycle(Message message, String id,
-            FileControl.Type type, long revision) throws SQLException {
+    public boolean recordFileLifecycle(Message message, String id, FileControl.Type type, long revision)
+            throws SQLException {
         return fileOfferStorage.recordFileLifecycle(message, id, type, revision);
     }
 
-    public boolean recordFileLifecycle(Message message, String id,
-            FileControl.Type type, long revision,
+    public boolean recordFileLifecycle(Message message, String id, FileControl.Type type, long revision,
             boolean eraseLocalMessage) throws SQLException {
         return fileOfferStorage.recordFileLifecycle(message, id, type, revision, eraseLocalMessage);
     }
@@ -205,10 +202,9 @@ public class MessageStorage {
         return fileOfferStorage.findFileOffers(localId, pendingIncoming, limit, offset);
     }
 
-    public record AttachmentRow(byte[] metadata, String sourceId, String destinationId,
-            String state, boolean delivered, boolean sourcePaused, boolean destinationPaused,
-            String spoolState, boolean exported, int prefix, int selectiveCount, int selectiveLast,
-            long receivedBytes) {
+    public record AttachmentRow(byte[] metadata, String sourceId, String destinationId, String state, boolean delivered,
+            boolean sourcePaused, boolean destinationPaused, String spoolState, boolean exported, int prefix,
+            int selectiveCount, int selectiveLast, long receivedBytes) {
 
         public AttachmentRow {
             metadata = metadata.clone();
@@ -257,8 +253,7 @@ public class MessageStorage {
         return historyStorage.findAttachment(messageId);
     }
 
-    public Optional<Message> findMessageById(String messageId)
-            throws SQLException {
+    public Optional<Message> findMessageById(String messageId) throws SQLException {
         return historyStorage.findMessageById(messageId);
     }
 
@@ -266,9 +261,8 @@ public class MessageStorage {
         return historyStorage.findAllMessages(limit);
     }
 
-    public record SearchRow(String messageId, String sourceId, String destinationId,
-            long createdAt, String status, byte[] payload, byte[] attachment,
-            long revision, byte[] edit) {
+    public record SearchRow(String messageId, String sourceId, String destinationId, long createdAt, String status,
+            byte[] payload, byte[] attachment, long revision, byte[] edit) {
     }
 
     @FunctionalInterface
@@ -281,14 +275,13 @@ public class MessageStorage {
         historyStorage.visitExportRows(localId, peerId, visitor);
     }
 
-    public List<SearchRow> findSearchRows(String localId, String peerId,
-            HistorySearchPage.Cursor before, int limit)
+    public List<SearchRow> findSearchRows(String localId, String peerId, HistorySearchPage.Cursor before, int limit)
             throws SQLException {
         return historyStorage.findSearchRows(localId, peerId, before, limit);
     }
 
-    public List<Message> findMessagesWithPeer(String localId, String peerId,
-            int limit, int offset) throws SQLException {
+    public List<Message> findMessagesWithPeer(String localId, String peerId, int limit, int offset)
+            throws SQLException {
         return historyStorage.findMessagesWithPeer(localId, peerId, limit, offset);
     }
 
@@ -312,8 +305,7 @@ public class MessageStorage {
     }
 
     public HistorySlice findHistoryWindow(String localId, String peerId, int limit, String anchor, String fallback,
-            int newerCount)
-            throws SQLException {
+            int newerCount) throws SQLException {
         return historyStorage.findHistoryWindow(localId, peerId, limit, anchor, fallback, newerCount);
     }
 
@@ -374,8 +366,7 @@ public class MessageStorage {
         return readReceiptStorage.markRead(localId, peerId, messageIds);
     }
 
-    public int markRead(String localId, String peerId, List<String> messageIds, boolean receipt)
-            throws SQLException {
+    public int markRead(String localId, String peerId, List<String> messageIds, boolean receipt) throws SQLException {
         return readReceiptStorage.markRead(localId, peerId, messageIds, receipt);
     }
 
@@ -430,18 +421,16 @@ public class MessageStorage {
         return messageEditStorage.findEdit(messageId);
     }
 
-    public boolean queueEdit(String originalId, long revision, byte[] localEdit, Message control)
-            throws SQLException {
+    public boolean queueEdit(String originalId, long revision, byte[] localEdit, Message control) throws SQLException {
         return messageEditStorage.queueEdit(originalId, revision, localEdit, control);
     }
 
-    public boolean importEdit(Message control, String originalId, long revision, byte[] localEdit)
-            throws SQLException {
+    public boolean importEdit(Message control, String originalId, long revision, byte[] localEdit) throws SQLException {
         return messageEditStorage.importEdit(control, originalId, revision, localEdit);
     }
 
-    public record ConversationRow(String peerId, String label, HistoryRow lastHistory,
-            long unreadCount, boolean pinned, boolean archived) {
+    public record ConversationRow(String peerId, String label, HistoryRow lastHistory, long unreadCount, boolean pinned,
+            boolean archived) {
 
         public Message lastMessage() {
             return lastHistory.message();
@@ -452,13 +441,12 @@ public class MessageStorage {
         return outboxStorage.retryExpiredText(local, peer, id);
     }
 
-    public Optional<Message> findNextPending(String sourceId, long now)
-            throws SQLException {
+    public Optional<Message> findNextPending(String sourceId, long now) throws SQLException {
         return outboxStorage.findNextPending(sourceId, now);
     }
 
-    public Optional<Message> findNextPending(String sourceId, long now,
-            Set<String> excludedRecipients) throws SQLException {
+    public Optional<Message> findNextPending(String sourceId, long now, Set<String> excludedRecipients)
+            throws SQLException {
         return outboxStorage.findNextPending(sourceId, now, excludedRecipients);
     }
 
@@ -466,13 +454,11 @@ public class MessageStorage {
         outboxStorage.wakePendingRecipients(sourceId, recipients, now);
     }
 
-    public boolean reserveAttempt(String messageId, long now, long retryAt)
-            throws SQLException {
+    public boolean reserveAttempt(String messageId, long now, long retryAt) throws SQLException {
         return outboxStorage.reserveAttempt(messageId, now, retryAt);
     }
 
-    public boolean recordTransmission(String messageId, byte[] ciphertext, long retryAt)
-            throws SQLException {
+    public boolean recordTransmission(String messageId, byte[] ciphertext, long retryAt) throws SQLException {
         return outboxStorage.recordTransmission(messageId, ciphertext, retryAt);
     }
 
@@ -498,13 +484,12 @@ public class MessageStorage {
         return outboxStorage.markDelivered(messageId);
     }
 
-    public boolean markOfflineDelivered(String messageId, String senderId, String recipientId,
-            String relayId, String reservationId) throws SQLException {
+    public boolean markOfflineDelivered(String messageId, String senderId, String recipientId, String relayId,
+            String reservationId) throws SQLException {
         return outboxStorage.markOfflineDelivered(messageId, senderId, recipientId, relayId, reservationId);
     }
 
-    public void updateStatus(String messageId, String status)
-            throws SQLException {
+    public void updateStatus(String messageId, String status) throws SQLException {
 
         if (messageId == null || messageId.isBlank()) {
             throw new IllegalArgumentException("Message ID must not be empty");
@@ -549,14 +534,12 @@ public class MessageStorage {
         return messageDeletionStorage.clearConversation(localId, peer, discardControls);
     }
 
-    public boolean deleteLocal(String localId, String peerId, String messageId, Message deletion)
-            throws SQLException {
+    public boolean deleteLocal(String localId, String peerId, String messageId, Message deletion) throws SQLException {
         return messageDeletionStorage.deleteLocal(localId, peerId, messageId, deletion);
     }
 
     public boolean importVisibleMessage(Message incoming) throws SQLException {
-        if (incoming.control() || !"RECEIVED".equals(incoming.status())
-                || incoming.encryptedPayload().length == 0) {
+        if (incoming.control() || !"RECEIVED".equals(incoming.status()) || incoming.encryptedPayload().length == 0) {
             throw new IllegalArgumentException("Invalid incoming visible message");
         }
         try (var connection = databaseManager.getConnection(); var transaction = connection.createStatement()) {
@@ -565,8 +548,8 @@ public class MessageStorage {
                 boolean deleted = MessageDeletionStorage.hasPendingDeletion(connection, incoming.messageId(),
                         incoming.sourceId(), incoming.destinationId());
                 Message stored = deleted
-                        ? new Message(incoming.messageId(), incoming.sourceId(), incoming.destinationId(),
-                                new byte[0], null, incoming.createdAt(), "DELETED", false, false)
+                        ? new Message(incoming.messageId(), incoming.sourceId(), incoming.destinationId(), new byte[0],
+                                null, incoming.createdAt(), "DELETED", false, false)
                         : incoming;
                 boolean inserted = saveMessageIfAbsent(connection, stored);
                 if (deleted && inserted) {
@@ -601,14 +584,9 @@ public class MessageStorage {
 
     static Message mapMessage(ResultSet resultSet) throws SQLException {
 
-        return new Message(
-                resultSet.getString("message_id"),
-                resultSet.getString("source_id"),
-                resultSet.getString("destination_id"),
-                resultSet.getBytes("encrypted_payload"),
-                resultSet.getBytes("local_payload"),
-                resultSet.getLong("created_at"),
-                resultSet.getString("status"),
+        return new Message(resultSet.getString("message_id"), resultSet.getString("source_id"),
+                resultSet.getString("destination_id"), resultSet.getBytes("encrypted_payload"),
+                resultSet.getBytes("local_payload"), resultSet.getLong("created_at"), resultSet.getString("status"),
                 resultSet.getInt("unread") != 0, resultSet.getInt("control") != 0,
                 resultSet.getInt("file_visible") != 0);
     }

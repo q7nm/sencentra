@@ -1,8 +1,5 @@
 package io.github.q7nm.sencentra.security.vault;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -11,6 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 public final class HistoryEncryptionService implements AutoCloseable {
 
@@ -32,17 +33,13 @@ public final class HistoryEncryptionService implements AutoCloseable {
         this.historyKey = historyKey.clone();
     }
 
-    public synchronized byte[] encrypt(
-            byte[] plaintext,
-            String messageId,
-            String sourceId,
-            String destinationId) throws GeneralSecurityException, IOException {
+    public synchronized byte[] encrypt(byte[] plaintext, String messageId, String sourceId, String destinationId)
+            throws GeneralSecurityException, IOException {
 
         validateMetadata(messageId, sourceId, destinationId);
         ensureUnlocked();
 
-        if (plaintext == null || plaintext.length == 0
-                || plaintext.length > MAX_TEXT_SIZE) {
+        if (plaintext == null || plaintext.length == 0 || plaintext.length > MAX_TEXT_SIZE) {
             throw new IllegalArgumentException("Invalid history message size");
         }
 
@@ -50,9 +47,7 @@ public final class HistoryEncryptionService implements AutoCloseable {
         random.nextBytes(nonce);
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(
-                Cipher.ENCRYPT_MODE,
-                new SecretKeySpec(historyKey, "AES"),
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(historyKey, "AES"),
                 new GCMParameterSpec(TAG_SIZE_BITS, nonce));
         cipher.updateAAD(createAad(messageId, sourceId, destinationId));
 
@@ -65,17 +60,13 @@ public final class HistoryEncryptionService implements AutoCloseable {
         return result.array();
     }
 
-    public synchronized byte[] decrypt(
-            byte[] encryptedPayload,
-            String messageId,
-            String sourceId,
-            String destinationId) throws GeneralSecurityException, IOException {
+    public synchronized byte[] decrypt(byte[] encryptedPayload, String messageId, String sourceId, String destinationId)
+            throws GeneralSecurityException, IOException {
 
         validateMetadata(messageId, sourceId, destinationId);
         ensureUnlocked();
 
-        if (encryptedPayload == null
-                || encryptedPayload.length < HEADER_SIZE + TAG_SIZE_BYTES
+        if (encryptedPayload == null || encryptedPayload.length < HEADER_SIZE + TAG_SIZE_BYTES
                 || encryptedPayload.length > HEADER_SIZE + MAX_TEXT_SIZE + TAG_SIZE_BYTES) {
             throw new IllegalArgumentException("Invalid encrypted history payload");
         }
@@ -92,9 +83,7 @@ public final class HistoryEncryptionService implements AutoCloseable {
 
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    new SecretKeySpec(historyKey, "AES"),
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(historyKey, "AES"),
                     new GCMParameterSpec(TAG_SIZE_BITS, nonce));
             cipher.updateAAD(createAad(messageId, sourceId, destinationId));
             return cipher.doFinal(ciphertext);
@@ -118,20 +107,14 @@ public final class HistoryEncryptionService implements AutoCloseable {
     }
 
     private void validateMetadata(String messageId, String sourceId, String destinationId) {
-        if (messageId == null || messageId.isBlank()
-                || sourceId == null || sourceId.isBlank()
-                || destinationId == null || destinationId.isBlank()
-                || messageId.length() > 256
-                || sourceId.length() > 256
+        if (messageId == null || messageId.isBlank() || sourceId == null || sourceId.isBlank() || destinationId == null
+                || destinationId.isBlank() || messageId.length() > 256 || sourceId.length() > 256
                 || destinationId.length() > 256) {
             throw new IllegalArgumentException("Invalid history metadata");
         }
     }
 
-    private byte[] createAad(
-            String messageId,
-            String sourceId,
-            String destinationId) throws IOException {
+    private byte[] createAad(String messageId, String sourceId, String destinationId) throws IOException {
 
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try (DataOutputStream output = new DataOutputStream(buffer)) {

@@ -1,11 +1,5 @@
 package io.github.q7nm.sencentra.security.session;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.payload.handshake.E2EAuthPayload;
-import io.github.q7nm.sencentra.protocol.payload.handshake.E2EReadyPayload;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
@@ -17,6 +11,12 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.payload.handshake.E2EAuthPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.E2EReadyPayload;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
 public final class SessionLifecycleCheck {
 

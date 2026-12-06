@@ -1,12 +1,21 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.AttachmentSize;
-import io.github.q7nm.sencentra.app.FileOperations;
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.messaging.model.FileAttachment;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.CHECK;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.CLOCK;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.CLOSE;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DELIVERY_ERROR;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DOCUMENT;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DOWNLOAD;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.FORWARD;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.IMAGE;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.PAUSE;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.PLAY;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.RETRY;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.TRASH;
+
+import java.util.Objects;
+import java.util.function.Supplier;
+
 import org.gnome.gdk.Texture;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -19,20 +28,14 @@ import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.pango.EllipsizeMode;
 import org.gnome.pango.WrapMode;
-import java.util.Objects;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DOCUMENT;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DOWNLOAD;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.PAUSE;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.PLAY;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.CLOCK;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.IMAGE;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.CLOSE;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DELIVERY_ERROR;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.CHECK;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.FORWARD;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.RETRY;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.TRASH;
-import java.util.function.Supplier;
+
+import io.github.q7nm.sencentra.app.FileOperations;
+import io.github.q7nm.sencentra.gui.AttachmentSize;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import io.github.q7nm.sencentra.messaging.model.FileAttachment;
 
 final class AttachmentWidgets {
 
@@ -171,9 +174,8 @@ final class AttachmentWidgets {
                 : file.exported() ? "Saved previously" : " ");
         UiUpdates.visible(pauseOwner, file.phase() == FileAttachment.Phase.PAUSED);
         UiUpdates.visible(local, file.exported() || file.delivered() && !file.localCopyAvailable());
-        UiUpdates.visible(progress,
-                file.phase() == FileAttachment.Phase.TRANSFERRING || file.phase() == FileAttachment.Phase.PAUSED
-                        || file.phase() == FileAttachment.Phase.VERIFYING);
+        UiUpdates.visible(progress, file.phase() == FileAttachment.Phase.TRANSFERRING
+                || file.phase() == FileAttachment.Phase.PAUSED || file.phase() == FileAttachment.Phase.VERIFYING);
         if (!photoEligible()) {
             releasePhoto();
             UiUpdates.visible(photo, false);

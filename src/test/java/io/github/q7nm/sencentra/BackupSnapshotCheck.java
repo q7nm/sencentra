@@ -1,14 +1,5 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.backup.BackupArchive;
-import io.github.q7nm.sencentra.backup.BackupSelection;
-import io.github.q7nm.sencentra.backup.BackupSnapshot;
-import io.github.q7nm.sencentra.identity.IdentityManager;
-import io.github.q7nm.sencentra.identity.IdentityStorage;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-import io.github.q7nm.sencentra.config.AppearanceTheme;
 import java.io.DataInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,6 +7,16 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Comparator;
+
+import io.github.q7nm.sencentra.backup.BackupArchive;
+import io.github.q7nm.sencentra.backup.BackupSelection;
+import io.github.q7nm.sencentra.backup.BackupSnapshot;
+import io.github.q7nm.sencentra.config.AppearanceTheme;
+import io.github.q7nm.sencentra.identity.IdentityManager;
+import io.github.q7nm.sencentra.identity.IdentityStorage;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class BackupSnapshotCheck {
 
@@ -85,8 +86,7 @@ public final class BackupSnapshotCheck {
                         + "','FILE',100,3,100,200,1)");
                 s.executeUpdate("INSERT INTO relay_chunks VALUES('relay',0,X'010203')");
                 s.executeUpdate("INSERT INTO neighbors VALUES('" + peer + "','localhost',1234)");
-                s.executeUpdate(
-                        """
+                s.executeUpdate("""
                                 INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,local_payload,
                                     created_at,status,next_attempt_at,unread,control,read_receipt_pending,file_offer_record,attachment_metadata)
                                 VALUES ('text','%1$s','%2$s',X'AA',X'BB',1,'DELIVERED',0,0,0,0,0,NULL),
@@ -95,17 +95,14 @@ public final class BackupSnapshotCheck {
                                     ('done','%2$s','%1$s',X'AA',X'CC',4,'RECEIVED',0,1,1,1,1,X'DD'),
                                     ('hidden','%2$s','%1$s',X'AA',X'CC',5,'RECEIVED',0,0,1,0,0,NULL),
                                     ('deleted','%2$s','%1$s',X'AA',X'CC',6,'DELETED',0,0,0,0,0,NULL)
-                                """
-                                .formatted(local, peer));
+                                """.formatted(local, peer));
                 s.executeUpdate("INSERT INTO message_edits VALUES('text',1,X'FF')");
                 s.executeUpdate("INSERT INTO pending_message_deletions VALUES('late','" + peer + "','" + local + "')");
-                s.executeUpdate(
-                        """
+                s.executeUpdate("""
                                 INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,delivered,next_chunk)
                                 VALUES ('active','%1$s','%2$s','ACCEPTED',3,0,0),
                                     ('done','%2$s','%1$s','ACCEPTED',4,1,1)
-                                """
-                                .formatted(local, peer));
+                                """.formatted(local, peer));
                 s.executeUpdate("""
                         INSERT INTO file_spools(transfer_id,source_id,destination_id,direction,state,sealed_metadata,
                             reserved_bytes,stored_bytes,completed_at,exported_at)
@@ -122,8 +119,7 @@ public final class BackupSnapshotCheck {
                 text(reader, "SELECT setting_value FROM settings WHERE setting_key='appearance_theme'", "LIGHT");
                 AppearanceTheme.DARK.save(settings);
                 text(reader, "SELECT setting_value FROM settings WHERE setting_key='appearance_theme'", "LIGHT");
-                check(Files.size(Path.of(source.getDatabasePath() + "-wal")) > 32,
-                        "Expected committed data in WAL");
+                check(Files.size(Path.of(source.getDatabasePath() + "-wal")) > 32, "Expected committed data in WAL");
                 defaults = snapshot(root, source, identityFile, vault, BackupSelection.defaults(), "default", password,
                         local);
                 reader.commit();
@@ -198,8 +194,7 @@ public final class BackupSnapshotCheck {
     }
 
     private static Path snapshot(Path root, DatabaseManager source, Path identity, VaultManager vault,
-            BackupSelection selection, String name, char[] password, String nodeId)
-            throws Exception {
+            BackupSelection selection, String name, char[] password, String nodeId) throws Exception {
         Path archive = root.resolve(name + ".sencentrabackup");
         BackupSnapshot.create(source, identity, vault, selection, root, archive, null);
         Path stage = root.resolve(name);

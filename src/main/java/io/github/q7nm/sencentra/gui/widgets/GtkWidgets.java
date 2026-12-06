@@ -1,8 +1,14 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
+import java.lang.foreign.Arena;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+
 import org.gnome.adw.AlertDialog;
 import org.gnome.adw.ApplicationWindow;
 import org.gnome.adw.ResponseAppearance;
+import org.gnome.gdk.Texture;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -10,9 +16,8 @@ import org.gnome.gtk.CheckButton;
 import org.gnome.gtk.DropDown;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.EventControllerKey;
-import org.gnome.gtk.GestureClick;
 import org.gnome.gtk.EventSequenceState;
-import org.gnome.gtk.Widget;
+import org.gnome.gtk.GestureClick;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Picture;
@@ -22,14 +27,10 @@ import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.StringList;
 import org.gnome.gtk.TextIter;
 import org.gnome.gtk.TextView;
+import org.gnome.gtk.Widget;
 import org.gnome.gtk.Window;
 import org.gnome.pango.EllipsizeMode;
 import org.gnome.pango.WrapMode;
-import java.util.Objects;
-import java.util.function.BooleanSupplier;
-import org.gnome.gdk.Texture;
-import java.lang.foreign.Arena;
-import java.util.Arrays;
 
 public final class GtkWidgets {
 

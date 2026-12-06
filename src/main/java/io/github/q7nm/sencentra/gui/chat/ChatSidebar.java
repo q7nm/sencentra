@@ -1,14 +1,13 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
-
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.AvatarView;
-
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -23,12 +22,13 @@ import org.gnome.gtk.Separator;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.Window;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.function.Consumer;
+
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
+import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 final class ChatSidebar {
 
@@ -39,8 +39,8 @@ final class ChatSidebar {
             this(peerId, label, detail, 0, false, 0, false, null, null);
         }
 
-        Row(String peerId, String label, String detail, long unread, boolean pinned, long timestamp,
-                boolean connected, byte[] avatar) {
+        Row(String peerId, String label, String detail, long unread, boolean pinned, long timestamp, boolean connected,
+                byte[] avatar) {
             this(peerId, label, detail, unread, pinned, timestamp, connected, avatar, null);
         }
 
@@ -319,8 +319,7 @@ final class ChatSidebar {
         if (styles != null)
             return;
         styles = new CssProvider();
-        styles.loadFromString(
-                """
+        styles.loadFromString("""
                         .sencentra-chat-sidebar { background-color: alpha(currentColor, 0.045); }
                         .sencentra-chat-sidebar .sencentra-sidebar-mode,
                         .sencentra-chat-sidebar .sencentra-sidebar-action,

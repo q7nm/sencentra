@@ -1,14 +1,21 @@
 package io.github.q7nm.sencentra.backup;
 
-import io.github.q7nm.sencentra.identity.*;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.*;
-
 import java.io.IOException;
-import java.nio.file.*;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+
+import io.github.q7nm.sencentra.identity.IdentityManager;
+import io.github.q7nm.sencentra.identity.IdentityStorage;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class BackupScheduleCheck {
 
@@ -114,8 +121,7 @@ public final class BackupScheduleCheck {
     private static List<Path> archives(Path directory) throws Exception {
         try (var paths = Files.list(directory)) {
             return paths.filter(p -> p.getFileName().toString().startsWith("auto-")
-                    && !p.getFileName().toString().startsWith("auto-0000000000000000000-"))
-                    .sorted().toList();
+                    && !p.getFileName().toString().startsWith("auto-0000000000000000000-")).sorted().toList();
         }
     }
 }

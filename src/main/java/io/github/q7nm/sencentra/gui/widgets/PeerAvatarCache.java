@@ -1,6 +1,5 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -8,6 +7,8 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.Set;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
 
 public final class PeerAvatarCache {
 

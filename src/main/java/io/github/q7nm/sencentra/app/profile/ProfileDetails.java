@@ -1,12 +1,11 @@
 package io.github.q7nm.sencentra.app.profile;
 
-import io.github.q7nm.sencentra.config.ProfileLimits;
-
 import java.util.Arrays;
 import java.util.Objects;
 
-public record ProfileDetails(String description, String status, byte[] avatar,
-        Visibility visibility, long revision) {
+import io.github.q7nm.sencentra.config.ProfileLimits;
+
+public record ProfileDetails(String description, String status, byte[] avatar, Visibility visibility, long revision) {
 
     public enum Visibility {
 
@@ -35,10 +34,8 @@ public record ProfileDetails(String description, String status, byte[] avatar,
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof ProfileDetails value
-                && Objects.equals(description, value.description)
-                && Objects.equals(status, value.status)
-                && Arrays.equals(avatar, value.avatar)
+        return other instanceof ProfileDetails value && Objects.equals(description, value.description)
+                && Objects.equals(status, value.status) && Arrays.equals(avatar, value.avatar)
                 && visibility == value.visibility && revision == value.revision;
     }
 
@@ -55,9 +52,8 @@ public record ProfileDetails(String description, String status, byte[] avatar,
         if (value == null || value.isBlank())
             return null;
         value = value.strip();
-        if (value.codePointCount(0, value.length()) > max
-                || value.codePoints().anyMatch(c -> (Character.isISOControl(c) && !(multiline && c == '\n'))
-                        || c >= 0xd800 && c <= 0xdfff))
+        if (value.codePointCount(0, value.length()) > max || value.codePoints()
+                .anyMatch(c -> (Character.isISOControl(c) && !(multiline && c == '\n')) || c >= 0xd800 && c <= 0xdfff))
             throw new IllegalArgumentException("Invalid profile text");
         return value;
     }

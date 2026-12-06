@@ -1,20 +1,5 @@
 package io.github.q7nm.sencentra.app.offline;
 
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.messaging.model.MessageContent;
-import io.github.q7nm.sencentra.network.relay.RelayUploadService;
-import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
-import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.protocol.payload.storage.StorageCapacityPayload;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
-import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
-import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage;
-import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage.Placement;
-import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage.State;
-import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -31,6 +16,21 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.messaging.model.MessageContent;
+import io.github.q7nm.sencentra.network.relay.RelayUploadService;
+import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
+import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.payload.storage.StorageCapacityPayload;
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
+import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage;
+import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage.Placement;
+import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage.State;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
+import tools.jackson.databind.ObjectMapper;
 
 public final class OfflineDeliveryService {
 
@@ -58,8 +58,8 @@ public final class OfflineDeliveryService {
     }
 
     public OfflineDeliveryService(String localId, PeerManager peers, StorageCapacityService capacity,
-            OfflineEncryptionService encryption, OfflineKeyStorage keys,
-            HistoryEncryptionService history, OfflinePlacementStorage placements, ObjectMapper mapper) {
+            OfflineEncryptionService encryption, OfflineKeyStorage keys, HistoryEncryptionService history,
+            OfflinePlacementStorage placements, ObjectMapper mapper) {
         this.localId = Objects.requireNonNull(localId);
         this.peers = Objects.requireNonNull(peers);
         this.capacity = Objects.requireNonNull(capacity);
@@ -106,8 +106,8 @@ public final class OfflineDeliveryService {
             plaintext = history.decrypt(localPayload, message.messageId(), localId, message.destinationId());
             if (!message.control())
                 MessageContent.normalizeStoredForward(plaintext);
-            var envelope = encryption.encrypt(message.messageId(), message.destinationId(),
-                    message.createdAt(), plaintext, recipient.get());
+            var envelope = encryption.encrypt(message.messageId(), message.destinationId(), message.createdAt(),
+                    plaintext, recipient.get());
             serialized = mapper.writeValueAsBytes(envelope);
         } finally {
             if (plaintext != null)
@@ -128,10 +128,9 @@ public final class OfflineDeliveryService {
             long retention = Math.min(DEFAULT_RETENTION_MILLIS, candidate.capacity().maxRetentionMillis());
             long now = System.currentTimeMillis();
             String reservationId = UUID.randomUUID().toString();
-            long uploadRetry = now + Math.min(retention, RelayStorage.UPLOAD_WINDOW_MILLIS)
-                    + EXPIRY_MARGIN_MILLIS;
-            if (!placements.begin(message.messageId(), localId, message.destinationId(),
-                    candidate.peerId(), reservationId, now, uploadRetry)) {
+            long uploadRetry = now + Math.min(retention, RelayStorage.UPLOAD_WINDOW_MILLIS) + EXPIRY_MARGIN_MILLIS;
+            if (!placements.begin(message.messageId(), localId, message.destinationId(), candidate.peerId(),
+                    reservationId, now, uploadRetry)) {
                 return placements.findActive(message.messageId(), System.currentTimeMillis());
             }
 
@@ -164,8 +163,8 @@ public final class OfflineDeliveryService {
                 return Optional.empty();
             }
             long storedRetry = System.currentTimeMillis() + retention + EXPIRY_MARGIN_MILLIS;
-            if (!placements.transition(message.messageId(), reservationId, State.UPLOADING,
-                    State.COMMITTING, storedRetry)) {
+            if (!placements.transition(message.messageId(), reservationId, State.UPLOADING, State.COMMITTING,
+                    storedRetry)) {
                 throw new IOException("Local relay placement changed before commit");
             }
 
@@ -179,8 +178,8 @@ public final class OfflineDeliveryService {
                 return placements.findActive(message.messageId(), System.currentTimeMillis());
             }
 
-            if (!placements.transition(message.messageId(), reservationId, State.COMMITTING,
-                    State.STORED, storedRetry)) {
+            if (!placements.transition(message.messageId(), reservationId, State.COMMITTING, State.STORED,
+                    storedRetry)) {
                 throw new IOException("Local relay placement changed after commit");
             }
             return placements.findActive(message.messageId(), System.currentTimeMillis());
@@ -199,10 +198,11 @@ public final class OfflineDeliveryService {
 
         List<CompletableFuture<Candidate>> queries = ids.stream().limit(MAX_CAPACITY_QUERIES)
                 .map(id -> capacity.query(id)
-                        .handle((value, error) -> error == null && value != null && value.availableBytes() >= bytes
-                                && value.availableSlots() > 0 && value.maxRetentionMillis() >= 60_000
-                                        ? new Candidate(id, value)
-                                        : null))
+                        .handle((value,
+                                error) -> error == null && value != null && value.availableBytes() >= bytes
+                                        && value.availableSlots() > 0 && value.maxRetentionMillis() >= 60_000
+                                                ? new Candidate(id, value)
+                                                : null))
                 .toList();
 
         try {

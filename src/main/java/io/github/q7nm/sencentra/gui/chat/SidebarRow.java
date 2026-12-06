@@ -1,12 +1,11 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.function.Consumer;
 
-import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.AvatarView;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -17,11 +16,13 @@ import org.gnome.gtk.Overlay;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.Stack;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.util.function.Consumer;
+
+import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 final class SidebarRow {
 
@@ -144,8 +145,8 @@ final class SidebarRow {
             else
                 state.apply(detail);
         } else {
-            boolean connected = state != null && (state.kind() == ConnectionRoute.Kind.DIRECT
-                    || state.kind() == ConnectionRoute.Kind.RELAYED);
+            boolean connected = state != null
+                    && (state.kind() == ConnectionRoute.Kind.DIRECT || state.kind() == ConnectionRoute.Kind.RELAYED);
             if (state != null && connected) {
                 String mark = state.kind() == ConnectionRoute.Kind.DIRECT ? "direct" : "relayed";
                 if (!mark.equals(connectionDot.getVisibleChildName()))
@@ -153,8 +154,8 @@ final class SidebarRow {
             }
             UiUpdates.visible(connectionDot, connected);
             if (row != null)
-                UiUpdates.tooltip(button, row.label() + "\n" + row.peerId() + "\n" +
-                        (state == null ? "Checking…" : state.caption()));
+                UiUpdates.tooltip(button,
+                        row.label() + "\n" + row.peerId() + "\n" + (state == null ? "Checking…" : state.caption()));
         }
     }
 

@@ -1,5 +1,10 @@
 package io.github.q7nm.sencentra.messaging;
 
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.util.Arrays;
+import java.util.UUID;
+
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.crypto.FileProof;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
@@ -9,11 +14,6 @@ import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.util.Arrays;
-import java.util.UUID;
 
 final class FileMessaging {
 
@@ -35,8 +35,8 @@ final class FileMessaging {
         this.fileOffersChanged = fileOffersChanged;
     }
 
-    void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId,
-            boolean forwarded, FileAttachmentMetadata.Presentation presentation) throws Exception {
+    void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId, boolean forwarded,
+            FileAttachmentMetadata.Presentation presentation) throws Exception {
         if (!identity.nodeId().equals(manifest.sourceId()))
             throw new SecurityException("Wrong file author");
         conversationHistory.validateReplyTarget(manifest.destinationId(), replyToMessageId);
@@ -52,8 +52,7 @@ final class FileMessaging {
         }
     }
 
-    void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision)
-            throws Exception {
+    void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision) throws Exception {
         try (var control = FileControl.lifecycle(type, transferId, revision)) {
             queueFileControl(peerId, UUID.randomUUID().toString(), control);
         }
@@ -89,8 +88,8 @@ final class FileMessaging {
         byte[] sealed = null;
         try {
             sealed = historyEncryptionService.encrypt(plain, id, identity.nodeId(), peerId);
-            Message queued = new Message(id, identity.nodeId(), peerId, new byte[0], sealed,
-                    System.currentTimeMillis(), "QUEUED", false, true);
+            Message queued = new Message(id, identity.nodeId(), peerId, new byte[0], sealed, System.currentTimeMillis(),
+                    "QUEUED", false, true);
             if (control.type() == FileControl.Type.COMPLETE) {
                 boolean inserted = recordFileCompletion(queued, control);
                 if (inserted)
@@ -132,8 +131,7 @@ final class FileMessaging {
     boolean recordFileCompletion(Message message, FileControl completion) throws Exception {
         var row = messageStorage.findFileOffer(completion.transferId());
         if (row.isEmpty() || ("RECEIVED".equals(message.status())
-                && (row.get().delivered()
-                        || row.get().state() != FileOffer.State.ACCEPTED)))
+                && (row.get().delivered() || row.get().state() != FileOffer.State.ACCEPTED)))
             return messageStorage.recordFileCompletion(message, completion.transferId(), -1);
         try (var offer = readFileOffer(completion.transferId())) {
             var manifest = offer.manifest();
@@ -220,14 +218,13 @@ final class FileMessaging {
             return;
         byte[] plain = null;
         try {
-            plain = historyEncryptionService.decrypt(sealed, stored.messageId(),
-                    stored.sourceId(), stored.destinationId());
+            plain = historyEncryptionService.decrypt(sealed, stored.messageId(), stored.sourceId(),
+                    stored.destinationId());
             if (!FileControl.matches(plain))
                 return;
             try (var control = FileControl.decode(plain)) {
-                if (control.type() == FileControl.Type.RESUME
-                        && messageStorage.wakeResumedOutgoing(control.transferId(), stored.sourceId(),
-                                stored.destinationId(), control.revision())) {
+                if (control.type() == FileControl.Type.RESUME && messageStorage.wakeResumedOutgoing(
+                        control.transferId(), stored.sourceId(), stored.destinationId(), control.revision())) {
                     fileOffersChanged.run();
                 }
             }

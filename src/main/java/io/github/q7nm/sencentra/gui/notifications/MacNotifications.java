@@ -12,10 +12,8 @@ final class MacNotifications implements DesktopNotifications.Backend {
 
     @Override
     public void show(String title, String body, byte[] avatar) throws Exception {
-        String script = "display notification " + literal(body) + " with title " + literal(title)
-                + "\n";
-        Process process = new ProcessBuilder("/usr/bin/osascript", "-")
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        String script = "display notification " + literal(body) + " with title " + literal(title) + "\n";
+        Process process = new ProcessBuilder("/usr/bin/osascript", "-").redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
         try {
             try (var input = process.getOutputStream()) {

@@ -1,20 +1,20 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress;
-import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.files.transfer.FileTransferService;
-import io.github.q7nm.sencentra.files.transfer.LiveFileTransferService;
-import io.github.q7nm.sencentra.messaging.model.FileAttachment;
-import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
+
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.files.image.ImageCompression;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
+import io.github.q7nm.sencentra.files.transfer.FileTransferService;
+import io.github.q7nm.sencentra.files.transfer.LiveFileTransferService;
+import io.github.q7nm.sencentra.messaging.model.FileAttachment;
+import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 
 public final class FileOperations implements AutoCloseable {
 
@@ -75,8 +75,8 @@ public final class FileOperations implements AutoCloseable {
     }
 
     public CompletionStage<byte[]> viewerImage(String peer, String transferId) {
-        return reader.submit(Kind.QUERY, transferId, work -> transfers.previewImage(peer, transferId,
-                ImageCompression.MAX_EDGE)).completion();
+        return reader.submit(Kind.QUERY, transferId,
+                work -> transfers.previewImage(peer, transferId, ImageCompression.MAX_EDGE)).completion();
     }
 
     public CompletionStage<byte[]> thumbnailImage(String peer, String transferId) {

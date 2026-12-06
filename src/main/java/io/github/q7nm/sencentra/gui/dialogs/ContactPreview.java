@@ -1,15 +1,22 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
 import io.github.q7nm.sencentra.gui.widgets.AvatarView;
 import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
-import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
-import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 final class ContactPreview {
 

@@ -1,10 +1,7 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress;
-
-import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -12,6 +9,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 
 final class FileOperationQueue implements AutoCloseable {
 
@@ -36,12 +36,11 @@ final class FileOperationQueue implements AutoCloseable {
 
     FileOperationQueue(Runnable changed, String threadName) {
         this.changed = Objects.requireNonNull(changed);
-        executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(CAPACITY), task -> {
-                    Thread thread = ShutdownWait.newWorker(task, threadName);
-                    workerThread = thread;
-                    return thread;
-                });
+        executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(CAPACITY), task -> {
+            Thread thread = ShutdownWait.newWorker(task, threadName);
+            workerThread = thread;
+            return thread;
+        });
     }
 
     synchronized List<FileOperations.Snapshot> snapshots() {

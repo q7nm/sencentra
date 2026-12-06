@@ -1,16 +1,12 @@
 package io.github.q7nm.sencentra.protocol.payload.routing;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.RouteRequirements;
-
 import java.util.List;
 import java.util.Objects;
 
-public record RouteReplyPayload(
-        String requestId,
-        String originId,
-        String destinationId,
-        List<String> path,
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.RouteRequirements;
+
+public record RouteReplyPayload(String requestId, String originId, String destinationId, List<String> path,
         RouteRequirements requirements) {
 
     private static final int MAX_TTL = 32;
@@ -25,13 +21,11 @@ public record RouteReplyPayload(
             throw new IllegalArgumentException("Invalid origin ID");
         }
 
-        if (destinationId == null
-                || !NodeIdentity.isCanonicalId(destinationId)) {
+        if (destinationId == null || !NodeIdentity.isCanonicalId(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }
 
-        if (requirements.excludedNodes().contains(originId)
-                || requirements.excludedNodes().contains(destinationId)) {
+        if (requirements.excludedNodes().contains(originId) || requirements.excludedNodes().contains(destinationId)) {
             throw new IllegalArgumentException("Route endpoint is excluded");
         }
 

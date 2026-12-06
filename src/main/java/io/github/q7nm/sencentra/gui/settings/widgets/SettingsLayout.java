@@ -1,12 +1,14 @@
 package io.github.q7nm.sencentra.gui.settings.widgets;
 
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
+
 import org.gnome.adw.Breakpoint;
 import org.gnome.adw.BreakpointCondition;
+import org.gnome.adw.Dialog;
 import org.gnome.adw.HeaderBar;
 import org.gnome.adw.NavigationPage;
 import org.gnome.adw.NavigationSplitView;
 import org.gnome.adw.ToolbarView;
-import org.gnome.adw.Dialog;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.CssProvider;
@@ -14,7 +16,6 @@ import org.gnome.gtk.Gtk;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Spinner;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
 public final class SettingsLayout {
 

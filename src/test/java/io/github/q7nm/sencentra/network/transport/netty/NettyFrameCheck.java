@@ -1,17 +1,5 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.github.q7nm.sencentra.network.transport.StreamFrameCodec;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
-import io.netty.channel.embedded.EmbeddedChannel;
-import io.netty.handler.codec.LengthFieldPrepender;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -20,6 +8,18 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntPredicate;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.transport.StreamFrameCodec;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.LengthFieldPrepender;
 
 public final class NettyFrameCheck {
 
@@ -42,11 +42,9 @@ public final class NettyFrameCheck {
 
     private static void rejectHeader(int length, IntPredicate admission) {
         var statistics = new NetworkStatistics();
-        var channel = new EmbeddedChannel(new NettyFrameDecoder(
-                new FrameCodec(statistics), admission, 1000));
+        var channel = new EmbeddedChannel(new NettyFrameDecoder(new FrameCodec(statistics), admission, 1000));
         try {
-            expectFailure(() -> channel.writeInbound(Unpooled.buffer(4).writeInt(length)),
-                    IOException.class);
+            expectFailure(() -> channel.writeInbound(Unpooled.buffer(4).writeInt(length)), IOException.class);
             check(!channel.isOpen(), "Rejected header left channel open");
             check(channel.readInbound() == null, "Rejected header emitted data");
             check(statistics.snapshot().rejectedFrames() == 1, "Header rejection accounting");
@@ -58,8 +56,8 @@ public final class NettyFrameCheck {
     public static void main(String[] args) throws Exception {
         var statistics = new NetworkStatistics();
         var codec = new StreamFrameCodec(statistics);
-        var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
-                "netty-check", 0, List.of(), 0, JsonDecoding.createMapper().createObjectNode());
+        var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), "netty-check", 0, List.of(), 0,
+                JsonDecoding.createMapper().createObjectNode());
         var stream = new ByteArrayOutputStream();
         codec.write(stream, packet);
         byte[] wire = stream.toByteArray();
@@ -91,8 +89,7 @@ public final class NettyFrameCheck {
         }, 1000));
         try {
             for (int i = 0; i < wire.length - 1; i++) {
-                check(!channel.writeInbound(Unpooled.wrappedBuffer(new byte[] { wire[i] })),
-                        "Partial frame emitted");
+                check(!channel.writeInbound(Unpooled.wrappedBuffer(new byte[] { wire[i] })), "Partial frame emitted");
                 check(admissions.get() == (i >= 3 ? 1 : 0), "Admission not at header");
             }
             byte[] tail = new byte[1 + wire.length];
@@ -117,10 +114,9 @@ public final class NettyFrameCheck {
         rejectHeader(-1, n -> {
             throw new AssertionError("Negative length admitted");
         });
-        rejectHeader(NetworkLimits.MAX_FRAME_BYTES + 1,
-                n -> {
-                    throw new AssertionError("Oversize length admitted");
-                });
+        rejectHeader(NetworkLimits.MAX_FRAME_BYTES + 1, n -> {
+            throw new AssertionError("Oversize length admitted");
+        });
         rejectHeader(64, n -> false);
 
         var slow = new EmbeddedChannel(new NettyFrameDecoder(codec, n -> true, 1000));

@@ -1,6 +1,10 @@
 package io.github.q7nm.sencentra.gui.notifications;
 
-import java.awt.*;
+import java.awt.AWTException;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.SystemTray;
+import java.awt.TrayIcon;
 import java.awt.image.BufferedImage;
 
 final class WindowsNotifications implements DesktopNotifications.Backend {

@@ -1,15 +1,18 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
-import io.github.q7nm.sencentra.gui.widgets.AvatarView;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
-import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -23,18 +26,17 @@ import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.Widget;
 import org.gnome.gtk.Window;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
-import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 
 final class GlobalSearchPage {
 

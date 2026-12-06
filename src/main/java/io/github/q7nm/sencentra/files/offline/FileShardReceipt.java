@@ -1,18 +1,18 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Objects;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+
 public record FileShardReceipt(FileShardHeader header, byte[] recipientKey, byte[] signature) {
 
     private static final int MAGIC = 0x53535231;
-    public static final int ENCODED_BYTES = Integer.BYTES + FileShardHeader.ENCODED_BYTES
-            + FileShardHeader.KEY_BYTES + FileShardHeader.SIGNATURE_BYTES;
+    public static final int ENCODED_BYTES = Integer.BYTES + FileShardHeader.ENCODED_BYTES + FileShardHeader.KEY_BYTES
+            + FileShardHeader.SIGNATURE_BYTES;
 
     public FileShardReceipt {
         Objects.requireNonNull(header);
@@ -57,8 +57,8 @@ public record FileShardReceipt(FileShardHeader header, byte[] recipientKey, byte
     }
 
     private byte[] signedData() {
-        return ByteBuffer.allocate(ENCODED_BYTES - FileShardHeader.SIGNATURE_BYTES)
-                .putInt(MAGIC).put(header.encode()).put(recipientKey).array();
+        return ByteBuffer.allocate(ENCODED_BYTES - FileShardHeader.SIGNATURE_BYTES).putInt(MAGIC).put(header.encode())
+                .put(recipientKey).array();
     }
 
     public byte[] encode() {

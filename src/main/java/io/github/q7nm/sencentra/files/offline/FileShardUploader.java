@@ -1,14 +1,5 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.network.relay.RelayUploadService;
-import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
-import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -21,6 +12,15 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.network.relay.RelayUploadService;
+import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
+import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 
 public final class FileShardUploader {
 
@@ -44,8 +44,8 @@ public final class FileShardUploader {
         relayAllowed = Objects.requireNonNull(policy);
     }
 
-    public FileShardUploader(NodeIdentity identity, PeerManager peers, StorageCapacityService capacity,
-            FileSpool spool, FileShardPlacementStorage placements) {
+    public FileShardUploader(NodeIdentity identity, PeerManager peers, StorageCapacityService capacity, FileSpool spool,
+            FileShardPlacementStorage placements) {
         this.identity = Objects.requireNonNull(identity);
         this.peers = Objects.requireNonNull(peers);
         this.capacity = Objects.requireNonNull(capacity);
@@ -78,8 +78,8 @@ public final class FileShardUploader {
 
         var candidates = candidates(manifest);
         long now = System.currentTimeMillis();
-        var plan = FileShardPlanner.choose(manifest, placements.confirmed(manifest),
-                placements.active(transferId, now), candidates, now);
+        var plan = FileShardPlanner.choose(manifest, placements.confirmed(manifest), placements.active(transferId, now),
+                candidates, now);
         if (plan.isEmpty())
             return Outcome.NO_PLAN;
         var selected = plan.get();
@@ -105,8 +105,8 @@ public final class FileShardUploader {
         long headerLifetime = retention - CLOCK_TOLERANCE;
         if (headerLifetime < FileShardPlanner.MIN_RETENTION)
             return Outcome.NO_PLAN;
-        var header = FileShardHeader.create(identity, manifest, UUID.randomUUID().toString(),
-                selected.relayId(), selected.range(), now, now + headerLifetime, digest.finish());
+        var header = FileShardHeader.create(identity, manifest, UUID.randomUUID().toString(), selected.relayId(),
+                selected.range(), now, now + headerLifetime, digest.finish());
         if (!allowed.getAsBoolean() || !relayAllowed.test(selected.relayId())
                 || !placements.begin(manifest, header, now))
             return Outcome.DEFERRED;
@@ -135,8 +135,7 @@ public final class FileShardUploader {
             reserved = true;
             long now = System.currentTimeMillis();
             long deadline = reserve.uploadDeadline() - CLOCK_TOLERANCE;
-            if (reserve.uploadDeadline() > reserve.expiresAt()
-                    || reserve.expiresAt() < header.expiresAt()
+            if (reserve.uploadDeadline() > reserve.expiresAt() || reserve.expiresAt() < header.expiresAt()
                     || reserve.expiresAt() > header.expiresAt() + REQUEST_MARGIN + 2 * CLOCK_TOLERANCE
                     || deadline <= now || deadline > now + RelayStorage.UPLOAD_WINDOW_MILLIS + CLOCK_TOLERANCE) {
                 return abandon(header);
@@ -217,9 +216,8 @@ public final class FileShardUploader {
                 id -> id.equals(identity.nodeId()) || id.equals(manifest.destinationId()) || !relayAllowed.test(id));
         Collections.shuffle(ids);
         var queries = ids.stream().limit(FileShardPlanner.MAX_CANDIDATES)
-                .map(id -> capacity.query(id).handle((value, error) -> error == null && value != null
-                        ? new FileShardPlanner.Candidate(id, value)
-                        : null))
+                .map(id -> capacity.query(id).handle((value,
+                        error) -> error == null && value != null ? new FileShardPlanner.Candidate(id, value) : null))
                 .toList();
         try {
             CompletableFuture.allOf(queries.toArray(CompletableFuture[]::new)).get(6, TimeUnit.SECONDS);
@@ -228,8 +226,7 @@ public final class FileShardUploader {
         return queries.stream().filter(nonnullValue -> Objects.requireNonNull(nonnullValue).isDone())
                 .filter(future -> !future.isCompletedExceptionally()
                         && !future.isCancelled()).<FileShardPlanner.Candidate>map(future -> future.getNow(null))
-                .filter(Objects::nonNull)
-                .collect(Collectors.<FileShardPlanner.Candidate>toUnmodifiableList());
+                .filter(Objects::nonNull).collect(Collectors.<FileShardPlanner.Candidate>toUnmodifiableList());
     }
 
     private static RelayUploadService.Result await(CompletableFuture<RelayUploadService.Result> future)

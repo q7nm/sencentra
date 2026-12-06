@@ -1,11 +1,10 @@
 package io.github.q7nm.sencentra.files.storage;
 
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
 import java.sql.SQLException;
 import java.util.Objects;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public record FileStoragePolicy(long autoAcceptBytes, long quotaBytes, long retentionMillis) {
 
@@ -16,9 +15,8 @@ public record FileStoragePolicy(long autoAcceptBytes, long quotaBytes, long rete
     private static final String SETTING = "file_storage_policy";
 
     public FileStoragePolicy {
-        if (autoAcceptBytes < 0 || autoAcceptBytes > FileManifest.MAX_FILE_BYTES
-                || quotaBytes < 0 || quotaBytes > MAX_QUOTA
-                || retentionMillis < 0 || retentionMillis > 365L * 24 * 60 * 60 * 1000) {
+        if (autoAcceptBytes < 0 || autoAcceptBytes > FileManifest.MAX_FILE_BYTES || quotaBytes < 0
+                || quotaBytes > MAX_QUOTA || retentionMillis < 0 || retentionMillis > 365L * 24 * 60 * 60 * 1000) {
             throw new IllegalArgumentException("Invalid file storage policy");
         }
     }
@@ -40,8 +38,7 @@ public record FileStoragePolicy(long autoAcceptBytes, long quotaBytes, long rete
         if (parts.length != 3)
             throw new SQLException("Invalid file storage policy");
         try {
-            return new FileStoragePolicy(Long.parseLong(parts[0]), Long.parseLong(parts[1]),
-                    Long.parseLong(parts[2]));
+            return new FileStoragePolicy(Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]));
         } catch (IllegalArgumentException exception) {
             throw new SQLException("Invalid file storage policy", exception);
         }

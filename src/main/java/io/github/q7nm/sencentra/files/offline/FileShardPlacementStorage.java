@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -16,6 +12,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public final class FileShardPlacementStorage {
 
@@ -70,8 +70,7 @@ public final class FileShardPlacementStorage {
     }
 
     public Optional<Placement> find(String reservationId) throws SQLException, IOException {
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT header,state,retry_after FROM file_shard_placements WHERE reservation_id=?
                         """)) {
             query.setString(1, reservationId);
@@ -129,8 +128,7 @@ public final class FileShardPlacementStorage {
         try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
             transaction.execute("BEGIN IMMEDIATE");
             try {
-                boolean accepted = eligible(connection, header)
-                        && withinLimit(connection, manifest.transferId())
+                boolean accepted = eligible(connection, header) && withinLimit(connection, manifest.transferId())
                         && mayPlace(manifest, header, confirmed(connection, manifest),
                                 active(connection, manifest.transferId(), now), now);
                 if (accepted) {
@@ -205,14 +203,13 @@ public final class FileShardPlacementStorage {
         }
     }
 
-    private boolean mayPlace(FileManifest manifest, FileShardHeader header, BitSet confirmed,
-            List<Placement> active, long now) {
+    private boolean mayPlace(FileManifest manifest, FileShardHeader header, BitSet confirmed, List<Placement> active,
+            long now) {
         int[] occupied = new int[manifest.chunkCount()];
         var covered = (BitSet) confirmed.clone();
         for (var placement : active) {
             var current = placement.header();
-            if (current.range().fileBytes() != manifest.size()
-                    || !current.sourceId().equals(manifest.sourceId())
+            if (current.range().fileBytes() != manifest.size() || !current.sourceId().equals(manifest.sourceId())
                     || !current.destinationId().equals(manifest.destinationId()))
                 throw new IllegalStateException("Inconsistent stored shard");
             for (int i = current.range().firstChunk(); i < current.range().endExclusive(); i++) {

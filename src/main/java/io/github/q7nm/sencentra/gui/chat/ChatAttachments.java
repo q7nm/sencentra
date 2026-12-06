@@ -1,10 +1,16 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.app.FileOperations;
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.messaging.model.FileAttachment;
+import java.lang.foreign.MemorySegment;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.gnome.adw.ApplicationWindow;
 import org.gnome.gdk.DragAction;
 import org.gnome.gdk.FileList;
@@ -17,16 +23,12 @@ import org.gnome.gtk.FileDialog;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.TextView;
 import org.javagi.base.GErrorException;
-import java.lang.foreign.MemorySegment;
-import java.net.URI;
-import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.Objects;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
-import java.util.function.Supplier;
+
+import io.github.q7nm.sencentra.app.FileOperations;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.files.image.ImageCompression;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import io.github.q7nm.sencentra.messaging.model.FileAttachment;
 
 final class ChatAttachments {
 
@@ -64,8 +66,8 @@ final class ChatAttachments {
     private boolean choosingFile;
     private long attachmentPreparation;
 
-    ChatAttachments(ApplicationWindow window, NodeRuntime runtime, ExecutorService media,
-            AtomicBoolean closed, TextView composer, Host host) {
+    ChatAttachments(ApplicationWindow window, NodeRuntime runtime, ExecutorService media, AtomicBoolean closed,
+            TextView composer, Host host) {
         this.window = window;
         this.runtime = runtime;
         this.media = media;

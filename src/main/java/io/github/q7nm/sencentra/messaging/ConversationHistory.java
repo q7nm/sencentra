@@ -1,17 +1,5 @@
 package io.github.q7nm.sencentra.messaging;
 
-import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.messaging.model.ConversationSummary;
-import io.github.q7nm.sencentra.messaging.model.FileAttachment;
-import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
-import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.messaging.model.MessageContent;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
@@ -24,6 +12,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+
+import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import io.github.q7nm.sencentra.messaging.model.ConversationSummary;
+import io.github.q7nm.sencentra.messaging.model.FileAttachment;
+import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
+import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.messaging.model.MessageContent;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
 final class ConversationHistory {
 
@@ -38,26 +38,23 @@ final class ConversationHistory {
         this.historyEncryptionService = historyEncryptionService;
     }
 
-    HistoryExport.Result exportHistory(String peerId, Path destination,
-            HistoryExport.Format format, boolean confirmPlaintext) throws Exception {
-        return new HistoryExport(identity.nodeId(), messageStorage, historyEncryptionService)
-                .export(peerId, destination, format, confirmPlaintext);
+    HistoryExport.Result exportHistory(String peerId, Path destination, HistoryExport.Format format,
+            boolean confirmPlaintext) throws Exception {
+        return new HistoryExport(identity.nodeId(), messageStorage, historyEncryptionService).export(peerId,
+                destination, format, confirmPlaintext);
     }
 
-    HistorySearchPage searchHistory(
-            String peerId, String query, int limit,
-            HistorySearchPage.Cursor before) throws Exception {
-        return new HistorySearch(identity.nodeId(), messageStorage, historyEncryptionService)
-                .search(peerId, query, limit, before);
-    }
-
-    List<ConversationMessage> getConversationHistory(String peerId, int limit)
+    HistorySearchPage searchHistory(String peerId, String query, int limit, HistorySearchPage.Cursor before)
             throws Exception {
+        return new HistorySearch(identity.nodeId(), messageStorage, historyEncryptionService).search(peerId, query,
+                limit, before);
+    }
+
+    List<ConversationMessage> getConversationHistory(String peerId, int limit) throws Exception {
         return getConversationHistory(peerId, limit, 0);
     }
 
-    List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset)
-            throws Exception {
+    List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset) throws Exception {
         return toHistory(peerId, messageStorage.findHistoryRows(identity.nodeId(), peerId, limit, offset));
     }
 
@@ -147,12 +144,10 @@ final class ConversationHistory {
             throw new IllegalArgumentException("Invalid conversation peer");
     }
 
-    ConversationMessage toConversationMessage(Message message, String peerId)
-            throws Exception {
-        return toConversationMessage(new MessageStorage.HistoryRow(message,
-                messageStorage.findEdit(message.messageId()), message.fileOffer()
-                        ? messageStorage.findAttachment(message.messageId())
-                        : Optional.empty()),
+    ConversationMessage toConversationMessage(Message message, String peerId) throws Exception {
+        return toConversationMessage(
+                new MessageStorage.HistoryRow(message, messageStorage.findEdit(message.messageId()),
+                        message.fileOffer() ? messageStorage.findAttachment(message.messageId()) : Optional.empty()),
                 peerId);
     }
 
@@ -164,8 +159,8 @@ final class ConversationHistory {
         byte[] localPayload = message.localPayload();
         byte[] plaintext = null;
         try {
-            plaintext = historyEncryptionService.decrypt(localPayload,
-                    message.messageId(), message.sourceId(), message.destinationId());
+            plaintext = historyEncryptionService.decrypt(localPayload, message.messageId(), message.sourceId(),
+                    message.destinationId());
             var content = MessageContent.decode(plaintext).validateFor(message.messageId());
             String text = content.text();
             long revision = 0;
@@ -174,8 +169,8 @@ final class ConversationHistory {
                 byte[] localEdit = edit.get().localPayload();
                 byte[] editPlaintext = null;
                 try {
-                    editPlaintext = historyEncryptionService.decrypt(localEdit, message.messageId(),
-                            message.sourceId(), message.destinationId());
+                    editPlaintext = historyEncryptionService.decrypt(localEdit, message.messageId(), message.sourceId(),
+                            message.destinationId());
                     var edited = MessageContent.decode(editPlaintext);
                     if (!edited.isEdit() || !message.messageId().equals(edited.editMessageId())
                             || edited.revision() != edit.get().revision()) {
@@ -189,9 +184,8 @@ final class ConversationHistory {
                     Arrays.fill(localEdit, (byte) 0);
                 }
             }
-            return new ConversationMessage(message.messageId(), peerId, message.sourceId(),
-                    text, message.createdAt(), message.status(),
-                    identity.nodeId().equals(message.sourceId()), message.unread(),
+            return new ConversationMessage(message.messageId(), peerId, message.sourceId(), text, message.createdAt(),
+                    message.status(), identity.nodeId().equals(message.sourceId()), message.unread(),
                     content.replyToMessageId(), revision, null, content.forwarded());
         } finally {
             if (plaintext != null)
@@ -273,8 +267,7 @@ final class ConversationHistory {
             var attachment = attachmentView(row, metadata);
             return new ConversationMessage(message.messageId(), peerId, message.sourceId(), caption,
                     message.createdAt(), message.status(), identity.nodeId().equals(message.sourceId()),
-                    message.unread(),
-                    metadata.replyToMessageId(), revision, attachment, metadata.forwarded());
+                    message.unread(), metadata.replyToMessageId(), revision, attachment, metadata.forwarded());
         } finally {
             if (plain != null)
                 Arrays.fill(plain, (byte) 0);

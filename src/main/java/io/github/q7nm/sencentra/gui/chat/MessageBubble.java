@@ -1,27 +1,33 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.CLOCK;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.SENT;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DELIVERED;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.READ;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DELIVERY_ERROR;
-import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.REPLY;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.COPY;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DELIVERED;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.DELIVERY_ERROR;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.EDIT;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.FORWARD;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.READ;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.REPLY;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.RETRY;
+import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.SENT;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.TRASH;
+
+import java.lang.foreign.Arena;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Objects;
+
 import org.gnome.adw.Dialog;
 import org.gnome.adw.HeaderBar;
 import org.gnome.adw.ToolbarView;
+import org.gnome.gdk.ButtonEvent;
 import org.gnome.graphene.Rect;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
-import org.gnome.gdk.ButtonEvent;
 import org.gnome.gtk.EventControllerLegacy;
 import org.gnome.gtk.EventSequenceState;
 import org.gnome.gtk.GestureClick;
@@ -38,13 +44,10 @@ import org.gnome.gtk.WrapMode;
 import org.gnome.pango.EllipsizeMode;
 import org.gnome.pango.Pango;
 import org.javagi.base.Out;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.lang.foreign.Arena;
-import java.time.format.DateTimeFormatter;
-import java.util.Objects;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 
 final class MessageBubble {
 
@@ -199,8 +202,7 @@ final class MessageBubble {
             selectableText.setXalign(0);
             var selectionEvents = new EventControllerLegacy();
             selectionEvents.setPropagationPhase(PropagationPhase.CAPTURE);
-            selectionEvents.onEvent(event -> event instanceof ButtonEvent button
-                    && button.getButton() != 1);
+            selectionEvents.onEvent(event -> event instanceof ButtonEvent button && button.getButton() != 1);
             selectableText.addController(selectionEvents);
             selectableText.addCssClass("sencentra-message-text");
             bubble.insertChildAfter(selectableText, meta.getPrevSibling());

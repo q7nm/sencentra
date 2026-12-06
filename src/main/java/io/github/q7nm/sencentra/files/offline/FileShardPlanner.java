@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.protocol.payload.storage.StorageCapacityPayload;
-
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
@@ -12,6 +8,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.payload.storage.StorageCapacityPayload;
 
 public final class FileShardPlanner {
 
@@ -53,8 +53,8 @@ public final class FileShardPlanner {
                 throw new IllegalArgumentException("Foreign placement");
             if (placement.retryAfter() <= now)
                 continue;
-            byRelay.computeIfAbsent(h.relayId(), ignored -> new BitSet(chunks))
-                    .set(h.range().firstChunk(), h.range().endExclusive());
+            byRelay.computeIfAbsent(h.relayId(), ignored -> new BitSet(chunks)).set(h.range().firstChunk(),
+                    h.range().endExclusive());
             allocated.merge(h.relayId(), h.range().objectBytes(),
                     (left, right) -> Objects.requireNonNull(left) + Objects.requireNonNull(right));
             for (int i = h.range().firstChunk(); i < h.range().endExclusive(); i++) {

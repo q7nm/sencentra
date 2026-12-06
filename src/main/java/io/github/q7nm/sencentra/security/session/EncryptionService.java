@@ -1,9 +1,6 @@
 
 package io.github.q7nm.sencentra.security.session;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -12,6 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 public class EncryptionService {
 
@@ -33,17 +34,12 @@ public class EncryptionService {
         this.secureRandom = new SecureRandom();
     }
 
-    public byte[] encrypt(
-            SessionKeys keys,
-            String messageId,
-            String sourceId,
-            String destinationId,
-            byte[] plaintext) throws GeneralSecurityException, IOException {
+    public byte[] encrypt(SessionKeys keys, String messageId, String sourceId, String destinationId, byte[] plaintext)
+            throws GeneralSecurityException, IOException {
 
         validateArguments(keys, messageId, sourceId, destinationId);
 
-        if (plaintext == null || plaintext.length == 0
-                || plaintext.length > MAX_PLAINTEXT_SIZE) {
+        if (plaintext == null || plaintext.length == 0 || plaintext.length > MAX_PLAINTEXT_SIZE) {
             throw new IllegalArgumentException("Invalid plaintext size");
         }
 
@@ -55,20 +51,14 @@ public class EncryptionService {
         try {
             Cipher cipher = Cipher.getInstance(ALGORITHM);
 
-            cipher.init(
-                    Cipher.ENCRYPT_MODE,
-                    new SecretKeySpec(key, KEY_ALGORITHM),
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, KEY_ALGORITHM),
                     new GCMParameterSpec(TAG_SIZE, nonce));
 
-            cipher.updateAAD(createAad(
-                    messageId,
-                    sourceId,
-                    destinationId));
+            cipher.updateAAD(createAad(messageId, sourceId, destinationId));
 
             byte[] ciphertext = cipher.doFinal(plaintext);
 
-            ByteBuffer result = ByteBuffer.allocate(
-                    HEADER_SIZE + ciphertext.length);
+            ByteBuffer result = ByteBuffer.allocate(HEADER_SIZE + ciphertext.length);
 
             result.put((byte) VERSION);
             result.put(nonce);
@@ -81,11 +71,7 @@ public class EncryptionService {
         }
     }
 
-    public byte[] decrypt(
-            SessionKeys keys,
-            String messageId,
-            String sourceId,
-            String destinationId,
+    public byte[] decrypt(SessionKeys keys, String messageId, String sourceId, String destinationId,
             byte[] encryptedPayload) throws GeneralSecurityException, IOException {
 
         validateArguments(keys, messageId, sourceId, destinationId);
@@ -105,15 +91,10 @@ public class EncryptionService {
         try {
             Cipher cipher = Cipher.getInstance(ALGORITHM);
 
-            cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    new SecretKeySpec(key, KEY_ALGORITHM),
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, KEY_ALGORITHM),
                     new GCMParameterSpec(TAG_SIZE, nonce));
 
-            cipher.updateAAD(createAad(
-                    messageId,
-                    sourceId,
-                    destinationId));
+            cipher.updateAAD(createAad(messageId, sourceId, destinationId));
 
             return cipher.doFinal(ciphertext);
 
@@ -123,18 +104,14 @@ public class EncryptionService {
     }
 
     public void validateEnvelope(byte[] encryptedPayload) throws GeneralSecurityException {
-        if (encryptedPayload == null
-                || encryptedPayload.length < HEADER_SIZE + TAG_BYTES
+        if (encryptedPayload == null || encryptedPayload.length < HEADER_SIZE + TAG_BYTES
                 || encryptedPayload.length > HEADER_SIZE + MAX_PLAINTEXT_SIZE + TAG_BYTES)
             throw new IllegalArgumentException("Invalid encrypted payload size");
         if (Byte.toUnsignedInt(encryptedPayload[0]) != VERSION)
             throw new GeneralSecurityException("Unsupported encrypted payload version");
     }
 
-    private byte[] createAad(
-            String messageId,
-            String sourceId,
-            String destinationId) throws IOException {
+    private byte[] createAad(String messageId, String sourceId, String destinationId) throws IOException {
 
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 
@@ -148,28 +125,19 @@ public class EncryptionService {
         return buffer.toByteArray();
     }
 
-    private void writeBytes(DataOutputStream output, byte[] data)
-            throws IOException {
+    private void writeBytes(DataOutputStream output, byte[] data) throws IOException {
 
         output.writeInt(data.length);
         output.write(data);
     }
 
-    private void validateArguments(
-            SessionKeys keys,
-            String messageId,
-            String sourceId,
-            String destinationId) {
-        if (keys == null
-                || messageId == null || messageId.isBlank()
-                || sourceId == null || sourceId.isBlank()
+    private void validateArguments(SessionKeys keys, String messageId, String sourceId, String destinationId) {
+        if (keys == null || messageId == null || messageId.isBlank() || sourceId == null || sourceId.isBlank()
                 || destinationId == null || destinationId.isBlank()) {
             throw new IllegalArgumentException("Invalid encryption arguments");
         }
 
-        if (messageId.length() > 256
-                || sourceId.length() > 256
-                || destinationId.length() > 256) {
+        if (messageId.length() > 256 || sourceId.length() > 256 || destinationId.length() > 256) {
             throw new IllegalArgumentException("Metadata is too long");
         }
     }

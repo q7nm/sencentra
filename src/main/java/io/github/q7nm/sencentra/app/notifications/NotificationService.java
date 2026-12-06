@@ -1,14 +1,19 @@
 package io.github.q7nm.sencentra.app.notifications;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
-import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
 import java.sql.SQLException;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
+import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class NotificationService {
 
@@ -97,15 +102,14 @@ public final class NotificationService {
 
     private Optional<NotificationNotice> decide(String peer, String id, NotificationNotice.Kind kind, String text) {
         var policy = preferences;
-        if (!validPeer(peer) || id == null || id.isBlank() || !policy.enabled()
-                || muted.contains(peer) || peer.equals(focusedPeer)
-                || (kind == NotificationNotice.Kind.MESSAGE && !policy.messageAlerts())
+        if (!validPeer(peer) || id == null || id.isBlank() || !policy.enabled() || muted.contains(peer)
+                || peer.equals(focusedPeer) || (kind == NotificationNotice.Kind.MESSAGE && !policy.messageAlerts())
                 || (kind == NotificationNotice.Kind.FILE_OFFER && !policy.fileAlerts()))
             return Optional.empty();
         if (!allowBurst())
             return Optional.empty();
-        return Optional.<NotificationNotice>of(new NotificationNotice(peer, id, kind,
-                policy.previews() ? preview(text) : null, policy.sound()));
+        return Optional.<NotificationNotice>of(
+                new NotificationNotice(peer, id, kind, policy.previews() ? preview(text) : null, policy.sound()));
     }
 
     private boolean allowBurst() {

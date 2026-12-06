@@ -1,11 +1,12 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
-import io.github.q7nm.sencentra.gui.GtkApplication;
+import java.io.IOException;
+import java.nio.file.Files;
+
 import org.gnome.gtk.IconTheme;
 import org.gnome.gtk.Window;
 
-import java.io.IOException;
-import java.nio.file.Files;
+import io.github.q7nm.sencentra.gui.GtkApplication;
 
 public final class ApplicationIcon {
 

@@ -1,12 +1,12 @@
 package io.github.q7nm.sencentra.network.transport;
 
-import io.github.q7nm.sencentra.protocol.Packet;
-
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.SocketAddress;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
+
+import io.github.q7nm.sencentra.protocol.Packet;
 
 public interface PeerConnection extends AutoCloseable {
 

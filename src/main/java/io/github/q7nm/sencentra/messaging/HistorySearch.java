@@ -1,16 +1,19 @@
 package io.github.q7nm.sencentra.messaging;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
+import java.io.InterruptedIOException;
+import java.security.GeneralSecurityException;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Objects;
+
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-
-import java.io.InterruptedIOException;
-import java.security.GeneralSecurityException;
-import java.text.Normalizer;
-import java.util.*;
 
 public final class HistorySearch {
 
@@ -136,7 +139,8 @@ public final class HistorySearch {
         int total = normalized.codePointCount(0, normalized.length());
         int start = Math.max(0, position - 60);
         int end = Math.min(total, start + PREVIEW_POINTS);
-        return (start > 0 ? "…" : "") + normalized.substring(normalized.offsetByCodePoints(0, start),
-                normalized.offsetByCodePoints(0, end)) + (end < total ? "…" : "");
+        return (start > 0 ? "…" : "")
+                + normalized.substring(normalized.offsetByCodePoints(0, start), normalized.offsetByCodePoints(0, end))
+                + (end < total ? "…" : "");
     }
 }

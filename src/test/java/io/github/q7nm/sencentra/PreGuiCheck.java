@@ -1,26 +1,5 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.messaging.model.MessageContent;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-import io.github.q7nm.sencentra.network.transport.StreamFrameCodec;
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
-import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage;
-import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
-import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -32,6 +11,27 @@ import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.sql.SQLException;
 import java.util.*;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.messaging.model.MessageContent;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.metrics.TokenBucket;
+import io.github.q7nm.sencentra.network.transport.StreamFrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
+import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
+import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
+import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 
 public final class PreGuiCheck {
 

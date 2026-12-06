@@ -1,42 +1,43 @@
 package io.github.q7nm.sencentra.gui;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.app.ProfileAccess;
-import io.github.q7nm.sencentra.config.AppearanceTheme;
-import io.github.q7nm.sencentra.gui.settings.ThemeStyle;
-import io.github.q7nm.sencentra.gui.startup.GtkRestoreWindow;
-import io.github.q7nm.sencentra.gui.chat.GtkMainWindow;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.ApplicationIcon;
-import org.gnome.gtk.Window;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.gui.startup.StartupStyle;
-import org.gnome.gtk.Align;
-import org.gnome.gtk.Revealer;
-import org.gnome.gtk.RevealerTransitionType;
-import org.gnome.gio.ApplicationFlags;
-import org.gnome.glib.GLib;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+
 import org.gnome.adw.Adw;
 import org.gnome.adw.Application;
 import org.gnome.adw.ApplicationWindow;
 import org.gnome.adw.HeaderBar;
 import org.gnome.adw.ToolbarView;
-import org.gnome.gtk.Gtk;
+import org.gnome.gio.ApplicationFlags;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
+import org.gnome.gtk.Gtk;
+import org.gnome.gtk.Justification;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.PasswordEntry;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.Window;
 
-import java.util.Arrays;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.function.BiConsumer;
-import java.nio.file.Path;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.app.ProfileAccess;
 import io.github.q7nm.sencentra.backup.BackupRestore;
-import org.gnome.gtk.Justification;
-import java.util.function.BooleanSupplier;
+import io.github.q7nm.sencentra.config.AppearanceTheme;
+import io.github.q7nm.sencentra.gui.chat.GtkMainWindow;
+import io.github.q7nm.sencentra.gui.settings.ThemeStyle;
+import io.github.q7nm.sencentra.gui.startup.GtkRestoreWindow;
+import io.github.q7nm.sencentra.gui.startup.StartupStyle;
+import io.github.q7nm.sencentra.gui.widgets.ApplicationIcon;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 public final class GtkApplication {
 
@@ -54,23 +55,23 @@ public final class GtkApplication {
     @FunctionalInterface
     public interface Restore {
 
-        BackupRestore.Result restore(Path archive, char[] password,
-                Path recovery, char[] newPassword, boolean replace) throws Exception;
+        BackupRestore.Result restore(Path archive, char[] password, Path recovery, char[] newPassword, boolean replace)
+                throws Exception;
     }
 
     public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme) {
     }
 
-    public static void run(ProfileAccess profile, boolean networkDefaults,
-            Integer port, String bindHost, String advertisedHost) throws Exception {
+    public static void run(ProfileAccess profile, boolean networkDefaults, Integer port, String bindHost,
+            String advertisedHost) throws Exception {
         if (Gtk.getMajorVersion() != 4 || Gtk.getMinorVersion() < 14)
             throw new IllegalStateException("GTK 4.14 or later is required");
         if (Adw.getMajorVersion() != 1 || Adw.getMinorVersion() < 5)
             throw new IllegalStateException("Libadwaita 1.5 or later is required");
         Startup startup = (password, confirmation) -> {
             try {
-                NodeRuntime runtime = profile.createRuntime(password, confirmation,
-                        networkDefaults, port, bindHost, advertisedHost);
+                NodeRuntime runtime = profile.createRuntime(password, confirmation, networkDefaults, port, bindHost,
+                        advertisedHost);
                 profile.startRuntime();
                 return new Session(runtime, runtime.getNodeId(), runtime.getProfileName(), runtime.getPort(),
                         AppearanceTheme.forStartup());

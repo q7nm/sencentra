@@ -1,27 +1,25 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import org.jspecify.annotations.Nullable;
-import io.github.q7nm.sencentra.gui.settings.GtkSettings;
-import io.github.q7nm.sencentra.gui.settings.widgets.SettingsLayout;
-import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-import io.github.q7nm.sencentra.messaging.model.FileAttachment;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.closeOnEscape;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.mouseBack;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.mouseBack;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import org.gnome.glib.GLib;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutorService;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
 import org.gnome.adw.Dialog;
 import org.gnome.adw.HeaderBar;
 import org.gnome.adw.NavigationSplitView;
 import org.gnome.adw.ToolbarView;
+import org.gnome.glib.GLib;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.EventControllerLegacy;
@@ -33,14 +31,18 @@ import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.Widget;
 import org.gnome.gtk.Window;
-import java.util.Objects;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutorService;
-import java.util.function.Consumer;
-import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
+import io.github.q7nm.sencentra.files.image.ImageCompression;
+import io.github.q7nm.sencentra.gui.settings.GtkSettings;
+import io.github.q7nm.sencentra.gui.settings.widgets.SettingsLayout;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import io.github.q7nm.sencentra.messaging.model.FileAttachment;
+import io.github.q7nm.sencentra.peer.DirectoryEntry;
 
 public final class GtkPanels {
 

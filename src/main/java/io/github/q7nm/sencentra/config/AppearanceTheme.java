@@ -1,10 +1,10 @@
 package io.github.q7nm.sencentra.config;
 
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
 import java.nio.file.Files;
 import java.sql.SQLException;
+
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public enum AppearanceTheme {
 

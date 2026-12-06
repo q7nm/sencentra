@@ -1,16 +1,7 @@
 package io.github.q7nm.sencentra.messaging.model;
 
-public record ConversationMessage(
-        String messageId,
-        String peerId,
-        String sourceId,
-        String text,
-        long createdAt,
-        String status,
-        boolean outgoing,
-        boolean unread,
-        String replyToMessageId,
-        long revision,
+public record ConversationMessage(String messageId, String peerId, String sourceId, String text, long createdAt,
+        String status, boolean outgoing, boolean unread, String replyToMessageId, long revision,
         FileAttachment attachment, boolean forwarded) {
 
     public ConversationMessage(String messageId, String peerId, String sourceId, String text, long createdAt,
@@ -20,9 +11,8 @@ public record ConversationMessage(
                 attachment, false);
     }
 
-    public ConversationMessage(String messageId, String peerId, String sourceId,
-            String text, long createdAt, String status, boolean outgoing, boolean unread,
-            String replyToMessageId, long revision) {
+    public ConversationMessage(String messageId, String peerId, String sourceId, String text, long createdAt,
+            String status, boolean outgoing, boolean unread, String replyToMessageId, long revision) {
         this(messageId, peerId, sourceId, text, createdAt, status, outgoing, unread, replyToMessageId, revision, null);
     }
 
@@ -30,14 +20,13 @@ public record ConversationMessage(
         return revision > 0;
     }
 
-    public ConversationMessage(String messageId, String peerId, String sourceId,
-            String text, long createdAt, String status, boolean outgoing, boolean unread,
-            String replyToMessageId) {
+    public ConversationMessage(String messageId, String peerId, String sourceId, String text, long createdAt,
+            String status, boolean outgoing, boolean unread, String replyToMessageId) {
         this(messageId, peerId, sourceId, text, createdAt, status, outgoing, unread, replyToMessageId, 0);
     }
 
-    public ConversationMessage(String messageId, String peerId, String sourceId,
-            String text, long createdAt, String status, boolean outgoing, boolean unread) {
+    public ConversationMessage(String messageId, String peerId, String sourceId, String text, long createdAt,
+            String status, boolean outgoing, boolean unread) {
         this(messageId, peerId, sourceId, text, createdAt, status, outgoing, unread, null);
     }
 }

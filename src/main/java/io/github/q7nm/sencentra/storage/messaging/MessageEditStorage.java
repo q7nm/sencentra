@@ -1,12 +1,12 @@
 package io.github.q7nm.sencentra.storage.messaging;
 
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.Edit;
-
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
+
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.Edit;
 
 final class MessageEditStorage {
 
@@ -28,8 +28,8 @@ final class MessageEditStorage {
 
     Optional<Edit> findEdit(String messageId) throws SQLException {
         try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement(
-                        "SELECT revision, local_payload FROM message_edits WHERE message_id=?")) {
+                var query = connection
+                        .prepareStatement("SELECT revision, local_payload FROM message_edits WHERE message_id=?")) {
             query.setString(1, messageId);
             try (var result = query.executeQuery()) {
                 return result.next() ? Optional.<Edit>of(new Edit(result.getLong(1), result.getBytes(2)))
@@ -38,16 +38,14 @@ final class MessageEditStorage {
         }
     }
 
-    boolean queueEdit(String originalId, long revision, byte[] localEdit, Message control)
-            throws SQLException {
+    boolean queueEdit(String originalId, long revision, byte[] localEdit, Message control) throws SQLException {
         if (!control.control() || !"QUEUED".equals(control.status()) || revision <= 0) {
             throw new IllegalArgumentException("Invalid queued edit");
         }
         try (var connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                try (var update = connection.prepareStatement(
-                        """
+                try (var update = connection.prepareStatement("""
                                 INSERT INTO message_edits(message_id,revision,local_payload)
                                 SELECT message_id,?,? FROM messages
                                 WHERE message_id=? AND source_id=? AND destination_id=? AND (control=0 OR attachment_metadata IS NOT NULL)
@@ -78,8 +76,7 @@ final class MessageEditStorage {
         }
     }
 
-    boolean importEdit(Message control, String originalId, long revision, byte[] localEdit)
-            throws SQLException {
+    boolean importEdit(Message control, String originalId, long revision, byte[] localEdit) throws SQLException {
         if (!control.control() || !"RECEIVED".equals(control.status()) || revision <= 0) {
             throw new IllegalArgumentException("Invalid received edit");
         }
@@ -103,9 +100,8 @@ final class MessageEditStorage {
                             originalStatus = result.getString(1);
                     }
                 }
-                if ("DELETED".equals(originalStatus)
-                        || (originalStatus == null && MessageDeletionStorage.hasPendingDeletion(connection, originalId,
-                                control.sourceId(), control.destinationId()))) {
+                if ("DELETED".equals(originalStatus) || (originalStatus == null && MessageDeletionStorage
+                        .hasPendingDeletion(connection, originalId, control.sourceId(), control.destinationId()))) {
                     try (var erase = connection.prepareStatement("""
                             UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL
                             WHERE message_id=? AND control=1

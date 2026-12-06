@@ -1,13 +1,5 @@
 package io.github.q7nm.sencentra.security.offline;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
-import org.bouncycastle.crypto.InvalidCipherTextException;
-import org.bouncycastle.crypto.hpke.HPKE;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -22,6 +14,14 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Objects;
 
+import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
+import org.bouncycastle.crypto.InvalidCipherTextException;
+import org.bouncycastle.crypto.hpke.HPKE;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+
 public final class OfflineEncryptionService {
 
     public static final int MAX_PLAINTEXT_BYTES = 512 * 1024;
@@ -29,8 +29,7 @@ public final class OfflineEncryptionService {
     private static final int TAG_BYTES = 16;
     private static final byte[] INFO = "SENCENTRA-OFFLINE-HPKE-V1".getBytes(StandardCharsets.UTF_8);
 
-    public record PublicBundle(String nodeId, byte[] identityKey, byte[] encryptionKey,
-            byte[] signature) {
+    public record PublicBundle(String nodeId, byte[] identityKey, byte[] encryptionKey, byte[] signature) {
 
         public PublicBundle {
             validateNodeId(nodeId);
@@ -55,9 +54,9 @@ public final class OfflineEncryptionService {
         }
     }
 
-    public record Envelope(String messageId, String sourceId, String destinationId,
-            long createdAt, byte[] senderIdentityKey, byte[] recipientKeyId,
-            byte[] encapsulation, byte[] ciphertext, byte[] signature) {
+    public record Envelope(String messageId, String sourceId, String destinationId, long createdAt,
+            byte[] senderIdentityKey, byte[] recipientKeyId, byte[] encapsulation, byte[] ciphertext,
+            byte[] signature) {
 
         public Envelope {
             validateMessageId(messageId);
@@ -124,20 +123,19 @@ public final class OfflineEncryptionService {
             throw new GeneralSecurityException("Offline key belongs to another node");
         }
         PublicKey identityKey = decodeIdentity(bundle.nodeId(), bundle.identityKey());
-        if (!verify(identityKey, bundleData(bundle.nodeId(), bundle.identityKey(),
-                bundle.encryptionKey()), bundle.signature())) {
+        if (!verify(identityKey, bundleData(bundle.nodeId(), bundle.identityKey(), bundle.encryptionKey()),
+                bundle.signature())) {
             throw new GeneralSecurityException("Invalid offline key signature");
         }
         newHpke().deserializePublicKey(bundle.encryptionKey());
     }
 
-    public Envelope encrypt(String messageId, String destinationId, long createdAt,
-            byte[] plaintext, PublicBundle recipient)
-            throws GeneralSecurityException, IOException {
+    public Envelope encrypt(String messageId, String destinationId, long createdAt, byte[] plaintext,
+            PublicBundle recipient) throws GeneralSecurityException, IOException {
         validateMessageId(messageId);
         verifyBundle(recipient, destinationId);
-        if (identity.nodeId().equals(destinationId) || createdAt <= 0 || plaintext == null
-                || plaintext.length == 0 || plaintext.length > MAX_PLAINTEXT_BYTES) {
+        if (identity.nodeId().equals(destinationId) || createdAt <= 0 || plaintext == null || plaintext.length == 0
+                || plaintext.length > MAX_PLAINTEXT_BYTES) {
             throw new IllegalArgumentException("Invalid offline plaintext or metadata");
         }
         byte[] senderKey = identity.keyPair().getPublic().getEncoded();
@@ -148,9 +146,8 @@ public final class OfflineEncryptionService {
             var context = hpke.setupBaseS(hpke.deserializePublicKey(recipient.encryptionKey()), INFO);
             byte[] encapsulation = context.getEncapsulation();
             byte[] ciphertext = context.seal(aad, plaintext);
-            return new Envelope(messageId, identity.nodeId(), destinationId, createdAt,
-                    senderKey, keyId, encapsulation, ciphertext,
-                    sign(envelopeData(aad, encapsulation, ciphertext)));
+            return new Envelope(messageId, identity.nodeId(), destinationId, createdAt, senderKey, keyId, encapsulation,
+                    ciphertext, sign(envelopeData(aad, encapsulation, ciphertext)));
         } catch (InvalidCipherTextException | IllegalArgumentException exception) {
             throw new GeneralSecurityException("Offline encryption failed", exception);
         }
@@ -162,8 +159,8 @@ public final class OfflineEncryptionService {
             throw new GeneralSecurityException("Offline envelope addressed to another node");
         }
         PublicKey sender = decodeIdentity(envelope.sourceId(), envelope.senderIdentityKey());
-        byte[] aad = metadata(envelope.messageId(), envelope.sourceId(), envelope.destinationId(),
-                envelope.createdAt(), envelope.senderIdentityKey(), envelope.recipientKeyId());
+        byte[] aad = metadata(envelope.messageId(), envelope.sourceId(), envelope.destinationId(), envelope.createdAt(),
+                envelope.senderIdentityKey(), envelope.recipientKeyId());
         byte[] encapsulation = envelope.encapsulation();
         byte[] ciphertext = envelope.ciphertext();
         if (!verify(sender, envelopeData(aad, encapsulation, ciphertext), envelope.signature())) {
@@ -171,8 +168,7 @@ public final class OfflineEncryptionService {
         }
         HPKE hpke = newHpke();
         var keyPair = localKeyPair(hpke);
-        if (!MessageDigest.isEqual(envelope.recipientKeyId(),
-                hash(hpke.serializePublicKey(keyPair.getPublic())))) {
+        if (!MessageDigest.isEqual(envelope.recipientKeyId(), hash(hpke.serializePublicKey(keyPair.getPublic())))) {
             throw new GeneralSecurityException("Unknown offline recipient key");
         }
         try {
@@ -192,8 +188,7 @@ public final class OfflineEncryptionService {
     }
 
     private static HPKE newHpke() {
-        return new HPKE(HPKE.mode_base, HPKE.kem_X25519_SHA256,
-                HPKE.kdf_HKDF_SHA256, HPKE.aead_AES_GCM256);
+        return new HPKE(HPKE.mode_base, HPKE.kem_X25519_SHA256, HPKE.kdf_HKDF_SHA256, HPKE.aead_AES_GCM256);
     }
 
     private byte[] sign(byte[] data) throws GeneralSecurityException {
@@ -203,20 +198,16 @@ public final class OfflineEncryptionService {
         return signer.sign();
     }
 
-    private static boolean verify(PublicKey key, byte[] data, byte[] signature)
-            throws GeneralSecurityException {
+    private static boolean verify(PublicKey key, byte[] data, byte[] signature) throws GeneralSecurityException {
         Signature verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(key);
         verifier.update(data);
         return verifier.verify(signature);
     }
 
-    private static PublicKey decodeIdentity(String nodeId, byte[] encoded)
-            throws GeneralSecurityException {
-        PublicKey key = KeyFactory.getInstance("Ed25519")
-                .generatePublic(new X509EncodedKeySpec(encoded));
-        if (!Arrays.equals(encoded, key.getEncoded())
-                || !nodeId.equals(HexFormat.of().formatHex(hash(encoded)))) {
+    private static PublicKey decodeIdentity(String nodeId, byte[] encoded) throws GeneralSecurityException {
+        PublicKey key = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(encoded));
+        if (!Arrays.equals(encoded, key.getEncoded()) || !nodeId.equals(HexFormat.of().formatHex(hash(encoded)))) {
             throw new GeneralSecurityException("Offline identity does not match node ID");
         }
         return key;
@@ -226,8 +217,7 @@ public final class OfflineEncryptionService {
         return MessageDigest.getInstance("SHA-256").digest(data);
     }
 
-    private static byte[] bundleData(String nodeId, byte[] identityKey, byte[] encryptionKey)
-            throws IOException {
+    private static byte[] bundleData(String nodeId, byte[] identityKey, byte[] encryptionKey) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
             out.writeUTF("SENCENTRA-OFFLINE-KEY-V1");
@@ -238,8 +228,8 @@ public final class OfflineEncryptionService {
         return buffer.toByteArray();
     }
 
-    private static byte[] metadata(String messageId, String sourceId, String destinationId,
-            long createdAt, byte[] senderKey, byte[] recipientKeyId) throws IOException {
+    private static byte[] metadata(String messageId, String sourceId, String destinationId, long createdAt,
+            byte[] senderKey, byte[] recipientKeyId) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
             out.writeUTF("SENCENTRA-OFFLINE-METADATA-V1");
@@ -253,8 +243,7 @@ public final class OfflineEncryptionService {
         return buffer.toByteArray();
     }
 
-    private static byte[] envelopeData(byte[] aad, byte[] encapsulation, byte[] ciphertext)
-            throws IOException {
+    private static byte[] envelopeData(byte[] aad, byte[] encapsulation, byte[] ciphertext) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
             out.writeUTF("SENCENTRA-OFFLINE-ENVELOPE-V1");

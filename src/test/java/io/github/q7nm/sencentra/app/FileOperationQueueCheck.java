@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.files.model.FileWorkProgress;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -9,6 +7,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 
 public final class FileOperationQueueCheck {
 
@@ -28,8 +28,8 @@ public final class FileOperationQueueCheck {
             require(entered.await(5, TimeUnit.SECONDS), "worker not started");
             var snapshot = queue.snapshots().getFirst();
             require(snapshot.operationId().equals(first.operationId())
-                    && snapshot.phase() == FileWorkProgress.Phase.HASHING
-                    && snapshot.processedBytes() == 4 && snapshot.totalBytes() == 10, "running snapshot");
+                    && snapshot.phase() == FileWorkProgress.Phase.HASHING && snapshot.processedBytes() == 4
+                    && snapshot.totalBytes() == 10, "running snapshot");
             var pending = new ArrayList<FileOperations.Operation<Integer>>();
             for (int i = 0; i < FileOperationQueue.CAPACITY; i++) {
                 int value = i;

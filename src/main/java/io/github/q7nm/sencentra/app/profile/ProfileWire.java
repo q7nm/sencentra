@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.app.profile;
 
-import io.github.q7nm.sencentra.config.ProfileLimits;
-import io.github.q7nm.sencentra.files.image.ImageCompression;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -9,6 +7,9 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Optional;
+
+import io.github.q7nm.sencentra.config.ProfileLimits;
+import io.github.q7nm.sencentra.files.image.ImageCompression;
 
 public final class ProfileWire {
 

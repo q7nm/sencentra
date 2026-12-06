@@ -1,18 +1,34 @@
 package io.github.q7nm.sencentra.backup;
 
-import io.github.q7nm.sencentra.security.vault.VaultManager;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Arrays;
 
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import java.io.*;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
-import java.nio.file.*;
-import java.nio.file.attribute.PosixFilePermissions;
-import java.security.*;
-import java.util.Arrays;
+
+import io.github.q7nm.sencentra.security.vault.VaultManager;
 
 public final class BackupArchive {
 
@@ -87,9 +103,8 @@ public final class BackupArchive {
         restoreInternal(archive, staging, null, recoveryKey, newPassword);
     }
 
-    private static void restoreInternal(Path archive, Path staging, char[] password,
-            byte[] recoveryKey, char[] newPassword)
-            throws IOException, GeneralSecurityException {
+    private static void restoreInternal(Path archive, Path staging, char[] password, byte[] recoveryKey,
+            char[] newPassword) throws IOException, GeneralSecurityException {
         archive = archive.toAbsolutePath().normalize();
         staging = staging.toAbsolutePath().normalize();
         if (!Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS))
@@ -99,8 +114,8 @@ public final class BackupArchive {
         Path payloadPath = staging.resolve("payload.bin");
         boolean success = false;
         try {
-            try (var input = new DataInputStream(new BufferedInputStream(
-                    Files.newInputStream(archive, LinkOption.NOFOLLOW_LINKS)));
+            try (var input = new DataInputStream(
+                    new BufferedInputStream(Files.newInputStream(archive, LinkOption.NOFOLLOW_LINKS)));
                     var vault = new VaultManager(vaultPath)) {
                 Header header = Header.read(input);
                 if (recoveryKey == null) {
@@ -149,8 +164,7 @@ public final class BackupArchive {
         }
     }
 
-    private static void transform(InputStream input, OutputStream output, Header header,
-            byte[] key, boolean encrypt)
+    private static void transform(InputStream input, OutputStream output, Header header, byte[] key, boolean encrypt)
             throws IOException, GeneralSecurityException {
         byte[] aad = MessageDigest.getInstance("SHA-256").digest(header.encode());
         long remaining = header.size();
@@ -167,8 +181,8 @@ public final class BackupArchive {
                     throw new EOFException("Truncated backup payload");
                 byte[] nonce = ByteBuffer.allocate(12).putInt(0).putLong(index).array();
                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                cipher.init(encrypt ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE,
-                        new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
+                cipher.init(encrypt ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"),
+                        new GCMParameterSpec(128, nonce));
                 cipher.updateAAD(aad);
                 result = cipher.doFinal(data);
                 output.write(result);

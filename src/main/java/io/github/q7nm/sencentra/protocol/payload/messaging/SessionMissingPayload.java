@@ -1,7 +1,8 @@
 package io.github.q7nm.sencentra.protocol.payload.messaging;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import org.jspecify.annotations.Nullable;
+
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import tools.jackson.databind.JsonNode;
 
 public record SessionMissingPayload(String messageId, byte[] ciphertextHash, byte[] signature) {

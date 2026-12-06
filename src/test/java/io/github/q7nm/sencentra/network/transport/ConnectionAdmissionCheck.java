@@ -1,14 +1,14 @@
 package io.github.q7nm.sencentra.network.transport;
 
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-import io.github.q7nm.sencentra.protocol.Packet;
-
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.network.metrics.TokenBucket;
+import io.github.q7nm.sencentra.protocol.Packet;
 
 public final class ConnectionAdmissionCheck {
 

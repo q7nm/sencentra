@@ -1,12 +1,5 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.offline.FileShardHeader;
-import io.github.q7nm.sencentra.files.offline.FileShardHeader.Range;
-import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -17,6 +10,13 @@ import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.offline.FileShardHeader;
+import io.github.q7nm.sencentra.files.offline.FileShardHeader.Range;
+import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+
 public final class FileShardCheck {
 
     public static void main(String[] args) throws Exception {
@@ -26,8 +26,8 @@ public final class FileShardCheck {
         var otherRelay = identity();
         long now = System.currentTimeMillis();
         long expiry = now + FileShardHeader.DEFAULT_RETENTION;
-        var manifest = new FileManifest(id(), sender.nodeId(), recipient.nodeId(), now,
-                "private.txt", "text/plain", 2L * FileManifest.CHUNK_BYTES + 7, "a".repeat(64));
+        var manifest = new FileManifest(id(), sender.nodeId(), recipient.nodeId(), now, "private.txt", "text/plain",
+                2L * FileManifest.CHUNK_BYTES + 7, "a".repeat(64));
         var range = new Range(manifest.size(), 1, 2);
         require(range.ciphertextBytes() == FileManifest.CHUNK_BYTES + 7 + 2 * FileManifest.CHUNK_OVERHEAD,
                 "tail geometry");
@@ -134,8 +134,9 @@ public final class FileShardCheck {
 
     private static NodeIdentity identity() throws Exception {
         var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        return new NodeIdentity(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(pair.getPublic().getEncoded())), pair);
+        return new NodeIdentity(
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded())),
+                pair);
     }
 
     private static String id() {

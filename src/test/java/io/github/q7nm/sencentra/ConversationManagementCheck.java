@@ -1,15 +1,26 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.identity.IdentityManager;
 import io.github.q7nm.sencentra.identity.IdentityStorage;
-import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.messaging.HistoryExport;
+import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.routing.RoutingTable;
@@ -23,16 +34,6 @@ import io.github.q7nm.sencentra.storage.directory.ContactStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 
 public final class ConversationManagementCheck {
 

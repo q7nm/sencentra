@@ -1,10 +1,11 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
+import java.util.Objects;
+
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.Widget;
-import java.util.Objects;
 
 public final class UiUpdates {
 

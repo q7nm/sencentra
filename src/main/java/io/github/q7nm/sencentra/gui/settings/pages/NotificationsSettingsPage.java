@@ -1,10 +1,11 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
+import org.gnome.adw.SwitchRow;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
-import org.gnome.adw.SwitchRow;
 
 public final class NotificationsSettingsPage {
 
@@ -62,8 +63,7 @@ public final class NotificationsSettingsPage {
                         files.getActive(), previews.getActive(), sound.getActive(), sender.getActive()), previews);
             });
         form.section("Conversations");
-        form.button("Muted conversations…",
-                () -> form.manageIds("Muted conversations", service::mutedPeers, service::setMuted,
-                        this::show, "Mute", "Unmute"));
+        form.button("Muted conversations…", () -> form.manageIds("Muted conversations", service::mutedPeers,
+                service::setMuted, this::show, "Mute", "Unmute"));
     }
 }

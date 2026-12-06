@@ -1,11 +1,7 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.gui.AttachmentSize;
-import io.github.q7nm.sencentra.app.FileOperations;
-import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import java.util.Arrays;
+
 import org.gnome.gdk.Texture;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
@@ -19,7 +15,13 @@ import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.pango.EllipsizeMode;
-import java.util.Arrays;
+
+import io.github.q7nm.sencentra.app.FileOperations;
+import io.github.q7nm.sencentra.gui.AttachmentSize;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 
 final class ImageViewer {
 

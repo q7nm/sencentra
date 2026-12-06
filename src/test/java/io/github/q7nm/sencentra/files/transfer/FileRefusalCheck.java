@@ -1,9 +1,16 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import tools.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
@@ -13,13 +20,14 @@ import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.network.transport.netty.NettyTestLinks;
 import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.payload.files.FileChunkPayload;
-import io.github.q7nm.sencentra.routing.DataRoutingService;
-import io.github.q7nm.sencentra.routing.RoutingTable;
-import io.github.q7nm.sencentra.routing.RelayPolicy;
 import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
+import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.routing.RelayPolicy;
+import io.github.q7nm.sencentra.routing.RoutingTable;
 import io.github.q7nm.sencentra.security.session.AuthService;
 import io.github.q7nm.sencentra.security.session.E2ESessionCoordinator;
 import io.github.q7nm.sencentra.security.session.EndToEndHandshakeService;
@@ -28,17 +36,8 @@ import io.github.q7nm.sencentra.security.session.KeyAgreementService;
 import io.github.q7nm.sencentra.security.session.KeyConfirmationService;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.security.KeyPairGenerator;
-import java.security.MessageDigest;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 public final class FileRefusalCheck {
 

@@ -1,14 +1,15 @@
 package io.github.q7nm.sencentra.messaging.model;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;
 
-public record MessageContent(String text, String replyToMessageId, String readMessageId,
-        String editMessageId, long revision, String deleteMessageId, boolean forwarded) {
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+
+public record MessageContent(String text, String replyToMessageId, String readMessageId, String editMessageId,
+        long revision, String deleteMessageId, boolean forwarded) {
 
     public static final int MAX_BYTES = 512 * 1024 - 29;
     private static final int HEADER_BYTES = 4;
@@ -75,8 +76,8 @@ public record MessageContent(String text, String replyToMessageId, String readMe
             throw new IllegalArgumentException("Invalid forwarded content");
         if (deleteMessageId != null) {
             validateUuid(deleteMessageId);
-            if (text != null || replyToMessageId != null || readMessageId != null
-                    || editMessageId != null || revision != 0) {
+            if (text != null || replyToMessageId != null || readMessageId != null || editMessageId != null
+                    || revision != 0) {
                 throw new IllegalArgumentException("Invalid deletion");
             }
         } else if (readMessageId != null) {
@@ -105,8 +106,7 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     public byte[] encode() {
         byte type = isDelete() ? DELETE
                 : isReadReceipt() ? READ
-                        : isEdit() ? EDIT
-                                : forwarded ? FORWARDED : replyToMessageId != null ? REPLY : TEXT;
+                        : isEdit() ? EDIT : forwarded ? FORWARDED : replyToMessageId != null ? REPLY : TEXT;
         int overhead = type == EDIT ? EDIT_BYTES : (type == TEXT || type == FORWARDED) ? HEADER_BYTES : TARGET_BYTES;
         byte[] body = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
         try {
@@ -171,8 +171,8 @@ public record MessageContent(String text, String replyToMessageId, String readMe
     }
 
     public MessageContent validateFor(String messageId) {
-        if (messageId.equals(replyToMessageId) || messageId.equals(readMessageId)
-                || messageId.equals(editMessageId) || messageId.equals(deleteMessageId)) {
+        if (messageId.equals(replyToMessageId) || messageId.equals(readMessageId) || messageId.equals(editMessageId)
+                || messageId.equals(deleteMessageId)) {
             throw new IllegalArgumentException("Message cannot target itself");
         }
         return this;

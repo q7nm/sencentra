@@ -5,13 +5,11 @@ import io.github.q7nm.sencentra.identity.NodeIdentity;
 public record AuthPayload(String signerNodeId, byte[] signature) {
 
     public AuthPayload {
-        if (signerNodeId == null
-                || !NodeIdentity.isCanonicalId(signerNodeId)) {
+        if (signerNodeId == null || !NodeIdentity.isCanonicalId(signerNodeId)) {
             throw new IllegalArgumentException("Invalid signer node ID");
         }
 
-        if (signature == null || signature.length == 0
-                || signature.length > 128) {
+        if (signature == null || signature.length == 0 || signature.length > 128) {
             throw new IllegalArgumentException("Invalid signature");
         }
 

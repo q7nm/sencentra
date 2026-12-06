@@ -8,13 +8,9 @@ public final class AppPaths {
 
     private static final String APP_NAME = "sencentra";
 
-    private static final boolean WINDOWS = System.getProperty("os.name")
-            .toLowerCase()
-            .contains("win");
+    private static final boolean WINDOWS = System.getProperty("os.name").toLowerCase().contains("win");
 
-    private static final boolean MACOS = System.getProperty("os.name")
-            .toLowerCase()
-            .contains("mac");
+    private static final boolean MACOS = System.getProperty("os.name").toLowerCase().contains("mac");
 
     private static final Path DATA_DIRECTORY = resolveDataDirectory();
 

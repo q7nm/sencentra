@@ -1,5 +1,17 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
+
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
@@ -16,17 +28,6 @@ import io.netty.handler.timeout.WriteTimeoutHandler;
 import io.netty.util.concurrent.DefaultEventExecutor;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import io.netty.util.concurrent.Future;
-import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.SocketTimeoutException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
-import java.util.function.IntPredicate;
 
 public final class NettyPeerConnection implements PeerConnection {
 
@@ -41,19 +42,19 @@ public final class NettyPeerConnection implements PeerConnection {
     private final AtomicBoolean closing = new AtomicBoolean();
     private final AtomicBoolean notified = new AtomicBoolean();
     private boolean processing;
-    private final TokenBucket inboundFrames = new TokenBucket(
-            NetworkLimits.FRAME_BURST, NetworkLimits.FRAMES_PER_SECOND);
-    private final TokenBucket inboundBytes = new TokenBucket(
-            NetworkLimits.INPUT_BYTE_BURST, NetworkLimits.INPUT_BYTES_PER_SECOND);
-    private final TokenBucket authenticatedInboundBytes = new TokenBucket(
-            NetworkLimits.AUTH_INPUT_BYTE_BURST, NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND);
+    private final TokenBucket inboundFrames = new TokenBucket(NetworkLimits.FRAME_BURST,
+            NetworkLimits.FRAMES_PER_SECOND);
+    private final TokenBucket inboundBytes = new TokenBucket(NetworkLimits.INPUT_BYTE_BURST,
+            NetworkLimits.INPUT_BYTES_PER_SECOND);
+    private final TokenBucket authenticatedInboundBytes = new TokenBucket(NetworkLimits.AUTH_INPUT_BYTE_BURST,
+            NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND);
     private volatile boolean authenticated;
     private volatile Consumer<Packet> packetHandler;
     private volatile Consumer<PeerConnection> closeHandler = connection -> {
     };
 
-    public NettyPeerConnection(SocketChannel channel, FrameCodec codec,
-            Consumer<Packet> packetHandler, Consumer<Throwable> errorHandler, boolean outbound) {
+    public NettyPeerConnection(SocketChannel channel, FrameCodec codec, Consumer<Packet> packetHandler,
+            Consumer<Throwable> errorHandler, boolean outbound) {
         this.channel = Objects.requireNonNull(channel);
         this.codec = Objects.requireNonNull(codec);
         this.packetHandler = Objects.requireNonNull(packetHandler);
@@ -85,8 +86,8 @@ public final class NettyPeerConnection implements PeerConnection {
                         new WriteTimeoutHandler(NetworkLimits.WRITE_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
                 .addLast("sencentraLength", new LengthFieldPrepender(FrameCodec.HEADER_SIZE))
                 .addLast(READ_TIMEOUT, new ApplicationReadTimeout(NetworkLimits.HANDSHAKE_TIMEOUT_MILLIS))
-                .addLast("sencentraFrames", new NettyFrameDecoder(codec, this::admitInboundFrame,
-                        NetworkLimits.FRAME_DEADLINE_MILLIS))
+                .addLast("sencentraFrames",
+                        new NettyFrameDecoder(codec, this::admitInboundFrame, NetworkLimits.FRAME_DEADLINE_MILLIS))
                 .addLast("sencentraPackets", new PacketHandler());
     }
 
@@ -124,8 +125,7 @@ public final class NettyPeerConnection implements PeerConnection {
             throw new IllegalArgumentException("Invalid read timeout");
         Runnable update = () -> {
             if (isOpen() && channel.pipeline().context(READ_TIMEOUT) != null)
-                channel.pipeline().replace(READ_TIMEOUT, READ_TIMEOUT,
-                        new ApplicationReadTimeout(timeoutMillis));
+                channel.pipeline().replace(READ_TIMEOUT, READ_TIMEOUT, new ApplicationReadTimeout(timeoutMillis));
         };
         if (channel.eventLoop().inEventLoop())
             update.run();

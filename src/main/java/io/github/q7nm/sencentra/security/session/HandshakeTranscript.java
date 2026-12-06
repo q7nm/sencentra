@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.security.session;
 
-import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -10,6 +8,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
+import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
+
 public final class HandshakeTranscript {
 
     private static final byte[] DOMAIN = "SENCENTRA-HANDSHAKE-V1".getBytes(StandardCharsets.UTF_8);
@@ -17,9 +17,7 @@ public final class HandshakeTranscript {
     private HandshakeTranscript() {
     }
 
-    public static byte[] create(
-            HelloPayload first,
-            HelloPayload second) throws IOException {
+    public static byte[] create(HelloPayload first, HelloPayload second) throws IOException {
 
         if (first == null || second == null) {
             throw new IllegalArgumentException("Arguments must not be null");
@@ -50,8 +48,7 @@ public final class HandshakeTranscript {
         return buffer.toByteArray();
     }
 
-    private static void writeBytes(DataOutputStream output, byte[] data)
-            throws IOException {
+    private static void writeBytes(DataOutputStream output, byte[] data) throws IOException {
 
         output.writeInt(data.length);
         output.write(data);

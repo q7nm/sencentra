@@ -1,10 +1,18 @@
 package io.github.q7nm.sencentra.routing;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-
-import java.util.*;
-import java.util.function.Predicate;
 
 public class RoutingTable {
 
@@ -51,8 +59,7 @@ public class RoutingTable {
         else
             pruneDestination(route.destinationId());
         List<Route> old = routes.getOrDefault(route.destinationId(), List.of());
-        Route existing = old.stream().filter(r -> r.path().equals(route.path()))
-                .findFirst().orElse(null);
+        Route existing = old.stream().filter(r -> r.path().equals(route.path())).findFirst().orElse(null);
         if (existing != null && existing.expiresAt() >= route.expiresAt())
             return false;
         if (existing == null && routeCount >= NetworkLimits.MAX_ROUTES
@@ -170,8 +177,8 @@ public class RoutingTable {
         long now = System.currentTimeMillis();
         Set<String> available = new HashSet<>();
         routes.forEach((destination, candidates) -> {
-            if (candidates.stream().anyMatch(route -> route.expiresAt() > now
-                    && connected.contains(route.nextHopId()) && pathAllowed.test(route.path())))
+            if (candidates.stream().anyMatch(route -> route.expiresAt() > now && connected.contains(route.nextHopId())
+                    && pathAllowed.test(route.path())))
                 available.add(destination);
         });
         return Set.copyOf(available);
@@ -179,8 +186,7 @@ public class RoutingTable {
 
     public synchronized List<Route> getAllRoutes() {
         removeExpiredRoutes();
-        return routes.keySet().stream().sorted()
-                .flatMap(destination -> rank(routes.get(destination)).stream())
+        return routes.keySet().stream().sorted().flatMap(destination -> rank(routes.get(destination)).stream())
                 .toList();
     }
 
@@ -192,8 +198,8 @@ public class RoutingTable {
     public List<Route> rank(List<Route> candidates) {
         long now = System.currentTimeMillis();
         return candidates.stream()
-                .map(route -> new RankedRoute(route, RouteQuality.score(route,
-                        statistics.findRouteMetrics(route.path()).orElse(null), now)))
+                .map(route -> new RankedRoute(route,
+                        RouteQuality.score(route, statistics.findRouteMetrics(route.path()).orElse(null), now)))
                 .sorted(Comparator
                         .comparingDouble((RankedRoute nonnullValue) -> Objects.requireNonNull(nonnullValue).score())
                         .thenComparing(nonnullValue -> Objects.requireNonNull(nonnullValue).route(), TIE_BREAKER))

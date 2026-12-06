@@ -1,26 +1,27 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.app.NetworkEndpoint;
-import io.github.q7nm.sencentra.gui.widgets.AvatarView;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
+
+import java.util.concurrent.ExecutorService;
+
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-import org.gnome.gtk.Stack;
 import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Stack;
 
-import java.util.concurrent.ExecutorService;
-
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
+import io.github.q7nm.sencentra.app.NetworkEndpoint;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 
 final class ChatSettingsNavigation {
 
@@ -51,8 +52,8 @@ final class ChatSettingsNavigation {
             Box card = FormFields.card();
             content.append(card);
             pages.addNamed(page("Connection route", content), "route");
-            route = new ConnectionRouteSection(panel, runtime, worker, peer, card,
-                    () -> current("route"), this::openProfile);
+            route = new ConnectionRouteSection(panel, runtime, worker, peer, card, () -> current("route"),
+                    this::openProfile);
             GtkMotion.slide(pages, "route", true);
             route.start();
         } else {

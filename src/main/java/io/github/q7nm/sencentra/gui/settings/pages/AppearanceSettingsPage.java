@@ -1,10 +1,10 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
+import java.sql.SQLException;
+
 import io.github.q7nm.sencentra.config.AppearanceTheme;
 import io.github.q7nm.sencentra.gui.settings.ThemeStyle;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
-
-import java.sql.SQLException;
 
 public final class AppearanceSettingsPage {
 
@@ -18,8 +18,7 @@ public final class AppearanceSettingsPage {
         form.page("Appearance");
         form.section("Theme");
         var panel = form.panel();
-        var row = form.choice("Color scheme", ThemeStyle.current().ordinal(),
-                "System", "Light", "Dark");
+        var row = form.choice("Color scheme", ThemeStyle.current().ordinal(), "System", "Light", "Dark");
         row.onNotify("selected", ignored -> {
             if (panel.closed || !panel.currentPage(row))
                 return;

@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.network.transport;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.peer.Neighbor;
-import io.github.q7nm.sencentra.storage.directory.NeighborStorage;
-
 import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.List;
@@ -15,6 +11,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.peer.Neighbor;
+import io.github.q7nm.sencentra.storage.directory.NeighborStorage;
+
 public final class ReconnectService implements AutoCloseable {
 
     private final NeighborStorage storage;
@@ -22,13 +22,13 @@ public final class ReconnectService implements AutoCloseable {
     private final Predicate<Neighbor> reconnect;
     private final ConcurrentHashMap<String, Neighbor> neighbors = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Retry> retries = new ConcurrentHashMap<>();
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
-            task -> ShutdownWait.newWorker(task, "sencentra-reconnect"));
+    private final ScheduledExecutorService worker = Executors
+            .newSingleThreadScheduledExecutor(task -> ShutdownWait.newWorker(task, "sencentra-reconnect"));
 
     private volatile boolean closed;
 
-    public ReconnectService(NeighborStorage storage, Predicate<String> connected,
-            Predicate<Neighbor> reconnect) throws SQLException {
+    public ReconnectService(NeighborStorage storage, Predicate<String> connected, Predicate<Neighbor> reconnect)
+            throws SQLException {
         this.storage = storage;
         this.connected = connected;
         this.reconnect = reconnect;
@@ -49,8 +49,7 @@ public final class ReconnectService implements AutoCloseable {
         retries.remove(neighbor.nodeId());
     }
 
-    public synchronized void refresh(Neighbor previous, String host, int port)
-            throws SQLException {
+    public synchronized void refresh(Neighbor previous, String host, int port) throws SQLException {
         if (isEnabled(previous) && (!previous.host().equals(host) || previous.port() != port)) {
             remember(new Neighbor(previous.nodeId(), host, port));
         }
@@ -88,17 +87,14 @@ public final class ReconnectService implements AutoCloseable {
                 }
             }
 
-            Neighbor target = getNeighbors().stream()
-                    .filter(neighbor -> !connected.test(neighbor.nodeId()))
+            Neighbor target = getNeighbors().stream().filter(neighbor -> !connected.test(neighbor.nodeId()))
                     .filter(neighbor -> {
                         Retry retry = retries.get(neighbor.nodeId());
                         return retry == null || retry.nextAttempt() <= now;
-                    })
-                    .min(Comparator.comparingLong(neighbor -> {
+                    }).min(Comparator.comparingLong(neighbor -> {
                         Retry retry = retries.get(neighbor.nodeId());
                         return retry == null ? Long.MIN_VALUE : retry.nextAttempt();
-                    }))
-                    .orElse(null);
+                    })).orElse(null);
 
             if (target == null || !isEnabled(target))
                 return;
@@ -110,8 +106,7 @@ public final class ReconnectService implements AutoCloseable {
                 Retry previous = retries.get(id);
                 int failures = previous == null ? 1 : Math.min(5, previous.failures() + 1);
                 long seconds = Math.min(60, 5L << (failures - 1));
-                retries.put(id, new Retry(failures,
-                        System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)));
+                retries.put(id, new Retry(failures, System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)));
             }
         } catch (RuntimeException exception) {
             if (!closed) {

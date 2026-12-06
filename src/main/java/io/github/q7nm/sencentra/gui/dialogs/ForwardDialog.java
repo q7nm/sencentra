@@ -1,14 +1,32 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.ScrolledWindow;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.gui.widgets.*;
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import org.gnome.glib.GLib;
-import org.gnome.gtk.*;
-import java.util.*;
-import java.util.concurrent.ExecutorService;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
 final class ForwardDialog {
 
@@ -176,10 +194,12 @@ final class ForwardDialog {
         button.onClicked(() -> {
             if (panel.closed || panel.busy || expected != generation)
                 return;
-            panel.stage(() -> message.attachment() == null
-                    ? runtime.getChatService().forwardText(message.peerId(), message.messageId(), recipient.nodeId())
-                    : runtime.getFileOperations().forward(message.peerId(), message.messageId(), recipient.nodeId())
-                            .completion(),
+            panel.stage(
+                    () -> message.attachment() == null
+                            ? runtime.getChatService().forwardText(message.peerId(), message.messageId(),
+                                    recipient.nodeId())
+                            : runtime.getFileOperations()
+                                    .forward(message.peerId(), message.messageId(), recipient.nodeId()).completion(),
                     sentId -> {
                         changed.run();
                         panel.close();

@@ -1,7 +1,8 @@
 package io.github.q7nm.sencentra.protocol;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
 import java.util.List;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 public record RouteRequirements(long fileBytes, List<String> excludedNodes) {
 
@@ -13,8 +14,7 @@ public record RouteRequirements(long fileBytes, List<String> excludedNodes) {
             throw new IllegalArgumentException("Invalid file size");
         }
         excludedNodes = excludedNodes == null ? List.of() : List.copyOf(excludedNodes);
-        if (excludedNodes.size() > 32 || excludedNodes.stream()
-                .anyMatch(id -> !NodeIdentity.isCanonicalId(id))
+        if (excludedNodes.size() > 32 || excludedNodes.stream().anyMatch(id -> !NodeIdentity.isCanonicalId(id))
                 || excludedNodes.stream().distinct().count() != excludedNodes.size()) {
             throw new IllegalArgumentException("Invalid excluded nodes");
         }

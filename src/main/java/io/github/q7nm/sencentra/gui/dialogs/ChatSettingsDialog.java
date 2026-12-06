@@ -1,11 +1,10 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.concurrent.ExecutorService;
+
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -13,9 +12,13 @@ import org.gnome.gtk.Button;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-import java.util.concurrent.ExecutorService;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.peer.DirectoryEntry;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
 
 final class ChatSettingsDialog {
 
@@ -93,21 +96,21 @@ final class ChatSettingsDialog {
                         ignored -> done()));
 
         Box danger = section("Privacy and history");
-        action(danger, SencentraIcons.Kind.PRIVACY, view.blocked() ? "Unblock" : "Block…", !view.blocked(), () -> ask(
-                view.blocked() ? "Unblock this peer?" : "Block messages from this peer?",
-                view.blocked() ? "Unblock" : "Block", () -> panel.run(() -> {
-                    runtime.setBlocked(peer, !view.blocked());
-                    return null;
-                }, ignored -> done())));
+        action(danger, SencentraIcons.Kind.PRIVACY, view.blocked() ? "Unblock" : "Block…", !view.blocked(),
+                () -> ask(view.blocked() ? "Unblock this peer?" : "Block messages from this peer?",
+                        view.blocked() ? "Unblock" : "Block", () -> panel.run(() -> {
+                            runtime.setBlocked(peer, !view.blocked());
+                            return null;
+                        }, ignored -> done())));
         if (entry.contact())
-            action(danger, SencentraIcons.Kind.CONTACTS, "Remove contact…", true, () -> ask(
-                    "Remove contact? History is retained.", "Remove", () -> panel.run(() -> {
+            action(danger, SencentraIcons.Kind.CONTACTS, "Remove contact…", true,
+                    () -> ask("Remove contact? History is retained.", "Remove", () -> panel.run(() -> {
                         runtime.getContactService().removeContact(peer);
                         return null;
                     }, ignored -> done())));
-        action(danger, SencentraIcons.Kind.TRASH, "Clear local history…", true, () -> ask(
-                "Permanently clear local history? This cannot be undone.", "Clear history",
-                () -> panel.stage(() -> runtime.getChatService().clearHistory(peer, true), ignored -> done())));
+        action(danger, SencentraIcons.Kind.TRASH, "Clear local history…", true,
+                () -> ask("Permanently clear local history? This cannot be undone.", "Clear history",
+                        () -> panel.stage(() -> runtime.getChatService().clearHistory(peer, true), ignored -> done())));
         if (!view.blocked())
             remote.request(runtime, worker, this::profileVisible);
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 3000, () -> {

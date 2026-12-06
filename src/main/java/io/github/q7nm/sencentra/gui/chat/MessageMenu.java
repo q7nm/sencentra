@@ -1,10 +1,15 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.lang.foreign.Arena;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
 import org.gnome.gdk.ModifierType;
 import org.gnome.gdk.Rectangle;
 import org.gnome.graphene.Rect;
-
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -17,11 +22,8 @@ import org.gnome.gtk.Popover;
 import org.gnome.gtk.PositionType;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.Widget;
-import java.lang.foreign.Arena;
-import java.util.Objects;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 
 final class MessageMenu {
 

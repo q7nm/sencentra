@@ -1,18 +1,5 @@
 package io.github.q7nm.sencentra.routing;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.protocol.payload.routing.ProbePayload;
-import io.github.q7nm.sencentra.protocol.RouteRequirements;
-import io.github.q7nm.sencentra.protocol.payload.routing.ProbeAckPayload;
-
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +9,18 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.transport.PeerConnection;
+import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.RouteRequirements;
+import io.github.q7nm.sencentra.protocol.payload.routing.ProbeAckPayload;
+import io.github.q7nm.sencentra.protocol.payload.routing.ProbePayload;
+import tools.jackson.databind.ObjectMapper;
 
 public class RouteProbeService {
 
@@ -34,10 +33,7 @@ public class RouteProbeService {
 
     private final ConcurrentMap<String, PendingProbe> pendingProbes = new ConcurrentHashMap<>();
 
-    public RouteProbeService(
-            String localNodeId,
-            PeerManager peerManager,
-            RoutingTable routingTable,
+    public RouteProbeService(String localNodeId, PeerManager peerManager, RoutingTable routingTable,
             ObjectMapper objectMapper, NetworkStatistics statistics, RelayPolicy relayPolicy) {
         if (localNodeId == null || localNodeId.isBlank()) {
             throw new IllegalArgumentException("Local node ID must not be empty");
@@ -63,8 +59,7 @@ public class RouteProbeService {
         this.relayPolicy = Objects.requireNonNull(relayPolicy);
     }
 
-    public CompletableFuture<Boolean> probeRoute(String destinationId)
-            throws IOException {
+    public CompletableFuture<Boolean> probeRoute(String destinationId) throws IOException {
 
         if (destinationId == null || destinationId.isBlank()) {
             throw new IllegalArgumentException("Destination ID must not be empty");
@@ -80,8 +75,7 @@ public class RouteProbeService {
         return probeRoute(route, RouteRequirements.TEXT);
     }
 
-    public CompletableFuture<Boolean> probeRoute(Route route, RouteRequirements requirements)
-            throws IOException {
+    public CompletableFuture<Boolean> probeRoute(Route route, RouteRequirements requirements) throws IOException {
         Objects.requireNonNull(route);
         Objects.requireNonNull(requirements);
         if (!requirements.permitsPath(route.path()) || !relayPolicy.permitsPath(route.path())) {
@@ -94,15 +88,10 @@ public class RouteProbeService {
         String destinationId = route.destinationId();
         String probeId = UUID.randomUUID().toString();
 
-        ProbePayload payload = new ProbePayload(
-                probeId,
-                System.currentTimeMillis(), requirements);
+        ProbePayload payload = new ProbePayload(probeId, System.currentTimeMillis(), requirements);
 
         CompletableFuture<Boolean> result = new CompletableFuture<>();
-        PendingProbe pendingProbe = new PendingProbe(
-                destinationId,
-                route.path(), requirements,
-                result);
+        PendingProbe pendingProbe = new PendingProbe(destinationId, route.path(), requirements, result);
 
         synchronized (pendingProbes) {
             if (pendingProbes.size() >= NetworkLimits.MAX_PENDING_PROBES) {
@@ -115,23 +104,15 @@ public class RouteProbeService {
         CompletableFuture<Boolean> measured = result.whenComplete((success, error) -> {
             pendingProbes.remove(probeId, pendingProbe);
             if (!requirements.requiresFileRelay()) {
-                statistics.recordProbe(pendingProbe.path(),
-                        error == null && Boolean.TRUE.equals(success),
+                statistics.recordProbe(pendingProbe.path(), error == null && Boolean.TRUE.equals(success),
                         System.nanoTime() - startedAt);
                 routingTable.notifyQualityChanged();
             }
         });
         result.orTimeout(5, TimeUnit.SECONDS);
 
-        Packet packet = new Packet(
-                PacketType.PROBE,
-                localNodeId,
-                destinationId,
-                probeId,
-                route.hopCount(),
-                route.path(),
-                1,
-                objectMapper.valueToTree(payload));
+        Packet packet = new Packet(PacketType.PROBE, localNodeId, destinationId, probeId, route.hopCount(),
+                route.path(), 1, objectMapper.valueToTree(payload));
 
         try {
             sendToPeer(route.nextHopId(), packet);
@@ -142,9 +123,7 @@ public class RouteProbeService {
         return measured;
     }
 
-    public void processProbe(
-            Packet packet,
-            String authenticatedPeerId) throws IOException {
+    public void processProbe(Packet packet, String authenticatedPeerId) throws IOException {
 
         if (packet == null || packet.type() != PacketType.PROBE) {
             throw new IllegalArgumentException("Invalid PROBE packet");
@@ -155,9 +134,7 @@ public class RouteProbeService {
             throw new SecurityException("Unauthenticated PROBE sender");
         }
 
-        ProbePayload payload = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                ProbePayload.class);
+        ProbePayload payload = JsonDecoding.tree(objectMapper, packet.payload(), ProbePayload.class);
 
         if (!payload.probeId().equals(packet.requestId())) {
             throw new SecurityException("Probe ID mismatch");
@@ -201,48 +178,29 @@ public class RouteProbeService {
 
         String nextHopId = path.get(currentIndex + 1);
 
-        Packet forwardedPacket = new Packet(
-                PacketType.PROBE,
-                localNodeId,
-                packet.destinationId(),
-                packet.requestId(),
-                packet.ttl() - 1,
-                path,
-                currentIndex + 1,
-                packet.payload());
+        Packet forwardedPacket = new Packet(PacketType.PROBE, localNodeId, packet.destinationId(), packet.requestId(),
+                packet.ttl() - 1, path, currentIndex + 1, packet.payload());
 
         sendToPeer(nextHopId, forwardedPacket);
     }
 
-    private void sendProbeAck(
-            Packet originalPacket,
-            ProbePayload probePayload) throws IOException {
+    private void sendProbeAck(Packet originalPacket, ProbePayload probePayload) throws IOException {
 
         List<String> path = originalPacket.path();
 
         int previousIndex = path.size() - 2;
         String previousPeerId = path.get(previousIndex);
 
-        ProbeAckPayload ackPayload = new ProbeAckPayload(
-                probePayload.probeId(),
-                System.currentTimeMillis(), probePayload.requirements());
+        ProbeAckPayload ackPayload = new ProbeAckPayload(probePayload.probeId(), System.currentTimeMillis(),
+                probePayload.requirements());
 
-        Packet ackPacket = new Packet(
-                PacketType.PROBE_ACK,
-                localNodeId,
-                previousPeerId,
-                originalPacket.requestId(),
-                path.size() - 1,
-                path,
-                previousIndex,
-                objectMapper.valueToTree(ackPayload));
+        Packet ackPacket = new Packet(PacketType.PROBE_ACK, localNodeId, previousPeerId, originalPacket.requestId(),
+                path.size() - 1, path, previousIndex, objectMapper.valueToTree(ackPayload));
 
         sendToPeer(previousPeerId, ackPacket);
     }
 
-    public boolean processProbeAck(
-            Packet packet,
-            String authenticatedPeerId) throws IOException {
+    public boolean processProbeAck(Packet packet, String authenticatedPeerId) throws IOException {
 
         if (packet == null || packet.type() != PacketType.PROBE_ACK) {
             throw new IllegalArgumentException("Invalid PROBE_ACK packet");
@@ -253,9 +211,7 @@ public class RouteProbeService {
             throw new SecurityException("Unauthenticated PROBE_ACK sender");
         }
 
-        ProbeAckPayload payload = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                ProbeAckPayload.class);
+        ProbeAckPayload payload = JsonDecoding.tree(objectMapper, packet.payload(), ProbeAckPayload.class);
 
         if (!payload.probeId().equals(packet.requestId())) {
             throw new SecurityException("Probe acknowledgment ID mismatch");
@@ -301,11 +257,9 @@ public class RouteProbeService {
                 return false;
             }
 
-            if (!pending.destinationId().equals(path.get(path.size() - 1))
-                    || !pending.path().equals(path)
+            if (!pending.destinationId().equals(path.get(path.size() - 1)) || !pending.path().equals(path)
                     || !pending.requirements().equals(payload.requirements())) {
-                pending.result().completeExceptionally(
-                        new SecurityException("PROBE_ACK route mismatch"));
+                pending.result().completeExceptionally(new SecurityException("PROBE_ACK route mismatch"));
                 return false;
             }
 
@@ -315,24 +269,15 @@ public class RouteProbeService {
 
         String previousPeerId = path.get(currentIndex - 1);
 
-        Packet forwardedPacket = new Packet(
-                PacketType.PROBE_ACK,
-                localNodeId,
-                previousPeerId,
-                packet.requestId(),
-                packet.ttl() - 1,
-                path,
-                currentIndex - 1,
-                packet.payload());
+        Packet forwardedPacket = new Packet(PacketType.PROBE_ACK, localNodeId, previousPeerId, packet.requestId(),
+                packet.ttl() - 1, path, currentIndex - 1, packet.payload());
 
         sendToPeer(previousPeerId, forwardedPacket);
 
         return true;
     }
 
-    private void sendToPeer(
-            String peerId,
-            Packet packet) throws IOException {
+    private void sendToPeer(String peerId, Packet packet) throws IOException {
 
         Optional<PeerConnection> connection = peerManager.getConnection(peerId);
 
@@ -343,10 +288,7 @@ public class RouteProbeService {
         connection.get().send(packet);
     }
 
-    private record PendingProbe(
-            String destinationId,
-            List<String> path,
-            RouteRequirements requirements,
+    private record PendingProbe(String destinationId, List<String> path, RouteRequirements requirements,
             CompletableFuture<Boolean> result) {
 
         private PendingProbe {

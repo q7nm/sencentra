@@ -9,8 +9,7 @@ public final class SessionKeys implements AutoCloseable {
     private boolean closed;
 
     public SessionKeys(byte[] sendKey, byte[] receiveKey) {
-        if (sendKey == null || sendKey.length != 32
-                || receiveKey == null || receiveKey.length != 32) {
+        if (sendKey == null || sendKey.length != 32 || receiveKey == null || receiveKey.length != 32) {
             throw new IllegalArgumentException("Invalid session keys");
         }
         this.sendKey = sendKey.clone();

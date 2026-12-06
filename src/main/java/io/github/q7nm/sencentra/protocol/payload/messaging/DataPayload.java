@@ -9,8 +9,7 @@ public record DataPayload(String messageId, byte[] encryptedPayload, byte[] sign
             throw new IllegalArgumentException("Invalid message UUID");
         }
 
-        if (encryptedPayload == null || encryptedPayload.length == 0
-                || encryptedPayload.length > 512 * 1024) {
+        if (encryptedPayload == null || encryptedPayload.length == 0 || encryptedPayload.length > 512 * 1024) {
             throw new IllegalArgumentException("Invalid encrypted payload");
         }
 

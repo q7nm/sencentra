@@ -1,27 +1,26 @@
 package io.github.q7nm.sencentra.routing;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.protocol.payload.routing.RouteRequestPayload;
-import io.github.q7nm.sencentra.protocol.payload.routing.RouteReplyPayload;
-import io.github.q7nm.sencentra.protocol.RouteRequirements;
-
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.network.transport.PeerConnection;
+import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.RouteRequirements;
+import io.github.q7nm.sencentra.protocol.payload.routing.RouteReplyPayload;
+import io.github.q7nm.sencentra.protocol.payload.routing.RouteRequestPayload;
+import tools.jackson.databind.ObjectMapper;
 
 public class RouteDiscoveryService {
 
@@ -48,13 +47,9 @@ public class RouteDiscoveryService {
 
     private final ConcurrentMap<String, PendingRequest> pendingRequests = new ConcurrentHashMap<>();
 
-    public RouteDiscoveryService(
-            String localNodeId,
-            PeerManager peerManager,
-            RoutingTable routingTable,
+    public RouteDiscoveryService(String localNodeId, PeerManager peerManager, RoutingTable routingTable,
             ObjectMapper objectMapper, RelayPolicy relayPolicy) {
-        if (localNodeId == null
-                || !NodeIdentity.isCanonicalId(localNodeId)) {
+        if (localNodeId == null || !NodeIdentity.isCanonicalId(localNodeId)) {
             throw new IllegalArgumentException("Invalid local node ID");
         }
 
@@ -78,35 +73,26 @@ public class RouteDiscoveryService {
     }
 
     public Optional<Route> findDirectRoute(String destinationId) {
-        if (destinationId == null
-                || !NodeIdentity.isCanonicalId(destinationId)
-                || destinationId.equals(localNodeId)
+        if (destinationId == null || !NodeIdentity.isCanonicalId(destinationId) || destinationId.equals(localNodeId)
                 || !peerManager.isConnected(destinationId)) {
             return Optional.empty();
         }
 
         long now = System.currentTimeMillis();
-        Route directRoute = new Route(
-                destinationId,
-                destinationId,
-                List.of(localNodeId, destinationId),
-                1,
-                now,
+        Route directRoute = new Route(destinationId, destinationId, List.of(localNodeId, destinationId), 1, now,
                 now + ROUTE_LIFETIME);
 
         routingTable.addRoute(directRoute);
-        return routingTable.findRoutes(destinationId).stream()
-                .filter(route -> route.hopCount() == 1).findFirst();
+        return routingTable.findRoutes(destinationId).stream().filter(route -> route.hopCount() == 1).findFirst();
     }
 
     public CompletableFuture<Route> discoverRouteAsync(String destinationId) {
         return discoverCandidatesAsync(destinationId, RouteRequirements.TEXT)
-                .thenApply(candidates -> routingTable.findRoute(destinationId)
-                        .orElseGet(candidates::getFirst));
+                .thenApply(candidates -> routingTable.findRoute(destinationId).orElseGet(candidates::getFirst));
     }
 
-    public CompletableFuture<List<Route>> discoverCandidatesAsync(
-            String destinationId, RouteRequirements requirements) {
+    public CompletableFuture<List<Route>> discoverCandidatesAsync(String destinationId,
+            RouteRequirements requirements) {
         try {
             return startDiscovery(destinationId, requirements).future();
         } catch (IOException | RuntimeException exception) {
@@ -114,16 +100,14 @@ public class RouteDiscoveryService {
         }
     }
 
-    private DiscoveryAttempt startDiscovery(String destinationId, RouteRequirements requirements)
-            throws IOException {
+    private DiscoveryAttempt startDiscovery(String destinationId, RouteRequirements requirements) throws IOException {
         Objects.requireNonNull(requirements);
         requirements = relayPolicy.withAvoided(requirements, localNodeId, destinationId);
         if (requirements.excludedNodes().contains(localNodeId)
                 || requirements.excludedNodes().contains(destinationId)) {
             throw new IllegalArgumentException("Route endpoint is excluded");
         }
-        if (destinationId == null
-                || !NodeIdentity.isCanonicalId(destinationId)) {
+        if (destinationId == null || !NodeIdentity.isCanonicalId(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
         }
 
@@ -133,22 +117,11 @@ public class RouteDiscoveryService {
 
         String requestId = UUID.randomUUID().toString();
 
-        RouteRequestPayload payload = new RouteRequestPayload(
-                requestId,
-                localNodeId,
-                destinationId,
-                MAX_TTL,
+        RouteRequestPayload payload = new RouteRequestPayload(requestId, localNodeId, destinationId, MAX_TTL,
                 List.of(localNodeId), requirements);
 
-        Packet packet = new Packet(
-                PacketType.ROUTE_REQUEST,
-                localNodeId,
-                destinationId,
-                requestId,
-                MAX_TTL,
-                payload.path(),
-                0,
-                objectMapper.valueToTree(payload));
+        Packet packet = new Packet(PacketType.ROUTE_REQUEST, localNodeId, destinationId, requestId, MAX_TTL,
+                payload.path(), 0, objectMapper.valueToTree(payload));
 
         CompletableFuture<List<Route>> future = new CompletableFuture<>();
         PendingRequest pending = new PendingRequest(destinationId, requirements, future);
@@ -185,38 +158,30 @@ public class RouteDiscoveryService {
         return new DiscoveryAttempt(requestId, future);
     }
 
-    public void processRouteRequest(
-            Packet packet,
-            String authenticatedPeerId) throws IOException {
+    public void processRouteRequest(Packet packet, String authenticatedPeerId) throws IOException {
 
         if (packet == null || packet.type() != PacketType.ROUTE_REQUEST) {
             throw new IllegalArgumentException("Invalid route request packet");
         }
 
-        if (authenticatedPeerId == null
-                || !authenticatedPeerId.equals(packet.sourceId())) {
+        if (authenticatedPeerId == null || !authenticatedPeerId.equals(packet.sourceId())) {
             throw new SecurityException("Unauthenticated request sender");
         }
 
         RouteRequestPayload payload;
 
         try {
-            payload = JsonDecoding.tree(objectMapper,
-                    packet.payload(),
-                    RouteRequestPayload.class);
+            payload = JsonDecoding.tree(objectMapper, packet.payload(), RouteRequestPayload.class);
         } catch (Exception exception) {
             throw new IOException("Invalid route request payload", exception);
         }
 
-        if (!packet.requestId().equals(payload.requestId())
-                || !packet.destinationId().equals(payload.destinationId())
-                || packet.ttl() != payload.ttl()
-                || !packet.path().equals(payload.path())) {
+        if (!packet.requestId().equals(payload.requestId()) || !packet.destinationId().equals(payload.destinationId())
+                || packet.ttl() != payload.ttl() || !packet.path().equals(payload.path())) {
             throw new SecurityException("Packet metadata mismatch");
         }
 
-        if (!payload.path().get(payload.path().size() - 1)
-                .equals(authenticatedPeerId)) {
+        if (!payload.path().get(payload.path().size() - 1).equals(authenticatedPeerId)) {
             throw new SecurityException("Request path does not match sender");
         }
 
@@ -252,90 +217,60 @@ public class RouteDiscoveryService {
             return;
         }
 
-        RouteRequestPayload forwardedPayload = new RouteRequestPayload(
-                payload.requestId(),
-                payload.originId(),
-                payload.destinationId(),
-                payload.ttl() - 1,
-                newPath, payload.requirements());
+        RouteRequestPayload forwardedPayload = new RouteRequestPayload(payload.requestId(), payload.originId(),
+                payload.destinationId(), payload.ttl() - 1, newPath, payload.requirements());
 
-        Packet forwardedPacket = new Packet(
-                PacketType.ROUTE_REQUEST,
-                localNodeId,
-                payload.destinationId(),
-                payload.requestId(),
-                forwardedPayload.ttl(),
-                forwardedPayload.path(),
-                0,
+        Packet forwardedPacket = new Packet(PacketType.ROUTE_REQUEST, localNodeId, payload.destinationId(),
+                payload.requestId(), forwardedPayload.ttl(), forwardedPayload.path(), 0,
                 objectMapper.valueToTree(forwardedPayload));
 
         sendToNeighbors(forwardedPacket, authenticatedPeerId, payload.requirements());
     }
 
-    private void sendRouteReply(
-            RouteRequestPayload request,
-            List<String> path,
-            String previousPeerId) throws IOException {
+    private void sendRouteReply(RouteRequestPayload request, List<String> path, String previousPeerId)
+            throws IOException {
 
-        RouteReplyPayload reply = new RouteReplyPayload(
-                request.requestId(),
-                request.originId(),
-                request.destinationId(),
-                path, request.requirements());
+        RouteReplyPayload reply = new RouteReplyPayload(request.requestId(), request.originId(),
+                request.destinationId(), path, request.requirements());
 
         int nextIndex = path.size() - 2;
 
-        Packet replyPacket = new Packet(
-                PacketType.ROUTE_REPLY,
-                localNodeId,
-                previousPeerId,
-                request.requestId(),
-                0,
-                path,
-                nextIndex,
-                objectMapper.valueToTree(reply));
+        Packet replyPacket = new Packet(PacketType.ROUTE_REPLY, localNodeId, previousPeerId, request.requestId(), 0,
+                path, nextIndex, objectMapper.valueToTree(reply));
 
-        PeerConnection connection = peerManager
-                .getConnection(previousPeerId)
+        PeerConnection connection = peerManager.getConnection(previousPeerId)
                 .orElseThrow(() -> new IOException("Previous peer is disconnected"));
 
         connection.send(replyPacket);
     }
 
-    public void processRouteReply(
-            Packet packet,
-            String authenticatedPeerId) throws IOException {
+    public void processRouteReply(Packet packet, String authenticatedPeerId) throws IOException {
 
         if (packet == null || packet.type() != PacketType.ROUTE_REPLY) {
             throw new IllegalArgumentException("Invalid route reply packet");
         }
 
-        if (authenticatedPeerId == null
-                || !authenticatedPeerId.equals(packet.sourceId())) {
+        if (authenticatedPeerId == null || !authenticatedPeerId.equals(packet.sourceId())) {
             throw new SecurityException("Unauthenticated reply sender");
         }
 
         RouteReplyPayload reply;
 
         try {
-            reply = JsonDecoding.tree(objectMapper,
-                    packet.payload(),
-                    RouteReplyPayload.class);
+            reply = JsonDecoding.tree(objectMapper, packet.payload(), RouteReplyPayload.class);
         } catch (Exception exception) {
             throw new IOException("Invalid route reply payload", exception);
         }
 
         List<String> path = reply.path();
 
-        if (!packet.requestId().equals(reply.requestId())
-                || !packet.path().equals(path)) {
+        if (!packet.requestId().equals(reply.requestId()) || !packet.path().equals(path)) {
             throw new SecurityException("Reply metadata mismatch");
         }
 
         if (path == null || path.size() < 2 || path.size() > MAX_TTL + 1
                 || path.stream().anyMatch(id -> id == null || id.isBlank())
-                || path.stream().distinct().count() != path.size()
-                || !path.get(0).equals(reply.originId())
+                || path.stream().distinct().count() != path.size() || !path.get(0).equals(reply.originId())
                 || !path.get(path.size() - 1).equals(reply.destinationId())) {
             throw new SecurityException("Invalid route reply path");
         }
@@ -382,58 +317,42 @@ public class RouteDiscoveryService {
             }
 
             long now = System.currentTimeMillis();
-            Route route = new Route(
-                    reply.destinationId(),
-                    path.get(1),
-                    path,
-                    path.size() - 1,
-                    now,
+            Route route = new Route(reply.destinationId(), path.get(1), path, path.size() - 1, now,
                     now + ROUTE_LIFETIME);
 
             pending.consider(route, () -> {
                 if (!pending.requirements().requiresFileRelay())
                     routingTable.addRoute(route);
-            },
-                    () -> completeDiscovery(reply.requestId(), pending));
+            }, () -> completeDiscovery(reply.requestId(), pending));
             return;
         }
 
         int previousIndex = hopIndex - 1;
         String previousPeerId = path.get(previousIndex);
 
-        Packet forwardedPacket = new Packet(
-                PacketType.ROUTE_REPLY,
-                localNodeId,
-                previousPeerId,
-                reply.requestId(),
-                0,
-                path,
-                previousIndex,
-                packet.payload());
+        Packet forwardedPacket = new Packet(PacketType.ROUTE_REPLY, localNodeId, previousPeerId, reply.requestId(), 0,
+                path, previousIndex, packet.payload());
 
-        PeerConnection connection = peerManager
-                .getConnection(previousPeerId)
+        PeerConnection connection = peerManager.getConnection(previousPeerId)
                 .orElseThrow(() -> new IOException("Previous peer is disconnected"));
 
         connection.send(forwardedPacket);
     }
 
-    private void completeDiscovery(
-            String requestId,
-            PendingRequest pending) {
+    private void completeDiscovery(String requestId, PendingRequest pending) {
 
         if (!pendingRequests.remove(requestId, pending)) {
             return;
         }
 
-        List<Route> candidates = routingTable.rank(pending.candidates().stream()
-                .filter(route -> !route.isExpired() && relayPolicy.permitsPath(route.path())
-                        && peerManager.isConnected(route.nextHopId()))
-                .toList());
+        List<Route> candidates = routingTable
+                .rank(pending
+                        .candidates().stream().filter(route -> !route.isExpired()
+                                && relayPolicy.permitsPath(route.path()) && peerManager.isConnected(route.nextHopId()))
+                        .toList());
 
         if (candidates.isEmpty()) {
-            pending.future().completeExceptionally(
-                    new IOException("Route discovery completed without a route"));
+            pending.future().completeExceptionally(new IOException("Route discovery completed without a route"));
             return;
         }
 
@@ -458,9 +377,7 @@ public class RouteDiscoveryService {
             return false;
         String firstHop = path.size() > 1 ? path.get(1) : localNodeId;
         long sameFirstHop = seen.paths().stream()
-                .filter(existing -> (existing.size() > 1 ? existing.get(1) : localNodeId)
-                        .equals(firstHop))
-                .count();
+                .filter(existing -> (existing.size() > 1 ? existing.get(1) : localNodeId).equals(firstHop)).count();
         if (sameFirstHop >= 2)
             return false;
         return seen.paths().add(List.copyOf(path));
@@ -484,9 +401,7 @@ public class RouteDiscoveryService {
                 continue;
             }
 
-            PeerConnection connection = peerManager
-                    .getConnection(peerId)
-                    .orElse(null);
+            PeerConnection connection = peerManager.getConnection(peerId).orElse(null);
 
             if (connection == null || connection.isClosed()) {
                 continue;
@@ -503,9 +418,7 @@ public class RouteDiscoveryService {
         return sentCount;
     }
 
-    private record DiscoveryAttempt(
-            String requestId,
-            CompletableFuture<List<Route>> future) {
+    private record DiscoveryAttempt(String requestId, CompletableFuture<List<Route>> future) {
     }
 
     private static final class PendingRequest {
@@ -518,8 +431,7 @@ public class RouteDiscoveryService {
         private final Map<List<String>, Route> paths = new HashMap<>();
         private ScheduledFuture<?> completionTask;
 
-        private PendingRequest(
-                String destinationId, RouteRequirements requirements,
+        private PendingRequest(String destinationId, RouteRequirements requirements,
                 CompletableFuture<List<Route>> future) {
             this.destinationId = destinationId;
             this.requirements = requirements;
@@ -566,8 +478,6 @@ public class RouteDiscoveryService {
     private record RequestKey(String originId, String requestId) {
     }
 
-    private record SeenRequest(
-            Set<List<String>> paths,
-            long expiresAt) {
+    private record SeenRequest(Set<List<String>> paths, long expiresAt) {
     }
 }

@@ -1,46 +1,45 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.app.privacy.PrivacyService;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.messaging.HistoryExport;
-import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
+import java.io.IOException;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import io.github.q7nm.sencentra.app.offline.OfflineDeliveryService;
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 
+import io.github.q7nm.sencentra.app.offline.OfflineDeliveryService;
+import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.HistoryExport;
 import io.github.q7nm.sencentra.messaging.MessagingService;
-import io.github.q7nm.sencentra.messaging.typing.TypingService;
-import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
 import io.github.q7nm.sencentra.messaging.model.ConversationSummary;
-import java.sql.SQLException;
+import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
+import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.messaging.typing.TypingService;
 import io.github.q7nm.sencentra.routing.Route;
 import io.github.q7nm.sencentra.routing.RouteDiscoveryService;
 import io.github.q7nm.sencentra.routing.RouteProbeService;
 import io.github.q7nm.sencentra.routing.RoutingTable;
 import io.github.q7nm.sencentra.security.session.E2ESessionCoordinator;
-
-import java.io.IOException;
-import java.util.Optional;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
 public final class ChatService implements AutoCloseable {
 

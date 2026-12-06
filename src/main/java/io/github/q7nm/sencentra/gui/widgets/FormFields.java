@@ -1,7 +1,21 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
-import org.gnome.gtk.*;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.CssProvider;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Gtk;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Separator;
+import org.gnome.gtk.TextView;
+import org.gnome.gtk.Widget;
+import org.gnome.gtk.Window;
+import org.gnome.gtk.WrapMode;
 
 public final class FormFields {
 
@@ -14,8 +28,7 @@ public final class FormFields {
         if (styles != null)
             return;
         styles = new CssProvider();
-        styles.loadFromString(
-                """
+        styles.loadFromString("""
                         .sencentra-dialog button, .sencentra-form-card button, .sencentra-dialog passwordentry,
                         .sencentra-form-card passwordentry, .sencentra-form-card dropdown {
                             border-radius: 9px;

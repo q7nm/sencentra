@@ -1,11 +1,15 @@
 package io.github.q7nm.sencentra.routing;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.RouteRequirements;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-import java.util.*;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.network.metrics.TokenBucket;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.RouteRequirements;
 
 public final class RelayPolicy {
 
@@ -56,8 +60,7 @@ public final class RelayPolicy {
         Objects.requireNonNull(value);
         if (!value.equals(text)) {
             budget = value.bytesPerSecond() == 0 ? null
-                    : new TokenBucket(
-                            Math.max(2L * 1024 * 1024, value.bytesPerSecond()), value.bytesPerSecond());
+                    : new TokenBucket(Math.max(2L * 1024 * 1024, value.bytesPerSecond()), value.bytesPerSecond());
             text = value;
         }
     }
@@ -98,8 +101,7 @@ public final class RelayPolicy {
     }
 
     public boolean allows(String nodeId, RouteRequirements requirements) {
-        return requirements.permitsRelay(nodeId, maxFileBytes)
-                && (requirements.requiresFileRelay() || text.enabled());
+        return requirements.permitsRelay(nodeId, maxFileBytes) && (requirements.requiresFileRelay() || text.enabled());
     }
 
     public boolean allows(String nodeId, RouteRequirements requirements, String origin) {
@@ -110,8 +112,7 @@ public final class RelayPolicy {
     public synchronized boolean admitText(PacketType type, String source, String destination, int bytes) {
         if (!text.enabled())
             return false;
-        if (text.contactsOnly() && !contacts.test(source)
-                && (type == PacketType.DATA || !contacts.test(destination)))
+        if (text.contactsOnly() && !contacts.test(source) && (type == PacketType.DATA || !contacts.test(destination)))
             return false;
         return budget == null || budget.tryConsume(bytes);
     }

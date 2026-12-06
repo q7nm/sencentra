@@ -1,24 +1,5 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.messaging.model.MessageContent;
-import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
-import io.github.q7nm.sencentra.security.MessageSignatureService;
-import io.github.q7nm.sencentra.security.session.AuthService;
-import io.github.q7nm.sencentra.security.session.EncryptionService;
-import io.github.q7nm.sencentra.security.session.HelloService;
-import io.github.q7nm.sencentra.security.session.KeyAgreementService;
-import io.github.q7nm.sencentra.security.session.KeyConfirmationService;
-import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +14,25 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.model.MessageContent;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
+import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
+import io.github.q7nm.sencentra.security.MessageSignatureService;
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
+import io.github.q7nm.sencentra.security.session.AuthService;
+import io.github.q7nm.sencentra.security.session.EncryptionService;
+import io.github.q7nm.sencentra.security.session.HelloService;
+import io.github.q7nm.sencentra.security.session.KeyAgreementService;
+import io.github.q7nm.sencentra.security.session.KeyConfirmationService;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
 
 public final class CryptoAdversarialCheck {
 

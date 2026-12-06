@@ -1,11 +1,15 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.app.profile.ProfileDetails;
-import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
-import io.github.q7nm.sencentra.gui.widgets.AvatarView;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.text;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.Objects;
+
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -17,14 +21,13 @@ import org.gnome.gtk.Orientation;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.TextView;
-import java.net.URI;
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.Objects;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.text;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.app.profile.ProfileDetails;
+import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 final class ProfileEditor {
 

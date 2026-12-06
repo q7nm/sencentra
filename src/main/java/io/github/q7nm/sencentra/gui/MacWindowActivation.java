@@ -1,13 +1,13 @@
 package io.github.q7nm.sencentra.gui;
 
+import static java.lang.foreign.ValueLayout.*;
+
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.util.Locale;
-
-import static java.lang.foreign.ValueLayout.*;
 
 public final class MacWindowActivation {
 
@@ -22,9 +22,8 @@ public final class MacWindowActivation {
         } catch (Throwable failure) {
             if (failure instanceof VirtualMachineError fatal)
                 throw fatal;
-            System.err.println(
-                    "[sencentra] macOS foreground activation unavailable: " + failure.getClass().getSimpleName()
-                            + ": " + failure.getMessage());
+            System.err.println("[sencentra] macOS foreground activation unavailable: "
+                    + failure.getClass().getSimpleName() + ": " + failure.getMessage());
         }
     }
 

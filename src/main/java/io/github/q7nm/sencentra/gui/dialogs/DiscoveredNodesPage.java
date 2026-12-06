@@ -1,11 +1,17 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
-import io.github.q7nm.sencentra.gui.widgets.AvatarView;
-import io.github.q7nm.sencentra.peer.DirectoryEntry;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.compactLabel;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalScroll;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
+
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -18,16 +24,13 @@ import org.gnome.gtk.Orientation;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Widget;
 import org.gnome.gtk.Window;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Objects;
-import java.util.concurrent.ExecutorService;
-import java.util.function.Consumer;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.compactLabel;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalScroll;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.widgets.AvatarView;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.peer.DirectoryEntry;
 
 final class DiscoveredNodesPage {
 
@@ -161,8 +164,8 @@ final class DiscoveredNodesPage {
 
     private void maybePrefetch() {
         prioritizeVisibleProfiles();
-        if (!active || panel.closed || loading || rendering || failed || !more || !currentQuery()
-                || !scroll.getMapped() || limit > Integer.MAX_VALUE - BATCH_SIZE - 1)
+        if (!active || panel.closed || loading || rendering || failed || !more || !currentQuery() || !scroll.getMapped()
+                || limit > Integer.MAX_VALUE - BATCH_SIZE - 1)
             return;
         var adjustment = scroll.getVadjustment();
         if (adjustment.getPageSize() <= 0)
@@ -206,8 +209,10 @@ final class DiscoveredNodesPage {
                     for (DirectoryEntry entry : entries)
                         ids.add(entry.nodeId());
                     avatars.retainPeers(ids);
-                    List<NodeView> result = entries.stream().<NodeView>map(entry -> new NodeView(entry,
-                            avatars.peer(runtime, entry.nodeId(), entry.label()))).toList();
+                    List<NodeView> result = entries.stream()
+                            .<NodeView>map(
+                                    entry -> new NodeView(entry, avatars.peer(runtime, entry.nodeId(), entry.label())))
+                            .toList();
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                         finish(requested, result);
                         return false;

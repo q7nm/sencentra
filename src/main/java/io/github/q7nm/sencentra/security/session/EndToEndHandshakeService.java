@@ -1,24 +1,24 @@
 
 package io.github.q7nm.sencentra.security.session;
 
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.E2EAuthPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.E2EHelloReplyPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.E2EReadyPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
-
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-import java.sql.SQLException;
-import java.util.HashMap;
-import java.io.IOException;
-import java.security.GeneralSecurityException;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
-import io.github.q7nm.sencentra.config.NetworkLimits;
 
 public class EndToEndHandshakeService implements AutoCloseable {
 

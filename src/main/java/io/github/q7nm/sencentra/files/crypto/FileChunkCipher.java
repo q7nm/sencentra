@@ -1,8 +1,5 @@
 package io.github.q7nm.sencentra.files.crypto;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -10,6 +7,10 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Objects;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 public final class FileChunkCipher implements AutoCloseable {
 
@@ -49,8 +50,7 @@ public final class FileChunkCipher implements AutoCloseable {
         RANDOM.nextBytes(nonce);
         Cipher cipher = initialize(Cipher.ENCRYPT_MODE, index, nonce);
         byte[] encrypted = cipher.doFinal(plaintext);
-        return ByteBuffer.allocate(manifest.ciphertextBytes(index))
-                .put(VERSION).put(nonce).put(encrypted).array();
+        return ByteBuffer.allocate(manifest.ciphertextBytes(index)).put(VERSION).put(nonce).put(encrypted).array();
     }
 
     public synchronized byte[] decrypt(int index, byte[] ciphertext) throws GeneralSecurityException {
@@ -70,9 +70,8 @@ public final class FileChunkCipher implements AutoCloseable {
     private Cipher initialize(int mode, int index, byte[] nonce) throws GeneralSecurityException {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(TAG_BITS, nonce));
-        cipher.updateAAD(ByteBuffer.allocate(DOMAIN.length + 1 + manifestDigest.length + 2 * Integer.BYTES)
-                .put(DOMAIN).put(VERSION).put(manifestDigest).putInt(index)
-                .putInt(manifest.plaintextBytes(index)).array());
+        cipher.updateAAD(ByteBuffer.allocate(DOMAIN.length + 1 + manifestDigest.length + 2 * Integer.BYTES).put(DOMAIN)
+                .put(VERSION).put(manifestDigest).putInt(index).putInt(manifest.plaintextBytes(index)).array());
         return cipher;
     }
 

@@ -1,23 +1,23 @@
 package io.github.q7nm.sencentra.cli;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.file.Path;
+import java.util.Arrays;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.ProfileAccess;
 import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
 import io.github.q7nm.sencentra.backup.BackupRestore;
 import io.github.q7nm.sencentra.config.AppPaths;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.file.Path;
-import java.util.Arrays;
-
 public final class ConsoleLauncher {
 
     private ConsoleLauncher() {
     }
 
-    public static void run(ProfileAccess profile, boolean networkDefaults,
-            Integer port, String bindHost, String advertisedHost) throws Exception {
+    public static void run(ProfileAccess profile, boolean networkDefaults, Integer port, String bindHost,
+            String advertisedHost) throws Exception {
         BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
         NodeRuntime runtime = openRuntime(profile, input, networkDefaults, port, bindHost, advertisedHost);
         try (ConsoleApplication console = new ConsoleApplication(runtime, input)) {
@@ -30,12 +30,10 @@ public final class ConsoleLauncher {
             if (runtime.getProfileName() != null) {
                 System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
             }
-            System.out.println("Listening on port: "
-                    + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
+            System.out.println("Listening on port: " + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
             System.out.println("Bind: " + runtime.getBindHost());
             System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
-            System.out.println("Type " + ConsoleColors.yellow("help")
-                    + " to see available commands.");
+            System.out.println("Type " + ConsoleColors.yellow("help") + " to see available commands.");
 
             console.run();
         }
@@ -73,8 +71,8 @@ public final class ConsoleLauncher {
         }
     }
 
-    private static NodeRuntime openRuntime(ProfileAccess profile, BufferedReader input,
-            boolean networkDefaults, Integer port, String bindHost, String advertisedHost) throws Exception {
+    private static NodeRuntime openRuntime(ProfileAccess profile, BufferedReader input, boolean networkDefaults,
+            Integer port, String bindHost, String advertisedHost) throws Exception {
         boolean create = profile.needsCreation();
         if (create) {
             System.out.println(ConsoleColors.yellow("No identity found. Creating a new Sencentra vault."));
@@ -85,8 +83,7 @@ public final class ConsoleLauncher {
             password = PasswordInput.read(input, create ? "Create master password: " : "Master password: ");
             if (create)
                 confirmation = PasswordInput.read(input, "Repeat master password: ");
-            return profile.createRuntime(password, confirmation, networkDefaults,
-                    port, bindHost, advertisedHost);
+            return profile.createRuntime(password, confirmation, networkDefaults, port, bindHost, advertisedHost);
         } finally {
             if (password != null)
                 Arrays.fill(password, '\0');

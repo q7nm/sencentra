@@ -1,12 +1,15 @@
 package io.github.q7nm.sencentra;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Random;
+
 import io.github.q7nm.sencentra.backup.BackupArchive;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
-
-import java.io.IOException;
-import java.nio.file.*;
-import java.security.GeneralSecurityException;
-import java.util.*;
 
 public final class BackupArchiveCheck {
 

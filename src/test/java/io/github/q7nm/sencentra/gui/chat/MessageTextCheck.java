@@ -1,7 +1,8 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.AttachmentSize;
 import java.util.Locale;
+
+import io.github.q7nm.sencentra.gui.AttachmentSize;
 
 public final class MessageTextCheck {
 

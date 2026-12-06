@@ -1,8 +1,8 @@
 package io.github.q7nm.sencentra.security.session;
 
-import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
-
 import java.security.KeyPair;
+
+import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
 
 public record HelloSession(HelloPayload payload, KeyPair ephemeralKeyPair) {
 

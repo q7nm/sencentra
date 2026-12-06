@@ -1,18 +1,5 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
-
-import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
-import org.gnome.glib.GLib;
-import org.gnome.gtk.Box;
-import org.gnome.gtk.Label;
-import org.gnome.gtk.Orientation;
-import org.gnome.gtk.Revealer;
-import org.gnome.gtk.RevealerTransitionType;
-import org.gnome.gtk.ScrolledWindow;
-import org.gnome.gtk.Widget;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,6 +8,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Widget;
+
+import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
+import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 final class SidebarList {
 

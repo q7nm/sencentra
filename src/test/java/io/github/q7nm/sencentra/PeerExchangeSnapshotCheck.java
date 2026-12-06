@@ -1,6 +1,15 @@
 package io.github.q7nm.sencentra;
 
-import tools.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.peer.PeerAnnouncementService;
 import io.github.q7nm.sencentra.peer.PeerExchangeService;
@@ -13,16 +22,7 @@ import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.KeyPairGenerator;
-import java.security.MessageDigest;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import tools.jackson.databind.ObjectMapper;
 
 public final class PeerExchangeSnapshotCheck {
 
@@ -33,8 +33,9 @@ public final class PeerExchangeSnapshotCheck {
 
     private static NodeIdentity identity() throws Exception {
         var key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        return new NodeIdentity(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(key.getPublic().getEncoded())), key);
+        return new NodeIdentity(
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key.getPublic().getEncoded())),
+                key);
     }
 
     private static PeerListPayload payload(ObjectMapper mapper, Packet packet) throws Exception {
@@ -69,8 +70,8 @@ public final class PeerExchangeSnapshotCheck {
                 reads.incrementAndGet();
                 return List.of("127.0.0.1");
             }, 57725, "Original");
-            var remoteAnnouncements = new PeerAnnouncementService(remote, peers, () -> List.of("127.0.0.2"),
-                    57725, "Remote");
+            var remoteAnnouncements = new PeerAnnouncementService(remote, peers, () -> List.of("127.0.0.2"), 57725,
+                    "Remote");
             check(announcements.processAnnouncement(remoteAnnouncements.createAnnouncement()), "Remote announcement");
             check(keys.remember(remoteBundle), "Remote bundle");
             var mapper = JsonDecoding.createMapper();

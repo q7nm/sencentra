@@ -1,9 +1,8 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
-
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 
 public final class PrivacySettingsPage {

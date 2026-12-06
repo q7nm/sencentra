@@ -1,18 +1,18 @@
 package io.github.q7nm.sencentra.messaging.model;
 
-import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata.Presentation;
-
 import java.util.Objects;
 
-public record FileAttachment(String transferId, String fileName, String mediaType, long size,
-        String state, boolean delivered, boolean outgoing, boolean localPaused, boolean remotePaused,
-        String spoolState, long confirmedBytes, boolean exported, Presentation presentation) {
+import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata.Presentation;
+
+public record FileAttachment(String transferId, String fileName, String mediaType, long size, String state,
+        boolean delivered, boolean outgoing, boolean localPaused, boolean remotePaused, String spoolState,
+        long confirmedBytes, boolean exported, Presentation presentation) {
 
     public FileAttachment(String transferId, String fileName, String mediaType, long size, String state,
-            boolean delivered, boolean outgoing, boolean localPaused, boolean remotePaused,
-            String spoolState, long confirmedBytes, boolean exported) {
-        this(transferId, fileName, mediaType, size, state, delivered, outgoing, localPaused, remotePaused,
-                spoolState, confirmedBytes, exported, Presentation.DOCUMENT);
+            boolean delivered, boolean outgoing, boolean localPaused, boolean remotePaused, String spoolState,
+            long confirmedBytes, boolean exported) {
+        this(transferId, fileName, mediaType, size, state, delivered, outgoing, localPaused, remotePaused, spoolState,
+                confirmedBytes, exported, Presentation.DOCUMENT);
     }
 
     public boolean photo() {

@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -9,6 +7,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
+
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public final class FileShardImportStorage {
 
@@ -54,8 +54,7 @@ public final class FileShardImportStorage {
         }
     }
 
-    public boolean remember(FileShardReceipt receipt, long now)
-            throws SQLException, GeneralSecurityException {
+    public boolean remember(FileShardReceipt receipt, long now) throws SQLException, GeneralSecurityException {
         receipt.verify();
         var h = receipt.header();
         if (h.expiresAt() <= now)

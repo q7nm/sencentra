@@ -1,9 +1,16 @@
 package io.github.q7nm.sencentra.gui.settings.widgets;
 
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import org.gnome.gtk.*;
-import java.util.Locale;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.Locale;
+
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.ProgressBar;
+
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 public final class SettingsMetrics {
 

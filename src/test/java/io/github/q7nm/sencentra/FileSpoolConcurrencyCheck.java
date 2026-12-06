@@ -1,13 +1,5 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress.Phase;
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -27,6 +19,14 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress.Phase;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public final class FileSpoolConcurrencyCheck {
 
@@ -117,8 +117,8 @@ public final class FileSpoolConcurrencyCheck {
         byte[] expected = spool.readCiphertext(fixture.transferId(), 0);
         var gate = new Gate(Phase.HASHING, false);
         try (var executor = Executors.newFixedThreadPool(2)) {
-            Future<FileManifest> preparation = executor.submit(
-                    () -> spool.prepareOutgoing(data, "independent.bin", REMOTE, MEDIA, gate));
+            Future<FileManifest> preparation = executor
+                    .submit(() -> spool.prepareOutgoing(data, "independent.bin", REMOTE, MEDIA, gate));
             FileManifest independent;
             try {
                 gate.awaitReached();
@@ -140,8 +140,8 @@ public final class FileSpoolConcurrencyCheck {
         checkEmpty(spool, database);
     }
 
-    private static void checkAppendDuringExport(FileSpool spool, DatabaseManager database, byte[] data,
-            Path directory) throws Exception {
+    private static void checkAppendDuringExport(FileSpool spool, DatabaseManager database, byte[] data, Path directory)
+            throws Exception {
         byte[] source = Arrays.copyOf(data, 17 * FileManifest.CHUNK_BYTES + 31);
         FileManifest exported = prepare(spool, source);
         byte[] plain = Arrays.copyOf(data, FileManifest.CHUNK_BYTES);
@@ -167,8 +167,8 @@ public final class FileSpoolConcurrencyCheck {
             });
             try {
                 gate.awaitReached();
-                require(executor.submit(() -> spool.append(incoming.transferId(), 0, encrypted))
-                        .get(3, TimeUnit.SECONDS), "Independent append did not commit during export");
+                require(executor.submit(() -> spool.append(incoming.transferId(), 0, encrypted)).get(3,
+                        TimeUnit.SECONDS), "Independent append did not commit during export");
                 require(!export.isDone(), "Export escaped its gate");
             } finally {
                 gate.release();
@@ -192,8 +192,7 @@ public final class FileSpoolConcurrencyCheck {
         spool.export(id, valid);
         require(Arrays.equals(source, Files.readAllBytes(valid)), "Exact batch export changed bytes");
 
-        try (var connection = database.getConnection();
-                var insert = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var insert = connection.prepareStatement("""
                         INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext)
                         SELECT transfer_id,16,ciphertext FROM file_spool_chunks
                         WHERE transfer_id=? AND chunk_index=0
@@ -208,8 +207,7 @@ public final class FileSpoolConcurrencyCheck {
         } catch (GeneralSecurityException expected) {
             require(!Files.exists(extra), "Failed export left output");
         }
-        try (var connection = database.getConnection();
-                var delete = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var delete = connection.prepareStatement("""
                         DELETE FROM file_spool_chunks WHERE transfer_id=? AND chunk_index IN (15,16)
                         """)) {
             delete.setString(1, id);
@@ -273,8 +271,7 @@ public final class FileSpoolConcurrencyCheck {
             spool.prepareOutgoing(data, "reentrant.bin", REMOTE, MEDIA, (phase, done, total) -> spool.close());
             throw new AssertionError("Reentrant close succeeded");
         } catch (IllegalStateException expected) {
-            require("Reentrant file spool operation".equals(expected.getMessage()),
-                    "Unexpected reentrant failure");
+            require("Reentrant file spool operation".equals(expected.getMessage()), "Unexpected reentrant failure");
         }
         checkEmpty(spool, database);
     }
@@ -305,8 +302,8 @@ public final class FileSpoolConcurrencyCheck {
         checkEmpty(spool, database);
     }
 
-    private static boolean prepareWithinQuota(FileSpool spool, byte[] data, CountDownLatch ready,
-            CountDownLatch start) throws Exception {
+    private static boolean prepareWithinQuota(FileSpool spool, byte[] data, CountDownLatch ready, CountDownLatch start)
+            throws Exception {
         ready.countDown();
         await(start);
         try {
@@ -357,8 +354,8 @@ public final class FileSpoolConcurrencyCheck {
         checkEmpty(spool, database);
     }
 
-    private static void checkDiscardDuringExport(FileSpool spool, DatabaseManager database, byte[] data,
-            Path directory) throws Exception {
+    private static void checkDiscardDuringExport(FileSpool spool, DatabaseManager database, byte[] data, Path directory)
+            throws Exception {
         FileManifest manifest = prepare(spool, data);
         Path output = directory.resolve("discard-export.bin");
         var gate = new Gate(Phase.EXPORTING, false);

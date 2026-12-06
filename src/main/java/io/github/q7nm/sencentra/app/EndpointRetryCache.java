@@ -1,10 +1,11 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.peer.PeerAddress;
-import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
+import io.github.q7nm.sencentra.peer.PeerAddress;
 
 final class EndpointRetryCache {
 

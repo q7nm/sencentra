@@ -1,17 +1,17 @@
 package io.github.q7nm.sencentra.storage.messaging;
 
-import io.github.q7nm.sencentra.files.model.FileOffer;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.files.model.FileOffer;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage;
 
 public final class ReplayStorageCheck {
 

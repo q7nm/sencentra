@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.backup;
 
-import io.github.q7nm.sencentra.identity.IdentityStorage;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -19,6 +15,10 @@ import java.sql.Statement;
 import java.util.Comparator;
 import java.util.Objects;
 
+import io.github.q7nm.sencentra.identity.IdentityStorage;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+
 public final class BackupSnapshot {
 
     static final int MAGIC = 0x534E534E;
@@ -28,9 +28,8 @@ public final class BackupSnapshot {
     private BackupSnapshot() {
     }
 
-    public static void create(DatabaseManager source, Path identityFile, VaultManager vault,
-            BackupSelection selection, Path workParent, Path destination,
-            byte[] recoveryKey)
+    public static void create(DatabaseManager source, Path identityFile, VaultManager vault, BackupSelection selection,
+            Path workParent, Path destination, byte[] recoveryKey)
             throws IOException, SQLException, GeneralSecurityException {
         Objects.requireNonNull(selection);
         Path sourcePath = source.getDatabasePath().toAbsolutePath().normalize();
@@ -60,8 +59,8 @@ public final class BackupSnapshot {
             long dbSize = Files.size(database);
             if (dbSize <= 0 || dbSize > BackupArchive.MAX_PAYLOAD_BYTES - 20L - identityBytes.length)
                 throw new IOException("Backup database exceeds size limit");
-            try (var out = new DataOutputStream(new BufferedOutputStream(
-                    Files.newOutputStream(payload, StandardOpenOption.CREATE_NEW)));
+            try (var out = new DataOutputStream(
+                    new BufferedOutputStream(Files.newOutputStream(payload, StandardOpenOption.CREATE_NEW)));
                     var in = Files.newInputStream(database)) {
                 out.writeInt(MAGIC);
                 out.writeInt(VERSION);
@@ -80,8 +79,8 @@ public final class BackupSnapshot {
         }
     }
 
-    private static void copySelected(Path source, DatabaseManager target, String nodeId,
-            BackupSelection selection) throws SQLException {
+    private static void copySelected(Path source, DatabaseManager target, String nodeId, BackupSelection selection)
+            throws SQLException {
         try (var connection = target.getConnection()) {
             try (var statement = connection.createStatement();
                     var rows = statement.executeQuery("PRAGMA main.journal_mode=DELETE")) {
@@ -125,8 +124,7 @@ public final class BackupSnapshot {
                             WHERE setting_key NOT GLOB 'profile_*' AND setting_key NOT GLOB 'backup_*'
                             """);
                 if (selection.profile())
-                    sql.executeUpdate(
-                            """
+                    sql.executeUpdate("""
                                     INSERT INTO settings SELECT * FROM source.settings WHERE setting_key IN ('profile_name','profile_details_v1')
                                     """);
                 copyHistory(connection, nodeId, selection.history(), selection.attachments());

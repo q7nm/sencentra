@@ -1,36 +1,39 @@
 package io.github.q7nm.sencentra.gui.settings.widgets;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import org.gnome.glib.GLib;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.math.BigDecimal;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Supplier;
+
 import org.gnome.adw.ActionRow;
 import org.gnome.adw.ComboRow;
 import org.gnome.adw.PreferencesGroup;
 import org.gnome.adw.PreferencesRow;
 import org.gnome.adw.SwitchRow;
+import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.CheckButton;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
-import org.gnome.gtk.Orientation;
 import org.gnome.gtk.ListBox;
 import org.gnome.gtk.ListBoxRow;
+import org.gnome.gtk.Orientation;
 import org.gnome.gtk.SelectionMode;
 import org.gnome.gtk.StringList;
 import org.gnome.gtk.Widget;
-import java.math.BigDecimal;
-import java.util.Locale;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.function.Supplier;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 public final class SettingsForm {
 

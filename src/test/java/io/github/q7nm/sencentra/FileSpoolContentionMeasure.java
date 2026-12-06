@@ -1,14 +1,5 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress;
-import io.github.q7nm.sencentra.files.model.FileWorkProgress.Phase;
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
@@ -28,6 +19,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+
+import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress.Phase;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public final class FileSpoolContentionMeasure {
 
@@ -54,17 +53,16 @@ public final class FileSpoolContentionMeasure {
         READ, APPEND
     }
 
-    public record Timing(double elapsedMillis, long monitorBlockedMillis, long monitorBlockedCount,
-            long startNanos, long endNanos) {
+    public record Timing(double elapsedMillis, long monitorBlockedMillis, long monitorBlockedCount, long startNanos,
+            long endNanos) {
     }
 
     public record Observation(String state, String lockClass, boolean blockedOnSpoolOwnedByWork) {
     }
 
-    public record Sample(String work, String probe, String mode, int repeat, long sourceBytes,
-            Timing idle, Timing concurrent, double workMillis, double observedGateMillis,
-            boolean probeStartedBeforeWorkEnd, boolean probeCompletedBeforeWorkEnd,
-            Observation gateObservation) {
+    public record Sample(String work, String probe, String mode, int repeat, long sourceBytes, Timing idle,
+            Timing concurrent, double workMillis, double observedGateMillis, boolean probeStartedBeforeWorkEnd,
+            boolean probeCompletedBeforeWorkEnd, Observation gateObservation) {
     }
 
     private record Incoming(FileManifest manifest, byte[] ciphertext) {
@@ -102,8 +100,8 @@ public final class FileSpoolContentionMeasure {
         System.out.println("FileSpool contention measurements recorded: " + results.size());
     }
 
-    private static Sample sample(Path root, Path input, String digest, Work work, Probe probe,
-            boolean controlled, int repeat) throws Exception {
+    private static Sample sample(Path root, Path input, String digest, Work work, Probe probe, boolean controlled,
+            int repeat) throws Exception {
         Path directory = Files.createTempDirectory(root, "spool-");
         try {
             var database = new DatabaseManager(directory.resolve("spool.db"));
@@ -161,8 +159,8 @@ public final class FileSpoolContentionMeasure {
                         try {
                             return switch (work) {
                                 case PREPARE -> spool.prepareOutgoing(input, REMOTE, MEDIA, progress);
-                                case COPY -> spool.copyOutgoing(
-                                        requireOriginal(original).transferId(), REMOTE, progress);
+                                case COPY ->
+                                    spool.copyOutgoing(requireOriginal(original).transferId(), REMOTE, progress);
                                 case EXPORT -> {
                                     spool.export(requireOriginal(original).transferId(), exported, progress);
                                     yield requireOriginal(original);
@@ -219,8 +217,7 @@ public final class FileSpoolContentionMeasure {
                 return new Sample(work.name(), probe.name(), controlled ? "CONTROLLED" : "NATURAL", repeat,
                         Files.size(input), idle, concurrent, millis(workEnd.get() - workStart.get()),
                         controlled ? millis(gateEnd.get() - gateStart.get()) : 0,
-                        concurrent.startNanos() < workEnd.get(),
-                        concurrent.endNanos() < workEnd.get(), observation);
+                        concurrent.startNanos() < workEnd.get(), concurrent.endNanos() < workEnd.get(), observation);
             } finally {
                 Arrays.fill(metadataKey, (byte) 0);
             }
@@ -241,8 +238,8 @@ public final class FileSpoolContentionMeasure {
     }
 
     private static Incoming incoming(FileSpool spool, byte[] plain) throws Exception {
-        var manifest = new FileManifest(UUID.randomUUID().toString(), REMOTE, LOCAL,
-                System.currentTimeMillis(), "incoming.bin", MEDIA, plain.length, sha256(plain));
+        var manifest = new FileManifest(UUID.randomUUID().toString(), REMOTE, LOCAL, System.currentTimeMillis(),
+                "incoming.bin", MEDIA, plain.length, sha256(plain));
         byte[] key = FileChunkCipher.generateKey();
         try (var cipher = new FileChunkCipher(manifest, key)) {
             spool.acceptIncoming(manifest, key);

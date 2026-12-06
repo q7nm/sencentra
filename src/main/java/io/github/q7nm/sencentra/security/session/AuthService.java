@@ -1,21 +1,19 @@
 package io.github.q7nm.sencentra.security.session;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
-import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
-
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.Signature;
 import java.util.HexFormat;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;
+import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
+
 public class AuthService {
 
-    public AuthPayload createAuth(
-            NodeIdentity localIdentity,
-            HelloPayload localHello,
-            VerifiedHello remoteHello) throws GeneralSecurityException, IOException {
+    public AuthPayload createAuth(NodeIdentity localIdentity, HelloPayload localHello, VerifiedHello remoteHello)
+            throws GeneralSecurityException, IOException {
 
         validateLocalIdentity(localIdentity, localHello);
 
@@ -35,15 +33,11 @@ public class AuthService {
         signer.initSign(localIdentity.keyPair().getPrivate());
         signer.update(transcript);
 
-        return new AuthPayload(
-                localIdentity.nodeId(),
-                signer.sign());
+        return new AuthPayload(localIdentity.nodeId(), signer.sign());
     }
 
-    public void verifyAuth(
-            AuthPayload authPayload,
-            VerifiedHello remoteHello,
-            HelloPayload localHello) throws GeneralSecurityException, IOException {
+    public void verifyAuth(AuthPayload authPayload, VerifiedHello remoteHello, HelloPayload localHello)
+            throws GeneralSecurityException, IOException {
 
         if (authPayload == null || remoteHello == null || localHello == null) {
             throw new IllegalArgumentException("Arguments must not be null");
@@ -66,27 +60,20 @@ public class AuthService {
         }
     }
 
-    private void validateLocalIdentity(
-            NodeIdentity identity,
-            HelloPayload localHello) throws GeneralSecurityException {
+    private void validateLocalIdentity(NodeIdentity identity, HelloPayload localHello) throws GeneralSecurityException {
 
-        if (identity == null || localHello == null
-                || identity.keyPair() == null) {
+        if (identity == null || localHello == null || identity.keyPair() == null) {
             throw new IllegalArgumentException("Invalid local identity");
         }
 
         byte[] publicKey = identity.keyPair().getPublic().getEncoded();
 
-        byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(publicKey);
+        byte[] hash = MessageDigest.getInstance("SHA-256").digest(publicKey);
 
         String calculatedNodeId = HexFormat.of().formatHex(hash);
 
-        if (!calculatedNodeId.equals(identity.nodeId())
-                || !identity.nodeId().equals(localHello.nodeId())
-                || !MessageDigest.isEqual(
-                        publicKey,
-                        localHello.publicKey())) {
+        if (!calculatedNodeId.equals(identity.nodeId()) || !identity.nodeId().equals(localHello.nodeId())
+                || !MessageDigest.isEqual(publicKey, localHello.publicKey())) {
             throw new GeneralSecurityException("Local identity mismatch");
         }
     }

@@ -1,16 +1,5 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.app.profile.ProfileCacheStorage;
-import io.github.q7nm.sencentra.app.profile.ProfileDetails;
-import io.github.q7nm.sencentra.app.profile.ProfileRefreshQueue;
-import io.github.q7nm.sencentra.app.profile.ProfileService;
-import io.github.q7nm.sencentra.config.ProfileLimits;
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-import java.util.function.Function;
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -27,6 +16,19 @@ import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+
+import javax.imageio.ImageIO;
+
+import io.github.q7nm.sencentra.app.profile.ProfileCacheStorage;
+import io.github.q7nm.sencentra.app.profile.ProfileDetails;
+import io.github.q7nm.sencentra.app.profile.ProfileRefreshQueue;
+import io.github.q7nm.sencentra.app.profile.ProfileService;
+import io.github.q7nm.sencentra.config.ProfileLimits;
+import io.github.q7nm.sencentra.files.image.ImageCompression;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class ProfileCheck {
 

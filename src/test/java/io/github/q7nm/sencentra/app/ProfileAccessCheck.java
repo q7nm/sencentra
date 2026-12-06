@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.app;
 
-import io.github.q7nm.sencentra.config.AppPaths;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SettingsStorage;
-
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -13,6 +9,10 @@ import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+
+import io.github.q7nm.sencentra.config.AppPaths;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class ProfileAccessCheck {
 
@@ -92,8 +92,8 @@ public final class ProfileAccessCheck {
 
     public static void main(String[] args) throws Exception {
         Path expected = Path.of(args[0]).toAbsolutePath().normalize();
-        check(AppPaths.getDataDirectory().toAbsolutePath().normalize().equals(expected)
-                && !Files.exists(expected), "Test profile must be new and isolated");
+        check(AppPaths.getDataDirectory().toAbsolutePath().normalize().equals(expected) && !Files.exists(expected),
+                "Test profile must be new and isolated");
         String nodeId;
         NodeRuntime running;
         int port;

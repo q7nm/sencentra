@@ -1,10 +1,5 @@
 package io.github.q7nm.sencentra.peer;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
-import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -20,6 +15,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
+
 public class PeerAnnouncementService {
 
     public static final long ADDRESS_TTL_MILLIS = PeerAddress.ADDRESS_TTL_MILLIS;
@@ -33,12 +33,8 @@ public class PeerAnnouncementService {
     private final int localPort;
     private volatile String displayName;
 
-    public PeerAnnouncementService(
-            NodeIdentity localIdentity,
-            PeerStorage peerStorage,
-            Supplier<List<String>> localHosts,
-            int localPort,
-            String displayName) {
+    public PeerAnnouncementService(NodeIdentity localIdentity, PeerStorage peerStorage,
+            Supplier<List<String>> localHosts, int localPort, String displayName) {
         if (localIdentity == null || peerStorage == null) {
             throw new IllegalArgumentException("Identity and storage must not be null");
         }
@@ -96,22 +92,9 @@ public class PeerAnnouncementService {
 
         String nodeId = localIdentity.nodeId();
         byte[] publicKey = localIdentity.keyPair().getPublic().getEncoded();
-        byte[] signature = signAnnouncement(
-                nodeId,
-                publicKey,
-                name,
-                localHost,
-                localPort,
-                announcedAt);
+        byte[] signature = signAnnouncement(nodeId, publicKey, name, localHost, localPort, announcedAt);
 
-        return new PeerAnnouncePayload(
-                nodeId,
-                publicKey,
-                name,
-                localHost,
-                localPort,
-                announcedAt,
-                signature);
+        return new PeerAnnouncePayload(nodeId, publicKey, name, localHost, localPort, announcedAt, signature);
     }
 
     public synchronized List<PeerAnnouncePayload> createKnownAnnouncements()
@@ -127,8 +110,7 @@ public class PeerAnnouncementService {
                 break;
             PeerInfo peer = entry.peer();
             PeerAddress address = entry.address();
-            PeerAnnouncePayload candidate = new PeerAnnouncePayload(
-                    peer.nodeId(), peer.publicKey(), peer.displayName(),
+            PeerAnnouncePayload candidate = new PeerAnnouncePayload(peer.nodeId(), peer.publicKey(), peer.displayName(),
                     address.host(), address.port(), address.announcedAt(), address.signature());
             try {
                 verifyAnnouncement(candidate);
@@ -140,8 +122,7 @@ public class PeerAnnouncementService {
         return List.copyOf(announcements);
     }
 
-    public synchronized boolean processAnnouncement(PeerAnnouncePayload payload)
-            throws Exception {
+    public synchronized boolean processAnnouncement(PeerAnnouncePayload payload) throws Exception {
 
         if (payload == null) {
             throw new IllegalArgumentException("Payload must not be null");
@@ -151,8 +132,7 @@ public class PeerAnnouncementService {
             return false;
         }
 
-        byte[] calculatedHash = MessageDigest.getInstance("SHA-256")
-                .digest(payload.publicKey());
+        byte[] calculatedHash = MessageDigest.getInstance("SHA-256").digest(payload.publicKey());
 
         String calculatedNodeId = HexFormat.of().formatHex(calculatedHash);
 
@@ -173,13 +153,10 @@ public class PeerAnnouncementService {
         List<PeerAddress> existingAddresses = peerStorage.findAddresses(payload.nodeId());
 
         long latestAnnouncement = existingAddresses.stream()
-                .mapToLong(nonnullValue -> Objects.requireNonNull(nonnullValue).announcedAt())
-                .max()
-                .orElse(0);
+                .mapToLong(nonnullValue -> Objects.requireNonNull(nonnullValue).announcedAt()).max().orElse(0);
 
         PeerAddress existingAddress = existingAddresses.stream()
-                .filter(address -> address.host().equals(payload.host())
-                        && address.port() == payload.port())
+                .filter(address -> address.host().equals(payload.host()) && address.port() == payload.port())
                 .findFirst().orElse(null);
         if (existingAddress != null && payload.announcedAt() <= existingAddress.announcedAt()) {
             return false;
@@ -187,26 +164,16 @@ public class PeerAnnouncementService {
         if (updatedProfile && payload.announcedAt() <= latestAnnouncement)
             return false;
 
-        boolean newAddress = existingAddresses.stream().noneMatch(address -> address.host().equals(payload.host())
-                && address.port() == payload.port());
+        boolean newAddress = existingAddresses.stream()
+                .noneMatch(address -> address.host().equals(payload.host()) && address.port() == payload.port());
 
         long currentTime = System.currentTimeMillis();
 
-        PeerInfo peerInfo = new PeerInfo(
-                payload.nodeId(),
-                payload.publicKey(),
-                payload.displayName(),
-                null,
-                currentTime,
-                currentTime);
+        PeerInfo peerInfo = new PeerInfo(payload.nodeId(), payload.publicKey(), payload.displayName(), null,
+                currentTime, currentTime);
 
-        PeerAddress peerAddress = new PeerAddress(
-                payload.nodeId(),
-                payload.host(),
-                payload.port(),
-                null,
-                payload.announcedAt(),
-                payload.signature());
+        PeerAddress peerAddress = new PeerAddress(payload.nodeId(), payload.host(), payload.port(), null,
+                payload.announcedAt(), payload.signature());
 
         peerStorage.savePeer(peerInfo);
         peerStorage.saveAddress(peerAddress);
@@ -214,55 +181,36 @@ public class PeerAnnouncementService {
         return newPeer || newAddress || updatedProfile;
     }
 
-    private void verifyAnnouncement(PeerAnnouncePayload payload)
-            throws GeneralSecurityException {
+    private void verifyAnnouncement(PeerAnnouncePayload payload) throws GeneralSecurityException {
 
         long now = System.currentTimeMillis();
 
-        if (payload.announcedAt() > now + MAX_CLOCK_SKEW_MILLIS
-                || now - payload.announcedAt() > ADDRESS_TTL_MILLIS) {
+        if (payload.announcedAt() > now + MAX_CLOCK_SKEW_MILLIS || now - payload.announcedAt() > ADDRESS_TTL_MILLIS) {
             throw new SecurityException("Peer announcement has expired");
         }
 
-        var publicKey = KeyFactory.getInstance("Ed25519").generatePublic(
-                new X509EncodedKeySpec(payload.publicKey()));
+        var publicKey = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(payload.publicKey()));
 
         Signature verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(publicKey);
-        verifier.update(createSignedData(
-                payload.nodeId(),
-                payload.publicKey(),
-                payload.displayName(),
-                payload.host(),
-                payload.port(),
-                payload.announcedAt()));
+        verifier.update(createSignedData(payload.nodeId(), payload.publicKey(), payload.displayName(), payload.host(),
+                payload.port(), payload.announcedAt()));
 
         if (!verifier.verify(payload.signature())) {
             throw new SecurityException("Invalid peer announcement signature");
         }
     }
 
-    private byte[] signAnnouncement(
-            String nodeId,
-            byte[] publicKey,
-            String displayName,
-            String host,
-            int port,
+    private byte[] signAnnouncement(String nodeId, byte[] publicKey, String displayName, String host, int port,
             long announcedAt) throws GeneralSecurityException {
 
         Signature signer = Signature.getInstance("Ed25519");
         signer.initSign(localIdentity.keyPair().getPrivate());
-        signer.update(createSignedData(
-                nodeId, publicKey, displayName, host, port, announcedAt));
+        signer.update(createSignedData(nodeId, publicKey, displayName, host, port, announcedAt));
         return signer.sign();
     }
 
-    private byte[] createSignedData(
-            String nodeId,
-            byte[] publicKey,
-            String displayName,
-            String host,
-            int port,
+    private byte[] createSignedData(String nodeId, byte[] publicKey, String displayName, String host, int port,
             long announcedAt) {
 
         try {

@@ -1,9 +1,14 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.AttachmentSize;
-import io.github.q7nm.sencentra.gui.widgets.*;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.function.Consumer;
+
 import org.gnome.adw.Dialog;
 import org.gnome.adw.HeaderBar;
 import org.gnome.adw.ToolbarView;
@@ -11,13 +16,10 @@ import org.gnome.gdk.ModifierType;
 import org.gnome.gdk.Texture;
 import org.gnome.gtk.*;
 import org.javagi.base.GErrorException;
-import java.nio.file.Path;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.util.Arrays;
-import java.util.function.Consumer;
+
 import io.github.q7nm.sencentra.files.image.ImageCompression;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+import io.github.q7nm.sencentra.gui.AttachmentSize;
+import io.github.q7nm.sencentra.gui.widgets.*;
 
 final class AttachmentDialog {
 

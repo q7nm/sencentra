@@ -1,16 +1,5 @@
 package io.github.q7nm.sencentra.storage.messaging;
 
-import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.AttachmentRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.Edit;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ExportVisitor;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.HistoryRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.HistorySlice;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.SearchRow;
-
 import java.io.InterruptedIOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -22,6 +11,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+
+import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.AttachmentRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.Edit;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ExportVisitor;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.HistoryRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.HistorySlice;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.SearchRow;
 
 final class HistoryStorage {
 

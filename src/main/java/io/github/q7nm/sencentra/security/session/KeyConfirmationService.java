@@ -1,12 +1,13 @@
 package io.github.q7nm.sencentra.security.session;
 
-import java.util.Arrays;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.util.Arrays;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 public class KeyConfirmationService {
 
@@ -15,15 +16,10 @@ public class KeyConfirmationService {
 
     public enum Phase {
 
-        INITIATOR,
-        RESPONDER
+        INITIATOR, RESPONDER
     }
 
-    public byte[] createSendConfirmation(
-            SessionKeys keys,
-            String handshakeId,
-            String initiatorId,
-            String responderId,
+    public byte[] createSendConfirmation(SessionKeys keys, String handshakeId, String initiatorId, String responderId,
             Phase phase) throws GeneralSecurityException {
 
         validateArguments(keys, handshakeId, initiatorId, responderId, phase);
@@ -31,24 +27,14 @@ public class KeyConfirmationService {
         byte[] key = keys.sendKey();
 
         try {
-            return calculate(
-                    key,
-                    handshakeId,
-                    initiatorId,
-                    responderId,
-                    phase);
+            return calculate(key, handshakeId, initiatorId, responderId, phase);
         } finally {
             Arrays.fill(key, (byte) 0);
         }
     }
 
-    public boolean verifyReceiveConfirmation(
-            SessionKeys keys,
-            String handshakeId,
-            String initiatorId,
-            String responderId,
-            Phase phase,
-            byte[] confirmation) throws GeneralSecurityException {
+    public boolean verifyReceiveConfirmation(SessionKeys keys, String handshakeId, String initiatorId,
+            String responderId, Phase phase, byte[] confirmation) throws GeneralSecurityException {
 
         validateArguments(keys, handshakeId, initiatorId, responderId, phase);
 
@@ -59,12 +45,7 @@ public class KeyConfirmationService {
         byte[] key = keys.receiveKey();
 
         try {
-            byte[] expected = calculate(
-                    key,
-                    handshakeId,
-                    initiatorId,
-                    responderId,
-                    phase);
+            byte[] expected = calculate(key, handshakeId, initiatorId, responderId, phase);
 
             try {
                 return MessageDigest.isEqual(expected, confirmation);
@@ -76,12 +57,8 @@ public class KeyConfirmationService {
         }
     }
 
-    private byte[] calculate(
-            byte[] key,
-            String handshakeId,
-            String initiatorId,
-            String responderId,
-            Phase phase) throws GeneralSecurityException {
+    private byte[] calculate(byte[] key, String handshakeId, String initiatorId, String responderId, Phase phase)
+            throws GeneralSecurityException {
 
         Mac mac = Mac.getInstance(ALGORITHM);
         mac.init(new SecretKeySpec(key, ALGORITHM));
@@ -102,11 +79,7 @@ public class KeyConfirmationService {
         mac.update(bytes);
     }
 
-    private void validateArguments(
-            SessionKeys keys,
-            String handshakeId,
-            String initiatorId,
-            String responderId,
+    private void validateArguments(SessionKeys keys, String handshakeId, String initiatorId, String responderId,
             Phase phase) {
         if (keys == null) {
             throw new IllegalArgumentException("Session keys must not be null");

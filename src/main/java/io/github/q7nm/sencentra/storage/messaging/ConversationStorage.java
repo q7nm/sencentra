@@ -1,11 +1,5 @@
 package io.github.q7nm.sencentra.storage.messaging;
 
-import io.github.q7nm.sencentra.messaging.model.Message;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -16,7 +10,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+
 import org.sqlite.Function;
+
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
 
 final class ConversationStorage {
 
@@ -89,8 +90,7 @@ final class ConversationStorage {
     }
 
     long archivedUnreadCount(String localId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement("""
                         SELECT COALESCE(SUM(m.unread),0)
                         FROM messages m
                         JOIN settings s ON s.setting_key='conversation_state_'||
@@ -119,23 +119,21 @@ final class ConversationStorage {
         return readConversations(localId, limit, offset, archived, null);
     }
 
-    List<ConversationRow> searchConversations(String localId, String query, int limit, int offset)
-            throws SQLException {
+    List<ConversationRow> searchConversations(String localId, String query, int limit, int offset) throws SQLException {
         if (query == null || query.isBlank() || query.length() > 256)
             throw new IllegalArgumentException("Invalid conversation search");
         validateConversationPage(limit, offset);
         return readConversations(localId, limit, offset, false, query.strip().toLowerCase(Locale.ROOT));
     }
 
-    List<ConversationRow> findConversationsPrefix(String localId, int limit, boolean archived)
-            throws SQLException {
+    List<ConversationRow> findConversationsPrefix(String localId, int limit, boolean archived) throws SQLException {
         if (limit < 1)
             throw new IllegalArgumentException("Invalid conversation prefix");
         return findConversationsPrefix(localId, limit, archived, Set.of());
     }
 
-    List<ConversationRow> findConversationsPrefix(String localId, int limit, boolean archived,
-            Set<String> priority) throws SQLException {
+    List<ConversationRow> findConversationsPrefix(String localId, int limit, boolean archived, Set<String> priority)
+            throws SQLException {
         if (limit < 1 || priority.size() > 64)
             throw new IllegalArgumentException("Invalid conversation prefix");
         return readConversations(localId, limit, 0, archived, null, List.copyOf(priority));
@@ -147,14 +145,12 @@ final class ConversationStorage {
     }
 
     private List<ConversationRow> readConversations(String localId, int limit, int offset, boolean archived,
-            String term)
-            throws SQLException {
+            String term) throws SQLException {
         return readConversations(localId, limit, offset, archived, term, List.of());
     }
 
     private List<ConversationRow> readConversations(String localId, int limit, int offset, boolean archived,
-            String term, List<String> priority)
-            throws SQLException {
+            String term, List<String> priority) throws SQLException {
         var event = SQLiteOperationEvent.start("ConversationStorage.readConversations");
         try {
             String priorityOrder = priority.isEmpty() ? ""
@@ -189,16 +185,16 @@ final class ConversationStorage {
                     WHERE %s
                     ORDER BY (COALESCE(settings_state.setting_value,'NORMAL')='PINNED') DESC,%s r.created_at DESC, r.sequence DESC
                     LIMIT ? OFFSET ?
-                    """
-                    .formatted(HistoryStorage.HISTORY_COLUMNS, HistoryStorage.HISTORY_JOINS, term == null
-                            ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
-                            : "(instr(r.peer_id,?)>0 OR instr(sencentra_fold(p.display_name),?)>0 OR instr(sencentra_fold(c.nickname),?)>0)",
-                            priorityOrder);
+                    """.formatted(HistoryStorage.HISTORY_COLUMNS, HistoryStorage.HISTORY_JOINS, term == null
+                    ? "(COALESCE(settings_state.setting_value,'NORMAL')='ARCHIVED')=?"
+                    : "(instr(r.peer_id,?)>0 OR instr(sencentra_fold(p.display_name),?)>0 OR instr(sencentra_fold(c.nickname),?)>0)",
+                    priorityOrder);
 
             List<ConversationRow> conversations = new ArrayList<>();
             try (Connection connection = databaseManager.getConnection()) {
                 if (term != null)
                     Function.create(connection, "sencentra_fold", new Function() {
+
                         @Override
                         protected void xFunc() throws SQLException {
                             String value = value_text(0);

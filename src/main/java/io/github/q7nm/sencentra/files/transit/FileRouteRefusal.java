@@ -1,15 +1,5 @@
 package io.github.q7nm.sencentra.files.transit;
 
-import io.github.q7nm.sencentra.protocol.CanonicalUuid;
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.security.KeyFactory;
@@ -21,6 +11,15 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.protocol.CanonicalUuid;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
 public final class FileRouteRefusal {
 
     private FileRouteRefusal() {
@@ -31,13 +30,13 @@ public final class FileRouteRefusal {
         POLICY, CAPACITY, RATE, UNREACHABLE
     }
 
-    public record Attempt(String requestId, PacketType type, String transferId, long fileBytes,
-            int index, List<String> path) {
+    public record Attempt(String requestId, PacketType type, String transferId, long fileBytes, int index,
+            List<String> path) {
 
         public Attempt {
             if (!CanonicalUuid.isValid(requestId) || !CanonicalUuid.isValid(transferId)
-                    || (type != PacketType.FILE_CHUNK && type != PacketType.FILE_FINISH)
-                    || fileBytes < 0 || fileBytes > FileManifest.MAX_FILE_BYTES
+                    || (type != PacketType.FILE_CHUNK && type != PacketType.FILE_FINISH) || fileBytes < 0
+                    || fileBytes > FileManifest.MAX_FILE_BYTES
                     || (type == PacketType.FILE_FINISH ? index != -1
                             : index < 0 || (long) index * FileManifest.CHUNK_BYTES >= fileBytes)
                     || path == null || path.size() < 2 || path.size() > 33
@@ -67,8 +66,8 @@ public final class FileRouteRefusal {
 
         public Payload {
             originalPath = List.copyOf(originalPath);
-            if (reason == null || publicKey == null || publicKey.length != 44
-                    || signature == null || signature.length != 64) {
+            if (reason == null || publicKey == null || publicKey.length != 44 || signature == null
+                    || signature.length != 64) {
                 throw new IllegalArgumentException("Invalid refusal proof");
             }
             publicKey = publicKey.clone();
@@ -97,8 +96,8 @@ public final class FileRouteRefusal {
         signer.update(canonical(attempt, identity.nodeId(), reason));
         Payload payload = new Payload(attempt.type(), attempt.transferId(), attempt.fileBytes(), attempt.index(),
                 attempt.path(), reason, key, signer.sign());
-        return new Packet(PacketType.FILE_REJECT, identity.nodeId(), attempt.path().getFirst(),
-                attempt.requestId(), reverse.size() - 1, reverse, 1, mapper.valueToTree(payload));
+        return new Packet(PacketType.FILE_REJECT, identity.nodeId(), attempt.path().getFirst(), attempt.requestId(),
+                reverse.size() - 1, reverse, 1, mapper.valueToTree(payload));
     }
 
     public static Payload read(Packet packet, ObjectMapper mapper) throws Exception {
@@ -127,13 +126,12 @@ public final class FileRouteRefusal {
     }
 
     public static Attempt attempt(Packet packet, Payload payload) {
-        return new Attempt(packet.requestId(), payload.originalType(), payload.transferId(),
-                payload.fileBytes(), payload.index(), payload.originalPath());
+        return new Attempt(packet.requestId(), payload.originalType(), payload.transferId(), payload.fileBytes(),
+                payload.index(), payload.originalPath());
     }
 
     public static boolean verifies(Packet packet, Payload payload, Attempt expected) throws Exception {
-        if (!expected.equals(attempt(packet, payload))
-                || !packet.destinationId().equals(expected.path().getFirst())
+        if (!expected.equals(attempt(packet, payload)) || !packet.destinationId().equals(expected.path().getFirst())
                 || !packet.path().equals(reversePrefix(expected.path(), packet.sourceId()))
                 || !nodeId(payload.publicKey()).equals(packet.sourceId()))
             return false;

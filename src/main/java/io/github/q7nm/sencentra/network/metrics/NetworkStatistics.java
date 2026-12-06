@@ -1,6 +1,10 @@
 package io.github.q7nm.sencentra.network.metrics;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -88,8 +92,7 @@ public final class NetworkStatistics {
         double recentFailureRate = previous == null || stale ? (success ? 0 : 1)
                 : 0.8 * previous.recentFailureRate() + 0.2 * (success ? 0 : 1);
         int consecutiveFailures = success ? 0
-                : previous == null || stale ? 1
-                        : Math.min(3, previous.consecutiveFailures() + 1);
+                : previous == null || stale ? 1 : Math.min(3, previous.consecutiveFailures() + 1);
         if (stale)
             average = Double.NaN;
 
@@ -100,8 +103,8 @@ public final class NetworkStatistics {
         } else {
             failures++;
         }
-        metrics.put(key, new RouteMetrics(key, successes, failures,
-                last, average, now, recentFailureRate, consecutiveFailures));
+        metrics.put(key,
+                new RouteMetrics(key, successes, failures, last, average, now, recentFailureRate, consecutiveFailures));
     }
 
     public synchronized List<RouteMetrics> getRouteMetrics() {
@@ -113,25 +116,21 @@ public final class NetworkStatistics {
     }
 
     public Snapshot snapshot() {
-        return new Snapshot(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startedAt),
-                sentFrames.sum(), receivedFrames.sum(), sentBytes.sum(), receivedBytes.sum(),
-                rejectedFrames.sum(), rejectedControlPackets.sum(), invalidPackets.sum(),
-                originatedPackets.sum(), relayedPackets.sum(), deliveredPackets.sum(),
-                failedForwardings.sum(), successfulProbes.sum(), failedProbes.sum(),
+        return new Snapshot(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startedAt), sentFrames.sum(),
+                receivedFrames.sum(), sentBytes.sum(), receivedBytes.sum(), rejectedFrames.sum(),
+                rejectedControlPackets.sum(), invalidPackets.sum(), originatedPackets.sum(), relayedPackets.sum(),
+                deliveredPackets.sum(), failedForwardings.sum(), successfulProbes.sum(), failedProbes.sum(),
                 originatedBytes.sum(), relayedBytes.sum());
     }
 
-    public record Snapshot(long uptimeSeconds, long sentFrames, long receivedFrames,
-            long sentBytes, long receivedBytes, long rejectedFrames,
-            long rejectedControlPackets, long invalidPackets, long originatedPackets,
-            long relayedPackets, long deliveredPackets, long failedForwardings,
-            long successfulProbes, long failedProbes,
-            long originatedBytes, long relayedBytes) {
+    public record Snapshot(long uptimeSeconds, long sentFrames, long receivedFrames, long sentBytes, long receivedBytes,
+            long rejectedFrames, long rejectedControlPackets, long invalidPackets, long originatedPackets,
+            long relayedPackets, long deliveredPackets, long failedForwardings, long successfulProbes,
+            long failedProbes, long originatedBytes, long relayedBytes) {
     }
 
-    public record RouteMetrics(List<String> path, long successes, long failures,
-            double lastRttMillis, double smoothedRttMillis, long lastMeasuredAt,
-            double recentFailureRate, int consecutiveFailures) {
+    public record RouteMetrics(List<String> path, long successes, long failures, double lastRttMillis,
+            double smoothedRttMillis, long lastMeasuredAt, double recentFailureRate, int consecutiveFailures) {
 
         public RouteMetrics {
             path = List.copyOf(path);

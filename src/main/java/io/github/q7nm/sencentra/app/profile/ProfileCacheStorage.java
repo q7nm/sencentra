@@ -1,20 +1,21 @@
 package io.github.q7nm.sencentra.app.profile;
 
-import io.github.q7nm.sencentra.config.ProfileLimits;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import java.util.ArrayList;
-import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
-import io.github.q7nm.sencentra.security.vault.VaultManager;
-import io.github.q7nm.sencentra.storage.DatabaseManager;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
+
+import io.github.q7nm.sencentra.config.ProfileLimits;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public final class ProfileCacheStorage {
 
@@ -34,8 +35,7 @@ public final class ProfileCacheStorage {
     public Map<String, ProfileDetails> load(Predicate<String> blocked) throws SQLException {
         var entries = new LinkedHashMap<String, ProfileDetails>();
         var invalid = new ArrayList<String>();
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT setting_key,setting_value FROM (
                             SELECT rowid,setting_key,setting_value FROM settings
                             WHERE setting_key GLOB ? ORDER BY rowid DESC LIMIT ?

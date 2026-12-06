@@ -1,5 +1,28 @@
 package io.github.q7nm.sencentra.backup;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.channels.FileChannel;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.GeneralSecurityException;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+
 import io.github.q7nm.sencentra.app.profile.ProfileService;
 import io.github.q7nm.sencentra.config.ProfileLock;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
@@ -11,14 +34,6 @@ import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
-
-import java.io.*;
-import java.nio.channels.FileChannel;
-import java.nio.file.*;
-import java.nio.file.attribute.PosixFilePermissions;
-import java.security.GeneralSecurityException;
-import java.sql.*;
-import java.util.*;
 
 public final class BackupRestore {
 
@@ -33,25 +48,22 @@ public final class BackupRestore {
         return restoreInternal(archive, profile, password, null, null, replaceExisting);
     }
 
-    public static Result restoreWithRecovery(Path archive, Path profile, byte[] recoveryKey,
-            char[] newPassword, boolean replaceExisting)
-            throws IOException, SQLException, GeneralSecurityException {
+    public static Result restoreWithRecovery(Path archive, Path profile, byte[] recoveryKey, char[] newPassword,
+            boolean replaceExisting) throws IOException, SQLException, GeneralSecurityException {
         if (recoveryKey == null)
             throw new IllegalArgumentException("Missing recovery key");
         return restoreInternal(archive, profile, null, recoveryKey, newPassword, replaceExisting);
     }
 
-    private static Result restoreInternal(Path archive, Path requestedProfile, char[] password,
-            byte[] recoveryKey, char[] newPassword, boolean replaceExisting)
-            throws IOException, SQLException, GeneralSecurityException {
+    private static Result restoreInternal(Path archive, Path requestedProfile, char[] password, byte[] recoveryKey,
+            char[] newPassword, boolean replaceExisting) throws IOException, SQLException, GeneralSecurityException {
         try (var lock = ProfileLock.acquire(requestedProfile)) {
             return restoreLocked(archive, lock, password, recoveryKey, newPassword, replaceExisting);
         }
     }
 
-    public static Result restoreLocked(Path archive, ProfileLock lock, char[] password,
-            byte[] recoveryKey, char[] newPassword, boolean replaceExisting)
-            throws IOException, SQLException, GeneralSecurityException {
+    public static Result restoreLocked(Path archive, ProfileLock lock, char[] password, byte[] recoveryKey,
+            char[] newPassword, boolean replaceExisting) throws IOException, SQLException, GeneralSecurityException {
         Objects.requireNonNull(lock);
         lock.recoverInterruptedReplacement();
         Path profile = lock.profile(), previous = lock.previousProfile();
@@ -83,12 +95,11 @@ public final class BackupRestore {
                 vault.unlock(recoveryKey == null ? password : newPassword);
                 var identity = new IdentityStorage(vault, keys.resolve("identity.bin")).load();
                 nodeId = identity.nodeId();
-                OfflineEncryptionService.verifyBundle(
-                        new OfflineEncryptionService(identity, vault).publicBundle(), nodeId);
+                OfflineEncryptionService.verifyBundle(new OfflineEncryptionService(identity, vault).publicBundle(),
+                        nodeId);
                 validateDatabase(database, work.resolve("expected.db"), nodeId, vault);
-                new ProfileService(nodeId,
-                        new SettingsStorage(new DatabaseManager(database)), vault, () -> {
-                        });
+                new ProfileService(nodeId, new SettingsStorage(new DatabaseManager(database)), vault, () -> {
+                });
             }
             for (Path path : new Path[] { keys.resolve("vault.bin"), keys.resolve("identity.bin"), database }) {
                 try (var channel = FileChannel.open(path, StandardOpenOption.WRITE)) {
@@ -179,8 +190,7 @@ public final class BackupRestore {
                 var rows = sql.executeQuery(
                         "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'")) {
             while (rows.next())
-                result.put(rows.getString(1) + ":" + rows.getString(2),
-                        rows.getString(3) + ":" + rows.getString(4));
+                result.put(rows.getString(1) + ":" + rows.getString(2), rows.getString(3) + ":" + rows.getString(4));
         }
         return result;
     }

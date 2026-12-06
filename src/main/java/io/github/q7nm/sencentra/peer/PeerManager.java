@@ -1,8 +1,5 @@
 package io.github.q7nm.sencentra.peer;
 
-import io.github.q7nm.sencentra.network.transport.ConnectionManager;
-import io.github.q7nm.sencentra.network.transport.PeerConnection;
-
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -10,6 +7,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+
+import io.github.q7nm.sencentra.network.transport.ConnectionManager;
+import io.github.q7nm.sencentra.network.transport.PeerConnection;
 
 public class PeerManager {
 
@@ -27,9 +27,7 @@ public class PeerManager {
         this.localNodeId = Objects.requireNonNull(localNodeId);
     }
 
-    public void registerAuthenticatedPeer(
-            String peerId,
-            PeerConnection connection) {
+    public void registerAuthenticatedPeer(String peerId, PeerConnection connection) {
         if (peerId == null || peerId.isBlank()) {
             throw new IllegalArgumentException("Peer ID must not be empty");
         }
@@ -49,8 +47,7 @@ public class PeerManager {
                 displaced.set(existing);
                 return connection;
             }
-            if (connection.isOutbound() == preferOutbound
-                    && existing.isOutbound() != preferOutbound) {
+            if (connection.isOutbound() == preferOutbound && existing.isOutbound() != preferOutbound) {
                 displaced.set(existing);
                 return connection;
             }
@@ -78,8 +75,7 @@ public class PeerManager {
             return Optional.empty();
         }
 
-        return Optional.ofNullable(connections.get(peerId))
-                .filter(connection -> !connection.isClosed());
+        return Optional.ofNullable(connections.get(peerId)).filter(connection -> !connection.isClosed());
     }
 
     public Optional<String> findPeerId(PeerConnection connection) {
@@ -87,10 +83,8 @@ public class PeerManager {
             return Optional.empty();
         }
 
-        return connections.entrySet().stream()
-                .filter(entry -> entry.getValue() == connection)
-                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey())
-                .findFirst();
+        return connections.entrySet().stream().filter(entry -> entry.getValue() == connection)
+                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).findFirst();
     }
 
     public void unregisterConnection(PeerConnection connection) {
@@ -111,8 +105,7 @@ public class PeerManager {
     }
 
     public Set<String> getConnectedPeerIds() {
-        return connections.entrySet().stream()
-                .filter(entry -> !entry.getValue().isClosed())
+        return connections.entrySet().stream().filter(entry -> !entry.getValue().isClosed())
                 .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey())
                 .collect(Collectors.toUnmodifiableSet());
     }

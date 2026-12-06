@@ -1,11 +1,5 @@
 package io.github.q7nm.sencentra.network.discovery;
 
-import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.Inet4Address;
@@ -31,6 +25,11 @@ import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.network.metrics.TokenBucket;
+
 public final class LanDiscoveryService implements AutoCloseable {
 
     private static final String GROUP_IPV4 = "239.255.77.25";
@@ -49,8 +48,7 @@ public final class LanDiscoveryService implements AutoCloseable {
     private final List<Run> retired = new ArrayList<>();
     private boolean closed;
 
-    public LanDiscoveryService(NodeIdentity identity, int tcpPort, InetAddress bindAddress,
-            Predicate<String> connected,
+    public LanDiscoveryService(NodeIdentity identity, int tcpPort, InetAddress bindAddress, Predicate<String> connected,
             BiPredicate<LanPeer, BooleanSupplier> connect, Runnable changed) {
         this.identity = identity;
         this.tcpPort = tcpPort;
@@ -90,8 +88,9 @@ public final class LanDiscoveryService implements AutoCloseable {
                                 address -> v6 ? address instanceof Inet6Address : address instanceof Inet4Address))
                             continue;
                         try {
-                            InetAddress scoped = v6 ? Inet6Address.getByAddress(null,
-                                    group.getAddress(), iface.getIndex()) : group;
+                            InetAddress scoped = v6
+                                    ? Inet6Address.getByAddress(null, group.getAddress(), iface.getIndex())
+                                    : group;
                             socket.joinGroup(new InetSocketAddress(scoped, NetworkLimits.DEFAULT_PORT), iface);
                             memberships.add(new Membership(scoped, iface));
                         } catch (IOException | RuntimeException ignored) {
@@ -128,8 +127,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             return List.of();
         synchronized (run) {
             long now = System.currentTimeMillis();
-            return run.peers.values().stream()
-                    .filter(peer -> now - peer.seenAt() <= LanBeacon.MAX_AGE_MILLIS)
+            return run.peers.values().stream().filter(peer -> now - peer.seenAt() <= LanBeacon.MAX_AGE_MILLIS)
                     .sorted(Comparator
                             .comparing((LanPeer nonnullValue) -> Objects.requireNonNull(nonnullValue).nodeId())
                             .thenComparingInt(peer -> NetworkAddresses.familyPriority(peer.host())))
@@ -190,8 +188,8 @@ public final class LanDiscoveryService implements AutoCloseable {
             byte[] bytes = LanBeacon.encode(identity, tcpPort);
             for (Membership membership : run.memberships) {
                 try {
-                    var packet = new DatagramPacket(bytes, bytes.length,
-                            membership.group(), NetworkLimits.DEFAULT_PORT);
+                    var packet = new DatagramPacket(bytes, bytes.length, membership.group(),
+                            NetworkLimits.DEFAULT_PORT);
                     if (bindAddress == null) {
                         run.socket.setNetworkInterface(membership.iface());
                         run.socket.send(packet);
@@ -252,8 +250,8 @@ public final class LanDiscoveryService implements AutoCloseable {
                     if (previous == null && run.peers.values().stream()
                             .filter(peer -> peer.nodeId().equals(ad.nodeId())).count() >= 8)
                         continue;
-                    var peer = new LanPeer(ad.nodeId(), source.getHostAddress(),
-                            ad.port(), ad.timestamp(), System.currentTimeMillis());
+                    var peer = new LanPeer(ad.nodeId(), source.getHostAddress(), ad.port(), ad.timestamp(),
+                            System.currentTimeMillis());
                     run.peers.put(endpoint, peer);
                     updated = previous == null || !previous.host().equals(peer.host())
                             || previous.port() != peer.port();
@@ -324,9 +322,8 @@ public final class LanDiscoveryService implements AutoCloseable {
     private boolean permitted(Run run, LanPeer peer) {
         synchronized (run) {
             LanPeer current = run.peers.get(key(peer));
-            return active == run && !run.suppressed.contains(peer.nodeId())
-                    && current != null && current.host().equals(peer.host())
-                    && current.port() == peer.port()
+            return active == run && !run.suppressed.contains(peer.nodeId()) && current != null
+                    && current.host().equals(peer.host()) && current.port() == peer.port()
                     && System.currentTimeMillis() - current.seenAt() <= LanBeacon.MAX_AGE_MILLIS;
         }
     }
@@ -354,8 +351,7 @@ public final class LanDiscoveryService implements AutoCloseable {
             if ((membership.group() instanceof Inet6Address) != (source instanceof Inet6Address))
                 continue;
             NetworkInterface iface = membership.iface();
-            if (source instanceof Inet6Address v6 && v6.getScopeId() != 0
-                    && v6.getScopeId() != iface.getIndex())
+            if (source instanceof Inet6Address v6 && v6.getScopeId() != 0 && v6.getScopeId() != iface.getIndex())
                 continue;
             for (InterfaceAddress entry : iface.getInterfaceAddresses()) {
                 byte[] local = entry.getAddress().getAddress();

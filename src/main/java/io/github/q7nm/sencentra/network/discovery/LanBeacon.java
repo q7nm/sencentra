@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.network.discovery;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -14,14 +12,15 @@ import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.HexFormat;
 
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+
 final class LanBeacon {
 
     private static final String MAGIC = "SENCENTRA-LAN-V1";
     static final int MAX_BYTES = 512;
     static final long MAX_AGE_MILLIS = 90_000;
 
-    static byte[] encode(NodeIdentity identity, int port)
-            throws IOException, GeneralSecurityException {
+    static byte[] encode(NodeIdentity identity, int port) throws IOException, GeneralSecurityException {
         var buffer = new ByteArrayOutputStream();
         var out = new DataOutputStream(buffer);
         byte[] key = identity.keyPair().getPublic().getEncoded();
@@ -41,8 +40,7 @@ final class LanBeacon {
         return buffer.toByteArray();
     }
 
-    static Advertisement decode(byte[] bytes, int length)
-            throws IOException, GeneralSecurityException {
+    static Advertisement decode(byte[] bytes, int length) throws IOException, GeneralSecurityException {
         if (length <= 64 || length > MAX_BYTES || length > bytes.length) {
             throw new IOException("Invalid LAN beacon size");
         }
@@ -65,8 +63,7 @@ final class LanBeacon {
         }
 
         byte[] key = in.readNBytes(keyLength);
-        var publicKey = KeyFactory.getInstance("Ed25519")
-                .generatePublic(new X509EncodedKeySpec(key));
+        var publicKey = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(key));
         Signature verifier = Signature.getInstance("Ed25519");
         verifier.initVerify(publicKey);
         verifier.update(bytes, 0, bodyLength);

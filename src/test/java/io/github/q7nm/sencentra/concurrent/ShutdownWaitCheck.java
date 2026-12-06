@@ -1,13 +1,13 @@
 package io.github.q7nm.sencentra.concurrent;
 
-import io.github.q7nm.sencentra.gui.GuiWorkers;
-
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import io.github.q7nm.sencentra.gui.GuiWorkers;
 
 public final class ShutdownWaitCheck {
 
@@ -139,16 +139,13 @@ public final class ShutdownWaitCheck {
         checkStopAll();
         checkOnce();
         var calls = new AtomicInteger();
-        check(!ShutdownWait.awaitAll(0,
-                millis -> {
-                    calls.incrementAndGet();
-                    return false;
-                },
-                millis -> {
-                    calls.incrementAndGet();
-                    return true;
-                }),
-                "An unfinished worker was reported as stopped");
+        check(!ShutdownWait.awaitAll(0, millis -> {
+            calls.incrementAndGet();
+            return false;
+        }, millis -> {
+            calls.incrementAndGet();
+            return true;
+        }), "An unfinished worker was reported as stopped");
         check(calls.get() == 2, "A timeout skipped the next worker");
 
         var attempts = new AtomicInteger();

@@ -1,17 +1,18 @@
 package io.github.q7nm.sencentra.storage.directory;
 
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import io.github.q7nm.sencentra.peer.PeerAddress;
-import io.github.q7nm.sencentra.peer.PeerInfo;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+
 import org.sqlite.Function;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.peer.DirectoryEntry;
+import io.github.q7nm.sencentra.peer.PeerAddress;
+import io.github.q7nm.sencentra.peer.PeerInfo;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public class PeerStorage {
 
@@ -53,10 +54,8 @@ public class PeerStorage {
         }
     }
 
-    public boolean rememberAuthenticatedPeer(String nodeId, byte[] publicKey)
-            throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var statement = connection.prepareStatement("""
+    public boolean rememberAuthenticatedPeer(String nodeId, byte[] publicKey) throws SQLException {
+        try (var connection = databaseManager.getConnection(); var statement = connection.prepareStatement("""
                         INSERT INTO peers (node_id, public_key, first_seen, last_seen)
                         VALUES (?, ?, ?, ?) ON CONFLICT(node_id) DO NOTHING
                         """)) {
@@ -69,8 +68,7 @@ public class PeerStorage {
         }
     }
 
-    public Optional<PeerInfo> findPeerById(String nodeId)
-            throws SQLException {
+    public Optional<PeerInfo> findPeerById(String nodeId) throws SQLException {
 
         String sql = """
                 SELECT node_id, public_key, display_name, nickname, first_seen, last_seen
@@ -94,8 +92,8 @@ public class PeerStorage {
         }
     }
 
-    public List<DirectoryEntry> directoryPage(String localId, boolean saved,
-            String query, int limit, int offset) throws SQLException {
+    public List<DirectoryEntry> directoryPage(String localId, boolean saved, String query, int limit, int offset)
+            throws SQLException {
         if (limit < 1 || limit > 500 || offset < 0)
             throw new IllegalArgumentException("Invalid directory page");
         return readDirectory(localId, saved, query, limit, offset);
@@ -113,26 +111,24 @@ public class PeerStorage {
         return readDirectory(localId, false, query, limit, 0);
     }
 
-    private List<DirectoryEntry> readDirectory(String localId, boolean saved,
-            String query, int limit, int offset) throws SQLException {
+    private List<DirectoryEntry> readDirectory(String localId, boolean saved, String query, int limit, int offset)
+            throws SQLException {
         if (query != null && query.length() > 256)
             throw new IllegalArgumentException("Invalid directory query");
         String term = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
-        String source = saved
-                ? "contacts c LEFT JOIN peers p ON p.node_id=c.node_id"
+        String source = saved ? "contacts c LEFT JOIN peers p ON p.node_id=c.node_id"
                 : "peers p LEFT JOIN contacts c ON c.node_id=p.node_id";
         String id = saved ? "c.node_id" : "p.node_id";
         String sql = "SELECT " + id + " AS id,p.display_name,c.nickname,c.node_id IS NOT NULL AS saved,"
-                + "p.node_id IS NOT NULL AS discovered,c.manual_host,c.manual_port FROM " + source
-                + " WHERE " + id + "<>? " + (saved ? "" : "AND c.node_id IS NULL ")
-                + "AND (?='' OR instr(sencentra_fold(" + id + "),?)>0 OR instr(sencentra_fold(p.display_name),?)>0"
-                + " OR instr(sencentra_fold(c.nickname),?)>0)"
+                + "p.node_id IS NOT NULL AS discovered,c.manual_host,c.manual_port FROM " + source + " WHERE " + id
+                + "<>? " + (saved ? "" : "AND c.node_id IS NULL ") + "AND (?='' OR instr(sencentra_fold(" + id
+                + "),?)>0 OR instr(sencentra_fold(p.display_name),?)>0" + " OR instr(sencentra_fold(c.nickname),?)>0)"
                 + " ORDER BY sencentra_fold(COALESCE(NULLIF(trim(c.nickname),''),NULLIF(trim(p.display_name),'')," + id
-                + ")),"
-                + id + " LIMIT ? OFFSET ?";
+                + "))," + id + " LIMIT ? OFFSET ?";
         var entries = new ArrayList<DirectoryEntry>();
         try (var connection = databaseManager.getConnection()) {
             Function.create(connection, "sencentra_fold", new Function() {
+
                 @Override
                 protected void xFunc() throws SQLException {
                     String value = value_text(0);
@@ -149,9 +145,8 @@ public class PeerStorage {
                     while (rows.next()) {
                         int port = rows.getInt(7);
                         Integer manualPort = rows.wasNull() ? null : port;
-                        entries.add(new DirectoryEntry(rows.getString(1), rows.getString(2),
-                                rows.getString(3), rows.getBoolean(4), rows.getBoolean(5), false,
-                                rows.getString(6), manualPort));
+                        entries.add(new DirectoryEntry(rows.getString(1), rows.getString(2), rows.getString(3),
+                                rows.getBoolean(4), rows.getBoolean(5), false, rows.getString(6), manualPort));
                     }
                 }
             }
@@ -189,8 +184,7 @@ public class PeerStorage {
         return peers;
     }
 
-    public void updateNickname(String nodeId, String nickname)
-            throws SQLException {
+    public void updateNickname(String nodeId, String nickname) throws SQLException {
 
         if (nodeId == null || nodeId.isBlank()) {
             throw new IllegalArgumentException("Node ID must not be empty");
@@ -272,8 +266,7 @@ public class PeerStorage {
         }
     }
 
-    public List<PeerAddress> findAddresses(String nodeId)
-            throws SQLException {
+    public List<PeerAddress> findAddresses(String nodeId) throws SQLException {
 
         String sql = """
                 SELECT node_id, host, port, last_successful, announced_at, signature
@@ -291,8 +284,7 @@ public class PeerStorage {
                 PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, nodeId);
-            statement.setLong(2, System.currentTimeMillis()
-                    - PeerAddress.ADDRESS_TTL_MILLIS);
+            statement.setLong(2, System.currentTimeMillis() - PeerAddress.ADDRESS_TTL_MILLIS);
             statement.setInt(3, NetworkLimits.MAX_ADDRESSES_PER_PEER);
 
             try (ResultSet resultSet = statement.executeQuery()) {
@@ -325,8 +317,7 @@ public class PeerStorage {
                 ORDER BY p.last_seen DESC,p.rowid ASC,a.position ASC
                 """;
         var addresses = new ArrayList<AnnouncedAddress>();
-        try (var connection = databaseManager.getConnection();
-                var query = connection.prepareStatement(sql)) {
+        try (var connection = databaseManager.getConnection(); var query = connection.prepareStatement(sql)) {
             query.setString(1, localId);
             query.setLong(2, System.currentTimeMillis() - PeerAddress.ADDRESS_TTL_MILLIS);
             query.setInt(3, NetworkLimits.MAX_ADDRESSES_PER_PEER);
@@ -341,12 +332,11 @@ public class PeerStorage {
     private PeerAddress mapAddress(ResultSet row) throws SQLException {
         long successful = row.getLong("last_successful");
         Long timestamp = row.wasNull() ? null : successful;
-        return new PeerAddress(row.getString("node_id"), row.getString("host"), row.getInt("port"),
-                timestamp, row.getLong("announced_at"), row.getBytes("signature"));
+        return new PeerAddress(row.getString("node_id"), row.getString("host"), row.getInt("port"), timestamp,
+                row.getLong("announced_at"), row.getBytes("signature"));
     }
 
-    public void deleteExpiredAddresses(long cutoff)
-            throws SQLException {
+    public void deleteExpiredAddresses(long cutoff) throws SQLException {
 
         String sql = """
                 DELETE FROM peer_addresses
@@ -361,8 +351,7 @@ public class PeerStorage {
         }
     }
 
-    public void updateLastSeen(String nodeId, long timestamp)
-            throws SQLException {
+    public void updateLastSeen(String nodeId, long timestamp) throws SQLException {
 
         String sql = """
                 UPDATE peers
@@ -380,11 +369,7 @@ public class PeerStorage {
         }
     }
 
-    public void updateAddressLastSuccessful(
-            String nodeId,
-            String host,
-            int port,
-            long timestamp) throws SQLException {
+    public void updateAddressLastSuccessful(String nodeId, String host, int port, long timestamp) throws SQLException {
 
         String sql = """
                 UPDATE peer_addresses
@@ -422,12 +407,8 @@ public class PeerStorage {
 
     private PeerInfo mapPeer(ResultSet resultSet) throws SQLException {
 
-        return new PeerInfo(
-                resultSet.getString("node_id"),
-                resultSet.getBytes("public_key"),
-                resultSet.getString("display_name"),
-                resultSet.getString("nickname"),
-                resultSet.getLong("first_seen"),
+        return new PeerInfo(resultSet.getString("node_id"), resultSet.getBytes("public_key"),
+                resultSet.getString("display_name"), resultSet.getString("nickname"), resultSet.getLong("first_seen"),
                 resultSet.getLong("last_seen"));
     }
 }

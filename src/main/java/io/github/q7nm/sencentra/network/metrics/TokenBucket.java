@@ -8,8 +8,7 @@ public final class TokenBucket {
     private long updatedAt = System.nanoTime();
 
     public TokenBucket(double capacity, double refillPerSecond) {
-        if (!Double.isFinite(capacity) || !Double.isFinite(refillPerSecond)
-                || capacity <= 0 || refillPerSecond <= 0) {
+        if (!Double.isFinite(capacity) || !Double.isFinite(refillPerSecond) || capacity <= 0 || refillPerSecond <= 0) {
             throw new IllegalArgumentException("Invalid rate limit");
         }
         this.capacity = capacity;
@@ -26,8 +25,7 @@ public final class TokenBucket {
 
     private void refill() {
         long now = System.nanoTime();
-        tokens = Math.min(capacity,
-                tokens + Math.max(0, now - updatedAt) / 1_000_000_000.0 * refillPerSecond);
+        tokens = Math.min(capacity, tokens + Math.max(0, now - updatedAt) / 1_000_000_000.0 * refillPerSecond);
         updatedAt = now;
     }
 

@@ -1,13 +1,13 @@
 package io.github.q7nm.sencentra;
 
+import java.nio.ByteBuffer;
+import java.security.GeneralSecurityException;
+import java.util.Arrays;
+
 import io.github.q7nm.sencentra.messaging.typing.TypingState;
 import io.github.q7nm.sencentra.protocol.payload.messaging.TypingPayload;
 import io.github.q7nm.sencentra.security.session.EncryptionService;
 import io.github.q7nm.sencentra.security.session.SessionKeys;
-
-import java.nio.ByteBuffer;
-import java.security.GeneralSecurityException;
-import java.util.Arrays;
 
 public final class TypingCheck {
 
@@ -44,8 +44,8 @@ public final class TypingCheck {
         byte[] plain = ByteBuffer.allocate(9).putLong(now).put((byte) 1).array();
         byte[] cipher = encryption.encrypt(sender, "typing:request", a, b, plain);
         var payload = new TypingPayload(cipher);
-        check(Arrays.equals(plain, encryption.decrypt(receiver, "typing:request", a, b,
-                payload.ciphertext())), "typing decryption");
+        check(Arrays.equals(plain, encryption.decrypt(receiver, "typing:request", a, b, payload.ciphertext())),
+                "typing decryption");
         reject(() -> encryption.decrypt(receiver, "request", a, b, payload.ciphertext()));
         reject(() -> encryption.decrypt(receiver, "typing:request", b, a, payload.ciphertext()));
         cipher[30] ^= 1;

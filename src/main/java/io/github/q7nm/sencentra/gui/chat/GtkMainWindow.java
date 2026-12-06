@@ -1,68 +1,69 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
-import io.github.q7nm.sencentra.gui.GtkApplication;
-import io.github.q7nm.sencentra.gui.GuiWorkers;
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
-import io.github.q7nm.sencentra.gui.notifications.DesktopNotifications;
-
-import io.github.q7nm.sencentra.app.AppEvent;
-import io.github.q7nm.sencentra.app.FileOperations;
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
-import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
-import org.gnome.glib.GLib;
-import org.gnome.gdk.ModifierType;
-import org.gnome.gtk.EventControllerKey;
-import org.gnome.gtk.PropagationPhase;
-import org.gnome.gtk.TextView;
-import org.gnome.gtk.TextIter;
-import java.lang.foreign.Arena;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Supplier;
-import org.gnome.adw.ToolbarView;
-import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
-import org.gnome.adw.ApplicationWindow;
-import org.gnome.adw.HeaderBar;
-import io.github.q7nm.sencentra.gui.dialogs.ApplicationMenu;
-import org.gnome.gtk.Box;
-import org.gnome.gtk.Button;
-import org.gnome.gtk.Entry;
-import org.gnome.gtk.Label;
-import org.gnome.gtk.Orientation;
-import org.gnome.gtk.Paned;
-import org.gnome.gtk.Align;
-import org.gnome.gtk.Spinner;
-import org.gnome.gtk.Stack;
-import org.gnome.gtk.StackTransitionType;
-import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Mode;
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SidebarRequest;
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HistoryRequest;
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Request;
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SidebarSnapshot;
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.ProfileSnapshot;
-import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Snapshot;
-import io.github.q7nm.sencentra.gui.chat.ChatDrafts.Draft;
-import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HISTORY_WINDOW;
-import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SIDEBAR;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.ALL;
 import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HISTORY;
-import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.PROFILE;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HISTORY_WINDOW;
 import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.NETWORK;
 import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.OPERATIONS;
-import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.ALL;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.PROFILE;
+import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SIDEBAR;
 import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.mouseBack;
 
+import java.lang.foreign.Arena;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
+
+import org.gnome.adw.ApplicationWindow;
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.ToolbarView;
+import org.gnome.gdk.ModifierType;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Paned;
+import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.Spinner;
+import org.gnome.gtk.Stack;
+import org.gnome.gtk.StackTransitionType;
+import org.gnome.gtk.TextIter;
+import org.gnome.gtk.TextView;
+
+import io.github.q7nm.sencentra.app.AppEvent;
+import io.github.q7nm.sencentra.app.FileOperations;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.GtkApplication;
+import io.github.q7nm.sencentra.gui.GuiWorkers;
+import io.github.q7nm.sencentra.gui.chat.ChatDrafts.Draft;
+import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.HistoryRequest;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Mode;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.ProfileSnapshot;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Request;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SidebarRequest;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SidebarSnapshot;
+import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Snapshot;
+import io.github.q7nm.sencentra.gui.dialogs.ApplicationMenu;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import io.github.q7nm.sencentra.gui.notifications.DesktopNotifications;
+import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
+import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
 
 public final class GtkMainWindow {
 
@@ -93,6 +94,7 @@ public final class GtkMainWindow {
     private final ChatHistory historyView;
     private final ToastFeedback toasts = new ToastFeedback();
     private final ChatHistory.Actions attachmentActions = new ChatHistory.Actions() {
+
         public void restoreFocus() {
             restoreComposerFocus();
         }
@@ -195,10 +197,10 @@ public final class GtkMainWindow {
                     if ((batch & HISTORY) != 0)
                         pinReadingWindow();
                     return request();
-                },
-                this::request, this::completeRefresh);
+                }, this::request, this::completeRefresh);
         this.attachments = new ChatAttachments(window, runtime, workers.media(), closed, composer,
                 new ChatAttachments.Host() {
+
                     public boolean canAttach() {
                         return GtkMainWindow.this.canAttach();
                     }
@@ -254,8 +256,7 @@ public final class GtkMainWindow {
                     closeLocalSearch();
                     jumpTo(target);
                 }, row -> {
-                },
-                () -> !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen(), true);
+                }, () -> !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen(), true);
         this.notifications = new DesktopNotifications(runtime);
         this.activity = new ConversationActivity(runtime, commands, closed, () -> selected, typing,
                 sidebar::updateTyping);
@@ -269,12 +270,10 @@ public final class GtkMainWindow {
 
         var menu = ApplicationMenu.install(window, header, panels::settings,
                 () -> !closed.get() && !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen());
-        sidebar.build(window, session.profileName(),
-                () -> {
-                    if (!actionPending && !attachments.busy() && !confirmationOpen)
-                        panels.profile();
-                },
-                this::openGlobalSearch, window::close, () -> switchMode(Mode.CHATS), globalSearch);
+        sidebar.build(window, session.profileName(), () -> {
+            if (!actionPending && !attachments.busy() && !confirmationOpen)
+                panels.profile();
+        }, this::openGlobalSearch, window::close, () -> switchMode(Mode.CHATS), globalSearch);
         root.setStartChild(sidebar.widget());
 
         ChatStyle.install(window);
@@ -356,10 +355,8 @@ public final class GtkMainWindow {
                     && !modifiers.contains(ModifierType.CONTROL_MASK) && !modifiers.contains(ModifierType.ALT_MASK)
                     && !modifiers.contains(ModifierType.SUPER_MASK) && editLatest())
                 return true;
-            if ((key == 0xff0d || key == 0xff8d)
-                    && !modifiers.contains(ModifierType.SHIFT_MASK)
-                    && !modifiers.contains(ModifierType.CONTROL_MASK)
-                    && !modifiers.contains(ModifierType.ALT_MASK)) {
+            if ((key == 0xff0d || key == 0xff8d) && !modifiers.contains(ModifierType.SHIFT_MASK)
+                    && !modifiers.contains(ModifierType.CONTROL_MASK) && !modifiers.contains(ModifierType.ALT_MASK)) {
                 submit();
                 return true;
             }
@@ -410,9 +407,10 @@ public final class GtkMainWindow {
                 return false;
             if (key == 0xff1b && historyView.dismissMenu())
                 return true;
-            if (key == 0xff1b && (localSearch.isOpen() || "search".equals(chatHeaders.getVisibleChildName())
-                    || "search".equals(chatPages.getVisibleChildName())) && !panels.isOpen() && !confirmationOpen
-                    && !attachments.busy()) {
+            if (key == 0xff1b
+                    && (localSearch.isOpen() || "search".equals(chatHeaders.getVisibleChildName())
+                            || "search".equals(chatPages.getVisibleChildName()))
+                    && !panels.isOpen() && !confirmationOpen && !attachments.busy()) {
                 closeLocalSearch();
                 return true;
             }
@@ -421,14 +419,14 @@ public final class GtkMainWindow {
                 closeGlobalSearch();
                 return true;
             }
-            if (key == 0xff1b && sidebar.canReturnFromArchive() && !actionPending
-                    && !attachments.busy() && !confirmationOpen && !panels.isOpen()) {
+            if (key == 0xff1b && sidebar.canReturnFromArchive() && !actionPending && !attachments.busy()
+                    && !confirmationOpen && !panels.isOpen()) {
                 switchMode(Mode.CHATS);
                 return true;
             }
             if ((key == 0x66 || key == 0x46) && modifiers.contains(ModifierType.CONTROL_MASK)
-                    && !modifiers.contains(ModifierType.ALT_MASK)
-                    && !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen()) {
+                    && !modifiers.contains(ModifierType.ALT_MASK) && !actionPending && !attachments.busy()
+                    && !confirmationOpen && !panels.isOpen()) {
                 if (modifiers.contains(ModifierType.SHIFT_MASK)) {
                     if (selected != null)
                         openLocalSearch();
@@ -542,8 +540,7 @@ public final class GtkMainWindow {
     }
 
     private void closeLocalSearch() {
-        boolean restoreFocus = localSearch.isOpen()
-                || "search".equals(chatHeaders.getVisibleChildName())
+        boolean restoreFocus = localSearch.isOpen() || "search".equals(chatHeaders.getVisibleChildName())
                 || "search".equals(chatPages.getVisibleChildName());
         localSearch.close();
         syncLocalSearchView();
@@ -585,8 +582,7 @@ public final class GtkMainWindow {
 
     private void prefetchSidebar() {
         if (closed.get() || refreshCoordinator.loading() || sidebarPrefetchFailed || lastSidebar == null
-                || !lastSidebar.more()
-                || !request().sidebar().equals(lastSidebarRequest) || globalSearch.isOpen()
+                || !lastSidebar.more() || !request().sidebar().equals(lastSidebarRequest) || globalSearch.isOpen()
                 || !sidebar.nearBottom() || sidebarLimit > Integer.MAX_VALUE - PAGE_SIZE - 1)
             return;
         sidebarLimit += PAGE_SIZE;
@@ -710,8 +706,8 @@ public final class GtkMainWindow {
         HistoryRequest current = request().history();
         if (historyAnchor != null || !currentHistory(current) || lastHistory.newer()
                 || !current.equals(lastHistoryRequest) || lastHistory.messages().size() < HISTORY_WINDOW
-                || !historyView.ready(selected) || historyView.scrollPending()
-                || historyView.followingLatest(selected) || historyView.nearBottom())
+                || !historyView.ready(selected) || historyView.scrollPending() || historyView.followingLatest(selected)
+                || historyView.nearBottom())
             return;
         List<ConversationMessage> items = lastHistory.messages();
         historyAnchor = items.getLast().messageId();
@@ -877,14 +873,13 @@ public final class GtkMainWindow {
             var stage = enqueue.get();
             if (stage == null)
                 throw new IllegalStateException("File offer did not return a completion stage");
-            stage.whenComplete((value, error) -> finishAction(error == null,
-                    "File offer queued.", () -> {
-                        drafts.remove(peer);
-                        setComposer("");
-                        replyId = editId = originalDraft = null;
-                        description = "";
-                        latestHistory(peer);
-                    }, true));
+            stage.whenComplete((value, error) -> finishAction(error == null, "File offer queued.", () -> {
+                drafts.remove(peer);
+                setComposer("");
+                replyId = editId = originalDraft = null;
+                description = "";
+                latestHistory(peer);
+            }, true));
         } catch (RuntimeException error) {
             finishAction(false, "File offer queued.", () -> {
             }, true);
@@ -927,8 +922,7 @@ public final class GtkMainWindow {
 
     private void focusComposer() {
         if (!closed.get() && selected != null && !actionPending && !attachments.busy() && !confirmationOpen
-                && !panels.isOpen()
-                && !localSearch.isOpen() && window.getVisibleDialog() == null
+                && !panels.isOpen() && !localSearch.isOpen() && window.getVisibleDialog() == null
                 && "chat".equals(chatSurface.getVisibleChildName())) {
             composer.grabFocus();
         }
@@ -959,9 +953,8 @@ public final class GtkMainWindow {
     private boolean canEditLatest() {
         return !closed.get() && selected != null && !actionPending && !attachments.busy() && !confirmationOpen
                 && replyId == null && editId == null && !panels.isOpen() && !globalSearch.isOpen()
-                && !localSearch.isOpen()
-                && window.getVisibleDialog() == null && "chat".equals(chatSurface.getVisibleChildName())
-                && composer.hasFocus() && composeText().isEmpty();
+                && !localSearch.isOpen() && window.getVisibleDialog() == null
+                && "chat".equals(chatSurface.getVisibleChildName()) && composer.hasFocus() && composeText().isEmpty();
     }
 
     private boolean editLatest() {
@@ -1045,8 +1038,7 @@ public final class GtkMainWindow {
                         updateComposer();
                         if (!closed.get() && current(message))
                             perform(() -> runtime.getChatService().deleteMessage(message.peerId(), message.messageId(),
-                                    everyone),
-                                    "Deletion requested.", () -> {
+                                    everyone), "Deletion requested.", () -> {
                                         if (message.messageId().equals(replyId) || message.messageId().equals(editId))
                                             cancelAction();
                                     }, true);
@@ -1076,8 +1068,7 @@ public final class GtkMainWindow {
         String peer = selected, reply = replyId, edit = editId;
         stopTyping();
         perform(() -> edit == null ? runtime.getChatService().sendMessage(peer, text, reply, true)
-                : runtime.getChatService().editMessage(peer, edit, text),
-                edit == null ? null : "Edit queued.", () -> {
+                : runtime.getChatService().editMessage(peer, edit, text), edit == null ? null : "Edit queued.", () -> {
                     setComposer(edit == null ? "" : originalDraft == null ? "" : originalDraft);
                     replyId = editId = originalDraft = null;
                     description = "";
@@ -1109,8 +1100,9 @@ public final class GtkMainWindow {
         try {
             commands.execute(() -> {
                 try {
-                    Objects.requireNonNull(action.get()).whenComplete((value, error) -> finishAction(
-                            error == null && !Boolean.FALSE.equals(value), success, after, restoreFocus));
+                    Objects.requireNonNull(action.get())
+                            .whenComplete((value, error) -> finishAction(error == null && !Boolean.FALSE.equals(value),
+                                    success, after, restoreFocus));
                 } catch (Exception exception) {
                     finishAction(false, success, after, restoreFocus);
                 }
@@ -1142,19 +1134,18 @@ public final class GtkMainWindow {
     }
 
     private void updateConversationActivity() {
-        boolean active = !closed.get() && window.isActive() && !panels.isOpen()
-                && !attachments.busy() && !confirmationOpen && selected != null && !localSearch.isOpen()
-                && window.getVisibleDialog() == null && "chat".equals(chatSurface.getVisibleChildName());
-        boolean currentHistory = active && currentHistory(request().history())
-                && historyView.ready(selected) && !historyView.scrollPending();
+        boolean active = !closed.get() && window.isActive() && !panels.isOpen() && !attachments.busy()
+                && !confirmationOpen && selected != null && !localSearch.isOpen() && window.getVisibleDialog() == null
+                && "chat".equals(chatSurface.getVisibleChildName());
+        boolean currentHistory = active && currentHistory(request().history()) && historyView.ready(selected)
+                && !historyView.scrollPending();
         activity.tick(selected, active, currentHistory, historyView.widget(), historyView.content(),
                 currentHistory ? lastHistory.messages() : List.of(), historyView.messages());
         historyView.updateLatest(selected != null, currentHistory(request().history()) && lastHistory.newer());
         if (selected != null && historyView.ready(selected) && !localSearch.isOpen())
             historyView.updatePhotos();
         if (currentHistory && !refreshCoordinator.loading() && !historyPrefetchFailed && !actionPending
-                && !confirmationOpen
-                && lastHistoryRequest.equals(request().history()) && !historyView.menuOpen()
+                && !confirmationOpen && lastHistoryRequest.equals(request().history()) && !historyView.menuOpen()
                 && !lastHistory.messages().isEmpty()) {
             List<ConversationMessage> items = lastHistory.messages();
             if (lastHistory.older() && historyView.nearTop()) {
@@ -1174,10 +1165,9 @@ public final class GtkMainWindow {
 
     private void updateTyping() {
         String peer = selected;
-        boolean active = peer != null && window.isActive() && !actionPending
-                && !attachments.busy() && !confirmationOpen && !panels.isOpen() && !localSearch.isOpen()
-                && window.getVisibleDialog() == null && editId == null && lastInput != 0
-                && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
+        boolean active = peer != null && window.isActive() && !actionPending && !attachments.busy() && !confirmationOpen
+                && !panels.isOpen() && !localSearch.isOpen() && window.getVisibleDialog() == null && editId == null
+                && lastInput != 0 && System.nanoTime() - lastInput < 3_000_000_000L && !composeText().isBlank();
         activity.updateTyping(active ? peer : null);
     }
 

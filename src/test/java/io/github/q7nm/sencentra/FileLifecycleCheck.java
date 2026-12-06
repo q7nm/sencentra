@@ -1,5 +1,11 @@
 package io.github.q7nm.sencentra;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.UUID;
+
 import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
@@ -9,12 +15,6 @@ import io.github.q7nm.sencentra.protocol.payload.files.FileControl.Type;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.UUID;
 
 public final class FileLifecycleCheck {
 

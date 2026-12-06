@@ -1,24 +1,28 @@
 package io.github.q7nm.sencentra.gui.settings;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
-import io.github.q7nm.sencentra.gui.settings.pages.AppearanceSettingsPage;
-import io.github.q7nm.sencentra.gui.settings.pages.NetworkSettingsPage;
-import io.github.q7nm.sencentra.gui.settings.pages.PrivacySettingsPage;
-import io.github.q7nm.sencentra.gui.settings.pages.NotificationsSettingsPage;
-import io.github.q7nm.sencentra.gui.settings.pages.RelaySettingsPage;
-import io.github.q7nm.sencentra.gui.settings.pages.StorageSettingsPage;
-import io.github.q7nm.sencentra.gui.settings.pages.BackupSettingsPage;
-import io.github.q7nm.sencentra.gui.settings.pages.SecuritySettingsPage;
-import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import io.github.q7nm.sencentra.gui.settings.pages.AppearanceSettingsPage;
+import io.github.q7nm.sencentra.gui.settings.pages.BackupSettingsPage;
+import io.github.q7nm.sencentra.gui.settings.pages.NetworkSettingsPage;
+import io.github.q7nm.sencentra.gui.settings.pages.NotificationsSettingsPage;
+import io.github.q7nm.sencentra.gui.settings.pages.PrivacySettingsPage;
+import io.github.q7nm.sencentra.gui.settings.pages.RelaySettingsPage;
+import io.github.q7nm.sencentra.gui.settings.pages.SecuritySettingsPage;
+import io.github.q7nm.sencentra.gui.settings.pages.StorageSettingsPage;
+import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 
 public final class GtkSettings {
 

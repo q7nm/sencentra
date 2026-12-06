@@ -3,8 +3,8 @@ package io.github.q7nm.sencentra.backup;
 import java.nio.file.Path;
 import java.util.Objects;
 
-public record BackupPolicy(boolean enabled, Path directory, int intervalHours,
-        int retention, BackupSelection selection, boolean recoveryEnabled) {
+public record BackupPolicy(boolean enabled, Path directory, int intervalHours, int retention, BackupSelection selection,
+        boolean recoveryEnabled) {
 
     public BackupPolicy {
         Objects.requireNonNull(selection);

@@ -1,11 +1,12 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.routing.Route;
+import java.util.List;
+
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Widget;
 
-import java.util.List;
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.routing.Route;
 
 public record ConnectionRoute(Kind kind, List<String> path) {
 

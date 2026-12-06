@@ -1,20 +1,24 @@
 package io.github.q7nm.sencentra;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
 
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.files.transfer.FileTransferService;
+import javax.imageio.ImageIO;
+
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.files.model.FileWorkProgress;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.files.transfer.FileTransferService;
 import io.github.q7nm.sencentra.identity.*;
-import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.messaging.HistoryExport;
+import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.routing.*;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
@@ -24,9 +28,6 @@ import io.github.q7nm.sencentra.security.vault.*;
 import io.github.q7nm.sencentra.storage.*;
 import io.github.q7nm.sencentra.storage.directory.*;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-import java.nio.file.*;
-import java.util.*;
-import javax.imageio.ImageIO;
 
 public final class MessageCopyCheck {
 

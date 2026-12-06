@@ -1,19 +1,5 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-import io.netty.bootstrap.Bootstrap;
-import io.netty.channel.ChannelInboundHandlerAdapter;
-import io.netty.channel.ChannelOption;
-import io.netty.channel.MultiThreadIoEventLoopGroup;
-import io.netty.channel.nio.NioIoHandler;
-import io.netty.channel.socket.SocketChannel;
-import io.netty.channel.socket.nio.NioSocketChannel;
-
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -26,6 +12,20 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.netty.bootstrap.Bootstrap;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.ChannelOption;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
+import io.netty.channel.socket.SocketChannel;
+import io.netty.channel.socket.nio.NioSocketChannel;
 
 public final class NettyEdgeCheck {
 
@@ -47,8 +47,7 @@ public final class NettyEdgeCheck {
         var codec = new FrameCodec(statistics);
         var errors = new LinkedBlockingQueue<Throwable>();
         var callbacks = new AtomicInteger();
-        var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
-                "stalled-write", 0, List.of(), 0,
+        var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), "stalled-write", 0, List.of(), 0,
                 JsonDecoding.createMapper().createObjectNode().put("data", "x".repeat(900_000)));
         int frameBytes = codec.encodePayload(packet).length + FrameCodec.HEADER_SIZE;
 
@@ -56,16 +55,12 @@ public final class NettyEdgeCheck {
             listener.setReceiveBufferSize(4096);
             listener.bind(new InetSocketAddress(address, 0));
             listener.setSoTimeout(5000);
-            var channel = (SocketChannel) new Bootstrap().group(group)
-                    .channel(NioSocketChannel.class)
-                    .option(ChannelOption.AUTO_READ, false)
-                    .option(ChannelOption.SO_SNDBUF, 4096)
-                    .option(ChannelOption.TCP_NODELAY, true)
-                    .handler(new ChannelInboundHandlerAdapter())
+            var channel = (SocketChannel) new Bootstrap().group(group).channel(NioSocketChannel.class)
+                    .option(ChannelOption.AUTO_READ, false).option(ChannelOption.SO_SNDBUF, 4096)
+                    .option(ChannelOption.TCP_NODELAY, true).handler(new ChannelInboundHandlerAdapter())
                     .connect(new InetSocketAddress(address, listener.getLocalPort())).sync().channel();
-            try (var remote = listener.accept();
-                    var connection = new NettyPeerConnection(channel, codec, p -> {
-                    }, errors::add, true)) {
+            try (var remote = listener.accept(); var connection = new NettyPeerConnection(channel, codec, p -> {
+            }, errors::add, true)) {
                 remote.setReceiveBufferSize(4096);
                 connection.setCloseHandler(peer -> callbacks.incrementAndGet());
                 check(NetworkLimits.AUTH_INPUT_BYTES_PER_SECOND > NetworkLimits.INPUT_BYTES_PER_SECOND
@@ -135,8 +130,7 @@ public final class NettyEdgeCheck {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Preparation interrupted", stopped);
             }
-        }, 2000, endpoint -> true);
-                var remote = new Socket()) {
+        }, 2000, endpoint -> true); var remote = new Socket()) {
             server.start();
             remote.connect(new InetSocketAddress(address, server.getPort()), 2000);
             try {

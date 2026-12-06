@@ -1,20 +1,21 @@
 package io.github.q7nm.sencentra.messaging;
 
-import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
-import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Consumer;
+
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.files.model.FileOffer;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
-import io.github.q7nm.sencentra.files.model.FileOffer;
+import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-import java.sql.SQLException;
-import java.util.UUID;
-import java.util.Arrays;
-import java.util.function.Consumer;
-import java.util.Objects;
 
 final class MessageOperations {
 
@@ -32,8 +33,8 @@ final class MessageOperations {
 
     MessageOperations(NodeIdentity identity, MessageStorage messageStorage,
             HistoryEncryptionService historyEncryptionService, ConversationHistory conversationHistory,
-            FileMessaging fileMessaging, MessagingPrivacy messagingPrivacy,
-            Runnable conversationsChanged, Runnable fileOffersChanged) {
+            FileMessaging fileMessaging, MessagingPrivacy messagingPrivacy, Runnable conversationsChanged,
+            Runnable fileOffersChanged) {
         this.identity = identity;
         this.messageStorage = messageStorage;
         this.historyEncryptionService = historyEncryptionService;
@@ -48,8 +49,8 @@ final class MessageOperations {
         incomingFileHandler = Objects.requireNonNull(handler);
     }
 
-    String enqueueMessage(String destinationId, String text, String replyToMessageId,
-            boolean markEarlierRead) throws Exception {
+    String enqueueMessage(String destinationId, String text, String replyToMessageId, boolean markEarlierRead)
+            throws Exception {
         if (destinationId == null || !NodeIdentity.isCanonicalId(destinationId)
                 || identity.nodeId().equals(destinationId)) {
             throw new IllegalArgumentException("Invalid destination ID");
@@ -72,10 +73,9 @@ final class MessageOperations {
         byte[] localPayload = null;
 
         try {
-            localPayload = historyEncryptionService.encrypt(
-                    plaintext, messageId, identity.nodeId(), destinationId);
-            var message = new Message(messageId, identity.nodeId(), destinationId,
-                    new byte[0], localPayload, createdAt, "QUEUED");
+            localPayload = historyEncryptionService.encrypt(plaintext, messageId, identity.nodeId(), destinationId);
+            var message = new Message(messageId, identity.nodeId(), destinationId, new byte[0], localPayload, createdAt,
+                    "QUEUED");
             if (markEarlierRead)
                 messageStorage.saveOutgoingAndMarkRead(message, messagingPrivacy.readAllowed(destinationId));
             else
@@ -100,8 +100,7 @@ final class MessageOperations {
         return conversationHistory.toConversationMessage(original, peer);
     }
 
-    long editMessage(String destinationId, String messageId, String text)
-            throws Exception {
+    long editMessage(String destinationId, String messageId, String text) throws Exception {
         var original = messageStorage.findMessageById(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Edit target not found"));
         if (!original.visible() || !identity.nodeId().equals(original.sourceId())
@@ -120,8 +119,8 @@ final class MessageOperations {
         try {
             localControl = historyEncryptionService.encrypt(plaintext, controlId, identity.nodeId(), destinationId);
             localEdit = historyEncryptionService.encrypt(plaintext, messageId, identity.nodeId(), destinationId);
-            var control = new Message(controlId, identity.nodeId(), destinationId, new byte[0],
-                    localControl, System.currentTimeMillis(), "QUEUED", false, true);
+            var control = new Message(controlId, identity.nodeId(), destinationId, new byte[0], localControl,
+                    System.currentTimeMillis(), "QUEUED", false, true);
             if (!messageStorage.queueEdit(messageId, revision, localEdit, control)) {
                 throw new IllegalStateException("Message changed while editing");
             }
@@ -136,12 +135,10 @@ final class MessageOperations {
         }
     }
 
-    boolean deleteMessage(String peerId, String messageId, boolean forEveryone)
-            throws Exception {
+    boolean deleteMessage(String peerId, String messageId, boolean forEveryone) throws Exception {
         if (!forEveryone) {
             var active = messageStorage.findFileOffer(messageId).filter(row -> !row.delivered()
-                    && (row.state() == FileOffer.State.PENDING
-                            || row.state() == FileOffer.State.ACCEPTED));
+                    && (row.state() == FileOffer.State.PENDING || row.state() == FileOffer.State.ACCEPTED));
             if (active.isPresent()) {
                 var row = active.get();
                 boolean source = identity.nodeId().equals(row.sourceId()) && peerId.equals(row.destinationId());
@@ -181,8 +178,8 @@ final class MessageOperations {
                 String controlId = UUID.randomUUID().toString();
                 plaintext = MessageContent.delete(messageId).encode();
                 local = historyEncryptionService.encrypt(plaintext, controlId, identity.nodeId(), peerId);
-                deletion = new Message(controlId, identity.nodeId(), peerId, new byte[0],
-                        local, System.currentTimeMillis(), "QUEUED", false, true);
+                deletion = new Message(controlId, identity.nodeId(), peerId, new byte[0], local,
+                        System.currentTimeMillis(), "QUEUED", false, true);
             }
             boolean changed = messageStorage.deleteLocal(identity.nodeId(), peerId, messageId, deletion);
             if (changed) {
@@ -198,8 +195,7 @@ final class MessageOperations {
         }
     }
 
-    boolean importContent(Message received, MessageContent content, byte[] plaintext)
-            throws Exception {
+    boolean importContent(Message received, MessageContent content, byte[] plaintext) throws Exception {
         if (content != null && (!content.isControl() || content.isEdit()))
             messagingPrivacy.requireIncoming(received.sourceId());
         if (content == null) {
@@ -209,8 +205,7 @@ final class MessageOperations {
                     messagingPrivacy.requireIncoming(received.sourceId());
                 boolean inserted = file.type() == FileControl.Type.OFFER
                         ? fileMessaging.recordAttachmentOffer(received, file)
-                        : file.type() == FileControl.Type.COMPLETE
-                                ? fileMessaging.recordFileCompletion(received, file)
+                        : file.type() == FileControl.Type.COMPLETE ? fileMessaging.recordFileCompletion(received, file)
                                 : FileControl.isLifecycle(file.type())
                                         ? messageStorage.recordFileLifecycle(received, file.transferId(), file.type(),
                                                 file.revision())
@@ -222,12 +217,9 @@ final class MessageOperations {
                         try {
                             var row = messageStorage.findAttachment(received.messageId());
                             if (row.isPresent() && "PENDING".equals(row.get().state())) {
-                                incomingFileHandler
-                                        .accept(new ReceivedFileOffer(
-                                                received.messageId(), received.sourceId(), file.manifest().fileName(),
-                                                file.attachment().caption(),
-                                                file.attachment()
-                                                        .presentation() == FileAttachmentMetadata.Presentation.PHOTO));
+                                incomingFileHandler.accept(new ReceivedFileOffer(received.messageId(),
+                                        received.sourceId(), file.manifest().fileName(), file.attachment().caption(),
+                                        file.attachment().presentation() == FileAttachmentMetadata.Presentation.PHOTO));
                             }
                         } catch (SQLException | RuntimeException exception) {
                             System.err.println("[sencentra] Incoming file notification unavailable");
@@ -252,8 +244,8 @@ final class MessageOperations {
         if (messageStorage.findMessageById(content.editMessageId())
                 .filter(nonnullValue -> Objects.requireNonNull(nonnullValue).fileOffer()).isPresent())
             FileAttachmentMetadata.validateCaption(content.text());
-        byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(),
-                received.sourceId(), received.destinationId());
+        byte[] localEdit = historyEncryptionService.encrypt(plaintext, content.editMessageId(), received.sourceId(),
+                received.destinationId());
         try {
             return messageStorage.importEdit(received, content.editMessageId(), content.revision(), localEdit);
         } finally {

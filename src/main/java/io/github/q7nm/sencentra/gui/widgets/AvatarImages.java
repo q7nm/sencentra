@@ -1,14 +1,22 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
-import io.github.q7nm.sencentra.files.image.ImageCompression;
-import java.awt.*;
+import java.awt.AlphaComposite;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.Locale;
+
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
+
+import io.github.q7nm.sencentra.files.image.ImageCompression;
 
 public final class AvatarImages {
 

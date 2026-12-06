@@ -1,11 +1,6 @@
 package io.github.q7nm.sencentra.peer;
 
-public record PeerAddress(
-        String nodeId,
-        String host,
-        int port,
-        Long lastSuccessful,
-        long announcedAt,
+public record PeerAddress(String nodeId, String host, int port, Long lastSuccessful, long announcedAt,
         byte[] signature) {
 
     public static final long ADDRESS_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000;
@@ -26,11 +21,7 @@ public record PeerAddress(
         signature = signature == null ? null : signature.clone();
     }
 
-    public PeerAddress(
-            String nodeId,
-            String host,
-            int port,
-            Long lastSuccessful) {
+    public PeerAddress(String nodeId, String host, int port, Long lastSuccessful) {
         this(nodeId, host, port, lastSuccessful, 0, null);
     }
 

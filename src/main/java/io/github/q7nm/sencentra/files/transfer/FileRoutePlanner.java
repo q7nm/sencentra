@@ -1,8 +1,5 @@
 package io.github.q7nm.sencentra.files.transfer;
 
-import io.github.q7nm.sencentra.routing.Route;
-import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
-
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +8,9 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
+
+import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
+import io.github.q7nm.sencentra.routing.Route;
 
 final class FileRoutePlanner {
 
@@ -65,10 +65,11 @@ final class FileRoutePlanner {
         State state = state(id, now);
         if (state == null || state.candidates.isEmpty() || now - state.verifiedUntil >= 0)
             return null;
-        return state.candidates.stream().filter(route -> !route.isExpired()
-                && !state.paths.containsKey(route.path())
-                && !state.transientPaths.containsKey(route.path())
-                && route.path().stream().noneMatch(state.nodes::containsKey)).findFirst().orElse(null);
+        return state.candidates.stream()
+                .filter(route -> !route.isExpired() && !state.paths.containsKey(route.path())
+                        && !state.transientPaths.containsKey(route.path())
+                        && route.path().stream().noneMatch(state.nodes::containsKey))
+                .findFirst().orElse(null);
     }
 
     synchronized void update(String id, List<Route> routes) {
@@ -86,8 +87,8 @@ final class FileRoutePlanner {
         State state = state(id, clock.getAsLong());
         return state == null ? null
                 : new Exclusions(List.copyOf(state.nodes.keySet()),
-                        Stream.concat(state.paths.keySet().stream(), state.transientPaths.keySet().stream())
-                                .distinct().toList(),
+                        Stream.concat(state.paths.keySet().stream(), state.transientPaths.keySet().stream()).distinct()
+                                .toList(),
                         state.transientPaths.keySet().stream().filter(path -> !state.paths.containsKey(path)).toList());
     }
 
@@ -111,8 +112,7 @@ final class FileRoutePlanner {
         if (reason == FileRouteRefusal.Reason.RATE) {
             boolean alternative = now - state.verifiedUntil < 0 && state.candidates.stream()
                     .anyMatch(route -> !route.isExpired() && !route.path().contains(relay)
-                            && !state.paths.containsKey(route.path())
-                            && !state.transientPaths.containsKey(route.path())
+                            && !state.paths.containsKey(route.path()) && !state.transientPaths.containsKey(route.path())
                             && route.path().stream().noneMatch(state.nodes::containsKey));
             if (!alternative)
                 return;

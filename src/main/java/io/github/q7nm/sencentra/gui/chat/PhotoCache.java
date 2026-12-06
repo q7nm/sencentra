@@ -1,10 +1,17 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import io.github.q7nm.sencentra.app.FileOperations;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import org.gnome.gdk.Texture;
 import org.gnome.glib.GLib;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
+
+import io.github.q7nm.sencentra.app.FileOperations;
 
 final class PhotoCache {
 
@@ -46,8 +53,8 @@ final class PhotoCache {
     }
 
     void request(String peer, String id) {
-        if (closed.get() || !allowed.contains(id) || images.containsKey(id)
-                || pending.contains(id) || pending.size() >= PARALLEL || failed(id))
+        if (closed.get() || !allowed.contains(id) || images.containsKey(id) || pending.contains(id)
+                || pending.size() >= PARALLEL || failed(id))
             return;
         pending.add(id);
         try {

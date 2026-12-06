@@ -2,12 +2,7 @@ package io.github.q7nm.sencentra.routing;
 
 import java.util.List;
 
-public record Route(
-        String destinationId,
-        String nextHopId,
-        List<String> path,
-        int hopCount,
-        long createdAt,
+public record Route(String destinationId, String nextHopId, List<String> path, int hopCount, long createdAt,
         long expiresAt) {
 
     public Route {

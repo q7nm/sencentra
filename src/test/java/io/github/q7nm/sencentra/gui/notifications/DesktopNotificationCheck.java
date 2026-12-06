@@ -1,13 +1,14 @@
 package io.github.q7nm.sencentra.gui.notifications;
 
+import java.io.ByteArrayInputStream;
+import java.util.Arrays;
+
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+
 import io.github.q7nm.sencentra.app.notifications.NotificationNotice;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
-
-import java.io.ByteArrayInputStream;
-import java.util.Arrays;
-import javax.imageio.ImageIO;
-import javax.imageio.stream.MemoryCacheImageInputStream;
 
 public final class DesktopNotificationCheck {
 
@@ -39,8 +40,8 @@ public final class DesktopNotificationCheck {
         check(DesktopNotifications.platform("Mac OS X").equals("mac"), "macOS backend");
         check(DesktopNotifications.platform("Darwin").equals("mac"), "Darwin not Windows");
         check(DesktopNotifications.platform("Linux").equals("linux"), "Linux backend");
-        var notice = new NotificationNotice("a".repeat(64), "photo",
-                NotificationNotice.Kind.FILE_OFFER, "Photo · Vacation", false);
+        var notice = new NotificationNotice("a".repeat(64), "photo", NotificationNotice.Kind.FILE_OFFER,
+                "Photo · Vacation", false);
         check(DesktopNotifications.notificationBody(notice, true, "New attachment").equals("Photo · Vacation"),
                 "Photo body duplicated type");
         check(DesktopNotifications.notificationBody(notice, false, "New attachment").equals("New attachment"),

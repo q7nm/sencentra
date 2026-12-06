@@ -1,15 +1,21 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.MIB;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.quantity;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.size;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.units;
+
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.routing.RelayPolicy;
-import org.gnome.gtk.*;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsMetrics;
-
-import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.*;
+import io.github.q7nm.sencentra.routing.RelayPolicy;
 
 public final class RelaySettingsPage {
 
@@ -99,9 +105,8 @@ public final class RelaySettingsPage {
                             return null;
                         }, ignored -> form.saved("Relayed file send rate saved."));
                     });
-                    form.button("Excluded intermediaries…",
-                            () -> form.manageIds("Excluded intermediaries", runtime::getAvoidedRelays,
-                                    runtime::setAvoidedRelay, this::show, "Exclude", "Allow"));
+                    form.button("Excluded intermediaries…", () -> form.manageIds("Excluded intermediaries",
+                            runtime::getAvoidedRelays, runtime::setAvoidedRelay, this::show, "Exclude", "Allow"));
                     form.section("Offline relay storage");
                     var capacity = view.capacity();
                     Box report = new Box(Orientation.VERTICAL, 10);
@@ -132,11 +137,10 @@ public final class RelaySettingsPage {
                             freshness.setText(" ");
                     };
                     render.accept(capacity);
-                    panel.watchValue(report, 3000, runtime::getRelayStorageCapacity, render,
-                            () -> {
-                                if (!"Relay statistics unavailable".equals(freshness.getText()))
-                                    freshness.setText("Relay statistics unavailable");
-                            });
+                    panel.watchValue(report, 3000, runtime::getRelayStorageCapacity, render, () -> {
+                        if (!"Relay statistics unavailable".equals(freshness.getText()))
+                            freshness.setText("Relay statistics unavailable");
+                    });
                     Entry total = form.entry("Total relay quota (MiB)", units(capacity.quota(), MIB), 32);
                     Entry files = form.entry("File relay quota (MiB; part of total)", units(capacity.fileQuota(), MIB),
                             32);

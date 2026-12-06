@@ -1,11 +1,11 @@
 package io.github.q7nm.sencentra.storage.offline;
 
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
+
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 
 public final class OfflinePlacementStorage {
 
@@ -14,8 +14,7 @@ public final class OfflinePlacementStorage {
         UPLOADING, COMMITTING, STORED
     }
 
-    public record Placement(String messageId, String relayId, String reservationId,
-            State state, long retryAfter) {
+    public record Placement(String messageId, String relayId, String reservationId, State state, long retryAfter) {
     }
 
     private final DatabaseManager database;
@@ -25,8 +24,7 @@ public final class OfflinePlacementStorage {
     }
 
     public Optional<Placement> findActive(String messageId, long now) throws SQLException {
-        try (var connection = database.getConnection();
-                var query = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var query = connection.prepareStatement("""
                         SELECT message_id, relay_id, reservation_id, state, retry_after
                         FROM offline_placements WHERE message_id=? AND retry_after>?
                         """)) {
@@ -42,10 +40,9 @@ public final class OfflinePlacementStorage {
         }
     }
 
-    public boolean begin(String messageId, String sourceId, String destinationId,
-            String relayId, String reservationId, long now, long retryAfter) throws SQLException {
-        try (var connection = database.getConnection();
-                var statement = connection.prepareStatement("""
+    public boolean begin(String messageId, String sourceId, String destinationId, String relayId, String reservationId,
+            long now, long retryAfter) throws SQLException {
+        try (var connection = database.getConnection(); var statement = connection.prepareStatement("""
                         INSERT INTO offline_placements(message_id, relay_id, reservation_id, state, retry_after)
                         SELECT message_id, ?, ?, 'UPLOADING', ? FROM messages
                         WHERE message_id=? AND source_id=? AND destination_id=?
@@ -66,8 +63,8 @@ public final class OfflinePlacementStorage {
         }
     }
 
-    public boolean transition(String messageId, String reservationId, State expected,
-            State next, long retryAfter) throws SQLException {
+    public boolean transition(String messageId, String reservationId, State expected, State next, long retryAfter)
+            throws SQLException {
         try (var connection = database.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -96,8 +93,8 @@ public final class OfflinePlacementStorage {
                         insert.executeUpdate();
                     }
                 }
-                try (var cleanup = connection.prepareStatement(
-                        "DELETE FROM offline_placement_history WHERE expires_at<=?")) {
+                try (var cleanup = connection
+                        .prepareStatement("DELETE FROM offline_placement_history WHERE expires_at<=?")) {
                     cleanup.setLong(1, System.currentTimeMillis());
                     cleanup.executeUpdate();
                 }
@@ -111,8 +108,7 @@ public final class OfflinePlacementStorage {
     }
 
     public boolean clear(String messageId, String reservationId) throws SQLException {
-        try (var connection = database.getConnection();
-                var statement = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var statement = connection.prepareStatement("""
                         DELETE FROM offline_placements WHERE message_id=? AND reservation_id=?
                         """)) {
             statement.setString(1, messageId);

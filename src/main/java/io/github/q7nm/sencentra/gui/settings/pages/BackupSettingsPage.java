@@ -1,23 +1,7 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
-import io.github.q7nm.sencentra.gui.widgets.GtkFileChoice;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
 
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.backup.BackupPolicy;
-import io.github.q7nm.sencentra.backup.BackupSelection;
-import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
-import io.github.q7nm.sencentra.backup.BackupService;
-import org.gnome.glib.GLib;
-import org.gnome.adw.SwitchRow;
-import org.gnome.gtk.Box;
-import org.gnome.gtk.Button;
-import org.gnome.gtk.CheckButton;
-import org.gnome.gtk.Entry;
-import org.gnome.gtk.Label;
-import org.gnome.gtk.Orientation;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -27,7 +11,25 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+
+import org.gnome.adw.SwitchRow;
+import org.gnome.glib.GLib;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.backup.BackupPolicy;
+import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
+import io.github.q7nm.sencentra.backup.BackupSelection;
+import io.github.q7nm.sencentra.backup.BackupService;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.GtkFileChoice;
 
 public final class BackupSettingsPage {
 
@@ -150,8 +152,8 @@ public final class BackupSettingsPage {
         Selection selection = new Selection(form, BackupSelection.defaults());
         form.section("Recovery");
         Box modes = new Box(Orientation.VERTICAL, 5);
-        CheckButton[] recovery = FormFields.radioChoices(modes, Orientation.VERTICAL, 0,
-                "Password only", "Use configured recovery key", "Use a separate recovery key file");
+        CheckButton[] recovery = FormFields.radioChoices(modes, Orientation.VERTICAL, 0, "Password only",
+                "Use configured recovery key", "Use a separate recovery key file");
         form.append(modes);
         Path[] key = { null };
         Label keyLabel = label("Recovery key: not selected");
@@ -273,8 +275,7 @@ public final class BackupSettingsPage {
                 if (!count.equals(retention.getText()))
                     retention.setText(count);
                 key[0] = null;
-                keyLabel.setText(saved.recoveryEnabled()
-                        ? "Existing configured key retained unless replaced."
+                keyLabel.setText(saved.recoveryEnabled() ? "Existing configured key retained unless replaced."
                         : "No recovery key selected.");
                 panel.toast("Automatic backup policy saved.");
             });
@@ -282,9 +283,11 @@ public final class BackupSettingsPage {
         form.section("Usage");
         Label usage = label("Loading usage…");
         form.append(usage);
-        panel.watchValue(usage, 10000, service::usage, value -> usage.setText(value.available()
-                ? value.files() + " automatic archives · "
-                        + String.format(Locale.ROOT, "%.2f MiB", value.bytes() / 1048576.0)
-                : "Backup directory unavailable"), () -> usage.setText("Usage unavailable"));
+        panel.watchValue(usage, 10000, service::usage,
+                value -> usage.setText(value.available()
+                        ? value.files() + " automatic archives · "
+                                + String.format(Locale.ROOT, "%.2f MiB", value.bytes() / 1048576.0)
+                        : "Backup directory unavailable"),
+                () -> usage.setText("Usage unavailable"));
     }
 }

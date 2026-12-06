@@ -1,17 +1,5 @@
 package io.github.q7nm.sencentra.app.offline;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-
-import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.messaging.MessagingService;
-import io.github.q7nm.sencentra.network.relay.RelayDownloadService;
-import io.github.q7nm.sencentra.network.relay.RelayReceiptService;
-import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
-import io.github.q7nm.sencentra.storage.offline.OfflineImportStorage;
-import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
@@ -21,6 +9,17 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.messaging.MessagingService;
+import io.github.q7nm.sencentra.network.relay.RelayDownloadService;
+import io.github.q7nm.sencentra.network.relay.RelayReceiptService;
+import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
+import io.github.q7nm.sencentra.storage.offline.OfflineImportStorage;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
+import tools.jackson.databind.ObjectMapper;
 
 public final class OfflineInboxService implements AutoCloseable {
 
@@ -37,17 +36,17 @@ public final class OfflineInboxService implements AutoCloseable {
     private final OfflineImportStorage imports;
     private final ObjectMapper mapper;
 
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
-            task -> ShutdownWait.newWorker(task, "sencentra-offline-inbox"));
+    private final ScheduledExecutorService worker = Executors
+            .newSingleThreadScheduledExecutor(task -> ShutdownWait.newWorker(task, "sencentra-offline-inbox"));
     private final Map<String, String> cursors = new HashMap<>();
     private final Map<String, String> receiptCursors = new HashMap<>();
     private final AtomicBoolean started = new AtomicBoolean();
     private volatile boolean closed;
     private String lastPeerId = "";
 
-    public OfflineInboxService(PeerManager peers, RelayDownloadService downloads,
-            RelayReceiptService receipts, OfflineEncryptionService encryption, MessagingService messaging,
-            OfflineImportStorage imports, ObjectMapper mapper) {
+    public OfflineInboxService(PeerManager peers, RelayDownloadService downloads, RelayReceiptService receipts,
+            OfflineEncryptionService encryption, MessagingService messaging, OfflineImportStorage imports,
+            ObjectMapper mapper) {
         this.peers = Objects.requireNonNull(peers);
         this.downloads = Objects.requireNonNull(downloads);
         this.receipts = Objects.requireNonNull(receipts);
@@ -90,15 +89,15 @@ public final class OfflineInboxService implements AutoCloseable {
                     } catch (InterruptedException exception) {
                         throw exception;
                     } catch (Exception exception) {
-                        System.err.println("[sencentra] Offline receipt poll failed: "
-                                + exception.getClass().getSimpleName());
+                        System.err.println(
+                                "[sencentra] Offline receipt poll failed: " + exception.getClass().getSimpleName());
                     }
                     pollPeer(relayId);
                 } catch (InterruptedException exception) {
                     throw exception;
                 } catch (Exception exception) {
-                    System.err.println("[sencentra] Offline inbox peer poll failed: "
-                            + exception.getClass().getSimpleName());
+                    System.err.println(
+                            "[sencentra] Offline inbox peer poll failed: " + exception.getClass().getSimpleName());
                 }
             }
         } catch (InterruptedException exception) {
@@ -133,8 +132,8 @@ public final class OfflineInboxService implements AutoCloseable {
             } catch (InterruptedException exception) {
                 throw exception;
             } catch (Exception exception) {
-                System.err.println("[sencentra] Offline object rejected or unavailable: "
-                        + exception.getClass().getSimpleName());
+                System.err.println(
+                        "[sencentra] Offline object rejected or unavailable: " + exception.getClass().getSimpleName());
             }
         }
         if (objects.size() < RelayStorage.DOWNLOAD_PAGE_SIZE)

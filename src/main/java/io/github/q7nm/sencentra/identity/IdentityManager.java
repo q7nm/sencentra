@@ -19,8 +19,7 @@ public final class IdentityManager {
         this.storage = storage;
     }
 
-    public NodeIdentity createIdentity()
-            throws IOException, GeneralSecurityException {
+    public NodeIdentity createIdentity() throws IOException, GeneralSecurityException {
 
         if (storage.exists()) {
             throw new IOException("Identity already exists");
@@ -29,19 +28,15 @@ public final class IdentityManager {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("Ed25519");
         KeyPair keyPair = generator.generateKeyPair();
 
-        byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(keyPair.getPublic().getEncoded());
+        byte[] hash = MessageDigest.getInstance("SHA-256").digest(keyPair.getPublic().getEncoded());
 
-        NodeIdentity identity = new NodeIdentity(
-                HexFormat.of().formatHex(hash),
-                keyPair);
+        NodeIdentity identity = new NodeIdentity(HexFormat.of().formatHex(hash), keyPair);
 
         storage.save(identity);
         return identity;
     }
 
-    public NodeIdentity loadIdentity()
-            throws IOException, GeneralSecurityException {
+    public NodeIdentity loadIdentity() throws IOException, GeneralSecurityException {
 
         if (!storage.exists()) {
             throw new NoSuchFileException("Identity file does not exist");

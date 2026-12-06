@@ -1,6 +1,8 @@
 package io.github.q7nm.sencentra.gui.startup;
 
-import org.gnome.gtk.*;
+import org.gnome.gtk.CssProvider;
+import org.gnome.gtk.Gtk;
+import org.gnome.gtk.Window;
 
 public final class StartupStyle {
 

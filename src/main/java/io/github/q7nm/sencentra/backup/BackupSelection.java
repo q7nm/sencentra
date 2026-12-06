@@ -1,7 +1,7 @@
 package io.github.q7nm.sencentra.backup;
 
-public record BackupSelection(boolean contacts, boolean settings, boolean profile,
-        boolean directory, boolean history, boolean attachments) {
+public record BackupSelection(boolean contacts, boolean settings, boolean profile, boolean directory, boolean history,
+        boolean attachments) {
 
     public BackupSelection {
         if (attachments && !history)

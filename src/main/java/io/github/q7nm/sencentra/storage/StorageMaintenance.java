@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.storage;
 
-import io.github.q7nm.sencentra.backup.BackupService;
-import io.github.q7nm.sencentra.files.storage.FileSpool;
-import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -12,6 +8,10 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Objects;
+
+import io.github.q7nm.sencentra.backup.BackupService;
+import io.github.q7nm.sencentra.files.storage.FileSpool;
+import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
 
 public final class StorageMaintenance {
 
@@ -98,8 +98,8 @@ public final class StorageMaintenance {
         quota = spool.policy().quotaBytes();
         var backupUsage = backups.usage();
         return new Report(size(path()), sidecars(), otherProfileBytes(), Files.getFileStore(path()).getUsableSpace(),
-                freePages, history, local, localReserved, relayText, relayFile, relayReserved, quota,
-                localCount, relayCount, backupUsage);
+                freePages, history, local, localReserved, relayText, relayFile, relayReserved, quota, localCount,
+                relayCount, backupUsage);
     }
 
     public FileSpool.Cleanup clean(long completedBefore, boolean includeUnexported, boolean confirmed)
@@ -123,9 +123,8 @@ public final class StorageMaintenance {
         long before, after;
         synchronized (spool) {
             try (var c = database.getConnection(); var statement = c.createStatement()) {
-                if (scalar(c, "SELECT COUNT(*) FROM file_spools WHERE state<>'COMPLETE'") > 0
-                        || scalar(c,
-                                "SELECT COUNT(*) FROM file_offers WHERE state IN ('PENDING','ACCEPTED') AND delivered=0") > 0
+                if (scalar(c, "SELECT COUNT(*) FROM file_spools WHERE state<>'COMPLETE'") > 0 || scalar(c,
+                        "SELECT COUNT(*) FROM file_offers WHERE state IN ('PENDING','ACCEPTED') AND delivered=0") > 0
                         || scalar(c, "SELECT COUNT(*) FROM relay_reservations WHERE committed=0") > 0)
                     throw new IllegalStateException("Active transfers or relay uploads; optimize later");
                 long outstanding = scalar(c, "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM file_spools")

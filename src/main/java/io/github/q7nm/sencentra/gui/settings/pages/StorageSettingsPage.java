@@ -1,15 +1,22 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
-import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.DAY;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.MIB;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.quantity;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.size;
+import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.units;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Entry;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
-import org.gnome.gtk.*;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsMetrics;
-
-import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.*;
 
 public final class StorageSettingsPage {
 
@@ -83,9 +90,7 @@ public final class StorageSettingsPage {
                     units(policy.autoAcceptBytes(), MIB), 32);
             Entry quota = form.entry("Local encrypted file quota (MiB)", units(policy.quotaBytes(), MIB), 32);
             Entry retention = form.entry("Keep completed files (days; 0 = indefinitely)",
-                    policy.retentionMillis() % DAY == 0 ? Long.toString(policy.retentionMillis() / DAY)
-                            : "",
-                    8);
+                    policy.retentionMillis() % DAY == 0 ? Long.toString(policy.retentionMillis() / DAY) : "", 8);
             FileStoragePolicy[] saved = { policy };
             form.primary("Save file storage policy", () -> {
                 FileStoragePolicy next;

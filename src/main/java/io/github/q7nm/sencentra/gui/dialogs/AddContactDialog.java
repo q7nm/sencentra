@@ -1,12 +1,16 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.peer.DirectoryEntry;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.button;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalScroll;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
+
 import org.gnome.adw.ExpanderRow;
 import org.gnome.adw.PreferencesGroup;
 import org.gnome.adw.PreferencesRow;
@@ -18,15 +22,14 @@ import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Stack;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.concurrent.ExecutorService;
-import java.util.function.Consumer;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalScroll;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.button;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+
+import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.peer.DirectoryEntry;
 
 final class AddContactDialog {
 
