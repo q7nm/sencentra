@@ -1,7 +1,6 @@
 package io.github.q7nm.sencentra.app.offline;
 
 import java.io.IOException;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -76,10 +75,6 @@ public final class OfflineDeliveryService {
     public interface Admission {
 
         boolean allowed() throws Exception;
-    }
-
-    public Optional<Placement> place(Message message) throws Exception {
-        return place(message, () -> true);
     }
 
     public Optional<Placement> place(Message message, Admission admission) throws Exception {
@@ -186,10 +181,6 @@ public final class OfflineDeliveryService {
             return placements.findActive(message.messageId(), System.currentTimeMillis());
         }
         return Optional.empty();
-    }
-
-    public Optional<Placement> findActivePlacement(String messageId) throws SQLException {
-        return placements.findActive(messageId, System.currentTimeMillis());
     }
 
     private List<Candidate> findCandidates(String destinationId, int bytes) throws InterruptedException {

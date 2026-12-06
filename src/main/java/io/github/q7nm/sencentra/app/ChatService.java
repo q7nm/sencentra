@@ -405,11 +405,6 @@ public final class ChatService implements AutoCloseable {
         return result.minimalCompletionStage();
     }
 
-    public List<ConversationMessage> getConversationHistory(String peerId, int limit) throws Exception {
-        validateNodeId(peerId);
-        return messagingService.getConversationHistory(peerId, limit);
-    }
-
     public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset) throws Exception {
         validateNodeId(peerId);
         return messagingService.getConversationHistory(peerId, limit, offset);
@@ -473,10 +468,6 @@ public final class ChatService implements AutoCloseable {
 
     public List<ConversationSummary> searchConversations(String query, int limit, int offset) throws Exception {
         return messagingService.searchConversations(query, limit, offset);
-    }
-
-    public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
-        return messagingService.getConversations(limit, offset);
     }
 
     public int markRead(String peerId, List<String> messageIds) throws SQLException {

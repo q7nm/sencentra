@@ -59,8 +59,6 @@ import io.github.q7nm.sencentra.network.discovery.LanDiscoveryService;
 import io.github.q7nm.sencentra.network.discovery.LanPeer;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.network.relay.RelayDownloadService;
-import io.github.q7nm.sencentra.network.relay.RelayUploadService;
 import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
@@ -139,9 +137,6 @@ public final class NodeRuntime implements AutoCloseable {
     private final E2ESessionCoordinator sessionCoordinator;
     private final EndToEndHandshakeService handshakeService;
     private final HistoryEncryptionService historyEncryptionService;
-    private final OfflineEncryptionService offlineEncryption;
-    private final OfflineKeyStorage offlineKeys;
-    private final OfflineDeliveryService offlineDelivery;
     private final OfflineInboxService offlineInbox;
     private final ChatService chatService;
     private final TypingService typingService;
@@ -248,8 +243,8 @@ public final class NodeRuntime implements AutoCloseable {
         this.announcementService = new PeerAnnouncementService(identity, peerStorage,
                 () -> NetworkAddresses.advertised(bindAddress, advertisedHost), port, profileName);
 
-        this.offlineEncryption = new OfflineEncryptionService(identity, vaultManager);
-        this.offlineKeys = new OfflineKeyStorage(databaseManager);
+        OfflineEncryptionService offlineEncryption = new OfflineEncryptionService(identity, vaultManager);
+        OfflineKeyStorage offlineKeys = new OfflineKeyStorage(databaseManager);
         PeerExchangeService peerExchangeService = new PeerExchangeService(identity, announcementService, objectMapper,
                 offlineKeys, offlineEncryption.publicBundle());
 
@@ -299,9 +294,9 @@ public final class NodeRuntime implements AutoCloseable {
             Arrays.fill(historyKey, (byte) 0);
         }
 
-        this.offlineDelivery = new OfflineDeliveryService(identity.nodeId(), peerManager, storageCapacity,
-                offlineEncryption, offlineKeys, historyEncryptionService, new OfflinePlacementStorage(databaseManager),
-                objectMapper);
+        OfflineDeliveryService offlineDelivery = new OfflineDeliveryService(identity.nodeId(), peerManager,
+                storageCapacity, offlineEncryption, offlineKeys, historyEncryptionService,
+                new OfflinePlacementStorage(databaseManager), objectMapper);
         offlineDelivery.setRelayAllowed(id -> !relayPolicy.avoids(id));
 
         MessagingService messagingService = new MessagingService(identity, sessionCoordinator::findSession,
@@ -627,27 +622,6 @@ public final class NodeRuntime implements AutoCloseable {
         events.publish(new AppEvent.NetworkChanged());
     }
 
-    public Optional<OfflineEncryptionService.PublicBundle> findOfflineKey(String nodeId)
-            throws SQLException, GeneralSecurityException, IOException {
-        return offlineKeys.find(nodeId);
-    }
-
-    public OfflineDeliveryService offlineDelivery() {
-        return offlineDelivery;
-    }
-
-    public OfflineEncryptionService offlineEncryption() {
-        return offlineEncryption;
-    }
-
-    public RelayUploadService relayUploads() {
-        return storageCapacity.uploads();
-    }
-
-    public RelayDownloadService relayDownloads() {
-        return storageCapacity.downloads();
-    }
-
     public CompletableFuture<StorageCapacityPayload> queryRelayStorage(String peerId) {
         return storageCapacity.query(peerId);
     }
@@ -760,10 +734,6 @@ public final class NodeRuntime implements AutoCloseable {
         return statistics.snapshot();
     }
 
-    public List<NetworkStatistics.RouteMetrics> getRouteMetrics() {
-        return statistics.getRouteMetrics();
-    }
-
     public Optional<NetworkStatistics.RouteMetrics> getRouteMetrics(List<String> path) {
         return statistics.findRouteMetrics(path);
     }
@@ -797,10 +767,6 @@ public final class NodeRuntime implements AutoCloseable {
         return routeDiscoveryService.discoverRoute(destinationId);
     }
 
-    public CompletableFuture<Boolean> probeRoute(String destinationId) throws IOException {
-        return probeRoute(destinationId, 1);
-    }
-
     public CompletableFuture<Boolean> probeRoute(String destinationId, int rank) throws IOException {
         List<Route> candidates = routingTable.findRoutes(destinationId);
         if (rank < 1 || rank > candidates.size()) {
@@ -824,10 +790,6 @@ public final class NodeRuntime implements AutoCloseable {
 
     public FileOperations getFileOperations() {
         return fileOperations;
-    }
-
-    public LiveFileTransferService getLiveFiles() {
-        return liveFiles;
     }
 
     public FileTransferService getFileTransfers() {
