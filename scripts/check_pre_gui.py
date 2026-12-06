@@ -1247,6 +1247,76 @@ def run_live_files(classpath):
 
 
 
+def run_session_recovery(classpath):
+    with tempfile.TemporaryDirectory(prefix="sencentra-session-recovery-") as path:
+        root = pathlib.Path(path)
+        a_port, r_port, b_port = ports(3)
+        a = Node(root, "sender", a_port, classpath, advertised_host="127.0.0.2")
+        r = Node(root, "relay", r_port, classpath)
+        b = Node(root, "recipient", b_port, classpath, advertised_host="127.0.0.2")
+        nodes = [a, r, b]
+
+        def connect_recipient():
+            b.command("connect 127.0.0.1 " + str(r.port))
+            wait("recipient knows sender", lambda: b.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", a.node_id) == 1)
+
+        def check_route(node, online, offline):
+            offset = node.log.stat().st_size
+            node.command("peers")
+            def ready():
+                output = re.sub(r"\x1b\[[0-9;]*m", "", node.log.read_bytes()[offset:].decode("utf-8", errors="replace"))
+                return ("ONLINE  " + online.node_id in output
+                        and "OFFLINE  " + offline.node_id in output)
+            wait("relay-only route for " + node.name, ready)
+
+        def send(value):
+            before = {row[0] for row in a.rows("SELECT message_id FROM messages WHERE control=0")}
+            started = time.monotonic()
+            a.command("send " + b.node_id + " " + value)
+            message = wait("new message queued", lambda: next((row[0] for row in a.rows(
+                "SELECT message_id FROM messages WHERE control=0 AND destination_id=?", b.node_id)
+                if row[0] not in before), None))
+            wait("message received", lambda: message_status(b, message) == "RECEIVED")
+            wait("message acknowledged", lambda: message_status(a, message) == "DELIVERED")
+            elapsed = time.monotonic() - started
+            assert b.scalar("SELECT COUNT(*) FROM messages WHERE message_id=?", message) == 1
+            assert r.scalar("SELECT COUNT(*) FROM relay_reservations") == 0
+            return elapsed
+
+        try:
+            for node in nodes:
+                node.start()
+            r.command("storage-limit 0 0")
+            wait("offline storage disabled", lambda: r.scalar(
+                "SELECT setting_value FROM settings WHERE setting_key='relay_storage_limits'") == "0:0")
+            a.command("connect 127.0.0.1 " + str(r.port))
+            connect_recipient()
+            wait("sender knows recipient", lambda: a.scalar(
+                "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
+            send("warmup")
+            for attempt in range(2):
+                b.stop()
+                b.start()
+                connect_recipient()
+                elapsed = send("after-restart-" + str(attempt + 1))
+                check_route(a, r, b)
+                check_route(b, r, a)
+                assert elapsed < 20, "Recovery fell back to the 30-second retry: " + str(elapsed)
+                print(f"Sencentra session recovery {attempt + 1}: {elapsed:.3f}s")
+                if attempt == 0:
+                    time.sleep(5.2)
+            print("Sencentra session recovery checks passed")
+        except Exception:
+            for node in nodes:
+                if node.log.exists():
+                    print("\n--- " + node.name + " ---\n" + node.log.read_text(encoding="utf-8"))
+            raise
+        finally:
+            for node in nodes:
+                node.stop()
+
+
 def run_text_relay(classpath):
     with tempfile.TemporaryDirectory(prefix="sencentra-text-relay-") as path:
         root=pathlib.Path(path)
@@ -1822,22 +1892,22 @@ def select_suites(base):
         if relevant & (file_crypto_only | file_spool_only | file_offer_only | file_live_only):
             selected.add("file-images")
         return selected
-    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay", "storage-maintenance", "core-hardening"}
+    return {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay", "session-recovery", "storage-maintenance", "core-hardening"}
 
 
 def main():
     parser = argparse.ArgumentParser(description="Sencentra pre-GTK checks")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", nargs="+", action="extend",
-                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay", "storage-maintenance", "core-hardening"),
+                           choices=("typing", "core", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay", "session-recovery", "storage-maintenance", "core-hardening"),
                            metavar="SUITE",
-                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault, backup, backup-snapshot, backup-restore, backup-schedule, backup-cli, history-search, history-export, notifications, profile, profile-network, directory, privacy, conversations, message-copy, text-relay, storage-maintenance, core-hardening")
+                           help="Run one or more focused suites: typing, core, file-crypto, file-spool, file-offers, file-live, file-transit, file-refusal, file-failover, file-lifecycle, file-shard, file-placement, file-upload, file-receipt, file-import, file-progress, file-offline, file-images, vault, backup, backup-snapshot, backup-restore, backup-schedule, backup-cli, history-search, history-export, notifications, profile, profile-network, directory, privacy, conversations, message-copy, text-relay, session-recovery, storage-maintenance, core-hardening")
     selection.add_argument("--changed-from", metavar="REF",
                            help="Select suites from changes since a known tested Git revision")
     selection.add_argument("--all", action="store_true", help="Run all regression suites")
     args = parser.parse_args()
     suites = set(args.only) if args.only else (
-        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay", "storage-maintenance", "core-hardening"})
+        select_suites(args.changed_from) if args.changed_from else {"core", "typing", "file-crypto", "file-spool", "file-offers", "file-live", "file-transit", "file-refusal", "file-failover", "file-lifecycle", "file-shard", "file-placement", "file-upload", "file-receipt", "file-import", "file-progress", "file-offline", "file-images", "vault", "backup", "backup-snapshot", "backup-restore", "backup-schedule", "backup-cli", "history-search", "history-export", "notifications", "profile", "profile-network", "directory", "privacy", "conversations", "message-copy", "text-relay", "session-recovery", "storage-maintenance", "core-hardening"})
     print("Selected suites: " + (", ".join(sorted(suites)) or "none (documentation only)"), flush=True)
     if not suites:
         return
@@ -1870,6 +1940,10 @@ def run_suites(suites, classpath):
             subprocess.run([*JAVA,"-cp",classpath,check],cwd=ROOT,check=True)
     if "storage-maintenance" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.StorageMaintenanceCheck"],cwd=ROOT,check=True)
+    if "session-recovery" in suites:
+        subprocess.run([*JAVA, "-cp", classpath,
+                        "io.github.q7nm.sencentra.messaging.SessionRecoveryCheck"], cwd=ROOT, check=True)
+        run_session_recovery(classpath)
     if "text-relay" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.TextRelayCheck"],cwd=ROOT,check=True)
         run_text_relay(classpath)

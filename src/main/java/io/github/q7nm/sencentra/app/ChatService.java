@@ -64,7 +64,16 @@ public final class ChatService implements AutoCloseable {
     private final Object historyLock = new Object();
     private CompletableFuture<?> historyPending;
 
-    private final ConcurrentMap<String, CompletableFuture<Void>> pendingPreparations = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Preparation> pendingPreparations = new ConcurrentHashMap<>();
+
+    private static final class Preparation {
+        private final CompletableFuture<Void> future = new CompletableFuture<>();
+        private boolean refresh;
+
+        Preparation(boolean refresh) {
+            this.refresh = refresh;
+        }
+    }
 
     public ChatService(
             RouteDiscoveryService routeDiscoveryService,
@@ -111,27 +120,34 @@ public final class ChatService implements AutoCloseable {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("Chat service is closed"));
 
-        CompletableFuture<Void> preparation = new CompletableFuture<>();
+        Preparation preparation = new Preparation(refreshSession);
         synchronized (pendingPreparations) {
             if (closed)
                 return CompletableFuture.failedFuture(new IllegalStateException("Chat service is closed"));
             var existing = pendingPreparations.get(destinationId);
-            if (existing != null)
-                return existing.copy();
+            if (existing != null) {
+                existing.refresh |= refreshSession;
+                return existing.future.copy();
+            }
             if (pendingPreparations.size() >= 128)
                 return CompletableFuture.failedFuture(
                         new RejectedExecutionException("Conversation preparation limit reached"));
             pendingPreparations.put(destinationId, preparation);
         }
-        preparation.orTimeout(45, TimeUnit.SECONDS)
+        preparation.future.orTimeout(45, TimeUnit.SECONDS)
                 .whenComplete((value, error) -> pendingPreparations.remove(destinationId, preparation));
         try {
             ensureRoute(destinationId)
                     .thenCompose(route -> {
-                        if (closed || preparation.isDone())
-                            return CompletableFuture.failedFuture(new CancellationException());
-                        if (!refreshSession && sessionCoordinator.hasSession(destinationId)) {
-                            return CompletableFuture.completedFuture(null);
+                        boolean cached = sessionCoordinator.hasSession(destinationId);
+                        synchronized (pendingPreparations) {
+                            if (closed || preparation.future.isDone())
+                                return CompletableFuture.failedFuture(new CancellationException());
+                            if (!preparation.refresh && cached) {
+                                // A later forced request must start a new preparation, not join this result.
+                                pendingPreparations.remove(destinationId, preparation);
+                                return CompletableFuture.completedFuture(null);
+                            }
                         }
 
                         try {
@@ -144,16 +160,16 @@ public final class ChatService implements AutoCloseable {
                         pendingPreparations.remove(destinationId, preparation);
 
                         if (error == null) {
-                            preparation.complete(null);
+                            preparation.future.complete(null);
                         } else {
-                            preparation.completeExceptionally(unwrap(error));
+                            preparation.future.completeExceptionally(unwrap(error));
                         }
                     });
         } catch (RuntimeException e) {
-            preparation.completeExceptionally(e);
+            preparation.future.completeExceptionally(e);
         }
 
-        return preparation.copy();
+        return preparation.future.copy();
     }
 
     public CompletableFuture<String> sendMessage(
@@ -345,7 +361,7 @@ public final class ChatService implements AutoCloseable {
         mutations.close();
         List<CompletableFuture<Void>> preparations;
         synchronized (pendingPreparations) {
-            preparations = List.copyOf(pendingPreparations.values());
+            preparations = pendingPreparations.values().stream().map(item -> item.future).toList();
             pendingPreparations.clear();
         }
         preparations.forEach(

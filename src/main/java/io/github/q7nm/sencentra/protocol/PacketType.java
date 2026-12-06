@@ -11,6 +11,7 @@ public enum PacketType {
     PROBE_ACK,
     DATA,
     DELIVERY_ACK,
+    SESSION_MISSING,
     TYPING,
     PROFILE_QUERY,
     PROFILE_RESULT,

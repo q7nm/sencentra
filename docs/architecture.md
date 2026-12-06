@@ -22,7 +22,7 @@ The reviewed Maven dependency families are Netty 4.2.21.Final, Java-GI GTK/Adw 1
 2. ChatService prepares a verified route and an end-to-end session. Netty carries framed packets; relays forward toward the destination according to routing and admission policy.
 3. The recipient validates identity, signature and ciphertext, imports the message durably and sends an authenticated acknowledgement. Duplicate imports do not display a second message.
 4. When live delivery is unavailable, an eligible relay can retain a signed HPKE-encrypted envelope. The sender retains its own copy; relay storage is not recipient delivery. Authenticated receipts reconcile actual prior placement attempts.
-5. The outbox retries missing acknowledgements and can refresh a stale session. Up to eight recipients are processed concurrently, with ordered processing within each recipient.
+5. The outbox retries missing acknowledgements and can refresh a stale session. A receiver with no session may return a rate-limited Ed25519-signed SESSION_MISSING on the reverse route, bound to the DATA ciphertext hash and message ID. A matching outstanding attempt can be expedited atomically; the usual 30-second retry and authenticated key exchange remain. Up to eight recipients are processed concurrently, with ordered processing within each recipient.
 
 Node identities use Ed25519; live key agreement uses X25519 and direction-specific session keys with AES-GCM protection. Offline HPKE uses a persistent recipient key derived from the unlocked vault, not one-time recipient keys. Payload encryption is not full-channel encryption.
 

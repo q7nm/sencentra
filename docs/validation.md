@@ -19,7 +19,7 @@ These observations apply to the stated fixtures and source revisions, not all fu
 
 ## Known behavior and remaining risks
 
-- A receiver restart can invalidate a cached live session at the sender. The recipient rejects ciphertext without a valid session; existing retry logic refreshes the session. A reproduced scenario on 708446d1 delivered after about 30–32 seconds versus about 2 seconds before restart. The recovery latency has not been corrected.
+- A receiver restart can invalidate a cached live session at the sender. A reproduced scenario on 708446d1 delivered after about 30–32 seconds. Authenticated SESSION_MISSING now accelerates an outstanding DATA attempt when the receiver has no session. Two relay-only loopback restart tests completed in 2.012 and 2.009 seconds, with one stored message and an acknowledged delivery each. These are local observations, not a network-wide latency guarantee. The 30-second fallback remains; mismatched existing keys do not trigger this notice. Targeted SQLite, signature, replay, recipient isolation and live relay-policy checks passed; the full regression suite was not run.
 - One generic `Offline file worker failed: ExecutionException` was recorded near shutdown in the final four-node mixed traffic test. Its cause is unconfirmed; delivery and file integrity assertions still passed.
 - Static offline HPKE keys do not provide forward secrecy against compromise of the corresponding recipient private key. Rotation, revocation and one-time/prekey-based offline sessions are not implemented. Live key separation and owned array clearing are not proof of full forward secrecy or erasure of every JVM/provider copy.
 - Routing, endpoint and timing metadata may remain visible. Sencentra is not an anonymity system and does not provide complete transport encryption or built-in NAT traversal.
@@ -29,7 +29,7 @@ These observations apply to the stated fixtures and source revisions, not all fu
 
 - Build the current executable JAR and verify startup and actual desktop operation; build and install Windows x64 EXE and macOS DMG on real supported systems, including Intel/Apple Silicon where intended. Verify updates, removal, profile retention, installer cache preparation, icons, dialogs, signature/notarization policy, exact bundled native versions and their vendor security updates.
 - Exercise real GTK history/search/scroll/jump/sidebar performance and layout, notifications, attachments, settings, backups, close during active work and restart. Native GTK4/Libadwaita were unavailable in the audit container. Headless tests are not UI validation.
-- Test real LAN discovery/interface changes and restart, longer mixed workloads, more peers, resource fairness and actual isolated disk exhaustion. Investigate stale-session latency and the generic file worker error.
+- Test real LAN discovery/interface changes and restart, longer mixed workloads, more peers, resource fairness and actual isolated disk exhaustion. Investigate recovery under longer mixed workloads, existing mismatched session keys and the generic file worker error.
 - Review exact third-party source/license obligations, production signing, upgrade policy and independently assess protocol/security guarantees. A broader regression run and public release are separate decisions.
 
 ## Running focused checks

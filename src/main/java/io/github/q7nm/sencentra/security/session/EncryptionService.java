@@ -90,21 +90,9 @@ public class EncryptionService {
 
         validateArguments(keys, messageId, sourceId, destinationId);
 
-        if (encryptedPayload == null
-                || encryptedPayload.length < HEADER_SIZE + TAG_BYTES
-                || encryptedPayload.length > HEADER_SIZE
-                        + MAX_PLAINTEXT_SIZE + TAG_BYTES) {
-            throw new IllegalArgumentException("Invalid encrypted payload size");
-        }
-
+        validateEnvelope(encryptedPayload);
         ByteBuffer buffer = ByteBuffer.wrap(encryptedPayload);
-
-        int version = Byte.toUnsignedInt(buffer.get());
-
-        if (version != VERSION) {
-            throw new GeneralSecurityException(
-                    "Unsupported encrypted payload version");
-        }
+        buffer.get();
 
         byte[] nonce = new byte[NONCE_SIZE];
         buffer.get(nonce);
@@ -132,6 +120,19 @@ public class EncryptionService {
         } finally {
             Arrays.fill(key, (byte) 0);
         }
+    }
+
+    /**
+     * Checks the envelope structure without claiming to authenticate its
+     * ciphertext.
+     */
+    public void validateEnvelope(byte[] encryptedPayload) throws GeneralSecurityException {
+        if (encryptedPayload == null
+                || encryptedPayload.length < HEADER_SIZE + TAG_BYTES
+                || encryptedPayload.length > HEADER_SIZE + MAX_PLAINTEXT_SIZE + TAG_BYTES)
+            throw new IllegalArgumentException("Invalid encrypted payload size");
+        if (Byte.toUnsignedInt(encryptedPayload[0]) != VERSION)
+            throw new GeneralSecurityException("Unsupported encrypted payload version");
     }
 
     private byte[] createAad(

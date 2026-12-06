@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.core.StreamReadConstraints;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
+import io.github.q7nm.sencentra.protocol.payload.messaging.SessionMissingPayload;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 
 import java.io.IOException;
@@ -62,11 +63,21 @@ public class FrameCodec {
         if (data.length == 0 || data.length > MAX_FRAME_SIZE) {
             throw new IOException("Invalid frame size");
         }
-        validateProfileFrame(packet, data.length);
+        validateControlFrame(packet, data.length);
         return data;
     }
 
-    private static void validateProfileFrame(Packet packet, int length) throws IOException {
+    private static void validateControlFrame(Packet packet, int length) throws IOException {
+        if (packet.type() == PacketType.SESSION_MISSING) {
+            try {
+                if (length + HEADER_SIZE > SessionMissingPayload.MAX_FRAME_BYTES)
+                    throw new IOException("Session missing frame exceeds limit");
+                SessionMissingPayload.requireShape(packet.payload());
+            } catch (IllegalArgumentException | JacksonException exception) {
+                throw new IOException("Invalid session missing frame", exception);
+            }
+        }
+
         if (!ProfilePayload.handles(packet.type()))
             return;
         try {
@@ -93,7 +104,7 @@ public class FrameCodec {
         statistics.frameReceived(data.length + HEADER_SIZE);
         try {
             Packet packet = JsonDecoding.read(objectMapper, data, Packet.class);
-            validateProfileFrame(packet, data.length);
+            validateControlFrame(packet, data.length);
             return packet;
         } catch (IOException | RuntimeException exception) {
             statistics.invalidPacket();

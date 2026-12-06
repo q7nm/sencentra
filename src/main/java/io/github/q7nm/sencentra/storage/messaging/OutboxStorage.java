@@ -147,6 +147,27 @@ final class OutboxStorage {
         }
     }
 
+    boolean expediteTransmission(String messageId, String sourceId, String destinationId, byte[] ciphertext,
+            long expectedRetryAt, long now) throws SQLException {
+        if (now <= 0 || expectedRetryAt <= now || ciphertext.length == 0)
+            return false;
+        try (var connection = databaseManager.getConnection(); var statement = connection.prepareStatement("""
+                UPDATE messages SET next_attempt_at=?
+                WHERE message_id=? AND source_id=? AND destination_id=?
+                    AND status IN ('QUEUED','SENT') AND local_payload IS NOT NULL
+                    AND encrypted_payload=? AND next_attempt_at=? AND next_attempt_at>?
+                """)) {
+            statement.setLong(1, now);
+            statement.setString(2, messageId);
+            statement.setString(3, sourceId);
+            statement.setString(4, destinationId);
+            statement.setBytes(5, ciphertext);
+            statement.setLong(6, expectedRetryAt);
+            statement.setLong(7, now);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
     boolean markSent(String messageId) throws SQLException {
         String sql = """
                 UPDATE messages SET status = 'SENT'

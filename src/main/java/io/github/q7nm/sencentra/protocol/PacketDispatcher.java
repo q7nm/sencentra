@@ -51,6 +51,7 @@ public class PacketDispatcher {
     private final StorageCapacityService storageCapacity;
     private final TokenBucket globalRoutes = new TokenBucket(512, 256);
     private final TokenBucket globalHandshakes = new TokenBucket(128, 64);
+    private final TokenBucket globalSessionMissing = new TokenBucket(64, 16);
     private final TokenBucket globalAnnouncements = new TokenBucket(512, 256);
     private final ProfileTrafficBudget globalProfiles = ProfileTrafficBudget.global();
     private final AtomicBoolean gossipDirty = new AtomicBoolean();
@@ -211,6 +212,10 @@ public class PacketDispatcher {
             case E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING, PROFILE_QUERY, PROFILE_RESULT -> {
                 local = session.handshakes;
                 global = globalHandshakes;
+            }
+            case SESSION_MISSING -> {
+                local = session.sessionMissing;
+                global = globalSessionMissing;
             }
             case PEER_LIST, PEER_ANNOUNCE -> {
                 local = session.announcements;
@@ -383,7 +388,8 @@ public class PacketDispatcher {
                     STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT ->
                 storageCapacity.handle(packet, peerId,
                         session.connection, session.remoteHello.identityPublicKey());
-            case DATA, DELIVERY_ACK, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING, PROFILE_QUERY,
+            case DATA, DELIVERY_ACK, SESSION_MISSING, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING,
+                    PROFILE_QUERY,
                     PROFILE_RESULT, FILE_CHUNK, FILE_FINISH, FILE_ACK, FILE_REJECT ->
                 dataRoutingService.processRoutedPacket(packet, peerId);
             case PING -> {
@@ -504,6 +510,7 @@ public class PacketDispatcher {
                 NetworkLimits.ROUTE_PACKET_BURST, NetworkLimits.ROUTE_PACKETS_PER_SECOND);
         private final TokenBucket handshakes = new TokenBucket(
                 NetworkLimits.HANDSHAKE_PACKET_BURST, NetworkLimits.HANDSHAKE_PACKETS_PER_SECOND);
+        private final TokenBucket sessionMissing = new TokenBucket(8, 2);
         private final TokenBucket announcements = new TokenBucket(
                 NetworkLimits.ANNOUNCEMENT_BURST, NetworkLimits.ANNOUNCEMENTS_PER_SECOND);
         private final ProfileTrafficBudget profiles = ProfileTrafficBudget.connection();

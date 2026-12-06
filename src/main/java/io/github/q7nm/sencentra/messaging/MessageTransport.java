@@ -10,6 +10,7 @@ import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.peer.PeerInfo;
 import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
 import io.github.q7nm.sencentra.protocol.payload.messaging.DeliveryAckPayload;
+import io.github.q7nm.sencentra.protocol.payload.messaging.SessionMissingPayload;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
@@ -53,6 +54,7 @@ final class MessageTransport {
     private final PendingSendCheck pendingSendCheck;
     private final ContentImporter contentImporter;
     private final Runnable conversationsChanged;
+    private final SessionRecovery recovery = new SessionRecovery();
 
     private volatile Consumer<ReceivedMessage> messageHandler = message -> {
     };
@@ -133,8 +135,11 @@ final class MessageTransport {
                 message.destinationId(), message.messageId(), 0, List.of(), 0,
                 objectMapper.valueToTree(payload));
 
+        long retryAt = System.currentTimeMillis() + 30_000;
         if (pendingSendCheck.allow(message) && messageStorage.recordTransmission(message.messageId(), encryptedPayload,
-                System.currentTimeMillis() + 30_000)) {
+                retryAt)) {
+            recovery.remember(message.messageId(), message.destinationId(), SessionRecovery.hash(encryptedPayload),
+                    retryAt);
             dataRoutingService.sendRoutedPacket(packet);
             if (messageStorage.markSent(message.messageId())) {
                 conversationsChanged.run();
@@ -151,6 +156,7 @@ final class MessageTransport {
             switch (packet.type()) {
                 case DATA -> receiveMessage(packet);
                 case DELIVERY_ACK -> receiveDeliveryAck(packet);
+                case SESSION_MISSING -> receiveSessionMissing(packet);
                 default -> throw new IllegalArgumentException(
                         "Unsupported messaging packet: " + packet.type());
             }
@@ -191,9 +197,13 @@ final class MessageTransport {
             return;
         }
 
-        SessionKeys keys = sessionAccess.apply(packet.sourceId())
-                .orElseThrow(() -> new GeneralSecurityException(
-                        "No secure session for message sender"));
+        var session = sessionAccess.apply(packet.sourceId());
+        if (session.isEmpty()) {
+            encryptionService.validateEnvelope(payload.encryptedPayload());
+            sendSessionMissing(packet, payload);
+            return;
+        }
+        SessionKeys keys = session.orElseThrow();
 
         byte[] plaintext;
         try (keys) {
@@ -411,6 +421,7 @@ final class MessageTransport {
                     "Delivery acknowledgement does not match the message");
         }
 
+        recovery.forget(payload.messageId());
         if (messageStorage.markDelivered(payload.messageId())) {
             fileMessaging.wakeAfterResumeReceipt(storedMessage);
             conversationsChanged.run();
@@ -421,6 +432,50 @@ final class MessageTransport {
                     System.err.println("[sencentra] Delivery listener failed: " + exception.getMessage());
                 }
         }
+    }
+
+    private void sendSessionMissing(Packet request, DataPayload data) throws Exception {
+        if (!recovery.allowNotice(request.sourceId()))
+            return;
+        byte[] hash = SessionRecovery.hash(data.encryptedPayload());
+        byte[] signature = signatureService.signSessionMissing(identity.keyPair().getPrivate(), data.messageId(),
+                identity.nodeId(), request.sourceId(), hash);
+        var payload = new SessionMissingPayload(data.messageId(), hash, signature);
+        Packet notice = new Packet(PacketType.SESSION_MISSING, identity.nodeId(), request.sourceId(),
+                data.messageId(), 0, List.of(), 0, objectMapper.valueToTree(payload));
+        List<String> reversePath = new ArrayList<>(request.path());
+        Collections.reverse(reversePath);
+        dataRoutingService.sendAlongPath(notice, reversePath);
+    }
+
+    private void receiveSessionMissing(Packet packet) throws Exception {
+        validateDestination(packet);
+        SessionMissingPayload.requireShape(packet.payload());
+        var payload = JsonDecoding.tree(objectMapper, packet.payload(), SessionMissingPayload.class);
+        if (!packet.requestId().equals(payload.messageId()))
+            throw new GeneralSecurityException("Session missing ID mismatch");
+        var expected = recovery.find(payload.messageId(), packet.sourceId(), payload.ciphertextHash(),
+                System.currentTimeMillis());
+        if (expected.isEmpty())
+            return;
+        PublicKey peerKey = findPeerPublicKey(packet.sourceId());
+        if (!signatureService.verifySessionMissing(peerKey, payload.messageId(), packet.sourceId(), identity.nodeId(),
+                payload.ciphertextHash(), payload.signature()))
+            throw new GeneralSecurityException("Invalid session missing signature");
+        var stored = messageStorage.findMessageById(payload.messageId());
+        if (stored.isEmpty())
+            return;
+        Message message = stored.orElseThrow();
+        byte[] ciphertext = message.encryptedPayload();
+        if (!identity.nodeId().equals(message.sourceId()) || !packet.sourceId().equals(message.destinationId())
+                || !MessageDigest.isEqual(SessionRecovery.hash(ciphertext), payload.ciphertextHash())
+                || !pendingSendCheck.allow(message))
+            return;
+        long now = System.currentTimeMillis();
+        var attempt = expected.orElseThrow();
+        if (recovery.claim(payload.messageId(), attempt, now))
+            messageStorage.expediteTransmission(payload.messageId(), identity.nodeId(), packet.sourceId(), ciphertext,
+                    attempt.retryAt(), now);
     }
 
     private void sendDeliveryAck(Packet request, String messageId) throws Exception {

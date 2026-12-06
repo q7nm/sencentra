@@ -469,6 +469,11 @@ public class MessageStorage {
         return outboxStorage.recordTransmission(messageId, ciphertext, retryAt);
     }
 
+    public boolean expediteTransmission(String messageId, String sourceId, String destinationId, byte[] ciphertext,
+            long expectedRetryAt, long now) throws SQLException {
+        return outboxStorage.expediteTransmission(messageId, sourceId, destinationId, ciphertext, expectedRetryAt, now);
+    }
+
     public boolean markSent(String messageId) throws SQLException {
         return outboxStorage.markSent(messageId);
     }

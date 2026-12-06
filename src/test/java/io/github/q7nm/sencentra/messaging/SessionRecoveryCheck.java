@@ -1,0 +1,257 @@
+package io.github.q7nm.sencentra.messaging;
+
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.network.transport.ConnectionManager;
+import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
+import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
+import io.github.q7nm.sencentra.protocol.payload.messaging.SessionMissingPayload;
+import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.routing.RoutingTable;
+import io.github.q7nm.sencentra.security.MessageSignatureService;
+import io.github.q7nm.sencentra.security.session.EncryptionService;
+import io.github.q7nm.sencentra.security.session.SessionKeys;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
+import tools.jackson.databind.ObjectMapper;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class SessionRecoveryCheck {
+    private static final ObjectMapper MAPPER = JsonDecoding.createMapper();
+    private static final MessageSignatureService SIGNATURES = new MessageSignatureService();
+
+    private static void check(boolean value, String message) {
+        if (!value)
+            throw new AssertionError(message);
+    }
+
+    private static void reject(Runnable action) {
+        try {
+            action.run();
+            throw new AssertionError("Invalid packet was accepted");
+        } catch (IllegalStateException expected) {
+            // MessageTransport wraps validation failures.
+        }
+    }
+
+    private static NodeIdentity identity() throws Exception {
+        var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        return new NodeIdentity(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(pair.getPublic().getEncoded())), pair);
+    }
+
+    private static final class CaptureRouting extends DataRoutingService {
+        private final List<Packet> sent = new ArrayList<>();
+        private final String relay;
+
+        CaptureRouting(String id, String relay, NetworkStatistics statistics) {
+            super(id, new PeerManager(new ConnectionManager(), id), new RoutingTable(id, statistics), packet -> {
+            }, statistics);
+            this.relay = relay;
+        }
+
+        @Override
+        public void sendRoutedPacket(Packet packet) {
+            sendAlongPath(packet, List.of(packet.sourceId(), relay, packet.destinationId()));
+        }
+
+        @Override
+        public void sendAlongPath(Packet packet, List<String> path) {
+            sent.add(new Packet(packet.type(), packet.sourceId(), packet.destinationId(), packet.requestId(),
+                    1, path, path.size() - 1, packet.payload()));
+        }
+
+        Packet take(PacketType type) {
+            check(sent.size() == 1, "Expected one outbound packet, found " + sent.size());
+            Packet packet = sent.removeFirst();
+            check(packet.type() == type, "Unexpected outbound " + packet.type());
+            return packet;
+        }
+    }
+
+    private static Packet notice(Packet original, SessionMissingPayload payload) {
+        return new Packet(PacketType.SESSION_MISSING, original.sourceId(), original.destinationId(),
+                original.requestId(), original.ttl(), original.path(), original.hopIndex(),
+                MAPPER.valueToTree(payload));
+    }
+
+    private static Packet data(Packet original, DataPayload payload) {
+        return new Packet(PacketType.DATA, original.sourceId(), original.destinationId(), original.requestId(),
+                original.ttl(), original.path(), original.hopIndex(), MAPPER.valueToTree(payload));
+    }
+
+    private static long retryAt(DatabaseManager database, String id) throws Exception {
+        try (var connection = database.getConnection();
+                var query = connection.prepareStatement(
+                        "SELECT next_attempt_at FROM messages WHERE message_id=?")) {
+            query.setString(1, id);
+            try (var result = query.executeQuery()) {
+                check(result.next(), "Missing outbox row");
+                return result.getLong(1);
+            }
+        }
+    }
+
+    private static void checkTransport(Path root) throws Exception {
+        NodeIdentity a = identity(), b = identity(), relay = identity();
+        var adb = new DatabaseManager(root.resolve("a.db"));
+        var bdb = new DatabaseManager(root.resolve("b.db"));
+        adb.initializeRuntime();
+        bdb.initializeRuntime();
+        var as = new MessageStorage(adb);
+        var bs = new MessageStorage(bdb);
+        var ap = new PeerStorage(adb);
+        var bp = new PeerStorage(bdb);
+        ap.rememberAuthenticatedPeer(b.nodeId(), b.keyPair().getPublic().getEncoded());
+        bp.rememberAuthenticatedPeer(a.nodeId(), a.keyPair().getPublic().getEncoded());
+        var ar = new CaptureRouting(a.nodeId(), relay.nodeId(), new NetworkStatistics());
+        var br = new CaptureRouting(b.nodeId(), relay.nodeId(), new NetworkStatistics());
+        byte[] oldKey = new byte[32], newKey = new byte[32];
+        Arrays.fill(oldKey, (byte) 1);
+        Arrays.fill(newKey, (byte) 2);
+        var refreshed = new AtomicBoolean();
+        var recipientSession = new AtomicBoolean();
+        try (var ah = new HistoryEncryptionService(new byte[32]);
+                var bh = new HistoryEncryptionService(new byte[32])) {
+            var am = new MessagingService(a, peer -> Optional.of(new SessionKeys(
+                    refreshed.get() ? newKey : oldKey, refreshed.get() ? newKey : oldKey)), ar, ap, as,
+                    new EncryptionService(), ah, SIGNATURES, MAPPER);
+            var bm = new MessagingService(b, peer -> recipientSession.get()
+                    ? Optional.of(new SessionKeys(newKey, newKey))
+                    : Optional.empty(), br, bp, bs,
+                    new EncryptionService(), bh, SIGNATURES, MAPPER);
+            String id = am.enqueueMessage(b.nodeId(), "session recovery");
+            am.sendQueuedMessage(as.findMessageById(id).orElseThrow());
+            Packet original = ar.take(PacketType.DATA);
+            var originalData = JsonDecoding.tree(MAPPER, original.payload(), DataPayload.class);
+            long deadline = retryAt(adb, id);
+            check(deadline > System.currentTimeMillis() + 20_000, "Missing fallback deadline");
+            byte[] badSignature = originalData.signature();
+            badSignature[0] ^= 1;
+            reject(() -> bm.handleDelivered(data(original, new DataPayload(id, originalData.encryptedPayload(),
+                    badSignature))));
+            check(br.sent.isEmpty(), "Invalid signature triggered recovery");
+            byte[] badEnvelope = originalData.encryptedPayload();
+            badEnvelope[0] = 2;
+            byte[] signedBad = SIGNATURES.sign(a.keyPair().getPrivate(), id, a.nodeId(), b.nodeId(), badEnvelope);
+            reject(() -> bm.handleDelivered(data(original, new DataPayload(id, badEnvelope, signedBad))));
+            check(br.sent.isEmpty(), "Invalid envelope triggered recovery");
+            recipientSession.set(true);
+            reject(() -> bm.handleDelivered(original));
+            check(br.sent.isEmpty(), "Wrong key with an existing session triggered recovery");
+            recipientSession.set(false);
+            bm.handleDelivered(original);
+            Packet missing = br.take(PacketType.SESSION_MISSING);
+            check(missing.path().equals(original.path().reversed()), "Wrong reverse route");
+            check(bs.findMessageById(id).isEmpty(), "Missing-session DATA was stored");
+            var payload = JsonDecoding.tree(MAPPER, missing.payload(), SessionMissingPayload.class);
+            check(MessageDigest.isEqual(payload.ciphertextHash(),
+                    SessionRecovery.hash(originalData.encryptedPayload())),
+                    "Recovery hash not bound to DATA");
+            check(SIGNATURES.verifySessionMissing(b.keyPair().getPublic(), id, b.nodeId(), a.nodeId(),
+                    payload.ciphertextHash(), payload.signature()), "Recovery signature invalid");
+            check(!SIGNATURES.verify(b.keyPair().getPublic(), id, b.nodeId(), a.nodeId(),
+                    payload.ciphertextHash(), payload.signature()), "Cross-domain signature accepted");
+            var codec = new FrameCodec(new NetworkStatistics());
+            Packet wire = codec.decodePayload(codec.encodePayload(missing));
+            bm.handleDelivered(original);
+            check(br.sent.isEmpty(), "Per-peer notice cooldown bypassed");
+            byte[] altered = payload.signature();
+            altered[0] ^= 1;
+            reject(() -> am.handleDelivered(notice(missing,
+                    new SessionMissingPayload(id, payload.ciphertextHash(), altered))));
+            check(retryAt(adb, id) == deadline, "Forged notice changed retry deadline");
+            byte[] wrongHash = payload.ciphertextHash();
+            wrongHash[0] ^= 1;
+            byte[] wrongHashSignature = SIGNATURES.signSessionMissing(b.keyPair().getPrivate(), id,
+                    b.nodeId(), a.nodeId(), wrongHash);
+            am.handleDelivered(notice(missing, new SessionMissingPayload(id, wrongHash, wrongHashSignature)));
+            check(retryAt(adb, id) == deadline, "Wrong attempt hash accepted");
+            check(!as.expediteTransmission(id, a.nodeId(), b.nodeId(), originalData.encryptedPayload(), deadline + 1,
+                    System.currentTimeMillis()), "Wrong retry deadline accepted");
+            am.handleDelivered(wire);
+            long now = System.currentTimeMillis();
+            check(retryAt(adb, id) <= now, "Valid notice did not expedite");
+            var pending = as.findNextPending(a.nodeId(), now).orElseThrow();
+            check(pending.messageId().equals(id), "Wrong pending message");
+            check(as.reserveAttempt(id, now, now + 60_000), "Cannot reserve retry");
+            am.handleDelivered(wire);
+            check(retryAt(adb, id) == now + 60_000, "Replay changed active retry reservation");
+            refreshed.set(true);
+            recipientSession.set(true);
+            am.sendQueuedMessage(pending);
+            Packet retried = ar.take(PacketType.DATA);
+            var retryData = JsonDecoding.tree(MAPPER, retried.payload(), DataPayload.class);
+            check(!Arrays.equals(originalData.encryptedPayload(), retryData.encryptedPayload()),
+                    "Old ciphertext reused");
+            long freshDeadline = retryAt(adb, id);
+            am.handleDelivered(wire);
+            check(retryAt(adb, id) == freshDeadline, "Stale notice changed new transmission");
+            bm.handleDelivered(retried);
+            Packet ack = br.take(PacketType.DELIVERY_ACK);
+            am.handleDelivered(ack);
+            check("DELIVERED".equals(as.findMessageById(id).orElseThrow().status()), "Delivery not acknowledged");
+            check("RECEIVED".equals(bs.findMessageById(id).orElseThrow().status()), "Message not stored");
+            recipientSession.set(false);
+            bm.handleDelivered(retried);
+            br.take(PacketType.DELIVERY_ACK);
+            am.handleDelivered(wire);
+            check(retryAt(adb, id) == 0, "Delivered message revived");
+            check(!as.expediteTransmission(id, a.nodeId(), b.nodeId(), retryData.encryptedPayload(), freshDeadline,
+                    System.currentTimeMillis()), "Terminal state expedited");
+            String next = am.enqueueMessage(b.nodeId(), "fallback");
+            am.sendQueuedMessage(as.findMessageById(next).orElseThrow());
+            Packet dropped = ar.take(PacketType.DATA);
+            bm.handleDelivered(dropped);
+            // Ignore any notice: the sender must retain the fallback deadline.
+            check(retryAt(adb, next) > System.currentTimeMillis() + 20_000, "Fallback timer lost");
+        }
+    }
+
+    private static void checkRegistry() throws Exception {
+        var recovery = new SessionRecovery();
+        byte[] hash = SessionRecovery.hash(new byte[] { 1 });
+        String id = UUID.randomUUID().toString();
+        recovery.remember(id, "peer", hash, 1000);
+        var attempt = recovery.find(id, "peer", hash, 1).orElseThrow();
+        check(recovery.find(id, "other", hash, 1).isEmpty(), "Foreign attempt accepted");
+        check(recovery.find(id, "peer", hash, 1000).isEmpty(), "Expired attempt accepted");
+        check(recovery.claim(id, attempt, 2), "Valid attempt not claimed");
+        check(!recovery.claim(id, attempt, 2), "Replay claimed twice");
+        recovery.remember(id, "peer", hash, 1000);
+        check(!recovery.claim(id, attempt, 2), "Stale registration claimed");
+        check(!recovery.claim(id, recovery.find(id, "peer", hash, 1).orElseThrow(), 2), "Cooldown bypassed");
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root = Files.createTempDirectory("sencentra-session-recovery-");
+        try {
+            checkTransport(root);
+            checkRegistry();
+        } finally {
+            try (var files = Files.walk(root)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toList())
+                    Files.deleteIfExists(file);
+            }
+        }
+        System.out.println("Sencentra session recovery checks passed");
+    }
+}

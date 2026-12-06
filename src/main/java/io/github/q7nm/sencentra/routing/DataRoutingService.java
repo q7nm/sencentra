@@ -288,6 +288,7 @@ public class DataRoutingService {
         if ((isHandshakePacket(packet.type())
                 || packet.type() == PacketType.DATA
                 || packet.type() == PacketType.DELIVERY_ACK
+                || packet.type() == PacketType.SESSION_MISSING
                 || packet.type() == PacketType.TYPING
                 || packet.type() == PacketType.PROFILE_QUERY || packet.type() == PacketType.PROFILE_RESULT
                 || packet.type() == PacketType.FILE_CHUNK || packet.type() == PacketType.FILE_FINISH
@@ -300,6 +301,7 @@ public class DataRoutingService {
     private boolean isRoutableType(PacketType type) {
         return type == PacketType.DATA
                 || type == PacketType.DELIVERY_ACK
+                || type == PacketType.SESSION_MISSING
                 || type == PacketType.TYPING
                 || type == PacketType.PROFILE_QUERY || type == PacketType.PROFILE_RESULT
                 || type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH
