@@ -56,7 +56,7 @@ final class AddContactDialog {
         panel.body.setMarginStart(16);
         panel.body.setMarginEnd(16);
         Box body = new Box(Orientation.VERTICAL, 8);
-        body.setMarginEnd(8);
+        body.setMarginEnd(22);
         body.setMarginBottom(4);
 
         Box identity = FormFields.card();

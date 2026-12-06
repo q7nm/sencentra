@@ -123,7 +123,7 @@ final class ChatHistory {
         messages.setVexpand(true);
         UiUpdates.visible(operationCards, false);
         operationCards.setMarginStart(8);
-        operationCards.setMarginEnd(8);
+        operationCards.setMarginEnd(24);
         operationCards.setMarginTop(8);
         historyScroll.setChild(messages);
         EventControllerKey arrows = new EventControllerKey();
@@ -200,7 +200,7 @@ final class ChatHistory {
         latest.setTooltipText("Go to latest message");
         latestReveal.setHalign(Align.END);
         latestReveal.setValign(Align.END);
-        latestReveal.setMarginEnd(18);
+        latestReveal.setMarginEnd(24);
         latestReveal.setMarginBottom(18);
         latestReveal.setTransitionType(RevealerTransitionType.CROSSFADE);
         latestReveal.setCanTarget(false);
@@ -875,7 +875,7 @@ final class ChatHistory {
             attachment = message.attachment() == null ? null : new AttachmentWidgets(message, actions, files);
             bubble = new MessageBubble(message, attachment, actions);
             bubble.row.setMarginStart(14);
-            bubble.row.setMarginEnd(14);
+            bubble.row.setMarginEnd(24);
             wrapper.setTransitionType(RevealerTransitionType.NONE);
             wrapper.setChild(bubble.row);
             wrapper.setRevealChild(true);
