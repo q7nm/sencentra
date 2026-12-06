@@ -78,13 +78,11 @@ public final class GtkWidgets {
 
     public static void configureVerticalScroll(ScrolledWindow scroll) {
         scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);
     }
 
     public static ScrolledWindow scroll(Box child) {
         var scroll = new ScrolledWindow();
         scroll.setPolicy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
-        scroll.setOverlayScrolling(false);
         scroll.setVexpand(true);
         child.setMarginEnd(child.getMarginEnd() + 6);
         scroll.setChild(child);

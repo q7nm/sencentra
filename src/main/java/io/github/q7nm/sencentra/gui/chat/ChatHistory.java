@@ -481,6 +481,8 @@ final class ChatHistory {
                 finishRetirement(binding);
             }
         }
+        if (layout && rows.size() == modelKeys.size() - 2)
+            alignShortHistory();
         if (force)
             forceBottomPeer = null;
         if (jumpMessage != null) {

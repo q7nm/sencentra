@@ -108,7 +108,6 @@ final class ImageViewer {
         picture.setVexpand(true);
         scroll.setHexpand(true);
         scroll.setVexpand(true);
-        scroll.setOverlayScrolling(false);
         scroll.setPolicy(PolicyType.NEVER, PolicyType.NEVER);
         scroll.setPropagateNaturalWidth(false);
         scroll.setPropagateNaturalHeight(false);

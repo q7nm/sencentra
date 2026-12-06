@@ -83,7 +83,6 @@ final class ChatComposer {
     static ScrolledWindow boundedInput(TextView field, int minimum, int maximum) {
         ScrolledWindow input = new ScrolledWindow();
         input.setPolicy(PolicyType.NEVER, PolicyType.EXTERNAL);
-        input.setOverlayScrolling(false);
         input.setPropagateNaturalWidth(false);
         input.setPropagateNaturalHeight(true);
         input.setMinContentHeight(minimum);
