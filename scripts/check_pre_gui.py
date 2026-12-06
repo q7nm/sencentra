@@ -1969,6 +1969,7 @@ def run_suites(suites, classpath):
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.HistoryExportCheck"],cwd=ROOT,check=True)
     if "history-search" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.HistorySearchCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.gui.chat.HistoryLayoutCheck"],cwd=ROOT,check=True)
     if "backup-cli" in suites:
         run_backup_cli(classpath)
     if "backup-schedule" in suites:

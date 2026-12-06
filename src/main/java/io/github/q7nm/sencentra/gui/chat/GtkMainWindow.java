@@ -771,7 +771,9 @@ public final class GtkMainWindow {
                     || operationsChanged)
                 historyView.renderOperations(selected, history.messages(), lastOperations);
             boolean preserve = currentHistory(request.history()) && (lastHistory.newer() || history.newer());
-            historyView.render(selected, history.messages(), history.references(), highlightedMessage, preserve);
+            boolean animateRemovals = currentHistory(request.history()) && request.history().newerCount() == 0;
+            historyView.render(selected, history.messages(), history.references(), highlightedMessage, preserve,
+                    animateRemovals);
             if (highlightedMessage != null
                     && history.messages().stream().noneMatch(item -> highlightedMessage.equals(item.messageId()))) {
                 highlightedMessage = null;
