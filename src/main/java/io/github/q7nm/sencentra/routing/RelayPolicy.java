@@ -100,10 +100,6 @@ public final class RelayPolicy {
         return current.enabled() && (!current.contactsOnly() || contacts.test(origin));
     }
 
-    public boolean allows(String nodeId, RouteRequirements requirements) {
-        return requirements.permitsRelay(nodeId, maxFileBytes) && (requirements.requiresFileRelay() || text.enabled());
-    }
-
     public boolean allows(String nodeId, RouteRequirements requirements, String origin) {
         return requirements.permitsRelay(nodeId, maxFileBytes)
                 && (requirements.requiresFileRelay() || allowsText(origin));

@@ -134,10 +134,6 @@ public class MessagingService {
         }
     }
 
-    public void queueFileOffer(FileManifest manifest, byte[] key) throws Exception {
-        queueFileOffer(manifest, key, "", null);
-    }
-
     public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId)
             throws Exception {
         queueFileOffer(manifest, key, caption, replyToMessageId, false);
@@ -230,10 +226,6 @@ public class MessagingService {
 
     public synchronized void queuePendingReadReceipt() throws Exception {
         messagingPrivacy.queuePendingReadReceipt();
-    }
-
-    public Optional<Message> findNextPending(long now) throws SQLException {
-        return messageStorage.findNextPending(identity.nodeId(), now);
     }
 
     public Optional<Message> findNextPending(long now, Set<String> excludedRecipients) throws SQLException {

@@ -38,13 +38,6 @@ public class PeerExchangeService {
         this.localOfflineKey = Objects.requireNonNull(localOfflineKey);
     }
 
-    public Packet createAnnouncementPacket(String destinationId) throws GeneralSecurityException {
-        PeerAnnouncePayload announcement = announcementService.createAnnouncement();
-
-        return new Packet(PacketType.PEER_ANNOUNCE, localIdentity.nodeId(), destinationId, null, 0, List.of(), 0,
-                objectMapper.valueToTree(announcement));
-    }
-
     public PeerListSnapshot createPeerListSnapshot() throws Exception {
         List<PeerAnnouncePayload> announcements = announcementService.createKnownAnnouncements();
         List<PublicBundle> bundles = offlineKeys.list().stream()

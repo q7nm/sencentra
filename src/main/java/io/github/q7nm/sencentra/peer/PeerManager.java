@@ -87,14 +87,6 @@ public class PeerManager {
                 .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).findFirst();
     }
 
-    public void unregisterConnection(PeerConnection connection) {
-        findPeerId(connection).ifPresent(peerId -> {
-            if (unregisterConnection(peerId, connection)) {
-                connection.close();
-            }
-        });
-    }
-
     public boolean unregisterConnection(String peerId, PeerConnection connection) {
         connectionManager.removeConnection(connection);
         return connections.remove(peerId, connection);

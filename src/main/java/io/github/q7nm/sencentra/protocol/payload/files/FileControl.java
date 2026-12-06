@@ -54,10 +54,6 @@ public final class FileControl implements AutoCloseable {
         }
     }
 
-    public static FileControl offer(FileManifest manifest, byte[] key) {
-        return offer(new FileAttachmentMetadata(manifest, "", null), key);
-    }
-
     public static FileControl offer(FileAttachmentMetadata attachment, byte[] key) {
         return new FileControl(Type.OFFER, attachment.manifest().transferId(), attachment, key, 0);
     }

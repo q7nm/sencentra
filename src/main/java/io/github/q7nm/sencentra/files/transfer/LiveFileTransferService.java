@@ -701,10 +701,6 @@ public final class LiveFileTransferService implements AutoCloseable {
         return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
     }
 
-    public void export(String transferId, Path path) throws Exception {
-        export(transferId, path, FileWorkProgress.NONE);
-    }
-
     public void export(String transferId, Path path, FileWorkProgress work) throws Exception {
         if (closed)
             throw new IllegalStateException("File transfer closed");

@@ -54,10 +54,6 @@ final class ReadReceiptStorage {
         }
     }
 
-    int markConversationRead(String localId, String peerId) throws SQLException {
-        return markConversationRead(localId, peerId, true);
-    }
-
     int markConversationRead(String localId, String peerId, boolean receipt) throws SQLException {
         String sql = """
                 UPDATE messages SET unread = 0, read_receipt_pending = ?

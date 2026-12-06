@@ -98,10 +98,6 @@ public final class ImageCompression {
         }
     }
 
-    public static byte[] preview(byte[] input) throws IOException {
-        return preview(input, 768);
-    }
-
     public static byte[] preview(byte[] input, int maxEdge) throws IOException {
         if (maxEdge < 32 || maxEdge > MAX_EDGE)
             throw new IOException("Invalid preview size");

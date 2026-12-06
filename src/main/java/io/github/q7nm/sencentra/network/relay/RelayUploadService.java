@@ -58,11 +58,6 @@ public final class RelayUploadService {
     }
 
     public CompletableFuture<Result> reserve(String relayId, String recipientId, RelayStorage.Kind kind, long bytes,
-            long retentionMillis) {
-        return reserve(relayId, recipientId, kind, bytes, retentionMillis, UUID.randomUUID().toString());
-    }
-
-    public CompletableFuture<Result> reserve(String relayId, String recipientId, RelayStorage.Kind kind, long bytes,
             long retentionMillis, String reservationId) {
         return request(relayId, Operation.RESERVE, reservationId, recipientId, kind, bytes, retentionMillis, 0, null);
     }

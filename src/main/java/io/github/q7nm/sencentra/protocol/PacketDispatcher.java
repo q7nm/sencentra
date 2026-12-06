@@ -111,10 +111,6 @@ public class PacketDispatcher {
         this.peerChangeHandler = Objects.requireNonNull(handler);
     }
 
-    public void attach(PeerConnection connection) {
-        attach(connection, null);
-    }
-
     public void attach(PeerConnection connection, String expectedNodeId) {
         attach(connection, expectedNodeId, () -> true, peerId -> {
         });

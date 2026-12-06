@@ -85,23 +85,6 @@ public class DataRoutingService {
         this.statistics = Objects.requireNonNull(statistics);
     }
 
-    public void sendData(Packet packet) throws IOException {
-        if (packet == null || packet.type() != PacketType.DATA) {
-            throw new IllegalArgumentException("Invalid DATA packet");
-        }
-
-        sendRoutedPacket(packet);
-    }
-
-    public void processData(Packet packet, String authenticatedPeerId) throws IOException {
-
-        if (packet == null || packet.type() != PacketType.DATA) {
-            throw new IllegalArgumentException("Invalid DATA packet");
-        }
-
-        processRoutedPacket(packet, authenticatedPeerId);
-    }
-
     public void sendRoutedPacket(Packet packet) throws IOException {
         validateRoutablePacket(packet);
 

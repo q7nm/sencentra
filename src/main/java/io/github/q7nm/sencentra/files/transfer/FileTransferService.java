@@ -80,10 +80,6 @@ public final class FileTransferService implements AutoCloseable {
         }
     }
 
-    public synchronized FileManifest offer(String peerId, Path source) throws Exception {
-        return offer(peerId, source, "", null);
-    }
-
     public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId)
             throws Exception {
         return offer(peerId, source, caption, replyToMessageId, FileWorkProgress.NONE);
@@ -316,11 +312,6 @@ public final class FileTransferService implements AutoCloseable {
                 retentionMillis == -1 ? old.retentionMillis() : retentionMillis);
         setPolicy(next);
         return next;
-    }
-
-    public synchronized FileSpool.Usage usage() throws SQLException {
-        ensureOpen();
-        return spool.usage();
     }
 
     private synchronized void process() {

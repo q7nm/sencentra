@@ -370,10 +370,6 @@ public class MessageStorage {
         return readReceiptStorage.markRead(localId, peerId, messageIds, receipt);
     }
 
-    public int markConversationRead(String localId, String peerId) throws SQLException {
-        return readReceiptStorage.markConversationRead(localId, peerId);
-    }
-
     public int markConversationRead(String localId, String peerId, boolean receipt) throws SQLException {
         return readReceiptStorage.markConversationRead(localId, peerId, receipt);
     }

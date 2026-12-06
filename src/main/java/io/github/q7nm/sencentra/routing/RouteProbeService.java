@@ -60,18 +60,6 @@ public class RouteProbeService {
         this.relayPolicy = Objects.requireNonNull(relayPolicy);
     }
 
-    public CompletableFuture<Boolean> probeRoute(String destinationId) throws IOException {
-
-        if (destinationId == null || destinationId.isBlank()) {
-            throw new IllegalArgumentException("Destination ID must not be empty");
-        }
-
-        Route route = routingTable.findRoute(destinationId)
-                .orElseThrow(() -> new IllegalStateException("Route not found"));
-
-        return probeRoute(route);
-    }
-
     public CompletableFuture<Boolean> probeRoute(Route route) throws IOException {
         return probeRoute(route, RouteRequirements.TEXT);
     }
