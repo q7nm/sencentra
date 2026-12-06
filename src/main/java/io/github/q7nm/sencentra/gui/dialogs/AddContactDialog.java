@@ -49,7 +49,8 @@ final class AddContactDialog {
         pages.setHhomogeneous(true);
         pages.setVexpand(true);
         panel.body.setVexpand(true);
-        panel.window.setDefaultSize(440, 500);
+        panel.nativeDialog().setContentWidth(440);
+        panel.nativeDialog().setContentHeight(500);
         panel.body.setMarginTop(14);
         panel.body.setMarginBottom(12);
         panel.body.setMarginStart(16);
@@ -161,10 +162,8 @@ final class AddContactDialog {
                 }
                 return service.getEntry(node);
             }, entry -> {
-                panel.onDismiss = () -> {
-                };
+                panel.onDismiss = () -> saved.accept(Objects.requireNonNull(entry));
                 panel.close();
-                saved.accept(Objects.requireNonNull(entry));
             });
             if (preview.isKnown(node))
                 save.run();
@@ -192,7 +191,7 @@ final class AddContactDialog {
 
         Runnable back = () -> {
             GtkMotion.slide(pages, "form", false);
-            panel.window.setDefaultWidget(add);
+            panel.nativeDialog().setDefaultWidget(add);
             discover.grabFocus();
         };
         var nodes = new DiscoveredNodesPage(panel, runtime, worker, back, entry -> {
@@ -231,13 +230,12 @@ final class AddContactDialog {
         discover.onClicked(() -> {
             if (panel.closed || panel.busy)
                 return;
-            panel.window.setDefaultWidget(null);
+            panel.nativeDialog().setDefaultWidget(null);
             GtkMotion.slide(pages, "nodes", true);
             nodes.enter();
         });
-        panel.window.setDefaultWidget(add);
-        panel.window.present();
-        GtkMotion.fadeIn(panel.body, GtkMotion.SHORT);
+        panel.nativeDialog().setDefaultWidget(add);
+        panel.present();
         id.grabFocus();
     }
 

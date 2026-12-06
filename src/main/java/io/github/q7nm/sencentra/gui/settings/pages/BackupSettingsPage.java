@@ -119,19 +119,19 @@ public final class BackupSettingsPage {
     private void choose(String title, GtkFileChoice.Mode mode, String suggested, Consumer<Path> done) {
         if (panel.closed || panel.busy)
             return;
-        panel.busy = true;
+        panel.setBusy(true);
         panel.body.setSensitive(false);
         panel.navigation.setSensitive(false);
         try {
             GtkFileChoice.choose(panel.window, title, mode, suggested, path -> {
-                panel.busy = false;
+                panel.setBusy(false);
                 panel.body.setSensitive(true);
                 panel.navigation.setSensitive(true);
                 if (!panel.closed && path != null)
                     done.accept(path);
             });
         } catch (RuntimeException error) {
-            panel.busy = false;
+            panel.setBusy(false);
             panel.body.setSensitive(true);
             panel.navigation.setSensitive(true);
             panel.status.setText("Could not open file chooser.");

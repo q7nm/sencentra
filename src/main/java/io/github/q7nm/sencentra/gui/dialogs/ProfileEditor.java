@@ -5,7 +5,6 @@ import io.github.q7nm.sencentra.app.profile.ProfileDetails;
 import io.github.q7nm.sencentra.gui.widgets.AvatarImages;
 import io.github.q7nm.sencentra.gui.widgets.AvatarView;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -46,13 +45,14 @@ final class ProfileEditor {
 
     void show() {
         FormFields.install(panel.window);
-        panel.window.setDefaultSize(460, 620);
+        panel.nativeDialog().setContentWidth(460);
+        panel.nativeDialog().setContentHeight(620);
         panel.body.setMarginStart(0);
         panel.body.setMarginEnd(0);
         panel.body.setMarginTop(0);
         panel.body.setMarginBottom(0);
         panel.body.setVexpand(true);
-        panel.window.present();
+        panel.present();
         panel.read(this::read, self -> {
             current = Objects.requireNonNull(self);
             build();
@@ -214,8 +214,7 @@ final class ProfileEditor {
         save.onClicked(submit::run);
         name.onActivate(submit::run);
         status.onActivate(submit::run);
-        panel.window.setDefaultWidget(save);
-        GtkMotion.fadeIn(form, GtkMotion.SHORT);
+        panel.nativeDialog().setDefaultWidget(save);
         name.grabFocus();
     }
 
@@ -242,7 +241,7 @@ final class ProfileEditor {
         FileDialog dialog = new FileDialog();
         dialog.setTitle("Choose PNG, JPEG or SVG");
         dialog.setModal(true);
-        panel.busy = true;
+        panel.setBusy(true);
         panel.body.setSensitive(false);
         dialog.open(panel.window, null, result -> {
             Path selected = null;
@@ -255,7 +254,7 @@ final class ProfileEditor {
                 }
             } catch (Exception ignored) {
             }
-            panel.busy = false;
+            panel.setBusy(false);
             panel.body.setSensitive(true);
             if (selected == null || panel.closed)
                 return;

@@ -4,6 +4,9 @@ import io.github.q7nm.sencentra.gui.AttachmentSize;
 import io.github.q7nm.sencentra.gui.widgets.*;
 
 import java.io.IOException;
+import org.gnome.adw.Dialog;
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.ToolbarView;
 import org.gnome.gdk.ModifierType;
 import org.gnome.gdk.Texture;
 import org.gnome.gtk.*;
@@ -58,24 +61,11 @@ final class AttachmentDialog {
     }
 
     static void show(Window parent, Preview preview, String draft, Consumer<Selection> accepted, Runnable cancelled) {
-        Window dialog = new Window();
-        try {
-            showBuilt(dialog, parent, preview, draft, accepted, cancelled);
-        } catch (RuntimeException | LinkageError failure) {
-            dialog.destroy();
-            throw failure;
-        }
-    }
-
-    private static void showBuilt(Window dialog, Window parent, Preview preview, String draft,
-            Consumer<Selection> accepted, Runnable cancelled) {
+        Dialog dialog = new Dialog();
         boolean photo = preview.image() != null;
         dialog.setTitle(photo ? "Send an image" : "Send a file");
-        dialog.setTransientFor(parent);
-        dialog.setDestroyWithParent(true);
-        dialog.setResizable(false);
-        dialog.setDefaultSize(420, -1);
-        FormFields.install(dialog);
+        dialog.setContentWidth(420);
+        FormFields.install(parent);
         Box body = new Box(Orientation.VERTICAL, 12);
         body.addCssClass("sencentra-dialog");
         body.setMarginStart(20);
@@ -148,16 +138,16 @@ final class AttachmentDialog {
         body.append(ChatComposer.boundedInput(caption, 36, 146));
         Box buttons = new Box(Orientation.HORIZONTAL, 8);
         buttons.setHalign(Align.END);
-        boolean[] confirmed = { false }, finished = { false };
+        Selection[] selection = { null };
+        boolean[] finished = { false };
         Button cancel = button(buttons, "Cancel", dialog::close);
         cancel.addCssClass("flat");
         Runnable submit = () -> {
-            if (finished[0])
+            if (finished[0] || selection[0] != null)
                 return;
-            Selection result = new Selection(photo && !asFile.getActive(), text(caption));
-            confirmed[0] = true;
-            dialog.close();
-            accepted.accept(result);
+            selection[0] = new Selection(photo && !asFile.getActive(), text(caption));
+            if (!dialog.close())
+                selection[0] = null;
         };
         Button send = button(buttons, "Send", submit);
         send.addCssClass("suggested-action");
@@ -174,20 +164,27 @@ final class AttachmentDialog {
         });
         caption.addController(keys);
         body.append(buttons);
-        dialog.setChild(body);
+        var toolbar = new ToolbarView();
+        toolbar.addTopBar(new HeaderBar());
+        var scroll = new ScrolledWindow();
+        scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        scroll.setPropagateNaturalHeight(true);
+        scroll.setChild(body);
+        toolbar.setContent(scroll);
+        dialog.setChild(toolbar);
         dialog.setDefaultWidget(send);
-        GtkWidgets.closeOnEscape(dialog);
-        dialog.onCloseRequest(() -> {
-            if (!finished[0]) {
-                finished[0] = true;
-                if (!confirmed[0])
-                    cancelled.run();
-            }
-            return false;
+        dialog.onClosed(() -> {
+            if (finished[0])
+                return;
+            finished[0] = true;
+            var result = selection[0];
+            if (result != null)
+                accepted.accept(result);
+            else
+                cancelled.run();
         });
-        dialog.setModal(true);
-        dialog.present();
-        caption.grabFocus();
+        dialog.setFocus(caption);
+        dialog.present(parent);
     }
 
     private static Revealer modeReveal() {

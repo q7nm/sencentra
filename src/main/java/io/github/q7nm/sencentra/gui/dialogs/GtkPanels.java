@@ -18,7 +18,10 @@ import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
 import org.gnome.glib.GLib;
+import org.gnome.adw.Dialog;
+import org.gnome.adw.HeaderBar;
 import org.gnome.adw.NavigationSplitView;
+import org.gnome.adw.ToolbarView;
 import org.gnome.gtk.ApplicationWindow;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.EventControllerLegacy;
@@ -72,22 +75,23 @@ public final class GtkPanels {
     }
 
     private Panel open(String title, boolean settings, boolean compact) {
-        return open(title, settings, compact, false);
+        return open(title, settings, compact, false, false);
     }
 
-    private Panel open(String title, boolean settings, boolean compact, boolean chatNavigation) {
+    private Panel open(String title, boolean settings, boolean compact, boolean chatNavigation, boolean adaptive) {
         if (active != null) {
-            active.window.present();
+            active.present();
             return null;
         }
-        active = new Panel(title, settings, compact, chatNavigation);
+        active = new Panel(title, settings, compact, chatNavigation, adaptive);
         if (!compact)
-            active.window.present();
+            active.present();
         return active;
     }
 
     public final class Panel {
         public final Window window;
+        private final Dialog dialog;
         public Box body = new Box(Orientation.VERTICAL, 8);
         private NavigationSplitView settingsSplit;
         private ToastFeedback settingsToasts;
@@ -106,21 +110,27 @@ public final class GtkPanels {
         BooleanSupplier mouseNavigateBack = () -> false;
 
         Panel(String title, boolean settings, boolean compact) {
-            this(title, settings, compact, false);
+            this(title, settings, compact, false, false);
         }
 
-        Panel(String title, boolean settings, boolean compact, boolean chatNavigation) {
+        Panel(String title, boolean settings, boolean compact, boolean chatNavigation, boolean adaptive) {
             chatPages = chatNavigation ? new Stack() : null;
-            window = settings ? new org.gnome.adw.Window() : new Window();
+            dialog = adaptive ? new Dialog() : null;
+            window = adaptive ? parent : settings ? new org.gnome.adw.Window() : new Window();
             FormFields.install(window);
             body.addCssClass("sencentra-dialog");
-            window.setTitle(title);
-            window.setTransientFor(parent);
-            window.setDestroyWithParent(true);
-            window.setModal(true);
-            window.setDefaultSize(settings ? 920 : 480, compact ? -1 : settings ? 680 : 560);
-            if (compact)
-                window.setResizable(false);
+            if (dialog != null) {
+                dialog.setTitle(title);
+                dialog.setContentWidth(480);
+            } else {
+                window.setTitle(title);
+                window.setTransientFor(parent);
+                window.setDestroyWithParent(true);
+                window.setModal(true);
+                window.setDefaultSize(settings ? 920 : 480, compact ? -1 : settings ? 680 : 560);
+                if (compact)
+                    window.setResizable(false);
+            }
             body.setMarginTop(14);
             body.setMarginBottom(14);
             body.setMarginStart(14);
@@ -152,7 +162,13 @@ public final class GtkPanels {
                 body.setMarginEnd(20);
                 outer.append(body);
                 outer.append(status);
-                window.setChild(outer);
+                if (dialog != null) {
+                    var toolbar = new ToolbarView();
+                    toolbar.addTopBar(new HeaderBar());
+                    toolbar.setContent(outer);
+                    dialog.setChild(toolbar);
+                } else
+                    window.setChild(outer);
             } else {
                 var contentScroll = scroll(body);
                 if (settings) {
@@ -160,6 +176,7 @@ public final class GtkPanels {
                     settingsPages.setVexpand(true);
                     settingsPages.setHexpand(true);
                     settingsPages.setTransitionType(StackTransitionType.CROSSFADE);
+                    settingsPages.onNotify("transition-running", ignored -> scheduleSettingsCleanup());
                     settingsScroll = contentScroll;
                     settingsPages.addNamed(contentScroll, "page0");
                     settingsToasts = new ToastFeedback();
@@ -183,34 +200,66 @@ public final class GtkPanels {
                         window.setChild(outer);
                 }
             }
-            window.onCloseRequest(() -> {
-                if (busy)
-                    return true;
-                closed = true;
-                if (settingsToasts != null)
-                    settingsToasts.dismiss();
-                if (active == this) {
-                    active = null;
-                    notificationRollback = ignored -> {
-                    };
-                }
-                GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
-                    onDismiss.run();
+            if (dialog != null)
+                dialog.onClosed(this::finishClose);
+            else {
+                window.onCloseRequest(() -> {
+                    if (busy)
+                        return true;
+                    finishClose();
                     return false;
                 });
-                return false;
-            });
-            closeOnEscape(window);
-            mouseBack(window, () -> {
+                closeOnEscape(window);
+            }
+            mouseBack(dialog != null ? dialog : window, () -> {
                 if (closed || busy)
                     return false;
                 if (window instanceof org.gnome.adw.Window adw && adw.getVisibleDialog() != null)
+                    return false;
+                if (dialog != null && window instanceof org.gnome.adw.ApplicationWindow adw
+                        && adw.getVisibleDialog() != dialog)
                     return false;
                 if (settingsSplit != null && settingsSplit.getCollapsed() && settingsSplit.getShowContent()) {
                     settingsSplit.setShowContent(false);
                     return true;
                 }
                 return mouseNavigateBack.getAsBoolean();
+            });
+        }
+
+        Dialog nativeDialog() {
+            return Objects.requireNonNull(dialog);
+        }
+
+        void present() {
+            if (closed)
+                return;
+            if (dialog == null)
+                window.present();
+            else if (!dialog.getMapped())
+                dialog.present(parent);
+        }
+
+        public void setBusy(boolean value) {
+            busy = value;
+            if (dialog != null)
+                dialog.setCanClose(!value);
+        }
+
+        private void finishClose() {
+            if (closed)
+                return;
+            closed = true;
+            if (settingsToasts != null)
+                settingsToasts.dismiss();
+            if (active == this) {
+                active = null;
+                notificationRollback = ignored -> {
+                };
+            }
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+                onDismiss.run();
+                return false;
             });
         }
 
@@ -233,7 +282,6 @@ public final class GtkPanels {
                 settingsTitle = title;
                 return;
             }
-            ScrolledWindow previous = settingsScroll;
             body.setSensitive(false);
             Box nextBody = new Box(Orientation.VERTICAL, 8);
             nextBody.addCssClass("sencentra-dialog");
@@ -245,9 +293,21 @@ public final class GtkPanels {
             String name = "page" + (++settingsGeneration);
             settingsPages.addNamed(next, name);
             settingsPages.setVisibleChildName(name);
-            GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, settingsPages.getTransitionDuration() + 80, () -> {
-                if (!closed && previous.getParent() == settingsPages && previous != settingsScroll)
-                    settingsPages.remove(previous);
+            scheduleSettingsCleanup();
+        }
+
+        private void scheduleSettingsCleanup() {
+            if (closed || settingsPages == null || settingsPages.getTransitionRunning())
+                return;
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+                if (!closed && !settingsPages.getTransitionRunning()) {
+                    for (Widget child = settingsPages.getFirstChild(); child != null;) {
+                        Widget next = child.getNextSibling();
+                        if (child != settingsScroll)
+                            settingsPages.remove(child);
+                        child = next;
+                    }
+                }
                 return false;
             });
         }
@@ -350,7 +410,7 @@ public final class GtkPanels {
                 return;
             }
             Widget focus = settingsPages == null ? null : window.getFocus();
-            busy = true;
+            setBusy(true);
             long generation = ++operationGeneration;
             if (settingsPages == null) {
                 body.setSensitive(false);
@@ -394,7 +454,7 @@ public final class GtkPanels {
                 if (closed)
                     return false;
                 boolean wasLocked = !body.getSensitive();
-                busy = false;
+                setBusy(false);
                 if (wasLocked)
                     body.setSensitive(true);
                 if (!navigation.getSensitive())
@@ -411,7 +471,7 @@ public final class GtkPanels {
                 if (closed)
                     return false;
                 boolean wasLocked = !body.getSensitive();
-                busy = false;
+                setBusy(false);
                 if (wasLocked)
                     body.setSensitive(true);
                 if (!navigation.getSensitive())
@@ -493,12 +553,15 @@ public final class GtkPanels {
         }
 
         public void close() {
-            window.close();
+            if (dialog != null)
+                dialog.close();
+            else
+                window.close();
         }
     }
 
     public void addContact(Consumer<DirectoryEntry> saved, Runnable dismissed) {
-        Panel panel = open("Add contact", false, true);
+        Panel panel = open("Add contact", false, true, false, true);
         if (panel == null)
             return;
         panel.onDismiss = dismissed;
@@ -512,13 +575,13 @@ public final class GtkPanels {
     }
 
     public void profile() {
-        Panel panel = open("Your profile", false, true);
+        Panel panel = open("Your profile", false, true, false, true);
         if (panel != null)
             new ProfileEditor(panel, runtime, changed).show();
     }
 
     public void contact(String peer) {
-        Panel panel = open("Chat settings", false, false, true);
+        Panel panel = open("Chat settings", false, false, true, false);
         if (panel != null)
             new ChatSettingsDialog(panel, runtime, reads, peer, changed).show();
     }
@@ -543,7 +606,7 @@ public final class GtkPanels {
         if (!previewable(message.attachment()))
             return;
         if (active != null) {
-            active.window.present();
+            active.present();
             return;
         }
         Panel panel = new Panel("Image preview", false, false);
