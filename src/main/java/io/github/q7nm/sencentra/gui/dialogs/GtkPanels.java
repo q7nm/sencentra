@@ -81,7 +81,7 @@ public final class GtkPanels {
             return null;
         }
         active = new Panel(title, settings, compact, chatNavigation, adaptive);
-        if (!compact)
+        if (!compact && !chatNavigation)
             active.present();
         return active;
     }
@@ -193,7 +193,10 @@ public final class GtkPanels {
                         chatPages.setVhomogeneous(false);
                         chatPages.addNamed(outer, "settings");
                         chatPages.setVisibleChildName("settings");
-                        window.setChild(chatPages);
+                        var toolbar = new ToolbarView();
+                        toolbar.addTopBar(new HeaderBar());
+                        toolbar.setContent(chatPages);
+                        nativeDialog().setChild(toolbar);
                     } else
                         window.setChild(outer);
                 }
@@ -575,7 +578,7 @@ public final class GtkPanels {
     }
 
     public void contact(String peer) {
-        Panel panel = open("Chat settings", false, false, true, false);
+        Panel panel = open("Chat settings", false, false, true, true);
         if (panel != null)
             new ChatSettingsDialog(panel, runtime, reads, peer, changed).show();
     }

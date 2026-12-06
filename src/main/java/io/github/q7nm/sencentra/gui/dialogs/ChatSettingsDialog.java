@@ -42,10 +42,12 @@ final class ChatSettingsDialog {
     }
 
     void show() {
-        panel.window.setDefaultSize(480, 640);
+        panel.nativeDialog().setContentWidth(480);
+        panel.nativeDialog().setContentHeight(640);
         panel.body.setMarginStart(16);
         panel.body.setMarginEnd(16);
         panel.body.setSpacing(12);
+        panel.present();
         panel.read(() -> new View(runtime.getContactService().getEntry(peer), runtime.getBlockedPeers().contains(peer),
                 runtime.getNotificationService().mutedPeers().contains(peer),
                 runtime.getChatService().conversationState(peer)), this::build);
