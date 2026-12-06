@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.sql.SQLException;
 
 public enum AppearanceTheme {
+
     SYSTEM, LIGHT, DARK;
 
     private static final String KEY = "appearance_theme";
@@ -19,8 +20,6 @@ public enum AppearanceTheme {
         }).orElse(SYSTEM);
     }
 
-    // Appearance is not secret. Read an existing profile without initializing
-    // or migrating its database, and never prevent unlock over a theme setting.
     public static AppearanceTheme forStartup() {
         if (!Files.isRegularFile(AppPaths.getDatabasePath()))
             return SYSTEM;
@@ -34,4 +33,5 @@ public enum AppearanceTheme {
     public void save(SettingsStorage settings) throws SQLException {
         settings.saveSetting(KEY, name());
     }
+
 }

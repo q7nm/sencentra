@@ -39,16 +39,15 @@ import org.gnome.glib.GLib;
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.params.Argon2Parameters;
 
-/** Runs without reading or creating a user's Sencentra profile. */
 public final class PackageCheck {
+
     private PackageCheck() {
     }
 
     private static void checkNetty() throws Exception {
         var group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
         try {
-            var server = new ServerBootstrap().group(group)
-                    .channel(NioServerSocketChannel.class)
+            var server = new ServerBootstrap().group(group).channel(NioServerSocketChannel.class)
                     .childHandler(new ChannelInboundHandlerAdapter())
                     .bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).sync().channel();
             try {
@@ -90,8 +89,8 @@ public final class PackageCheck {
                 throw new IllegalStateException("SQLite smoke check");
         }
         var argon = new Argon2BytesGenerator();
-        argon.init(new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id)
-                .withSalt(new byte[16]).withMemoryAsKB(32).withIterations(2).build());
+        argon.init(new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id).withSalt(new byte[16]).withMemoryAsKB(32)
+                .withIterations(2).build());
         byte[] key = new byte[32];
         argon.generateBytes(new byte[] { 1, 2, 3 }, key);
         if (Arrays.equals(key, new byte[32]))
@@ -154,4 +153,5 @@ public final class PackageCheck {
         if (marker != null)
             Files.writeString(Path.of(marker), "OK");
     }
+
 }

@@ -15,13 +15,8 @@ import java.util.Map;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
-/**
- * Executable distribution entry point. Original dependency JARs are extracted
- * into a private, per-launch directory, not merged or stripped of signatures.
- * The application runs in a normal JVM/classpath (including macOS first
- * thread).
- */
 public final class DistributionLauncher {
+
     private static final String LIBS = "META-INF/sencentra-libs/";
 
     private DistributionLauncher() {
@@ -106,16 +101,14 @@ public final class DistributionLauncher {
                 }
                 Path template = gtk.resolve("loaders.cache.in");
                 if (Files.isRegularFile(template)) {
-                    // GdkPixbuf cache paths are absolute and escaped; expand only after
-                    // installation.
                     String prefix = gtk.toString().replace('\\', '/').replace("\"", "\\\"");
                     Path cache = temp.resolve("loaders.cache");
-                    Files.writeString(cache, Files.readString(template, StandardCharsets.UTF_8)
-                            .replace("@SENCENTRA_GTK@", prefix), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+                    Files.writeString(cache,
+                            Files.readString(template, StandardCharsets.UTF_8).replace("@SENCENTRA_GTK@", prefix),
+                            StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
                     cache.toFile().deleteOnExit();
                     env.put("GDK_PIXBUF_MODULE_FILE", cache.toString());
                 }
-                // CI tests must use the installed bundle rather than Homebrew/MSYS paths.
                 env.remove("GI_TYPELIB_PATH");
             }
             command.add("-cp");
@@ -158,4 +151,5 @@ public final class DistributionLauncher {
         String previous = env.get(key);
         env.put(key, directory + (previous == null || previous.isBlank() ? "" : File.pathSeparator + previous));
     }
+
 }

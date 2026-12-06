@@ -2,8 +2,8 @@ package io.github.q7nm.sencentra.gui.chat;
 
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 
-/** Limits layout work without modifying stored message text. */
 final class MessageText {
+
     private static final int PREVIEW_CODE_POINTS = 2000;
     private static final int PREVIEW_LINES = 20;
 
@@ -48,4 +48,5 @@ final class MessageText {
     private static boolean lineBreak(int cp) {
         return cp == '\r' || cp == '\n' || cp == 0x85 || cp == 0x2028 || cp == 0x2029;
     }
+
 }

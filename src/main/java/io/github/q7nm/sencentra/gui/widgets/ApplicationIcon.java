@@ -7,8 +7,8 @@ import org.gnome.gtk.Window;
 import java.io.IOException;
 import java.nio.file.Files;
 
-/** Shared app icon lookup for windows and the About dialog. */
 public final class ApplicationIcon {
+
     private ApplicationIcon() {
     }
 
@@ -18,9 +18,7 @@ public final class ApplicationIcon {
         if (theme.hasIcon(id))
             return id;
         String filename = id + ".svg";
-        // Maven runs and portable packages may not have installed the desktop icon.
-        try (var stream = ApplicationIcon.class.getResourceAsStream(
-                "/icons/hicolor/scalable/apps/" + filename)) {
+        try (var stream = ApplicationIcon.class.getResourceAsStream("/icons/hicolor/scalable/apps/" + filename)) {
             if (stream != null) {
                 var directory = Files.createTempDirectory("sencentra-icon-");
                 directory.toFile().deleteOnExit();
@@ -35,4 +33,5 @@ public final class ApplicationIcon {
         }
         return "application-x-executable";
     }
+
 }
