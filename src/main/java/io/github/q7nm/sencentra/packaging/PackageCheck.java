@@ -26,8 +26,6 @@ import org.gnome.gtk.Button;
 import org.gnome.gtk.FileDialog;
 import org.gnome.gtk.Gtk;
 
-import io.github.q7nm.sencentra.gui.GtkApplication;
-import io.github.q7nm.sencentra.gui.MacWindowActivation;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -39,6 +37,9 @@ import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
+
+import io.github.q7nm.sencentra.gui.GtkApplication;
+import io.github.q7nm.sencentra.gui.MacWindowActivation;
 
 public final class PackageCheck {
 

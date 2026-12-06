@@ -16,14 +16,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-import io.github.q7nm.sencentra.concurrent.ShutdownWait;
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
-import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.network.transport.TransportDialer;
-import io.github.q7nm.sencentra.network.transport.TransportListener;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.github.q7nm.sencentra.protocol.Packet;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
@@ -41,6 +33,15 @@ import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.GlobalEventExecutor;
+
+import io.github.q7nm.sencentra.concurrent.ShutdownWait;
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
+import io.github.q7nm.sencentra.network.transport.PeerConnection;
+import io.github.q7nm.sencentra.network.transport.TransportDialer;
+import io.github.q7nm.sencentra.network.transport.TransportListener;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.Packet;
 
 public final class NettyTransport implements TransportListener, TransportDialer {
 

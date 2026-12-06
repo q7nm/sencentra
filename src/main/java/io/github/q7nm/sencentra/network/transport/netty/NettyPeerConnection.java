@@ -12,11 +12,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.network.metrics.TokenBucket;
-import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
-import io.github.q7nm.sencentra.protocol.Packet;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.FixedRecvByteBufAllocator;
@@ -28,6 +23,12 @@ import io.netty.handler.timeout.WriteTimeoutHandler;
 import io.netty.util.concurrent.DefaultEventExecutor;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import io.netty.util.concurrent.Future;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.network.metrics.TokenBucket;
+import io.github.q7nm.sencentra.network.transport.PeerConnection;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.Packet;
 
 public final class NettyPeerConnection implements PeerConnection {
 

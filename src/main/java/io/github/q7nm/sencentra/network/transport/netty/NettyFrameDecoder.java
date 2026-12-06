@@ -7,12 +7,13 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntPredicate;
 
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.util.concurrent.ScheduledFuture;
+
+import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.protocol.FrameCodec;
 
 final class NettyFrameDecoder extends LengthFieldBasedFrameDecoder {
 
