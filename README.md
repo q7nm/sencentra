@@ -4,14 +4,16 @@ Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive
 
 The application has a new display name and Maven artifact ID (`sencentra`). The Java package namespace is `io.github.q7nm.sencentra`; native distributions use the Sencentra name. The desktop application ID is `io.github.q7nm.sencentra` and the Linux desktop entry expects `sencentra` on PATH; profile paths now use lowercase `sencentra` on Linux, Windows and macOS. The database is `sencentra.db`; application settings are stored there. Sencentra does not use a separate application config directory. The desktop launcher inherits standard input/output and does not create persistent log files or log directories. Windows GUI launched without a console may not expose diagnostic output. Existing logs in older locations are not moved or deleted. There is no lookup or automatic migration of old SPARK profile paths. Existing files are left untouched; keep a separate backup before updating. Sencentra uses its own format generation: SQLite schema 1 with application ID SNDB (0x534E4442), identity, encrypted session messages, local history and file chunks version 1, and SENCENTRA cryptographic domains. Original SPARK profiles and pre-reset Sencentra databases and identity files are unsupported. Use a fresh profile and update all peers and relays together; do not manually change database version numbers or ciphertext headers. Earlier development archives containing obsolete identity/database formats cannot be restored. Renaming old files is not a migration; retain the old files and matching build separately if access to historical data is needed.
 
-The current development version is controlled through an interactive console; an experimental GTK 4 window is also available. Console colors are enabled automatically in terminals that advertise color support. Set `NO_COLOR=1` to disable them or `FORCE_COLOR=1` to force them.
+Sencentra provides an interactive console and an experimental GTK 4/Libadwaita desktop interface over the same application core. It is a development prototype, not a production-ready or independently security-audited messenger. Console colors are enabled automatically in terminals that advertise color support. Set `NO_COLOR=1` to disable them or `FORCE_COLOR=1` to force them.
+
+[Architecture](docs/architecture.md) · [Verification status and remaining release checks](docs/validation.md) · [Distribution build instructions](packaging/README.md)
 
 ## Requirements
 
 - Java 25
 - Maven 3.9 or newer
 
-## Build and test downloads
+## Build and run distributions
 
 ```bash
 mvn clean package
@@ -38,7 +40,7 @@ Maven loads `.mvn/jvm.config` automatically to grant native access to classpath 
 
 Install the native GTK 4 and Libadwaita libraries for your platform:
 
-- Fedora: `sudo dnf install gtk4 libadwaita`.
+- Fedora: `sudo dnf install gtk4 libadwaita libnotify`.
 - macOS: `brew install gtk4 libadwaita`.
 - Windows: MSYS2 MINGW64 terminal, `pacman -S mingw-w64-x86_64-gtk4 mingw-w64-x86_64-libadwaita`; add the matching MSYS2 bin directory to PATH for dependent DLLs. Use an x64 JDK with x64 libraries.
 
@@ -50,7 +52,7 @@ mvn compile exec:exec@gtk
 
 The GUI is launched in a separate JVM. Maven automatically applies the macOS and Windows profiles; Linux uses the default native-access flag. On macOS, the JVM starts GTK on the first thread and searches Homebrew library directories. On Windows, the default library path is C:/msys64/mingw64/bin. Override either with `-Dsencentra.gtk.libraryPath=...` if needed. Override the GTK application's network options with `-Dsencentra.gtk.args="--port 5001 --bind 127.0.0.1"`.
 
-Create a profile or unlock an existing vault in the GTK window. Authentication and startup run on a background worker; the window cannot close during an active startup attempt. Close the main window to stop the node and release its profile lock. The default CLI entry point remains `mvn exec:java`. Enter unlocks an existing profile; on first launch it moves from the first password field to confirmation and submits from confirmation. The main window shows paged chats, archived chats, saved contacts and paged local message history. Contact search is local. Text messages can be sent with Enter (Shift+Enter inserts a newline), replied to, edited, retried when expired or deleted with explicit confirmation. Mark page read marks only the loaded unread message IDs via the core privacy policy. Typing indicators use the existing ephemeral protocol; active input prepares a route/session when needed, with at most one outstanding typing preparation and a five-second retry interval per current peer. Incoming typing appears below the chat title. The core privacy policy remains authoritative. Up to 64 inactive drafts are retained in memory until shutdown; failed sends keep their text. Add contact opens a paginated list of locally discovered nodes; click a node to save it, or enter its Node ID and optionally a nickname, IP/hostname and peer TCP port in the manual form. The contact is saved even if route preparation fails. Forwarding and native notifications are not yet connected. Native GUI support on Windows and macOS has not yet been verified.
+Create a profile or unlock an existing vault in the GTK window. Authentication and startup run on a background worker; the window cannot close during an active startup attempt. Close the main window to stop the node and release its profile lock. The default CLI entry point remains `mvn exec:java`. Enter unlocks an existing profile; on first launch it moves from the first password field to confirmation and submits from confirmation. The main window shows paged chats, archived chats, saved contacts and paged local message history. Contact search is local. Text messages can be sent with Enter (Shift+Enter inserts a newline), replied to, edited, retried when expired or deleted with explicit confirmation. The GUI marks incoming messages read when they meet the active-viewport observation rule described below, subject to the core privacy policy. Typing indicators use the existing ephemeral protocol; active input prepares a route/session when needed, with at most one outstanding typing preparation and a five-second retry interval per current peer. Incoming typing appears below the chat title. The core privacy policy remains authoritative. Up to 64 inactive drafts are retained in memory until shutdown; failed sends keep their text. Add contact opens a paginated list of locally discovered nodes; click a node to save it, or enter its Node ID and optionally a nickname, IP/hostname and peer TCP port in the manual form. The contact is saved even if route preparation fails. Forwarding, history search and desktop notification adapters are implemented; their native desktop behavior still requires verification on the target systems.
 
 By default, Sencentra listens on TCP port 57725. The same number is used for UDP IPv4/IPv6 multicast LAN discovery. This is a private/dynamic port, not an exclusive IANA assignment. Use --port to override it.
 
@@ -118,7 +120,7 @@ New outgoing messages are saved to SQLite before any network attempt. The locall
 - `SENT`: written to the network, awaiting a signed delivery acknowledgement.
 - `DELIVERED`: authenticated acknowledgement received from the intended recipient.
 
-The outbox supports up to eight active recipients concurrently, with ordered processing within each recipient. Failed attempts are deferred by 15 seconds; missing acknowledgements trigger a retry after 30 seconds. An interrupted attempt may remain reserved for up to 60 seconds. Actual delivery time depends on route discovery and other queued messages. Retries reuse the same message ID, refresh the secure session when a prior ciphertext exists, and use fresh encryption nonces. The receiver checks the signed message identity and acknowledges already stored messages without displaying them again. If direct/routed delivery fails, Sencentra can place a signed HPKE-encrypted offline message at an eligible relay under its quota and retention policy. The recipient retrieves it and issues an authenticated receipt. Stored at a relay does not mean delivered to the recipient. Restored unfinished messages remain expired until an explicit retry.
+The outbox supports up to eight active recipients concurrently, with ordered processing within each recipient. Failed attempts are deferred by 15 seconds; missing acknowledgements trigger a retry after 30 seconds. An interrupted attempt may remain reserved for up to 60 seconds. Actual delivery time depends on route discovery and other queued messages. After a recipient restart, the sender can still hold an obsolete session; the recipient rejects such ciphertext and the existing retry path establishes a fresh session. A targeted loopback test observed roughly 30–32 seconds to delivery with acknowledgement after such restarts; this delay remains unresolved. Retries reuse the same message ID, refresh the secure session when a prior ciphertext exists, and use fresh encryption nonces. The receiver checks the signed message identity and acknowledges already stored messages without displaying them again. If direct/routed delivery fails, Sencentra can place a signed HPKE-encrypted offline message at an eligible relay under its quota and retention policy. The recipient retrieves it and issues an authenticated receipt. Stored at a relay does not mean delivered to the recipient. Restored unfinished messages remain expired until an explicit retry.
 
 ## Automatic reconnect
 
@@ -154,11 +156,11 @@ Use `chats [limit] [offset]` to list conversations and `history <nodeId> [limit]
 
 Unread status is persisted locally and is independent of delivery acknowledgement. Read receipts are transmitted by default, but can be disabled with privacy settings; local unread tracking remains independent. Duplicate delivery attempts do not create unread entries. Message bodies and previews are decrypted only from the encrypted local history when requested.
 
-The future GTK interface can use `ChatService.getConversations(limit, offset)`, `getConversationHistory(peerId, limit, offset)`, `markRead(peerId, messageIds)` and `markConversationRead(peerId)`. Conversation changes are reported through the application event API described below.
+The shared application API exposes `ChatService.getConversations(limit, offset)`, `getConversationHistory(peerId, limit, offset)`, `markRead(peerId, messageIds)` and `markConversationRead(peerId)`. Conversation changes are reported through the application event API described below.
 
 ## Application events
 
-The console and future GTK frontend subscribe to a single typed event stream using `NodeRuntime.subscribe(Consumer<AppEvent>)`. The returned Runnable unsubscribes that listener. Subscribe before loading the initial snapshot and reload the relevant state after a change event. The console subscribes before the runtime starts.
+The console and GTK frontend subscribe to a single typed event stream using `NodeRuntime.subscribe(Consumer<AppEvent>)`. The returned Runnable unsubscribes that listener. Subscribe before loading the initial snapshot and reload the relevant state after a change event. The console subscribes before the runtime starts.
 
 | Event | Meaning |
 | --- | --- |
@@ -181,14 +183,18 @@ Listeners run sequentially on a separate daemon event-dispatch thread, not on so
 - `config` — platform-specific application paths
 - `identity` — node identity and protected key storage
 - `messaging` — message encryption, signatures and delivery
-- `network` — TCP connections
+- `network` — Netty TCP transport, LAN discovery, metrics and relay operations
 - `peer` — known peers and peer exchange
 - `protocol` — packets, payloads, framing and packet dispatch
 - `routing` — route discovery, route probing and packet forwarding
 - `security` — authentication, key agreement, secure sessions and the local password vault
 - `storage` — SQLite database and repositories
+- `files` — encrypted attachments, local spool, live/offline transfer and transit policy
+- `gui` — GTK desktop interface and background workers
+- `backup` — encrypted profile snapshots and restoration
+- `packaging` — executable JAR launcher and package checks
 
-`ChatService` is the interface intended for both the console and the future GTK user interface. It prepares the route and secure session before sending a message. The console does not implement that workflow itself.
+`ChatService` is the shared interface for the console and GTK user interface. It prepares the route and secure session before sending a message. The console does not implement that workflow itself.
 
 ## Console commands
 
@@ -301,7 +307,7 @@ Yggdrasil can be used as an ordinary IPv6 transport if installed and connected o
 
 `storage-peer <nodeId>` queries a directly connected authenticated peer for current available ciphertext bytes, file bytes, reservation slots and maximum retention, taking the requesting identity's quota into account. The response is signed using Ed25519 and bound to the requester and request ID. It is an informational snapshot, not an actual reservation; capacity must be rechecked atomically at admission. Queries share the existing control-packet rate limit and time out after five seconds. New protocol packet types require updated peers.
 
-This is the first stage of store-and-forward delivery: local reservation/chunk/commit APIs and network capacity discovery. Direct connected peers can now reserve, append, commit or cancel an opaque upload through the signed relay upload API. Direct connected recipients can also list committed objects and fetch ciphertext chunks. The offline encryption primitive is now available, but signed public-key distribution is available; automatic outgoing-message placement is described below. The next stage must implement opaque encrypted envelopes, signed delivery acknowledgements, safe removal after delivery and sender-side retries. The sender must retain its own copy until the intended recipient acknowledges receipt. A relay acceptance is not a delivery acknowledgement. Do not treat storage capacity as proof that a peer is honest or will remain online.
+Store-and-forward delivery uses local reservation/chunk/commit APIs and signed network operations. Directly connected peers can reserve, append, commit or cancel an opaque upload; directly connected recipients can list committed objects and fetch ciphertext chunks. Signed offline key distribution, automatic placement, authenticated receipts and sender-side retries are described below. The sender must retain its own copy until the intended recipient acknowledges receipt. A relay acceptance is not a delivery acknowledgement. Do not treat storage capacity as proof that a peer is honest or will remain online.
 
 ### Relay upload API
 
@@ -349,7 +355,7 @@ Run the core suite with `python3 scripts/check_pre_gui.py --only core` on Linux 
 
 ### Reply to a message
 
-Use `history <nodeId>` to obtain message IDs and `reply <nodeId> <messageId> <text>` to reply to a locally available message in the same conversation. The application API accepts `ChatService.sendMessage(destinationId, text, replyToMessageId)`; the existing two-argument overload still sends ordinary text. Both incoming events and conversation history expose the nullable reply reference. The reference is encoded within the authenticated encrypted message content, not in clear packet metadata or a new database column. All message content uses a mandatory binary header; replies additionally carry a 16-byte UUID before UTF-8 text. Old clients cannot interpret reply content correctly; update all endpoints. Received replies may reference messages not yet locally available; a future GUI should resolve references only within the current conversation and show an unavailable placeholder otherwise. The existing pre-GTK script now also checks live and offline reply delivery.
+Use `history <nodeId>` to obtain message IDs and `reply <nodeId> <messageId> <text>` to reply to a locally available message in the same conversation. The application API accepts `ChatService.sendMessage(destinationId, text, replyToMessageId)`; the existing two-argument overload still sends ordinary text. Both incoming events and conversation history expose the nullable reply reference. The reference is encoded within the authenticated encrypted message content, not in clear packet metadata or a new database column. All message content uses a mandatory binary header; replies additionally carry a 16-byte UUID before UTF-8 text. Old clients cannot interpret reply content correctly; update all endpoints. Received replies may reference messages not yet locally available; the GUI must resolve references only within the current conversation and show an unavailable placeholder otherwise. The existing pre-GTK script now also checks live and offline reply delivery.
 
 ### Read receipts
 
@@ -438,7 +444,7 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 
 ## Search local history
 
-`history-search <nodeId|*> <query>` searches one conversation or all local conversations, case-insensitively, including current edited text, file captions and filenames. `history-search-next` continues the bounded scan even when a page has no matches. Search never marks messages read, excludes deleted and internal records, and decrypts only in memory without a plaintext index. Results can change as the live history changes. File contents are not searched.
+`history-search <nodeId|*> <query>` searches one conversation or all local conversations, case-insensitively, including current edited text, file captions and filenames. `history-search-next` continues the bounded scan even when a page has no matches. Search never marks messages read, excludes deleted and internal records, and decrypts only in memory without a plaintext index. Each call scans at most 128 eligible history rows and returns at most 50 matches. Both global and single-conversation search try a bounded chronological SQL candidate query before falling back to the full query when the candidate batch is insufficient. This limits returned candidates, not all database work; sparse or exhausted searches can still be expensive. Results can change as the live history changes. File contents are not searched.
 
 
 ## Export a conversation
@@ -448,12 +454,12 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 
 ## Notification preferences
 
-`notifications` shows settings. `notifications all|messages|files|previews|sound on|off` sets an individual preference (for example `notifications previews on`). `mute <nodeId>` and `unmute <nodeId>` control alerts for an individual chat. Preferences survive restart. Message and incoming file alerts are enabled by default; sensitive previews and sound are disabled. The portable core emits separate notification requests without changing unread or delivery state. Native Linux, Windows and macOS notifications and active-window tracking will be connected and verified in the GTK stage; the current console does not display system notifications.
+`notifications` shows settings. `notifications all|messages|files|previews|sound on|off` sets an individual preference (for example `notifications previews on`). `mute <nodeId>` and `unmute <nodeId>` control alerts for an individual chat. Preferences survive restart. Message and incoming file alerts are enabled by default; sensitive previews and sound are disabled. The portable core emits separate notification requests without changing unread or delivery state. The GTK frontend includes Linux, Windows and macOS notification adapters and active-window tracking (see Desktop notifications and GTK structure). Actual platform behavior still requires native testing; the console does not display system notifications.
 
 
 ## Expanded profile (live exchange)
 
-`profile-description <text|->` sets or clears the local description. `profile-visibility local|contacts|public` controls expanded fields (description, status, avatar); default `contacts` means contacts saved by the owner, not the requester. The existing public name stays public. `profile-fetch <nodeId>` requests the profile from its owner over an authenticated encrypted route, and validates a signature bound to the request. Expanded data is never gossiped or stored by relays. The remote cache is memory-only (64 entries, five minutes), and a denied fresh request clears the old entry; already acquired copies cannot be revoked. Requests are rate-limited. Update all nodes and relays for the new packet types. More profile editing commands follow in the next substep.
+`profile-description <text|->` sets or clears the local description. `profile-visibility local|contacts|public` controls expanded fields (description, status, avatar); default `contacts` means contacts saved by the owner, not the requester. The existing public name stays public. `profile-fetch <nodeId>` requests the profile from its owner over an authenticated encrypted route, and validates a signature bound to the request. Expanded data is never gossiped or stored by relays. The remote cache holds up to 256 detailed profiles in memory and persists up to 256 encrypted profile records in the local database under a separate vault-derived key. Cached data can survive restart and may be stale until refreshed. A denied fresh response clears the cached profile; blocking also withdraws cached access locally. Previously acquired copies on another device cannot be revoked. Requests are rate-limited; descriptions are limited to 500 code points, statuses to 80, and avatars to 512 pixels per edge and 384 KiB. Received avatars must be validated raster images; SVG is accepted only through the local import pipeline. Update all nodes and relays together.
 
 
 ## Profile editing and contact picker
@@ -490,7 +496,7 @@ Add `--replace` only if deliberately replacing an existing profile. The previous
 
 Use `python3 scripts/check_pre_gui.py --only core-hardening` for hostile frame, bounded-queue and cryptographic negative checks, or `python3 scripts/check_pre_gui.py --all` for the entire regression suite (Java 25 and Maven required). CI workflows are disabled on the development branch; use focused local checks. Run the entire regression suite only as a deliberate separate step. Frame parsing rejects duplicate JSON fields, trailing tokens and null frames. Chat mutations and direct connection tasks use bounded workers, and event consumers must reconcile with persisted state after refresh. Shutdown cancels pending work and closes network connections before waiting for workers. In-flight distributed operations may still finish; blocking callbacks and OS/DNS/SQLite operations are not universally interruptible.
 
-This is a development build, not an independently audited security product. Static offline HPKE recipient keys do not provide forward secrecy for stored ciphertexts; route/participant metadata can remain visible, NAT traversal is not implemented, and platform-specific/native UI testing remains necessary. Logical deletion is not guaranteed secure physical erasure.
+This is a development build, not an independently audited security product. Static offline HPKE recipient keys do not provide forward secrecy against recipient-key compromise; transport and routing metadata are not fully encrypted, NAT traversal is not implemented, and logical deletion is not guaranteed secure physical erasure. See [verification status and remaining release checks](docs/validation.md) for tested scope, known recovery behavior and unresolved risks.
 
 
 ### Two local GTK nodes (Linux)
@@ -530,7 +536,7 @@ GTK uses non-overlay scrollbars for chat, contacts and composer. Unauthenticated
 
 ### GTK profiles, contacts, forwarding and history search
 
-**My profile** opens display name, status, description, details visibility and avatar import/removal. **Contact / chat** shows the selected node, cached shared profile and explicit refresh; edit nickname/address, resolve, remove contact, block/unblock, pin/archive and confirm local history clearing. **Forward** selects a saved contact and creates a newly encrypted copy using the existing core API. **Search history** searches all conversations; **Search chat** limits search to the selected conversation, with bounded older-page scanning and jump to the page containing a result. **Preview** opens a verified available static JPEG/PNG (up to 32 MiB, existing dimension limits, 768px output) from memory without a plaintext temporary file or exported marker. Preview is on demand, not inline thumbnails. Modal panels use existing worker/core queues; no schema or wire changes. Performance work from stage 23.5 is deferred.
+**My profile** opens display name, status, description, details visibility and avatar import/removal. **Contact / chat** shows the selected node, cached shared profile and explicit refresh; edit nickname/address, resolve, remove contact, block/unblock, pin/archive and confirm local history clearing. **Forward** selects a saved contact and creates a newly encrypted copy using the existing core API. **Search history** searches all conversations; **Search chat** limits search to the selected conversation, with bounded older-page scanning and jump to the page containing a result. **Preview** opens a verified available static JPEG/PNG (up to 32 MiB, existing dimension limits, 768px output) from memory without a plaintext temporary file or exported marker. Preview is on demand, not inline thumbnails. Modal panels use existing worker/core queues; no schema or wire changes. History windows and search queries have received targeted performance improvements; actual GTK scrolling, rendering and end-to-end search/jump performance still need native measurements.
 
 
 GTK automatically prepares the active conversation and requests available shared profile details in the background (bounded attempts, at most once per minute per selected peer, no requests for blocked peers). Opening contact details refreshes the remote profile without locking the form; saving an address starts resolution. Read receipts are generated through the existing privacy-aware core only for incoming unread messages observed in the active viewport on two consecutive 500 ms ticks (at least 60% of the smaller of the message and viewport height). Inactive windows, modal panels and unloaded history are excluded. Notification focus is set only when the latest page is active and near the bottom. No manual mark-page-read or connect button required. Explicit destructive or sending actions still require user input.
@@ -541,7 +547,7 @@ Profile synchronization is periodic: the selected chat requests current shared d
 
 ### GTK settings
 
-The main sidebar no longer displays the Node ID. Find the full selectable ID under **My profile**. **Settings** opens separate Network, Privacy, Relay and offline storage, Local storage, Notifications and Security pages. Network startup port/bind/advertised host are persisted in the profile database and take effect on restart. Explicit `--port`, `--bind` and `--host` override the corresponding saved values for that launch. If a saved address or port prevents startup, use `mvn compile exec:exec@gtk -Dsencentra.gtk.args="--network-defaults"` (and optionally an explicit free port), then reset or edit the saved settings. LAN discovery applies immediately. Privacy, blocked nodes, relay text/file policy, excluded intermediaries, offline relay quotas, auto-acceptance, local quota/retention, storage report and maintenance, notification preferences/mutes and vault password changes use existing core services. Destructive cleanup and enabling/changing automatic retention require confirmation. Native notifications will be connected in stage 23.9; backup/restore and remaining visual polish are separate stages.
+The main sidebar no longer displays the Node ID. Find the full selectable ID under **My profile**. **Settings** opens separate Network, Privacy, Relay and offline storage, Local storage, Notifications and Security pages. Network startup port/bind/advertised host are persisted in the profile database and take effect on restart. Explicit `--port`, `--bind` and `--host` override the corresponding saved values for that launch. If a saved address or port prevents startup, use `mvn compile exec:exec@gtk -Dsencentra.gtk.args="--network-defaults"` (and optionally an explicit free port), then reset or edit the saved settings. LAN discovery applies immediately. Privacy, blocked nodes, relay text/file policy, excluded intermediaries, offline relay quotas, auto-acceptance, local quota/retention, storage report and maintenance, notification preferences/mutes and vault password changes use existing core services. Destructive cleanup and enabling/changing automatic retention require confirmation. Native notification adapters and backup/restore are implemented as described below; platform-specific verification and remaining visual polish are open.
 
 
 ### GTK backups and restore

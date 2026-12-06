@@ -1,0 +1,41 @@
+# Architecture
+
+Sencentra is a Java 25 peer-to-peer messaging prototype. The console and GTK desktop frontend use the same application core. There is no central account server. Authenticated peers can forward packets or provide optional store-and-forward storage; connectivity and delivery depend on available paths.
+
+| Layer | Implementation |
+| --- | --- |
+| Entry points | SencentraApplication; DistributionLauncher for the executable JAR |
+| Application | NodeRuntime composes services; ChatService and ContactService expose operations; AppEventBus carries typed invalidation events |
+| Desktop | GTK 4 and Libadwaita via Java-GI; GuiWorkers isolates background operations from GTK widgets |
+| Transport | Netty TCP connections, framing, admission, deadlines and bounded queues; separate UDP LAN discovery |
+| Protocol and routes | PacketDispatcher, typed payloads, authenticated peer exchange, route discovery/probing, forwarding and relay policy |
+| Messaging | Encrypted local outbox, live sessions, message/receipt validation, offline delivery and history |
+| Files | Authenticated manifests, encrypted chunks, SQLite spool, direct and relay transfer, pause/resume and durable progress |
+| Storage | SQLite JDBC, vault-protected content, directory, messages, file/relay records, placement history and settings |
+| Backup | Encrypted snapshots and explicit profile restoration; no automatic merge |
+
+The reviewed Maven dependency families are Netty 4.2.21.Final, Java-GI GTK/Adw 1.0.0-RC3, Batik 1.20, Jackson Databind 3.3.0, Bouncy Castle 1.87 and SQLite JDBC 3.54.1.0. The POM is authoritative for versions. Transitive versions follow upstream POMs/BOMs; the Netty BOM aligns its modules. The executable JAR preserves original dependency JARs, including signed provider and native SQLite resources. Native GTK versions depend on the actual operating system or distribution bundle.
+
+## Message flow
+
+1. A local send encrypts and persists a message with a stable UUID before attempting the network.
+2. ChatService prepares a verified route and an end-to-end session. Netty carries framed packets; relays forward toward the destination according to routing and admission policy.
+3. The recipient validates identity, signature and ciphertext, imports the message durably and sends an authenticated acknowledgement. Duplicate imports do not display a second message.
+4. When live delivery is unavailable, an eligible relay can retain a signed HPKE-encrypted envelope. The sender retains its own copy; relay storage is not recipient delivery. Authenticated receipts reconcile actual prior placement attempts.
+5. The outbox retries missing acknowledgements and can refresh a stale session. Up to eight recipients are processed concurrently, with ordered processing within each recipient.
+
+Node identities use Ed25519; live key agreement uses X25519 and direction-specific session keys with AES-GCM protection. Offline HPKE uses a persistent recipient key derived from the unlocked vault, not one-time recipient keys. Payload encryption is not full-channel encryption.
+
+## Persistence and history
+
+The profile directory is lowercase `sencentra` under the platform data directory. SQLite schema version 1 and application ID SNDB (0x534E4442) identify the current format. The runtime initializes WAL, foreign keys, synchronous FULL and a 5000 ms busy timeout. Old incompatible formats are rejected rather than silently migrated; retain the old profile and matching build separately. Vault keys, identity and encrypted local content are distinct from public routing/identity and database metadata.
+
+History is decrypted in memory when read. Search scans at most 128 eligible rows per call, returns at most 50 matches, and uses a bounded recent candidate query with an ordinary SQL fallback for sparse or exhausted ranges. There is no plaintext search index. The GTK history window loads up to 100 messages with 50-message navigation steps and stable anchor IDs; the sidebar still aggregates conversation history and native performance requires measurement. Remote profile details use bounded encrypted persistent caching; profile visibility is not retrospective revocation.
+
+File transfer progress is durable; direct routes use bounded four-chunk windows and relay routes retain one-chunk attempts. Receipt verification, reservation quotas and explicit file export are separate from transport acknowledgement. Quotas do not preallocate disk or cover all physical database overhead.
+
+## Development
+
+Use Java 25 and Maven 3.9 or newer. The [README](../README.md) contains command and user instructions; [packaging](../packaging/README.md) describes EXE, DMG and JAR construction. Select relevant local tests with `python3 scripts/check_pre_gui.py --only <suite>`; do not run the full suite by default. CI is disabled on the development branch. Preserve explicit Java imports, Red Hat Java/Eclipse JDT formatting and zero diagnostics without suppressions.
+
+Read the [verification status](validation.md) before treating an implementation as validated.

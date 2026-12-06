@@ -1,0 +1,45 @@
+# Verification status
+
+This is a development prototype, not a release approval, security certification or compatibility guarantee.
+
+The last code revision reviewed here is [93e61fe5](https://github.com/q7nm/sencentra/commit/93e61fe5e5edf5333aa89e989dc606a096536201); earlier observations are identified below. Results were obtained in bounded local tests on Linux with isolated synthetic profiles, Java 25.0.5.1+2 and Maven 3.9.11. The audit did not execute the full regression suite or certify every supported platform.
+
+## Verified scope
+
+| Area | Observed result and limits |
+| --- | --- |
+| Compilation and diagnostics | 269 production and 59 test Java files compiled on the reviewed revision; Red Hat JDT reported zero diagnostics across 328 files, and no formatting edits for the two changed history files. |
+| Dependency review | An owner-supplied OSV batch response contained no matches for 40 exact resolved Maven runtime coordinates at the earlier dependency audit. It was not independently retrieved from OSV in the container; absence of matches is not proof of security. Native components and build-tool dependencies are not covered. |
+| Transport and security | Targeted framing, admission, session lifecycle, cryptographic tampering, malformed input, replay and authenticated delivery tests passed on 708446d1. Tests were finite and do not establish resistance to distributed resource exhaustion. |
+| History | On 93e61fe5, targeted search/export/conversation tests and 32 ordered SQL result comparisons passed. In a 100,000-message synthetic WAL fixture, median per-conversation search scanning/decrypting 128 records changed from 698.21 ms to 16.03 ms on separately generated comparable fixtures. Sparse searches may incur extra fallback overhead; these are not GUI timings. |
+| Storage and recovery | Targeted file/backup, concurrent storage and SQLite BUSY checks passed on 708446d1. On 93e61fe5, SQLite page-quota FULL rejection and process-kill recovery discarded uncommitted records and retained committed data; integrity checks passed. Page quotas do not simulate actual filesystem ENOSPC, and process kill does not prove power-loss durability. |
+| Integrated delivery | Targeted three/four-node loopback delivery, profile exchange, route failover and file recovery passed across 708446d1 and 93e61fe5. A four-node chain with two relays delivered 32 texts and an 8 MiB file with exact byte equality on 93e61fe5. Four forced process stops in a separate mixed file scenario also recovered. |
+
+These observations apply to the stated fixtures and source revisions, not all future builds or network conditions.
+
+## Known behavior and remaining risks
+
+- A receiver restart can invalidate a cached live session at the sender. The recipient rejects ciphertext without a valid session; existing retry logic refreshes the session. A reproduced scenario on 708446d1 delivered after about 30–32 seconds versus about 2 seconds before restart. The recovery latency has not been corrected.
+- One generic `Offline file worker failed: ExecutionException` was recorded near shutdown in the final four-node mixed traffic test. Its cause is unconfirmed; delivery and file integrity assertions still passed.
+- Static offline HPKE keys do not provide forward secrecy against compromise of the corresponding recipient private key. Rotation, revocation and one-time/prekey-based offline sessions are not implemented. Live key separation and owned array clearing are not proof of full forward secrecy or erasure of every JVM/provider copy.
+- Routing, endpoint and timing metadata may remain visible. Sencentra is not an anonymity system and does not provide complete transport encryption or built-in NAT traversal.
+- Replay controls, quotas and timeouts reduce specific risks but are not a complete global retention, fairness, anti-rollback or denial-of-service policy. Database metadata and retained control records can grow; quotas do not reserve physical disk space. Logical deletion is not secure physical erasure.
+
+## Outstanding validation before public release
+
+- Build the current executable JAR and verify startup and actual desktop operation; build and install Windows x64 EXE and macOS DMG on real supported systems, including Intel/Apple Silicon where intended. Verify updates, removal, profile retention, installer cache preparation, icons, dialogs, signature/notarization policy, exact bundled native versions and their vendor security updates.
+- Exercise real GTK history/search/scroll/jump/sidebar performance and layout, notifications, attachments, settings, backups, close during active work and restart. Native GTK4/Libadwaita were unavailable in the audit container. Headless tests are not UI validation.
+- Test real LAN discovery/interface changes and restart, longer mixed workloads, more peers, resource fairness and actual isolated disk exhaustion. Investigate stale-session latency and the generic file worker error.
+- Review exact third-party source/license obligations, production signing, upgrade policy and independently assess protocol/security guarantees. A broader regression run and public release are separate decisions.
+
+## Running focused checks
+
+With Java 25, Maven and Python 3 installed, from a clean checkout:
+
+```bash
+python3 scripts/check_pre_gui.py --only core-hardening
+python3 scripts/check_pre_gui.py --only history-search history-export conversations
+python3 scripts/check_pre_gui.py --only file-spool file-live file-failover
+```
+
+These are examples, not a mandatory combined full run. Use the runner's help and choose suites for the change. It uses isolated profiles and loopback ports; never reuse an actual unlocked identity for test nodes. The full suite (`--all`, also the no-argument default) requires a deliberate separate decision. CI remains disabled. See [build instructions](../packaging/README.md).
