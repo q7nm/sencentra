@@ -1242,7 +1242,7 @@ public final class NodeRuntime implements AutoCloseable {
         synchronized (this) {
             closed = true;
         }
-        ShutdownWait.stopAll(maintenance::stop, lanDiscovery::close, reconnectService::close,
+        ShutdownWait.stopAll(offlineFiles::stop, maintenance::stop, lanDiscovery::close, reconnectService::close,
                 connectionTasks::close, tcpServer::close, connectionManager::closeAll, peerManager::closeAll,
                 chatService::close, backupService::close, events::close, fileOperations::close, typingService::close,
                 profileRefresh::close, profileExchange::close, offlineInbox::close, fileTransfers::stop,

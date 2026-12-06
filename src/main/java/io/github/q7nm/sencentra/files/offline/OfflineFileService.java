@@ -65,14 +65,14 @@ public final class OfflineFileService implements AutoCloseable {
         uploader.setRelayAllowed(policy);
     }
 
-    public void start() {
+    public synchronized void start() {
         if (closed)
             throw new IllegalStateException("Offline file service closed");
         if (started.compareAndSet(false, true)) {
-            workers.scheduleWithFixedDelay(() -> run(this::uploadNext), 2, 2, TimeUnit.SECONDS);
-            workers.scheduleWithFixedDelay(() -> run(this::pollObjects), 2, 3, TimeUnit.SECONDS);
-            workers.scheduleWithFixedDelay(() -> run(this::pollReceipts), 2, 3, TimeUnit.SECONDS);
-            workers.scheduleWithFixedDelay(() -> run(this::completeIncoming), 2, 2, TimeUnit.SECONDS);
+            workers.scheduleWithFixedDelay(() -> run("upload", this::uploadNext), 2, 2, TimeUnit.SECONDS);
+            workers.scheduleWithFixedDelay(() -> run("object polling", this::pollObjects), 2, 3, TimeUnit.SECONDS);
+            workers.scheduleWithFixedDelay(() -> run("receipt polling", this::pollReceipts), 2, 3, TimeUnit.SECONDS);
+            workers.scheduleWithFixedDelay(() -> run("completion", this::completeIncoming), 2, 2, TimeUnit.SECONDS);
         }
     }
 
@@ -112,6 +112,8 @@ public final class OfflineFileService implements AutoCloseable {
         String relay = connected.stream().filter(id -> id.compareTo(lastReceiptPeer) > 0)
                 .findFirst().orElse(connected.getFirst());
         lastReceiptPeer = relay;
+        if (stopping())
+            return;
         var page = collector.collect(relay, receiptCursors.get(relay));
         if (page.nextCursor() == null)
             receiptCursors.remove(relay);
@@ -182,7 +184,7 @@ public final class OfflineFileService implements AutoCloseable {
         return closed || Thread.currentThread().isInterrupted();
     }
 
-    private void run(Action action) {
+    private void run(String stage, Action action) {
         if (stopping())
             return;
         try {
@@ -190,21 +192,36 @@ public final class OfflineFileService implements AutoCloseable {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (Exception exception) {
-            report("worker", exception);
+            report(stage, exception);
         }
     }
 
     private void report(String stage, Exception exception) {
-        if (!closed)
-            System.err
-                    .println("[sencentra] Offline file " + stage + " failed: " + exception.getClass().getSimpleName());
+        if (closed)
+            return;
+        var description = new StringBuilder(exception.getClass().getSimpleName());
+        Throwable failure = exception;
+        for (int depth = 0; depth < 8; depth++) {
+            var cause = failure.getCause();
+            if (cause == null || cause == failure)
+                break;
+            description.append(" -> ").append(cause.getClass().getSimpleName());
+            failure = cause;
+        }
+        System.err.println("[sencentra] Offline file " + stage + " failed: " + description);
+    }
+
+    public synchronized void stop() {
+        if (closed)
+            return;
+        closed = true;
+        workers.shutdownNow();
     }
 
     @Override
     public void close() {
         ShutdownWait.requireExternalThread();
-        closed = true;
-        workers.shutdownNow();
+        stop();
         ShutdownWait.finish("offline file workers", ShutdownWait.executor(workers));
     }
 
