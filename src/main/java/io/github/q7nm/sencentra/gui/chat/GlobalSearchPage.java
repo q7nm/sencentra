@@ -389,9 +389,9 @@ final class GlobalSearchPage {
         for (var entry : found.subList(0, Math.min(BATCH, found.size()))) {
             var latest = entry.lastMessage();
             String preview = latest == null ? "No messages yet"
-                    : (latest.outgoing() ? "You: " : "")
-                            + MessageText.singleLine(latest.attachment() == null ? latest.text()
-                                    : "File: " + latest.attachment().fileName(), 120);
+                    : (latest.outgoing() ? "You: " : "") + MessageText.singleLine(
+                            latest.attachment() == null ? latest.text() : "File: " + latest.attachment().fileName(),
+                            120);
             if (entry.archived())
                 preview = "Archived · " + preview;
             String date = latest == null ? "" : DATE.format(Instant.ofEpochMilli(latest.createdAt()));

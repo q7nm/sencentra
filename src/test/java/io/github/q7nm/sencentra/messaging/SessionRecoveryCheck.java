@@ -55,8 +55,9 @@ public final class SessionRecoveryCheck {
 
     private static NodeIdentity identity() throws Exception {
         var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        return new NodeIdentity(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(pair.getPublic().getEncoded())), pair);
+        return new NodeIdentity(
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded())),
+                pair);
     }
 
     private static final class CaptureRouting extends DataRoutingService {
@@ -77,8 +78,8 @@ public final class SessionRecoveryCheck {
 
         @Override
         public void sendAlongPath(Packet packet, List<String> path) {
-            sent.add(new Packet(packet.type(), packet.sourceId(), packet.destinationId(), packet.requestId(),
-                    1, path, path.size() - 1, packet.payload()));
+            sent.add(new Packet(packet.type(), packet.sourceId(), packet.destinationId(), packet.requestId(), 1, path,
+                    path.size() - 1, packet.payload()));
         }
 
         Packet take(PacketType type) {
@@ -102,8 +103,7 @@ public final class SessionRecoveryCheck {
 
     private static long retryAt(DatabaseManager database, String id) throws Exception {
         try (var connection = database.getConnection();
-                var query = connection.prepareStatement(
-                        "SELECT next_attempt_at FROM messages WHERE message_id=?")) {
+                var query = connection.prepareStatement("SELECT next_attempt_at FROM messages WHERE message_id=?")) {
             query.setString(1, id);
             try (var result = query.executeQuery()) {
                 check(result.next(), "Missing outbox row");
@@ -131,15 +131,14 @@ public final class SessionRecoveryCheck {
         Arrays.fill(newKey, (byte) 2);
         var refreshed = new AtomicBoolean();
         var recipientSession = new AtomicBoolean();
-        try (var ah = new HistoryEncryptionService(new byte[32]);
-                var bh = new HistoryEncryptionService(new byte[32])) {
-            var am = new MessagingService(a, peer -> Optional.of(new SessionKeys(
-                    refreshed.get() ? newKey : oldKey, refreshed.get() ? newKey : oldKey)), ar, ap, as,
-                    new EncryptionService(), ah, SIGNATURES, MAPPER);
-            var bm = new MessagingService(b, peer -> recipientSession.get()
-                    ? Optional.of(new SessionKeys(newKey, newKey))
-                    : Optional.empty(), br, bp, bs,
-                    new EncryptionService(), bh, SIGNATURES, MAPPER);
+        try (var ah = new HistoryEncryptionService(new byte[32]); var bh = new HistoryEncryptionService(new byte[32])) {
+            var am = new MessagingService(a,
+                    peer -> Optional
+                            .of(new SessionKeys(refreshed.get() ? newKey : oldKey, refreshed.get() ? newKey : oldKey)),
+                    ar, ap, as, new EncryptionService(), ah, SIGNATURES, MAPPER);
+            var bm = new MessagingService(b,
+                    peer -> recipientSession.get() ? Optional.of(new SessionKeys(newKey, newKey)) : Optional.empty(),
+                    br, bp, bs, new EncryptionService(), bh, SIGNATURES, MAPPER);
             String id = am.enqueueMessage(b.nodeId(), "session recovery");
             am.sendQueuedMessage(as.findMessageById(id).orElseThrow());
             Packet original = ar.take(PacketType.DATA);
@@ -148,8 +147,8 @@ public final class SessionRecoveryCheck {
             check(deadline > System.currentTimeMillis() + 20_000, "Missing fallback deadline");
             byte[] badSignature = originalData.signature();
             badSignature[0] ^= 1;
-            reject(() -> bm.handleDelivered(data(original, new DataPayload(id, originalData.encryptedPayload(),
-                    badSignature))));
+            reject(() -> bm.handleDelivered(
+                    data(original, new DataPayload(id, originalData.encryptedPayload(), badSignature))));
             check(br.sent.isEmpty(), "Invalid signature triggered recovery");
             byte[] badEnvelope = originalData.encryptedPayload();
             badEnvelope[0] = 2;
@@ -166,25 +165,24 @@ public final class SessionRecoveryCheck {
             check(bs.findMessageById(id).isEmpty(), "Missing-session DATA was stored");
             var payload = JsonDecoding.tree(MAPPER, missing.payload(), SessionMissingPayload.class);
             check(MessageDigest.isEqual(payload.ciphertextHash(),
-                    SessionRecovery.hash(originalData.encryptedPayload())),
-                    "Recovery hash not bound to DATA");
+                    SessionRecovery.hash(originalData.encryptedPayload())), "Recovery hash not bound to DATA");
             check(SIGNATURES.verifySessionMissing(b.keyPair().getPublic(), id, b.nodeId(), a.nodeId(),
                     payload.ciphertextHash(), payload.signature()), "Recovery signature invalid");
-            check(!SIGNATURES.verify(b.keyPair().getPublic(), id, b.nodeId(), a.nodeId(),
-                    payload.ciphertextHash(), payload.signature()), "Cross-domain signature accepted");
+            check(!SIGNATURES.verify(b.keyPair().getPublic(), id, b.nodeId(), a.nodeId(), payload.ciphertextHash(),
+                    payload.signature()), "Cross-domain signature accepted");
             var codec = new FrameCodec(new NetworkStatistics());
             Packet wire = codec.decodePayload(codec.encodePayload(missing));
             bm.handleDelivered(original);
             check(br.sent.isEmpty(), "Per-peer notice cooldown bypassed");
             byte[] altered = payload.signature();
             altered[0] ^= 1;
-            reject(() -> am.handleDelivered(notice(missing,
-                    new SessionMissingPayload(id, payload.ciphertextHash(), altered))));
+            reject(() -> am.handleDelivered(
+                    notice(missing, new SessionMissingPayload(id, payload.ciphertextHash(), altered))));
             check(retryAt(adb, id) == deadline, "Forged notice changed retry deadline");
             byte[] wrongHash = payload.ciphertextHash();
             wrongHash[0] ^= 1;
-            byte[] wrongHashSignature = SIGNATURES.signSessionMissing(b.keyPair().getPrivate(), id,
-                    b.nodeId(), a.nodeId(), wrongHash);
+            byte[] wrongHashSignature = SIGNATURES.signSessionMissing(b.keyPair().getPrivate(), id, b.nodeId(),
+                    a.nodeId(), wrongHash);
             am.handleDelivered(notice(missing, new SessionMissingPayload(id, wrongHash, wrongHashSignature)));
             check(retryAt(adb, id) == deadline, "Wrong attempt hash accepted");
             check(!as.expediteTransmission(id, a.nodeId(), b.nodeId(), originalData.encryptedPayload(), deadline + 1,

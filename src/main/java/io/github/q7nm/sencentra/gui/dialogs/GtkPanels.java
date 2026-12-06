@@ -531,8 +531,7 @@ public final class GtkPanels {
         }
 
         private <T> void finishBackground(Widget anchor, long expected, @Nullable T value, @Nullable Throwable error,
-                Consumer<T> render,
-                Runnable unavailable) {
+                Consumer<T> render, Runnable unavailable) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                 backgroundPending = false;
                 if (!closed && !busy && expected == operationGeneration && currentPage(anchor)) {
@@ -595,8 +594,8 @@ public final class GtkPanels {
     }
 
     public static boolean previewable(FileAttachment file) {
-        return file != null && file.localCopyAvailable() && (file.outgoing() || file.delivered())
-                && file.size() > 0 && file.size() <= ImageCompression.MAX_INPUT_BYTES
+        return file != null && file.localCopyAvailable() && (file.outgoing() || file.delivered()) && file.size() > 0
+                && file.size() <= ImageCompression.MAX_INPUT_BYTES
                 && ("image/png".equals(file.mediaType()) || "image/jpeg".equals(file.mediaType()));
     }
 

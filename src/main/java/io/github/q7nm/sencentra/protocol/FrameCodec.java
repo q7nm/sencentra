@@ -29,19 +29,14 @@ public class FrameCodec {
 
     public FrameCodec(NetworkStatistics statistics) {
         this.statistics = Objects.requireNonNull(statistics);
-        this.objectMapper = JsonMapper.builder(JsonFactory.builder()
-                .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                .streamReadConstraints(StreamReadConstraints.builder()
-                        .maxNestingDepth(32)
-                        .maxStringLength(MAX_FRAME_SIZE)
-                        .maxNumberLength(64)
+        this.objectMapper = JsonMapper
+                .builder(JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                        .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(32)
+                                .maxStringLength(MAX_FRAME_SIZE).maxNumberLength(64).build())
                         .build())
-                .build())
-                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                .enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
                 .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
-                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .build();
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
     }
 
     public void recordSent(int payloadLength) {
@@ -88,8 +83,7 @@ public class FrameCodec {
         }
     }
 
-    public void admitInboundLength(int frameLength, IntPredicate admitFrame)
-            throws IOException {
+    public void admitInboundLength(int frameLength, IntPredicate admitFrame) throws IOException {
         if (frameLength <= 0 || frameLength > MAX_FRAME_SIZE) {
             statistics.rejectFrame();
             throw new IOException("Invalid frame size: " + frameLength);

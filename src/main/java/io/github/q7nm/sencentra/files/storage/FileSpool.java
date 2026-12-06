@@ -138,16 +138,15 @@ public final class FileSpool implements AutoCloseable {
         PREPARING, RECEIVING, COMPLETE
     }
 
-    public record Snapshot(FileManifest manifest, Direction direction, State state,
-            long reservedBytes, long storedBytes, int receivedChunks, long confirmedPlaintextBytes, long completedAt,
-            long exportedAt) {
+    public record Snapshot(FileManifest manifest, Direction direction, State state, long reservedBytes,
+            long storedBytes, int receivedChunks, long confirmedPlaintextBytes, long completedAt, long exportedAt) {
     }
 
     public record Usage(long quotaBytes, long reservedBytes, long storedBytes, int transfers) {
     }
 
-    private record Row(String sourceId, String destinationId, Direction direction, State state,
-            byte[] metadata, long reserved, long stored, long completedAt, long exportedAt) {
+    private record Row(String sourceId, String destinationId, Direction direction, State state, byte[] metadata,
+            long reserved, long stored, long completedAt, long exportedAt) {
     }
 
     private record Secret(FileManifest manifest, byte[] key) implements AutoCloseable {
@@ -212,8 +211,7 @@ public final class FileSpool implements AutoCloseable {
     }
 
     private Usage usage(Connection connection, long quota) throws SQLException {
-        try (var query = connection.createStatement();
-                var result = query.executeQuery("""
+        try (var query = connection.createStatement(); var result = query.executeQuery("""
                         SELECT COALESCE(SUM(reserved_bytes),0),COALESCE(SUM(stored_bytes),0),COUNT(*)
                         FROM file_spools
                         """)) {
@@ -227,8 +225,7 @@ public final class FileSpool implements AutoCloseable {
         return prepareOutgoing(source, destinationId, mediaType, FileWorkProgress.NONE);
     }
 
-    public FileManifest prepareOutgoing(Path source, String destinationId, String mediaType,
-            FileWorkProgress progress)
+    public FileManifest prepareOutgoing(Path source, String destinationId, String mediaType, FileWorkProgress progress)
             throws IOException, GeneralSecurityException, SQLException {
         String transferId = UUID.randomUUID().toString();
         var operation = beginOperation(transferId);
@@ -244,14 +241,12 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public FileManifest prepareOutgoing(byte[] source, String fileName, String destinationId,
-            String mediaType)
+    public FileManifest prepareOutgoing(byte[] source, String fileName, String destinationId, String mediaType)
             throws IOException, GeneralSecurityException, SQLException {
         return prepareOutgoing(source, fileName, destinationId, mediaType, FileWorkProgress.NONE);
     }
 
-    public FileManifest prepareOutgoing(byte[] source, String fileName, String destinationId,
-            String mediaType,
+    public FileManifest prepareOutgoing(byte[] source, String fileName, String destinationId, String mediaType,
             FileWorkProgress progress) throws IOException, GeneralSecurityException, SQLException {
         String transferId = UUID.randomUUID().toString();
         var operation = beginOperation(transferId);
@@ -272,8 +267,7 @@ public final class FileSpool implements AutoCloseable {
     }
 
     private FileManifest prepareOutgoing(String transferId, String fileName, long size, String destinationId,
-            String mediaType, SourceInput source,
-            FileWorkProgress progress)
+            String mediaType, SourceInput source, FileWorkProgress progress)
             throws IOException, GeneralSecurityException, SQLException {
         if (size < 0 || size > FileManifest.MAX_FILE_BYTES)
             throw new IOException("File exceeds maximum size");
@@ -296,17 +290,15 @@ public final class FileSpool implements AutoCloseable {
                 Arrays.fill(buffer, (byte) 0);
             }
         }
-        FileManifest manifest = new FileManifest(transferId, localId, destinationId,
-                System.currentTimeMillis(), fileName, mediaType, size,
-                HexFormat.of().formatHex(hash.digest()));
+        FileManifest manifest = new FileManifest(transferId, localId, destinationId, System.currentTimeMillis(),
+                fileName, mediaType, size, HexFormat.of().formatHex(hash.digest()));
         byte[] key = FileChunkCipher.generateKey();
         boolean reserved = false;
         try {
             FileWorkProgress.report(progress, Phase.ENCRYPTING, 0, size);
             reserve(manifest, key, Direction.OUT);
             reserved = true;
-            try (var cipher = new FileChunkCipher(manifest, key);
-                    InputStream input = source.open()) {
+            try (var cipher = new FileChunkCipher(manifest, key); InputStream input = source.open()) {
                 writePreparedChunks(manifest, cipher, index -> input.readNBytes(manifest.plaintextBytes(index)),
                         progress);
                 if (input.read() != -1)
@@ -339,8 +331,7 @@ public final class FileSpool implements AutoCloseable {
                 throw new IOException("Original file is incomplete");
             try (var original = openSecret(originalId, row)) {
                 var source = original.manifest();
-                var manifest = new FileManifest(transferId, localId, destinationId,
-                        System.currentTimeMillis(),
+                var manifest = new FileManifest(transferId, localId, destinationId, System.currentTimeMillis(),
                         source.fileName(), source.mediaType(), source.size(), source.sha256());
                 byte[] key = FileChunkCipher.generateKey();
                 boolean reserved = false;
@@ -476,8 +467,7 @@ public final class FileSpool implements AutoCloseable {
             throws SQLException, IOException, GeneralSecurityException {
         ensureOpen();
         Row row = findRow(transferId);
-        if (row == null || row.direction() != direction
-                || (direction == Direction.OUT && row.state() != State.COMPLETE)
+        if (row == null || row.direction() != direction || (direction == Direction.OUT && row.state() != State.COMPLETE)
                 || (direction == Direction.IN && row.state() == State.PREPARING))
             return Optional.empty();
         try (var secret = openSecret(transferId, row)) {
@@ -520,8 +510,8 @@ public final class FileSpool implements AutoCloseable {
         byte[] plain = ByteBuffer.allocate(KEY_BYTES + encoded.length).put(key).put(encoded).array();
         byte[] sealed;
         try {
-            sealed = metadataEncryption.encrypt(plain, manifest.transferId(),
-                    manifest.sourceId(), manifest.destinationId());
+            sealed = metadataEncryption.encrypt(plain, manifest.transferId(), manifest.sourceId(),
+                    manifest.destinationId());
         } finally {
             Arrays.fill(plain, (byte) 0);
         }
@@ -798,13 +788,9 @@ public final class FileSpool implements AutoCloseable {
                                         UPDATE file_spools SET stored_bytes=stored_bytes+?
                                         WHERE transfer_id=? AND direction='IN' AND state='RECEIVING'
                                             AND stored_bytes+?<=reserved_bytes
-                                        """);
-                                        var insert = connection.prepareStatement(
-                                                """
+                                        """); var insert = connection.prepareStatement("""
                                                         INSERT INTO file_spool_chunks(transfer_id,chunk_index,ciphertext) VALUES(?,?,?)
-                                                        """);
-                                        var progress = connection.prepareStatement(
-                                                """
+                                                        """); var progress = connection.prepareStatement("""
                                                         UPDATE file_offers SET last_progress_at=?
                                                         WHERE transfer_id=? AND destination_id=? AND state='ACCEPTED' AND delivered=0
                                                         """)) {
@@ -863,8 +849,8 @@ public final class FileSpool implements AutoCloseable {
         requireRow(transferId);
         var bits = new BitSet();
         try (var connection = database.getConnection();
-                var query = connection.prepareStatement(
-                        "SELECT chunk_index FROM file_spool_chunks WHERE transfer_id=?")) {
+                var query = connection
+                        .prepareStatement("SELECT chunk_index FROM file_spool_chunks WHERE transfer_id=?")) {
             query.setString(1, transferId);
             try (var result = query.executeQuery()) {
                 while (result.next())
@@ -874,8 +860,7 @@ public final class FileSpool implements AutoCloseable {
         return bits;
     }
 
-    public Optional<Snapshot> snapshot(String transferId)
-            throws SQLException, IOException, GeneralSecurityException {
+    public Optional<Snapshot> snapshot(String transferId) throws SQLException, IOException, GeneralSecurityException {
         var operation = beginOperation(transferId);
         try {
             Row row = findRow(transferId);
@@ -942,8 +927,7 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public byte[] copyFileKey(String transferId)
-            throws SQLException, IOException, GeneralSecurityException {
+    public byte[] copyFileKey(String transferId) throws SQLException, IOException, GeneralSecurityException {
         var operation = beginOperation(transferId);
         try {
             try (var secret = openSecret(transferId, requireRow(transferId))) {
@@ -954,8 +938,7 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public void complete(String transferId)
-            throws SQLException, IOException, GeneralSecurityException {
+    public void complete(String transferId) throws SQLException, IOException, GeneralSecurityException {
         var operation = beginOperation(transferId);
         try {
             complete(transferId, FileWorkProgress.NONE);
@@ -977,8 +960,7 @@ public final class FileSpool implements AutoCloseable {
             }
             streamVerified(transferId, secret, OutputStream.nullOutputStream(), progress, Phase.VERIFYING);
         }
-        try (var connection = database.getConnection();
-                var update = connection.prepareStatement("""
+        try (var connection = database.getConnection(); var update = connection.prepareStatement("""
                         UPDATE file_spools SET state='COMPLETE',completed_at=?
                         WHERE transfer_id=? AND state<>'COMPLETE' AND stored_bytes=reserved_bytes
                         """)) {
@@ -989,8 +971,7 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public byte[] previewImage(String transferId)
-            throws SQLException, IOException, GeneralSecurityException {
+    public byte[] previewImage(String transferId) throws SQLException, IOException, GeneralSecurityException {
         return previewImage(transferId, 768);
     }
 
@@ -1004,12 +985,12 @@ public final class FileSpool implements AutoCloseable {
             try (var secret = openSecret(transferId, row)) {
                 var manifest = secret.manifest();
                 if (!("image/png".equals(manifest.mediaType()) || "image/jpeg".equals(manifest.mediaType()))
-                        || manifest.size() <= 0
-                        || manifest.size() > ImageCompression.MAX_INPUT_BYTES)
+                        || manifest.size() <= 0 || manifest.size() > ImageCompression.MAX_INPUT_BYTES)
                     throw new IOException("Unsupported preview");
                 byte[] plain = new byte[(int) manifest.size()];
                 try {
                     var output = new OutputStream() {
+
                         private int position;
 
                         @Override
@@ -1038,8 +1019,7 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public void verifyComplete(String transferId)
-            throws SQLException, IOException, GeneralSecurityException {
+    public void verifyComplete(String transferId) throws SQLException, IOException, GeneralSecurityException {
         var operation = beginOperation(transferId);
         try {
             Row row = requireRow(transferId);
@@ -1050,16 +1030,15 @@ public final class FileSpool implements AutoCloseable {
                         || receivedChunksLocked(transferId).cardinality() != secret.manifest().chunkCount()) {
                     throw new IOException("Incomplete file");
                 }
-                streamVerified(transferId, secret, OutputStream.nullOutputStream(),
-                        FileWorkProgress.NONE, Phase.VERIFYING);
+                streamVerified(transferId, secret, OutputStream.nullOutputStream(), FileWorkProgress.NONE,
+                        Phase.VERIFYING);
             }
         } finally {
             operation.release();
         }
     }
 
-    public void export(String transferId, Path destination)
-            throws SQLException, IOException, GeneralSecurityException {
+    public void export(String transferId, Path destination) throws SQLException, IOException, GeneralSecurityException {
         export(transferId, destination, FileWorkProgress.NONE);
     }
 
@@ -1079,8 +1058,7 @@ public final class FileSpool implements AutoCloseable {
                 try (output) {
                     streamVerified(transferId, secret, output, progress, Phase.EXPORTING);
                 }
-                try (var connection = database.getConnection();
-                        var update = connection.prepareStatement("""
+                try (var connection = database.getConnection(); var update = connection.prepareStatement("""
                                 UPDATE file_spools SET exported_at=?
                                 WHERE transfer_id=? AND state='COMPLETE'
                                 """)) {
@@ -1104,8 +1082,8 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    private void streamVerified(String transferId, Secret secret, OutputStream output,
-            FileWorkProgress progress, Phase phase) throws SQLException, IOException, GeneralSecurityException {
+    private void streamVerified(String transferId, Secret secret, OutputStream output, FileWorkProgress progress,
+            Phase phase) throws SQLException, IOException, GeneralSecurityException {
         long size = secret.manifest().size(), done = 0;
         int chunkCount = secret.manifest().chunkCount();
         int index = 0;
@@ -1188,8 +1166,8 @@ public final class FileSpool implements AutoCloseable {
                 if (!result.next())
                     return null;
                 return new Row(result.getString(1), result.getString(2), Direction.valueOf(result.getString(3)),
-                        State.valueOf(result.getString(4)), result.getBytes(5), result.getLong(6),
-                        result.getLong(7), result.getLong(8), result.getLong(9));
+                        State.valueOf(result.getString(4)), result.getBytes(5), result.getLong(6), result.getLong(7),
+                        result.getLong(8), result.getLong(9));
             }
         }
     }
@@ -1249,9 +1227,7 @@ public final class FileSpool implements AutoCloseable {
         lock.lock();
         try {
             ensureOpen();
-            try (var connection = database.getConnection();
-                    var delete = connection.prepareStatement(
-                            """
+            try (var connection = database.getConnection(); var delete = connection.prepareStatement("""
                                     DELETE FROM file_spools WHERE exported_at IS NULL
                                         AND ((direction='OUT' AND source_id=?) OR (direction='IN' AND destination_id=?))
                                         AND EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
@@ -1337,9 +1313,7 @@ public final class FileSpool implements AutoCloseable {
             long retention = FileStoragePolicy.load(settings).retentionMillis();
             if (retention == 0)
                 return 0;
-            try (var connection = database.getConnection();
-                    var delete = connection.prepareStatement(
-                            """
+            try (var connection = database.getConnection(); var delete = connection.prepareStatement("""
                                     DELETE FROM file_spools WHERE state='COMPLETE' AND exported_at IS NULL AND completed_at<=?
                                         AND ((direction='IN' AND destination_id=?
                                             AND NOT EXISTS (SELECT 1 FROM file_offers f WHERE f.transfer_id=file_spools.transfer_id
@@ -1363,8 +1337,7 @@ public final class FileSpool implements AutoCloseable {
         lock.lock();
         try {
             ensureOpen();
-            try (var connection = database.getConnection();
-                    var delete = connection.prepareStatement("""
+            try (var connection = database.getConnection(); var delete = connection.prepareStatement("""
                             DELETE FROM file_spools WHERE direction='OUT' AND source_id=? AND state='PREPARING'
                             """)) {
                 delete.setString(1, localId);
@@ -1381,8 +1354,7 @@ public final class FileSpool implements AutoCloseable {
         lock.lock();
         try {
             ensureOpen();
-            try (var connection = database.getConnection();
-                    var delete = connection.prepareStatement("""
+            try (var connection = database.getConnection(); var delete = connection.prepareStatement("""
                             DELETE FROM file_spools WHERE direction='OUT' AND source_id=?
                                 AND NOT EXISTS (SELECT 1 FROM file_offers
                                     WHERE file_offers.transfer_id=file_spools.transfer_id)

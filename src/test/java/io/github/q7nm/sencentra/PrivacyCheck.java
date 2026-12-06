@@ -44,11 +44,9 @@ public final class PrivacyCheck {
                 var senderVault = new VaultManager(root.resolve("sender/vault.bin"))) {
             vault.create(password);
             senderVault.create(password);
-            var identity = new IdentityManager(
-                    new IdentityStorage(vault, root.resolve("local/identity.bin")))
+            var identity = new IdentityManager(new IdentityStorage(vault, root.resolve("local/identity.bin")))
                     .createIdentity();
-            var sender = new IdentityManager(
-                    new IdentityStorage(senderVault, root.resolve("sender/identity.bin")))
+            var sender = new IdentityManager(new IdentityStorage(senderVault, root.resolve("sender/identity.bin")))
                     .createIdentity();
             String local = identity.nodeId(), peer = sender.nodeId();
             var database = new DatabaseManager(root.resolve("local/sencentra.db"));
@@ -66,12 +64,10 @@ public final class PrivacyCheck {
             var bundle = receiver.publicBundle();
             try (var history = new HistoryEncryptionService(vault.deriveKey("history"))) {
                 var messaging = new MessagingService(identity, p -> Optional.empty(), routing,
-                        new PeerStorage(database), storage,
-                        new EncryptionService(), history, new MessageSignatureService(),
-                        JsonDecoding.createMapper());
+                        new PeerStorage(database), storage, new EncryptionService(), history,
+                        new MessageSignatureService(), JsonDecoding.createMapper());
                 messaging.setPrivacy(privacy);
-                check(privacy.incomingAllowed(peer) && privacy.readAllowed(peer)
-                        && privacy.typingAllowed(peer),
+                check(privacy.incomingAllowed(peer) && privacy.readAllowed(peer) && privacy.typingAllowed(peer),
                         "Default privacy");
                 messaging.configurePrivacy(new PrivacyService.Preferences(true, true, true));
                 String first = UUID.randomUUID().toString();
@@ -113,8 +109,7 @@ public final class PrivacyCheck {
                 }
                 check(storage.findMessageById(third).isEmpty(), "Blocked history stored");
                 var restarted = new PrivacyService(local, settings, contacts);
-                check(restarted.isBlocked(peer) && !restarted.incomingAllowed(peer)
-                        && !restarted.typingAllowed(peer)
+                check(restarted.isBlocked(peer) && !restarted.incomingAllowed(peer) && !restarted.typingAllowed(peer)
                         && !restarted.readAllowed(peer), "Privacy not persisted");
                 messaging.blockPeer(peer, false);
                 messaging.configurePrivacy(new PrivacyService.Preferences(false, true, true));

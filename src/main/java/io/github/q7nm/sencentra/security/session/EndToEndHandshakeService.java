@@ -36,19 +36,14 @@ public class EndToEndHandshakeService implements AutoCloseable {
     private boolean closed;
     private final Map<String, Long> handshakeDeadlines = new HashMap<>();
 
-    public EndToEndHandshakeService(
-            NodeIdentity localIdentity,
-            HelloService helloService,
-            AuthService authService,
-            KeyAgreementService keyAgreementService,
-            KeyConfirmationService keyConfirmationService,
+    public EndToEndHandshakeService(NodeIdentity localIdentity, HelloService helloService, AuthService authService,
+            KeyAgreementService keyAgreementService, KeyConfirmationService keyConfirmationService,
             PeerStorage peerStorage) {
         if (localIdentity == null || localIdentity.keyPair() == null) {
             throw new IllegalArgumentException("Invalid local identity");
         }
 
-        if (helloService == null || authService == null
-                || keyAgreementService == null
+        if (helloService == null || authService == null || keyAgreementService == null
                 || keyConfirmationService == null) {
             throw new IllegalArgumentException("Handshake services must not be null");
         }
@@ -75,8 +70,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
         }
     }
 
-    public synchronized E2EHandshakeState beginHandshake(String destinationId)
-            throws GeneralSecurityException {
+    public synchronized E2EHandshakeState beginHandshake(String destinationId) throws GeneralSecurityException {
 
         requireOpen();
         if (destinationId == null || destinationId.isBlank()) {
@@ -90,9 +84,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
         checkHandshakeCapacity();
         HelloSession localSession = helloService.createHello(localIdentity);
 
-        E2EHandshakeState state = E2EHandshakeState.createInitiatorState(
-                localIdentity.nodeId(),
-                destinationId,
+        E2EHandshakeState state = E2EHandshakeState.createInitiatorState(localIdentity.nodeId(), destinationId,
                 localSession);
 
         handshakes.put(state.handshakeId(), state);
@@ -101,9 +93,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
         return state;
     }
 
-    public synchronized E2EHelloReplyPayload processHello(
-            String handshakeId,
-            String initiatorId,
+    public synchronized E2EHelloReplyPayload processHello(String handshakeId, String initiatorId,
             HelloPayload remotePayload) throws GeneralSecurityException, IOException {
 
         requireOpen();
@@ -115,8 +105,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
             throw new IllegalArgumentException("Initiator ID must not be empty");
         }
 
-        if (remotePayload == null
-                || !initiatorId.equals(remotePayload.nodeId())) {
+        if (remotePayload == null || !initiatorId.equals(remotePayload.nodeId())) {
             throw new GeneralSecurityException("Initiator identity mismatch");
         }
 
@@ -129,29 +118,19 @@ public class EndToEndHandshakeService implements AutoCloseable {
 
         HelloSession localSession = helloService.createHello(localIdentity);
 
-        E2EHandshakeState state = E2EHandshakeState.createResponderState(
-                initiatorId,
-                localIdentity.nodeId(),
-                handshakeId,
-                localSession,
-                remoteHello);
+        E2EHandshakeState state = E2EHandshakeState.createResponderState(initiatorId, localIdentity.nodeId(),
+                handshakeId, localSession, remoteHello);
 
-        AuthPayload authentication = authService.createAuth(
-                localIdentity,
-                localSession.payload(),
-                remoteHello);
+        AuthPayload authentication = authService.createAuth(localIdentity, localSession.payload(), remoteHello);
 
         handshakes.put(handshakeId, state);
         rememberDeadline(handshakeId);
 
-        return new E2EHelloReplyPayload(
-                localSession.payload(),
-                authentication);
+        return new E2EHelloReplyPayload(localSession.payload(), authentication);
     }
 
-    public synchronized E2EAuthPayload processHelloReply(
-            String handshakeId,
-            E2EHelloReplyPayload reply) throws GeneralSecurityException, IOException {
+    public synchronized E2EAuthPayload processHelloReply(String handshakeId, E2EHelloReplyPayload reply)
+            throws GeneralSecurityException, IOException {
 
         E2EHandshakeState state = requireHandshake(handshakeId);
 
@@ -164,8 +143,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
         }
 
         if (state.hasRemoteHello()) {
-            throw new GeneralSecurityException(
-                    "Handshake reply already processed");
+            throw new GeneralSecurityException("Handshake reply already processed");
         }
 
         VerifiedHello remoteHello = helloService.verifyHello(reply.hello());
@@ -174,30 +152,19 @@ public class EndToEndHandshakeService implements AutoCloseable {
             throw new GeneralSecurityException("Responder identity mismatch");
         }
 
-        authService.verifyAuth(
-                reply.authentication(),
-                remoteHello,
-                state.localSession().payload());
+        authService.verifyAuth(reply.authentication(), remoteHello, state.localSession().payload());
 
         E2EHandshakeState updatedState = state.withRemoteHello(remoteHello);
 
-        AuthPayload authentication = authService.createAuth(
-                localIdentity,
-                updatedState.localSession().payload(),
+        AuthPayload authentication = authService.createAuth(localIdentity, updatedState.localSession().payload(),
                 remoteHello);
 
-        SessionKeys keys = keyAgreementService.deriveKeys(
-                updatedState.localSession(),
-                remoteHello);
+        SessionKeys keys = keyAgreementService.deriveKeys(updatedState.localSession(), remoteHello);
 
         boolean retained = false;
         try {
-            byte[] confirmation = keyConfirmationService.createSendConfirmation(
-                    keys,
-                    handshakeId,
-                    updatedState.initiatorId(),
-                    updatedState.responderId(),
-                    KeyConfirmationService.Phase.INITIATOR);
+            byte[] confirmation = keyConfirmationService.createSendConfirmation(keys, handshakeId,
+                    updatedState.initiatorId(), updatedState.responderId(), KeyConfirmationService.Phase.INITIATOR);
             var result = new E2EAuthPayload(authentication, confirmation);
             var pending = new PendingSession(updatedState.responderId(), keys);
             if (!handshakes.replace(handshakeId, state, updatedState)) {
@@ -215,9 +182,8 @@ public class EndToEndHandshakeService implements AutoCloseable {
         }
     }
 
-    public synchronized E2EReadyPayload processAuth(
-            String handshakeId,
-            E2EAuthPayload authPayload) throws GeneralSecurityException, IOException, SQLException {
+    public synchronized E2EReadyPayload processAuth(String handshakeId, E2EAuthPayload authPayload)
+            throws GeneralSecurityException, IOException, SQLException {
 
         E2EHandshakeState state = requireHandshake(handshakeId);
 
@@ -233,33 +199,20 @@ public class EndToEndHandshakeService implements AutoCloseable {
             throw new IllegalArgumentException("Auth payload must not be null");
         }
 
-        authService.verifyAuth(
-                authPayload.authentication(),
-                state.remoteHello(),
-                state.localSession().payload());
+        authService.verifyAuth(authPayload.authentication(), state.remoteHello(), state.localSession().payload());
 
-        SessionKeys keys = keyAgreementService.deriveKeys(
-                state.localSession(),
-                state.remoteHello());
+        SessionKeys keys = keyAgreementService.deriveKeys(state.localSession(), state.remoteHello());
 
         boolean retained = false;
         try {
-            boolean validConfirmation = keyConfirmationService.verifyReceiveConfirmation(
-                    keys,
-                    handshakeId,
-                    state.initiatorId(),
-                    state.responderId(),
-                    KeyConfirmationService.Phase.INITIATOR,
+            boolean validConfirmation = keyConfirmationService.verifyReceiveConfirmation(keys, handshakeId,
+                    state.initiatorId(), state.responderId(), KeyConfirmationService.Phase.INITIATOR,
                     authPayload.keyConfirmation());
             if (!validConfirmation) {
                 throw new GeneralSecurityException("Initiator key confirmation failed");
             }
-            byte[] confirmation = keyConfirmationService.createSendConfirmation(
-                    keys,
-                    handshakeId,
-                    state.initiatorId(),
-                    state.responderId(),
-                    KeyConfirmationService.Phase.RESPONDER);
+            byte[] confirmation = keyConfirmationService.createSendConfirmation(keys, handshakeId, state.initiatorId(),
+                    state.responderId(), KeyConfirmationService.Phase.RESPONDER);
             var result = new E2EReadyPayload(confirmation);
             rememberPeer(state);
             requireOpen();
@@ -275,9 +228,8 @@ public class EndToEndHandshakeService implements AutoCloseable {
         }
     }
 
-    public synchronized void processReady(
-            String handshakeId,
-            E2EReadyPayload readyPayload) throws GeneralSecurityException, SQLException {
+    public synchronized void processReady(String handshakeId, E2EReadyPayload readyPayload)
+            throws GeneralSecurityException, SQLException {
 
         E2EHandshakeState state = requireHandshake(handshakeId);
 
@@ -295,17 +247,12 @@ public class EndToEndHandshakeService implements AutoCloseable {
             throw new GeneralSecurityException("Pending session does not exist");
         }
 
-        boolean validConfirmation = keyConfirmationService.verifyReceiveConfirmation(
-                pending.keys(),
-                handshakeId,
-                state.initiatorId(),
-                state.responderId(),
-                KeyConfirmationService.Phase.RESPONDER,
+        boolean validConfirmation = keyConfirmationService.verifyReceiveConfirmation(pending.keys(), handshakeId,
+                state.initiatorId(), state.responderId(), KeyConfirmationService.Phase.RESPONDER,
                 readyPayload.keyConfirmation());
 
         if (!validConfirmation) {
-            throw new GeneralSecurityException(
-                    "Responder key confirmation failed");
+            throw new GeneralSecurityException("Responder key confirmation failed");
         }
 
         rememberPeer(state);
@@ -348,8 +295,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
     }
 
     synchronized void removeExpiredHandshakes(long now) {
-        var expired = handshakeDeadlines.entrySet().stream()
-                .filter(entry -> now - entry.getValue() >= 0)
+        var expired = handshakeDeadlines.entrySet().stream().filter(entry -> now - entry.getValue() >= 0)
                 .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).toList();
         expired.forEach(this::abortHandshake);
     }
@@ -362,8 +308,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
     }
 
     private void rememberDeadline(String handshakeId) {
-        handshakeDeadlines.put(handshakeId, System.nanoTime()
-                + TimeUnit.SECONDS.toNanos(20));
+        handshakeDeadlines.put(handshakeId, System.nanoTime() + TimeUnit.SECONDS.toNanos(20));
     }
 
     @Override
@@ -397,8 +342,6 @@ public class EndToEndHandshakeService implements AutoCloseable {
         return state;
     }
 
-    private record PendingSession(
-            String remoteNodeId,
-            SessionKeys keys) {
+    private record PendingSession(String remoteNodeId, SessionKeys keys) {
     }
 }

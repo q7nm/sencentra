@@ -137,10 +137,8 @@ final class ChatHistory {
             boolean page = key == 0xff50 || key == 0xff55 || key == 0xff56 || key == 0xff57;
             if (!arrow && !page)
                 return false;
-            if (modifiers.contains(ModifierType.SHIFT_MASK) ||
-                    modifiers.contains(ModifierType.CONTROL_MASK) ||
-                    modifiers.contains(ModifierType.ALT_MASK) ||
-                    menuOpen())
+            if (modifiers.contains(ModifierType.SHIFT_MASK) || modifiers.contains(ModifierType.CONTROL_MASK)
+                    || modifiers.contains(ModifierType.ALT_MASK) || menuOpen())
                 return false;
             userScroll();
             if (!arrow)
@@ -306,8 +304,10 @@ final class ChatHistory {
             else
                 bar.pulse();
             bar.setText(operation.kind() + " · " + operation.phase()
-                    + (operation.determinate() ? " · " + AttachmentSize.format(operation.processedBytes())
-                            + " / " + AttachmentSize.format(operation.totalBytes()) : ""));
+                    + (operation.determinate()
+                            ? " · " + AttachmentSize.format(operation.processedBytes()) + " / "
+                                    + AttachmentSize.format(operation.totalBytes())
+                            : ""));
         }
         UiUpdates.visible(operationCards, !visible.isEmpty());
     }
@@ -378,8 +378,8 @@ final class ChatHistory {
             binding.releasePhoto();
     }
 
-    private record RowState(ConversationMessage message, ConversationMessage previous,
-            ConversationMessage original, boolean unread, boolean highlighted, boolean last) {
+    private record RowState(ConversationMessage message, ConversationMessage previous, ConversationMessage original,
+            boolean unread, boolean highlighted, boolean last) {
     }
 
     void render(String peer, List<ConversationMessage> history, Map<String, ConversationMessage> references,
@@ -419,8 +419,8 @@ final class ChatHistory {
                     RowBinding binding = rows.get(message.messageId());
                     if (binding == null || !binding.bubble.bubble.getMapped())
                         continue;
-                    if (binding.bubble.bubble.computeBounds(messages, bounds)
-                            && bounds.getY() + bounds.getHeight() > 0 && bounds.getY() < messages.getHeight()) {
+                    if (binding.bubble.bubble.computeBounds(messages, bounds) && bounds.getY() + bounds.getHeight() > 0
+                            && bounds.getY() < messages.getHeight()) {
                         anchor = message.messageId();
                         anchorDelta = -bounds.getY();
                         break;
@@ -460,8 +460,8 @@ final class ChatHistory {
         else {
             retiring.keySet().removeAll(nextIds);
             for (RowBinding binding : rows.values()) {
-                if (states.containsKey(binding.id) && !nextIds.contains(binding.id)
-                        && binding.widget().getMapped() && binding.widget().getChildRevealed())
+                if (states.containsKey(binding.id) && !nextIds.contains(binding.id) && binding.widget().getMapped()
+                        && binding.widget().getChildRevealed())
                     retiring.put(binding.id, binding);
             }
         }
@@ -554,8 +554,7 @@ final class ChatHistory {
     }
 
     private boolean retirementFinished(RowBinding binding) {
-        return rows.get(binding.id) != binding || !binding.widget().getMapped()
-                || !binding.widget().getChildRevealed();
+        return rows.get(binding.id) != binding || !binding.widget().getMapped() || !binding.widget().getChildRevealed();
     }
 
     private void finishRetirement(RowBinding binding) {
@@ -665,8 +664,7 @@ final class ChatHistory {
         int height = messages.getHeight(), width = messages.getWidth();
         if (height <= 0 || width <= 0)
             return;
-        if (rows.size() != modelKeys.size() - 2 || spacer.getParent() == null
-                || operationCards.getParent() == null) {
+        if (rows.size() != modelKeys.size() - 2 || spacer.getParent() == null || operationCards.getParent() == null) {
             var value = historyScroll.getVadjustment();
             if (retiring.isEmpty() && value.getPageSize() > 0
                     && value.getUpper() - value.getPageSize() > topPadding - BASE_PADDING + 0.5)
@@ -710,8 +708,8 @@ final class ChatHistory {
     private record ScrollGeometry(double lower, double upper, double page, double position, double target) {
 
         boolean stableAgainst(ScrollGeometry other) {
-            return other != null && close(lower, other.lower) && close(upper, other.upper)
-                    && close(page, other.page) && close(position, other.position) && close(target, other.target);
+            return other != null && close(lower, other.lower) && close(upper, other.upper) && close(page, other.page)
+                    && close(position, other.position) && close(target, other.target);
         }
 
         private static boolean close(double a, double b) {
@@ -774,9 +772,8 @@ final class ChatHistory {
                 request.requested = true;
                 int target = request.anchor == null ? -1 : positionOf(request.anchor);
                 var adjustment = historyScroll.getVadjustment();
-                if (request.bottom && modelKeys.size() > 2
-                        && (rows.size() != modelKeys.size() - 2 || !spacer.getMapped()
-                                || adjustment.getUpper() - adjustment.getPageSize() > 0.5))
+                if (request.bottom && modelKeys.size() > 2 && (rows.size() != modelKeys.size() - 2
+                        || !spacer.getMapped() || adjustment.getUpper() - adjustment.getPageSize() > 0.5))
                     target = operationCards.getVisible() ? modelKeys.indexOf(OPERATIONS) : modelKeys.size() - 2;
                 if (target >= 0) {
                     RowBinding binding = request.anchor == null ? null : rows.get(request.anchor);
@@ -806,8 +803,8 @@ final class ChatHistory {
                     var bounds = new Rect(arena);
                     if (!binding.bubble.bubble.computeBounds(messages, bounds) || bounds.getHeight() <= 0)
                         return true;
-                    target = value.getValue() + bounds.getY() +
-                            (request.center ? (bounds.getHeight() - value.getPageSize()) / 2 : request.delta);
+                    target = value.getValue() + bounds.getY()
+                            + (request.center ? (bounds.getHeight() - value.getPageSize()) / 2 : request.delta);
                 }
             }
             double lower = value.getLower(), upper = value.getUpper(), page = value.getPageSize();
@@ -853,8 +850,7 @@ final class ChatHistory {
         return a != null && b != null && Objects.equals(a.messageId(), b.messageId())
                 && Objects.equals(a.peerId(), b.peerId()) && Objects.equals(a.sourceId(), b.sourceId())
                 && a.createdAt() == b.createdAt() && a.outgoing() == b.outgoing()
-                && Objects.equals(a.replyToMessageId(), b.replyToMessageId())
-                && a.forwarded() == b.forwarded();
+                && Objects.equals(a.replyToMessageId(), b.replyToMessageId()) && a.forwarded() == b.forwarded();
     }
 
     private static boolean canReuse(ConversationMessage old, ConversationMessage next) {

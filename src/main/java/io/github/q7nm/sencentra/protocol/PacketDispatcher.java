@@ -61,22 +61,14 @@ public class PacketDispatcher {
         throw new IllegalStateException("Local delivery handler is not set");
     };
 
-    public PacketDispatcher(
-            NodeIdentity identity,
-            HelloService helloService,
-            AuthService authService,
-            PeerManager peerManager,
-            RoutingTable routingTable,
-            PeerStorage peerStorage,
-            PeerExchangeService peerExchangeService,
-            RouteDiscoveryService routeDiscoveryService,
-            RouteProbeService routeProbeService,
-            ObjectMapper objectMapper, NetworkStatistics statistics, StorageCapacityService storageCapacity) {
-        if (identity == null || helloService == null || authService == null
-                || peerManager == null || routingTable == null
-                || peerStorage == null || peerExchangeService == null
-                || routeDiscoveryService == null || routeProbeService == null
-                || objectMapper == null) {
+    public PacketDispatcher(NodeIdentity identity, HelloService helloService, AuthService authService,
+            PeerManager peerManager, RoutingTable routingTable, PeerStorage peerStorage,
+            PeerExchangeService peerExchangeService, RouteDiscoveryService routeDiscoveryService,
+            RouteProbeService routeProbeService, ObjectMapper objectMapper, NetworkStatistics statistics,
+            StorageCapacityService storageCapacity) {
+        if (identity == null || helloService == null || authService == null || peerManager == null
+                || routingTable == null || peerStorage == null || peerExchangeService == null
+                || routeDiscoveryService == null || routeProbeService == null || objectMapper == null) {
             throw new IllegalArgumentException("Dependencies must not be null");
         }
 
@@ -93,10 +85,7 @@ public class PacketDispatcher {
         this.statistics = Objects.requireNonNull(statistics);
         this.storageCapacity = Objects.requireNonNull(storageCapacity);
 
-        this.dataRoutingService = new DataRoutingService(
-                identity.nodeId(),
-                peerManager,
-                routingTable,
+        this.dataRoutingService = new DataRoutingService(identity.nodeId(), peerManager, routingTable,
                 this::deliverLocal, statistics);
         this.dataRoutingService.setFileRefusalIdentity(identity);
     }
@@ -131,23 +120,19 @@ public class PacketDispatcher {
         });
     }
 
-    public void attach(PeerConnection connection, String expectedNodeId,
-            BooleanSupplier allowed, Consumer<String> authenticatedHandler) {
+    public void attach(PeerConnection connection, String expectedNodeId, BooleanSupplier allowed,
+            Consumer<String> authenticatedHandler) {
         if (connection == null) {
             throw new IllegalArgumentException("Connection must not be null");
         }
 
         try {
             HelloSession localHello = helloService.createHello(identity);
-            Session session = new Session(connection, localHello, expectedNodeId,
-                    allowed, authenticatedHandler);
+            Session session = new Session(connection, localHello, expectedNodeId, allowed, authenticatedHandler);
 
             connection.setPacketHandler(packet -> handle(session, packet));
 
-            connection.send(createPacket(
-                    PacketType.HELLO,
-                    null,
-                    objectMapper.valueToTree(localHello.payload())));
+            connection.send(createPacket(PacketType.HELLO, null, objectMapper.valueToTree(localHello.payload())));
 
         } catch (GeneralSecurityException | IOException e) {
             connection.close();
@@ -171,8 +156,7 @@ public class PacketDispatcher {
         } catch (Exception e) {
             report(session, packet, e);
 
-            boolean fatal = session.peerId == null
-                    || e instanceof SecurityException
+            boolean fatal = session.peerId == null || e instanceof SecurityException
                     || e instanceof GeneralSecurityException;
 
             if (fatal) {
@@ -204,8 +188,8 @@ public class PacketDispatcher {
         TokenBucket global;
         switch (type) {
             case FILE_REJECT, ROUTE_REQUEST, ROUTE_REPLY, PROBE, PROBE_ACK, STORAGE_QUERY, STORAGE_CAPACITY,
-                    STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
-                    STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT -> {
+                    STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT, STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT,
+                    STORAGE_RECEIPT_RESULT -> {
                 local = session.routes;
                 global = globalRoutes;
             }
@@ -248,27 +232,22 @@ public class PacketDispatcher {
             session.connection.close();
     }
 
-    private void handleUnauthenticated(Session session, Packet packet)
-            throws Exception {
+    private void handleUnauthenticated(Session session, Packet packet) throws Exception {
 
         switch (packet.type()) {
             case HELLO -> processHello(session, packet);
             case AUTH -> processAuth(session, packet);
-            default -> throw new SecurityException(
-                    "Packet before authentication: " + packet.type());
+            default -> throw new SecurityException("Packet before authentication: " + packet.type());
         }
     }
 
-    private void processHello(Session session, Packet packet)
-            throws Exception {
+    private void processHello(Session session, Packet packet) throws Exception {
 
         if (session.remoteHello != null) {
             throw new SecurityException("Duplicate HELLO");
         }
 
-        HelloPayload payload = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                HelloPayload.class);
+        HelloPayload payload = JsonDecoding.tree(objectMapper, packet.payload(), HelloPayload.class);
 
         if (!payload.nodeId().equals(packet.sourceId())) {
             throw new SecurityException("HELLO source mismatch");
@@ -276,12 +255,10 @@ public class PacketDispatcher {
 
         VerifiedHello remoteHello = helloService.verifyHello(payload);
 
-        if (session.expectedNodeId != null
-                && !session.expectedNodeId.equals(payload.nodeId())) {
-            throw new SecurityException("Connected node does not match expected Node ID"
-                    + " (endpoint=" + session.connection.remoteAddress()
-                    + ", expected=" + session.expectedNodeId
-                    + ", received=" + payload.nodeId() + ")");
+        if (session.expectedNodeId != null && !session.expectedNodeId.equals(payload.nodeId())) {
+            throw new SecurityException("Connected node does not match expected Node ID" + " (endpoint="
+                    + session.connection.remoteAddress() + ", expected=" + session.expectedNodeId + ", received="
+                    + payload.nodeId() + ")");
         }
 
         if (identity.nodeId().equals(payload.nodeId())) {
@@ -290,32 +267,20 @@ public class PacketDispatcher {
 
         session.remoteHello = remoteHello;
 
-        AuthPayload auth = authService.createAuth(
-                identity,
-                session.localHello.payload(),
-                remoteHello);
+        AuthPayload auth = authService.createAuth(identity, session.localHello.payload(), remoteHello);
 
-        session.connection.send(createPacket(
-                PacketType.AUTH,
-                payload.nodeId(),
-                objectMapper.valueToTree(auth)));
+        session.connection.send(createPacket(PacketType.AUTH, payload.nodeId(), objectMapper.valueToTree(auth)));
     }
 
-    private void processAuth(Session session, Packet packet)
-            throws Exception {
+    private void processAuth(Session session, Packet packet) throws Exception {
 
         if (session.remoteHello == null) {
             throw new SecurityException("AUTH before HELLO");
         }
 
-        AuthPayload auth = JsonDecoding.tree(objectMapper,
-                packet.payload(),
-                AuthPayload.class);
+        AuthPayload auth = JsonDecoding.tree(objectMapper, packet.payload(), AuthPayload.class);
 
-        authService.verifyAuth(
-                auth,
-                session.remoteHello,
-                session.localHello.payload());
+        authService.verifyAuth(auth, session.remoteHello, session.localHello.payload());
 
         String peerId = session.remoteHello.payload().nodeId();
         if (!peerId.equals(packet.sourceId()) || !identity.nodeId().equals(packet.destinationId())) {
@@ -329,8 +294,7 @@ public class PacketDispatcher {
 
         long now = System.currentTimeMillis();
 
-        peerStorage.rememberAuthenticatedPeer(peerId,
-                session.remoteHello.payload().publicKey());
+        peerStorage.rememberAuthenticatedPeer(peerId, session.remoteHello.payload().publicKey());
         peerStorage.updateLastSeen(peerId, now);
 
         session.connection.setCloseHandler(closed -> {
@@ -362,8 +326,7 @@ public class PacketDispatcher {
         this.peerDisconnectedHandler = Objects.requireNonNull(handler);
     }
 
-    private void handleAuthenticated(Session session, Packet packet)
-            throws Exception {
+    private void handleAuthenticated(Session session, Packet packet) throws Exception {
 
         String peerId = session.peerId;
 
@@ -384,13 +347,11 @@ public class PacketDispatcher {
             case ROUTE_REPLY -> routeDiscoveryService.processRouteReply(packet, peerId);
             case PROBE -> routeProbeService.processProbe(packet, peerId);
             case PROBE_ACK -> routeProbeService.processProbeAck(packet, peerId);
-            case STORAGE_QUERY, STORAGE_CAPACITY, STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT,
-                    STORAGE_DOWNLOAD, STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT ->
-                storageCapacity.handle(packet, peerId,
-                        session.connection, session.remoteHello.identityPublicKey());
+            case STORAGE_QUERY, STORAGE_CAPACITY, STORAGE_UPLOAD, STORAGE_UPLOAD_RESULT, STORAGE_DOWNLOAD,
+                    STORAGE_DOWNLOAD_RESULT, STORAGE_RECEIPT, STORAGE_RECEIPT_RESULT ->
+                storageCapacity.handle(packet, peerId, session.connection, session.remoteHello.identityPublicKey());
             case DATA, DELIVERY_ACK, SESSION_MISSING, E2E_HELLO, E2E_HELLO_REPLY, E2E_AUTH, E2E_READY, TYPING,
-                    PROFILE_QUERY,
-                    PROFILE_RESULT, FILE_CHUNK, FILE_FINISH, FILE_ACK, FILE_REJECT ->
+                    PROFILE_QUERY, PROFILE_RESULT, FILE_CHUNK, FILE_FINISH, FILE_ACK, FILE_REJECT ->
                 dataRoutingService.processRoutedPacket(packet, peerId);
             case PING -> {
                 validateHeartbeat(packet, peerId);
@@ -398,14 +359,12 @@ public class PacketDispatcher {
             }
             case PONG -> validateHeartbeat(packet, peerId);
             case HELLO, AUTH -> throw new SecurityException("Repeated handshake packet");
-            default -> throw new IllegalArgumentException(
-                    "Packet type is not supported yet: " + packet.type());
+            default -> throw new IllegalArgumentException("Packet type is not supported yet: " + packet.type());
         }
     }
 
     private void validateHeartbeat(Packet packet, String peerId) {
-        if (!peerId.equals(packet.sourceId())
-                || !identity.nodeId().equals(packet.destinationId())) {
+        if (!peerId.equals(packet.sourceId()) || !identity.nodeId().equals(packet.destinationId())) {
             throw new SecurityException("Invalid heartbeat");
         }
     }
@@ -429,8 +388,7 @@ public class PacketDispatcher {
 
     public void flushPeerUpdates() {
         long now = System.nanoTime();
-        if (!gossipDirty.getAndSet(false)
-                && now - lastGossip < TimeUnit.MINUTES.toNanos(5))
+        if (!gossipDirty.getAndSet(false) && now - lastGossip < TimeUnit.MINUTES.toNanos(5))
             return;
 
         try {
@@ -474,27 +432,15 @@ public class PacketDispatcher {
         }
     }
 
-    private Packet createPacket(
-            PacketType type,
-            String destinationId,
-            JsonNode payload) {
+    private Packet createPacket(PacketType type, String destinationId, JsonNode payload) {
 
-        return new Packet(
-                type,
-                identity.nodeId(),
-                destinationId,
-                null,
-                0,
-                List.of(),
-                0,
-                payload);
+        return new Packet(type, identity.nodeId(), destinationId, null, 0, List.of(), 0, payload);
     }
 
     private void report(Session session, Packet packet, Exception e) {
         String peer = session.peerId == null ? "unauthenticated" : session.peerId;
 
-        System.err.println("[sencentra] " + packet.type() + " from " + peer
-                + " failed: " + e);
+        System.err.println("[sencentra] " + packet.type() + " from " + peer + " failed: " + e);
     }
 
     private static final class Session {
@@ -506,13 +452,13 @@ public class PacketDispatcher {
         private final Consumer<String> authenticatedHandler;
         private volatile VerifiedHello remoteHello;
         private volatile String peerId;
-        private final TokenBucket routes = new TokenBucket(
-                NetworkLimits.ROUTE_PACKET_BURST, NetworkLimits.ROUTE_PACKETS_PER_SECOND);
-        private final TokenBucket handshakes = new TokenBucket(
-                NetworkLimits.HANDSHAKE_PACKET_BURST, NetworkLimits.HANDSHAKE_PACKETS_PER_SECOND);
+        private final TokenBucket routes = new TokenBucket(NetworkLimits.ROUTE_PACKET_BURST,
+                NetworkLimits.ROUTE_PACKETS_PER_SECOND);
+        private final TokenBucket handshakes = new TokenBucket(NetworkLimits.HANDSHAKE_PACKET_BURST,
+                NetworkLimits.HANDSHAKE_PACKETS_PER_SECOND);
         private final TokenBucket sessionMissing = new TokenBucket(8, 2);
-        private final TokenBucket announcements = new TokenBucket(
-                NetworkLimits.ANNOUNCEMENT_BURST, NetworkLimits.ANNOUNCEMENTS_PER_SECOND);
+        private final TokenBucket announcements = new TokenBucket(NetworkLimits.ANNOUNCEMENT_BURST,
+                NetworkLimits.ANNOUNCEMENTS_PER_SECOND);
         private final ProfileTrafficBudget profiles = ProfileTrafficBudget.connection();
         private long violationWindow = System.nanoTime();
         private int violations;

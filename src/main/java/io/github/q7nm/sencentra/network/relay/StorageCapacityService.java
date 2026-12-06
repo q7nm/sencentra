@@ -30,8 +30,7 @@ public final class StorageCapacityService {
     private final RelayReceiptService receipts;
     private final RelayPendingRequests<Pending> pending = new RelayPendingRequests<>(128, 5);
 
-    public StorageCapacityService(NodeIdentity identity, PeerManager peers,
-            ObjectMapper mapper, RelayStorage storage) {
+    public StorageCapacityService(NodeIdentity identity, PeerManager peers, ObjectMapper mapper, RelayStorage storage) {
         this.identity = identity;
         this.peers = peers;
         this.mapper = mapper;
@@ -56,8 +55,7 @@ public final class StorageCapacityService {
     public CompletableFuture<StorageCapacityPayload> query(String peerId) {
         var connection = peers.getConnection(peerId).orElse(null);
         if (connection == null)
-            return CompletableFuture.failedFuture(
-                    new IOException("Storage query requires a directly connected peer"));
+            return CompletableFuture.failedFuture(new IOException("Storage query requires a directly connected peer"));
 
         String id = UUID.randomUUID().toString();
         var result = new CompletableFuture<StorageCapacityPayload>();
@@ -66,16 +64,14 @@ public final class StorageCapacityService {
             return CompletableFuture.failedFuture(new IOException("Too many pending storage queries"));
         }
         try {
-            connection.send(new Packet(PacketType.STORAGE_QUERY, identity.nodeId(), peerId,
-                    id, 0, List.of(), 0, null));
+            connection.send(new Packet(PacketType.STORAGE_QUERY, identity.nodeId(), peerId, id, 0, List.of(), 0, null));
         } catch (IOException | RuntimeException exception) {
             result.completeExceptionally(exception);
         }
         return result;
     }
 
-    public void handle(Packet packet, String peerId, PeerConnection connection,
-            PublicKey peerKey) throws Exception {
+    public void handle(Packet packet, String peerId, PeerConnection connection, PublicKey peerKey) throws Exception {
         RelayProtocol.requireDirect(packet, peerId, identity.nodeId(), "Invalid storage capacity packet");
 
         if (packet.type() == PacketType.STORAGE_UPLOAD || packet.type() == PacketType.STORAGE_UPLOAD_RESULT) {
@@ -96,12 +92,12 @@ public final class StorageCapacityService {
         if (packet.type() == PacketType.STORAGE_QUERY) {
             var capacity = storage.capacityFor(peerId);
             long retention = RelayStorage.MAX_RETENTION_MILLIS;
-            byte[] data = signedData(identity.nodeId(), peerId, packet.requestId(),
-                    capacity.available(), capacity.fileAvailable(), capacity.availableSlots(), retention);
+            byte[] data = signedData(identity.nodeId(), peerId, packet.requestId(), capacity.available(),
+                    capacity.fileAvailable(), capacity.availableSlots(), retention);
             var response = new StorageCapacityPayload(capacity.available(), capacity.fileAvailable(),
                     capacity.availableSlots(), retention, RelayProtocol.sign(identity, data));
-            connection.send(new Packet(PacketType.STORAGE_CAPACITY, identity.nodeId(), peerId,
-                    packet.requestId(), 0, List.of(), 0, mapper.valueToTree(response)));
+            connection.send(new Packet(PacketType.STORAGE_CAPACITY, identity.nodeId(), peerId, packet.requestId(), 0,
+                    List.of(), 0, mapper.valueToTree(response)));
             return;
         }
 
@@ -109,17 +105,16 @@ public final class StorageCapacityService {
         if (request == null || !request.peerId().equals(peerId))
             return;
         var response = JsonDecoding.tree(mapper, packet.payload(), StorageCapacityPayload.class);
-        byte[] data = signedData(peerId, identity.nodeId(), packet.requestId(),
-                response.availableBytes(), response.availableFileBytes(),
-                response.availableSlots(), response.maxRetentionMillis());
+        byte[] data = signedData(peerId, identity.nodeId(), packet.requestId(), response.availableBytes(),
+                response.availableFileBytes(), response.availableSlots(), response.maxRetentionMillis());
         if (!RelayProtocol.verify(peerKey, data, response.signature())) {
             throw new SecurityException("Invalid storage capacity signature");
         }
         request.future().complete(response);
     }
 
-    private static byte[] signedData(String source, String destination, String id,
-            long bytes, long fileBytes, int slots, long retention) throws IOException {
+    private static byte[] signedData(String source, String destination, String id, long bytes, long fileBytes,
+            int slots, long retention) throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
             out.writeUTF("SENCENTRA-STORAGE-CAPACITY-V1");

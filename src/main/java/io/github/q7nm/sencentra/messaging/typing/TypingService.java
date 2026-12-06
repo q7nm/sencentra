@@ -45,9 +45,8 @@ public final class TypingService implements AutoCloseable {
     private final TypingState state = new TypingState();
     private final Map<String, Sent> outgoing = new HashMap<>();
     private final Runnable changed;
-    private final ThreadPoolExecutor sender = new ThreadPoolExecutor(1, 1, 0,
-            TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(32),
-            task -> ShutdownWait.newWorker(task, "sencentra-typing"));
+    private final ThreadPoolExecutor sender = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(32), task -> ShutdownWait.newWorker(task, "sencentra-typing"));
     private volatile boolean closed;
     private volatile PrivacyService privacy;
 
@@ -63,8 +62,8 @@ public final class TypingService implements AutoCloseable {
         return privacy == null || privacy.incomingAllowed(peer);
     }
 
-    public TypingService(String localId, E2ESessionAccess sessions, DataRoutingService routing,
-            ObjectMapper mapper, Runnable changed) {
+    public TypingService(String localId, E2ESessionAccess sessions, DataRoutingService routing, ObjectMapper mapper,
+            Runnable changed) {
         this.localId = Objects.requireNonNull(localId);
         this.sessions = Objects.requireNonNull(sessions);
         this.routing = Objects.requireNonNull(routing);
@@ -105,12 +104,11 @@ public final class TypingService implements AutoCloseable {
                             try (var snapshot = keys.get()) {
                                 byte[] plaintext = ByteBuffer.allocate(9).putLong(timestamp)
                                         .put((byte) (active ? 1 : 0)).array();
-                                encrypted = encryption.encrypt(snapshot, "typing:" + requestId,
-                                        localId, peerId, plaintext);
+                                encrypted = encryption.encrypt(snapshot, "typing:" + requestId, localId, peerId,
+                                        plaintext);
                             }
-                            routing.sendRoutedPacket(new Packet(PacketType.TYPING, localId, peerId,
-                                    requestId, 0, List.of(), 0,
-                                    mapper.valueToTree(new TypingPayload(encrypted))));
+                            routing.sendRoutedPacket(new Packet(PacketType.TYPING, localId, peerId, requestId, 0,
+                                    List.of(), 0, mapper.valueToTree(new TypingPayload(encrypted))));
                             sent = true;
                         }
                     }
@@ -145,8 +143,8 @@ public final class TypingService implements AutoCloseable {
             byte[] plaintext;
             try (var snapshot = keys.get()) {
                 var payload = JsonDecoding.tree(mapper, packet.payload(), TypingPayload.class);
-                plaintext = encryption.decrypt(snapshot, "typing:" + requestId,
-                        packet.sourceId(), localId, payload.ciphertext());
+                plaintext = encryption.decrypt(snapshot, "typing:" + requestId, packet.sourceId(), localId,
+                        payload.ciphertext());
             }
             if (plaintext.length != 9)
                 return;

@@ -115,8 +115,7 @@ public final class FileTransitGuard {
 
     public synchronized Decision decide(Packet packet, String authenticatedPeerId, long maxFileBytes, int wireBytes) {
         if (packet == null || !handles(packet.type()) || authenticatedPeerId == null
-                || !NodeIdentity.isCanonicalId(authenticatedPeerId)
-                || packet.destinationId() == null || wireBytes <= 0
+                || !NodeIdentity.isCanonicalId(authenticatedPeerId) || packet.destinationId() == null || wireBytes <= 0
                 || wireBytes > NetworkLimits.MAX_FRAME_BYTES + 4)
             return Decision.INVALID;
 
@@ -140,14 +139,13 @@ public final class FileTransitGuard {
 
         TransferKey key = new TransferKey(packet.sourceId(), packet.destinationId(), geometry.transferId());
         Transfer transfer = ack ? null : peer.transfers.get(key);
-        if (!ack && transfer == null && (transferCount >= MAX_TRANSFERS
-                || peer.transfers.size() >= MAX_TRANSFERS_PER_PEER))
+        if (!ack && transfer == null
+                && (transferCount >= MAX_TRANSFERS || peer.transfers.size() >= MAX_TRANSFERS_PER_PEER))
             return Decision.CAPACITY;
         if (transfer != null && transfer.fileBytes != geometry.fileBytes())
             return Decision.INVALID;
-        boolean repeated = transfer != null && (geometry.index() < 0
-                ? transfer.finishSeen
-                : transfer.chunks.get(geometry.index()));
+        boolean repeated = transfer != null
+                && (geometry.index() < 0 ? transfer.finishSeen : transfer.chunks.get(geometry.index()));
 
         if (!peer.wire.tryConsume(wireBytes) || !wire.tryConsume(wireBytes))
             return Decision.RATE;
@@ -193,14 +191,12 @@ public final class FileTransitGuard {
             return null;
         Transfer transfer = peer.transfers.get(new TransferKey(sourceId, destinationId, transferId));
         return transfer == null ? null
-                : new Usage(transfer.uniqueCiphertextBytes,
-                        transfer.wireBytes, transfer.chunks.cardinality());
+                : new Usage(transfer.uniqueCiphertextBytes, transfer.wireBytes, transfer.chunks.cardinality());
     }
 
     private static Geometry geometry(Packet packet) {
         JsonNode payload = packet.payload();
-        if (payload == null || !payload.isObject() || payload.size() != 4
-                || !payload.path("transferId").isString()
+        if (payload == null || !payload.isObject() || payload.size() != 4 || !payload.path("transferId").isString()
                 || !payload.path("fileBytes").isIntegralNumber() || !payload.path("fileBytes").canConvertToLong()
                 || !payload.path("index").isIntegralNumber() || !payload.path("index").canConvertToInt())
             return null;
@@ -209,8 +205,8 @@ public final class FileTransitGuard {
         long bytes = payload.path("fileBytes").longValue();
         int index = payload.path("index").intValue();
         try {
-            if (id.length() != 36 || !CanonicalUuid.matchesParsed(id)
-                    || bytes < 0 || bytes > FileManifest.MAX_FILE_BYTES)
+            if (id.length() != 36 || !CanonicalUuid.matchesParsed(id) || bytes < 0
+                    || bytes > FileManifest.MAX_FILE_BYTES)
                 return null;
             if (packet.type() == PacketType.FILE_CHUNK) {
                 long offset = (long) index * FileManifest.CHUNK_BYTES;

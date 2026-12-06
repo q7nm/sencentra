@@ -28,9 +28,10 @@ public final class HistoryLayoutCheck {
             appended.add(appended.size() - 1, "message:e");
             var displayed = ChatHistory.retainRetiringRows(appended, old, retiring);
             require(displayed.stream().filter(old::contains).toList().equals(old), "concurrent arrival keeps order");
-            require(displayed.stream().filter(key -> !key.startsWith("message:")
-                    || !retiring.contains(key.substring("message:".length()))).toList().equals(appended),
-                    "concurrent arrival preserved");
+            require(displayed.stream()
+                    .filter(key -> !key.startsWith("message:")
+                            || !retiring.contains(key.substring("message:".length())))
+                    .toList().equals(appended), "concurrent arrival preserved");
             cases += 4;
         }
         require(ChatHistory.retainRetiringRows(old, old, Set.of("b")).equals(old), "returning row not duplicated");

@@ -215,8 +215,8 @@ final class SidebarList {
         List<String> target = data.stream().map(row -> Objects.requireNonNull(row).peerId()).toList();
         var ids = new HashSet<>(target);
         boolean animate = animateReorder && initialized && rows.getMapped() && !"CONTACTS".equals(mode)
-                && order.size() == target.size() && views.size() == target.size()
-                && ids.equals(new HashSet<>(order)) && views.values().stream().noneMatch(slot -> slot.retiring)
+                && order.size() == target.size() && views.size() == target.size() && ids.equals(new HashSet<>(order))
+                && views.values().stream().noneMatch(slot -> slot.retiring)
                 && (pendingOrder != null || !order.equals(target));
         if (!animate)
             finishMove();

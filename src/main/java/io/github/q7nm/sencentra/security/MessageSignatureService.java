@@ -14,27 +14,19 @@ public class MessageSignatureService {
     private static final byte[] SESSION_MISSING_DOMAIN = "SENCENTRA-SESSION-MISSING-V1"
             .getBytes(StandardCharsets.UTF_8);
 
-    public byte[] sign(
-            PrivateKey privateKey,
-            String messageId,
-            String sourceId,
-            String destinationId,
+    public byte[] sign(PrivateKey privateKey, String messageId, String sourceId, String destinationId,
             byte[] encryptedPayload) throws Exception {
 
         return sign(DOMAIN, privateKey, messageId, sourceId, destinationId, encryptedPayload);
     }
 
-    private byte[] sign(byte[] domain, PrivateKey privateKey, String messageId, String sourceId,
-            String destinationId, byte[] encryptedPayload) throws Exception {
+    private byte[] sign(byte[] domain, PrivateKey privateKey, String messageId, String sourceId, String destinationId,
+            byte[] encryptedPayload) throws Exception {
         if (privateKey == null) {
             throw new IllegalArgumentException("Private key must not be null");
         }
 
-        byte[] data = createSignatureData(domain,
-                messageId,
-                sourceId,
-                destinationId,
-                encryptedPayload);
+        byte[] data = createSignatureData(domain, messageId, sourceId, destinationId, encryptedPayload);
 
         Signature signature = Signature.getInstance("Ed25519");
         signature.initSign(privateKey);
@@ -43,28 +35,19 @@ public class MessageSignatureService {
         return signature.sign();
     }
 
-    public boolean verify(
-            PublicKey publicKey,
-            String messageId,
-            String sourceId,
-            String destinationId,
-            byte[] encryptedPayload,
-            byte[] signatureBytes) throws Exception {
+    public boolean verify(PublicKey publicKey, String messageId, String sourceId, String destinationId,
+            byte[] encryptedPayload, byte[] signatureBytes) throws Exception {
 
         return verify(DOMAIN, publicKey, messageId, sourceId, destinationId, encryptedPayload, signatureBytes);
     }
 
-    private boolean verify(byte[] domain, PublicKey publicKey, String messageId, String sourceId,
-            String destinationId, byte[] encryptedPayload, byte[] signatureBytes) throws Exception {
+    private boolean verify(byte[] domain, PublicKey publicKey, String messageId, String sourceId, String destinationId,
+            byte[] encryptedPayload, byte[] signatureBytes) throws Exception {
         if (publicKey == null || signatureBytes == null || signatureBytes.length != 64) {
             return false;
         }
 
-        byte[] data = createSignatureData(domain,
-                messageId,
-                sourceId,
-                destinationId,
-                encryptedPayload);
+        byte[] data = createSignatureData(domain, messageId, sourceId, destinationId, encryptedPayload);
 
         Signature signature = Signature.getInstance("Ed25519");
         signature.initVerify(publicKey);
@@ -73,10 +56,7 @@ public class MessageSignatureService {
         return signature.verify(signatureBytes);
     }
 
-    private byte[] createSignatureData(byte[] domain,
-            String messageId,
-            String sourceId,
-            String destinationId,
+    private byte[] createSignatureData(byte[] domain, String messageId, String sourceId, String destinationId,
             byte[] encryptedPayload) throws IOException {
 
         if (messageId == null || messageId.isBlank()) {
@@ -109,40 +89,20 @@ public class MessageSignatureService {
         return buffer.toByteArray();
     }
 
-    public byte[] signDeliveryAck(
-            PrivateKey privateKey,
-            String messageId,
-            String sourceId,
-            String destinationId) throws Exception {
+    public byte[] signDeliveryAck(PrivateKey privateKey, String messageId, String sourceId, String destinationId)
+            throws Exception {
 
-        byte[] ackData = ("DELIVERY_ACK:" + messageId)
-                .getBytes(StandardCharsets.UTF_8);
+        byte[] ackData = ("DELIVERY_ACK:" + messageId).getBytes(StandardCharsets.UTF_8);
 
-        return sign(
-                privateKey,
-                messageId,
-                sourceId,
-                destinationId,
-                ackData);
+        return sign(privateKey, messageId, sourceId, destinationId, ackData);
     }
 
-    public boolean verifyDeliveryAck(
-            PublicKey publicKey,
-            String messageId,
-            String sourceId,
-            String destinationId,
+    public boolean verifyDeliveryAck(PublicKey publicKey, String messageId, String sourceId, String destinationId,
             byte[] signatureBytes) throws Exception {
 
-        byte[] ackData = ("DELIVERY_ACK:" + messageId)
-                .getBytes(StandardCharsets.UTF_8);
+        byte[] ackData = ("DELIVERY_ACK:" + messageId).getBytes(StandardCharsets.UTF_8);
 
-        return verify(
-                publicKey,
-                messageId,
-                sourceId,
-                destinationId,
-                ackData,
-                signatureBytes);
+        return verify(publicKey, messageId, sourceId, destinationId, ackData, signatureBytes);
     }
 
     public byte[] signSessionMissing(PrivateKey key, String messageId, String recipientId, String senderId,
@@ -158,8 +118,7 @@ public class MessageSignatureService {
                 && verify(SESSION_MISSING_DOMAIN, key, messageId, recipientId, senderId, ciphertextHash, signature);
     }
 
-    private void writeField(DataOutputStream output, byte[] value)
-            throws IOException {
+    private void writeField(DataOutputStream output, byte[] value) throws IOException {
 
         output.writeInt(value.length);
         output.write(value);

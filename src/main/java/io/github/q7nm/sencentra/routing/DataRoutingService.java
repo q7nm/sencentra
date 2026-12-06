@@ -59,10 +59,7 @@ public class DataRoutingService {
         fileRelayPolicy = Objects.requireNonNull(policy);
     }
 
-    public DataRoutingService(
-            String localNodeId,
-            PeerManager peerManager,
-            RoutingTable routingTable,
+    public DataRoutingService(String localNodeId, PeerManager peerManager, RoutingTable routingTable,
             Consumer<Packet> deliveryHandler, NetworkStatistics statistics) {
 
         if (localNodeId == null || localNodeId.isBlank()) {
@@ -96,9 +93,7 @@ public class DataRoutingService {
         sendRoutedPacket(packet);
     }
 
-    public void processData(
-            Packet packet,
-            String authenticatedPeerId) throws IOException {
+    public void processData(Packet packet, String authenticatedPeerId) throws IOException {
 
         if (packet == null || packet.type() != PacketType.DATA) {
             throw new IllegalArgumentException("Invalid DATA packet");
@@ -134,9 +129,7 @@ public class DataRoutingService {
         throw failure;
     }
 
-    public void sendAlongPath(
-            Packet packet,
-            List<String> path) throws IOException {
+    public void sendAlongPath(Packet packet, List<String> path) throws IOException {
 
         validateRoutablePacket(packet);
         Route.requireForwardPath(path, packet.destinationId());
@@ -151,22 +144,13 @@ public class DataRoutingService {
             throw new SecurityException("Route does not start with local node");
         }
 
-        Packet routedPacket = new Packet(
-                packet.type(),
-                packet.sourceId(),
-                packet.destinationId(),
-                packet.requestId(),
-                path.size() - 1,
-                path,
-                1,
-                packet.payload());
+        Packet routedPacket = new Packet(packet.type(), packet.sourceId(), packet.destinationId(), packet.requestId(),
+                path.size() - 1, path, 1, packet.payload());
 
         statistics.originatePacket(sendToPeer(path.get(1), routedPacket));
     }
 
-    public void processRoutedPacket(
-            Packet packet,
-            String authenticatedPeerId) throws IOException {
+    public void processRoutedPacket(Packet packet, String authenticatedPeerId) throws IOException {
 
         validateRoutablePacket(packet);
 
@@ -223,25 +207,16 @@ public class DataRoutingService {
         }
         String nextHopId = path.get(currentIndex + 1);
 
-        Packet forwardedPacket = new Packet(
-                packet.type(),
-                packet.sourceId(),
-                packet.destinationId(),
-                packet.requestId(),
-                packet.ttl() - 1,
-                path,
-                currentIndex + 1,
-                packet.payload());
+        Packet forwardedPacket = new Packet(packet.type(), packet.sourceId(), packet.destinationId(),
+                packet.requestId(), packet.ttl() - 1, path, currentIndex + 1, packet.payload());
 
         var decision = new AtomicReference<>(FileTransitGuard.Decision.INVALID);
         try {
-            int bytes = FileTransitGuard.handles(packet.type())
-                    ? sendToPeer(nextHopId, forwardedPacket, size -> {
-                        var result = fileTransit.decide(packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(),
-                                size);
-                        decision.set(result);
-                        return result == FileTransitGuard.Decision.ALLOW;
-                    })
+            int bytes = FileTransitGuard.handles(packet.type()) ? sendToPeer(nextHopId, forwardedPacket, size -> {
+                var result = fileTransit.decide(packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(), size);
+                decision.set(result);
+                return result == FileTransitGuard.Decision.ALLOW;
+            })
                     : sendToPeer(nextHopId, forwardedPacket,
                             size -> fileRelayPolicy.admitText(packet.type(), packet.sourceId(), packet.destinationId(),
                                     size)
@@ -293,40 +268,30 @@ public class DataRoutingService {
             throw new IllegalArgumentException("Packet destination must not be empty");
         }
 
-        if ((isHandshakePacket(packet.type())
-                || packet.type() == PacketType.DATA
-                || packet.type() == PacketType.DELIVERY_ACK
-                || packet.type() == PacketType.SESSION_MISSING
-                || packet.type() == PacketType.TYPING
-                || packet.type() == PacketType.PROFILE_QUERY || packet.type() == PacketType.PROFILE_RESULT
-                || packet.type() == PacketType.FILE_CHUNK || packet.type() == PacketType.FILE_FINISH
-                || packet.type() == PacketType.FILE_ACK || packet.type() == PacketType.FILE_REJECT)
+        if ((isHandshakePacket(packet.type()) || packet.type() == PacketType.DATA
+                || packet.type() == PacketType.DELIVERY_ACK || packet.type() == PacketType.SESSION_MISSING
+                || packet.type() == PacketType.TYPING || packet.type() == PacketType.PROFILE_QUERY
+                || packet.type() == PacketType.PROFILE_RESULT || packet.type() == PacketType.FILE_CHUNK
+                || packet.type() == PacketType.FILE_FINISH || packet.type() == PacketType.FILE_ACK
+                || packet.type() == PacketType.FILE_REJECT)
                 && (packet.requestId() == null || packet.requestId().isBlank())) {
             throw new IllegalArgumentException("Packet request ID must not be empty");
         }
     }
 
     private boolean isRoutableType(PacketType type) {
-        return type == PacketType.DATA
-                || type == PacketType.DELIVERY_ACK
-                || type == PacketType.SESSION_MISSING
-                || type == PacketType.TYPING
-                || type == PacketType.PROFILE_QUERY || type == PacketType.PROFILE_RESULT
-                || type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH
-                || type == PacketType.FILE_ACK || type == PacketType.FILE_REJECT
-                || isHandshakePacket(type);
+        return type == PacketType.DATA || type == PacketType.DELIVERY_ACK || type == PacketType.SESSION_MISSING
+                || type == PacketType.TYPING || type == PacketType.PROFILE_QUERY || type == PacketType.PROFILE_RESULT
+                || type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH || type == PacketType.FILE_ACK
+                || type == PacketType.FILE_REJECT || isHandshakePacket(type);
     }
 
     private boolean isHandshakePacket(PacketType type) {
-        return type == PacketType.E2E_HELLO
-                || type == PacketType.E2E_HELLO_REPLY
-                || type == PacketType.E2E_AUTH
+        return type == PacketType.E2E_HELLO || type == PacketType.E2E_HELLO_REPLY || type == PacketType.E2E_AUTH
                 || type == PacketType.E2E_READY;
     }
 
-    private int sendToPeer(
-            String peerId,
-            Packet packet) throws IOException {
+    private int sendToPeer(String peerId, Packet packet) throws IOException {
 
         return sendToPeer(peerId, packet, size -> true);
     }

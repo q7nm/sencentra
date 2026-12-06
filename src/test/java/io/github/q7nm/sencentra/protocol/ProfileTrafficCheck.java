@@ -66,8 +66,8 @@ public final class ProfileTrafficCheck {
         for (int i = 1; i < NetworkLimits.MAX_HOPS; i++)
             path.add("%064x".formatted(i));
         path.add(DESTINATION);
-        Packet maximum = new Packet(PacketType.PROFILE_RESULT, SOURCE, DESTINATION, ID, NetworkLimits.MAX_HOPS,
-                path, 1, body(ProfilePayload.MAX_CIPHERTEXT, 64));
+        Packet maximum = new Packet(PacketType.PROFILE_RESULT, SOURCE, DESTINATION, ID, NetworkLimits.MAX_HOPS, path, 1,
+                body(ProfilePayload.MAX_CIPHERTEXT, 64));
         byte[] maximumFrame = CODEC.encodePayload(maximum);
         Packet decoded = CODEC.decodePayload(maximumFrame);
         int cost = ProfilePayload.frameBudgetBytes(decoded.type(), decoded.payload());
@@ -80,10 +80,10 @@ public final class ProfileTrafficCheck {
         rejectPacket(packet(PacketType.PROFILE_RESULT, body(30, 64)));
         rejectPacket(packet(PacketType.PROFILE_RESULT, body(ProfilePayload.MAX_CIPHERTEXT + 1, 64)));
         rejectPacket(packet(PacketType.PROFILE_RESULT, body(31, 63)));
-        rejectPacket(packet(PacketType.PROFILE_RESULT, MAPPER.createObjectNode().put("ciphertext", "AAAA")
-                .put("signature", new byte[64]).put("extra", 1)));
-        rejectPacket(packet(PacketType.PROFILE_RESULT, MAPPER.createObjectNode().put("ciphertext", 12)
-                .put("signature", new byte[64])));
+        rejectPacket(packet(PacketType.PROFILE_RESULT,
+                MAPPER.createObjectNode().put("ciphertext", "AAAA").put("signature", new byte[64]).put("extra", 1)));
+        rejectPacket(packet(PacketType.PROFILE_RESULT,
+                MAPPER.createObjectNode().put("ciphertext", 12).put("signature", new byte[64])));
         String padded = " ".repeat(4096) + new String(queryFrame, StandardCharsets.UTF_8);
         try {
             CODEC.decodePayload(padded.getBytes(StandardCharsets.UTF_8));

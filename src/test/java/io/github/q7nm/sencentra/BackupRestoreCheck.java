@@ -70,42 +70,34 @@ public final class BackupRestoreCheck {
             vault.create(password);
             Path identityPath = root.resolve("source/keys/identity.bin");
             var identity = new IdentityManager(new IdentityStorage(vault, identityPath)).createIdentity();
-            String local = identity.nodeId(), peer = "a".repeat(64),
-                    messageId = UUID.randomUUID().toString();
+            String local = identity.nodeId(), peer = "a".repeat(64), messageId = UUID.randomUUID().toString();
             byte[] offline = new OfflineEncryptionService(identity, vault).publicBundle().encryptionKey();
             byte[] text = new MessageContent("authenticated history", null).encode();
             String incoming = UUID.randomUUID().toString(), queued = UUID.randomUUID().toString();
-            String incomingText = "incoming after restore",
-                    queuedText = "never retransmit restored pending";
+            String incomingText = "incoming after restore", queuedText = "never retransmit restored pending";
             String profileDescription = "encrypted restored profile";
             byte[] file = new byte[500000];
             new Random(7).nextBytes(file);
             Path sourceFile = Files.write(root.resolve("original.bin"), file);
             var source = new DatabaseManager(root.resolve("source/sencentra.db"));
             source.initialize();
-            var profileService = new ProfileService(local,
-                    new SettingsStorage(source), vault, () -> {
-                    });
-            profileService.updateText(profileDescription, "available",
-                    ProfileDetails.Visibility.CONTACTS);
+            var profileService = new ProfileService(local, new SettingsStorage(source), vault, () -> {
+            });
+            profileService.updateText(profileDescription, "available", ProfileDetails.Visibility.CONTACTS);
             String transferId;
             try (var spool = FileSpool.open(source, local, vault);
                     var history = new HistoryEncryptionService(vault.deriveKey("history"));
                     var c = source.getConnection()) {
                 var storage = new MessageStorage(source);
-                storage.importVisibleMessage(new Message(incoming, peer, local,
-                        new byte[] { 1 },
-                        history.encrypt(new MessageContent(incomingText, null).encode(),
-                                incoming, peer, local),
-                        3, "RECEIVED", true, false));
+                storage.importVisibleMessage(new Message(incoming, peer, local, new byte[] { 1 },
+                        history.encrypt(new MessageContent(incomingText, null).encode(), incoming, peer, local), 3,
+                        "RECEIVED", true, false));
                 storage.saveMessage(new Message(queued, local, peer, new byte[0],
-                        history.encrypt(new MessageContent(queuedText, null).encode(), queued,
-                                local, peer),
-                        4, "QUEUED", false, false));
+                        history.encrypt(new MessageContent(queuedText, null).encode(), queued, local, peer), 4,
+                        "QUEUED", false, false));
                 var manifest = spool.prepareOutgoing(sourceFile, peer, "application/octet-stream");
                 transferId = manifest.transferId();
-                try (var p = c.prepareStatement(
-                        """
+                try (var p = c.prepareStatement("""
                                 INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,local_payload,
                                     created_at,status,control,file_offer_record,attachment_metadata)
                                 VALUES (?,?,?,X'',?,1,'DELIVERED',0,0,NULL),(?,?,?,X'',NULL,2,'DELIVERED',1,1,?)
@@ -117,14 +109,11 @@ public final class BackupRestoreCheck {
                     p.setString(5, transferId);
                     p.setString(6, local);
                     p.setString(7, peer);
-                    p.setBytes(8, history.encrypt(
-                            new FileAttachmentMetadata(manifest, "", null).encode(),
-                            transferId,
+                    p.setBytes(8, history.encrypt(new FileAttachmentMetadata(manifest, "", null).encode(), transferId,
                             local, peer));
                     p.executeUpdate();
                 }
-                try (var p = c.prepareStatement(
-                        """
+                try (var p = c.prepareStatement("""
                                 INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,delivered,next_chunk)
                                 VALUES (?,?,?,'ACCEPTED',2,1,?)
                                 """)) {
@@ -136,8 +125,7 @@ public final class BackupRestoreCheck {
                 }
             }
             Path archive = root.resolve("copy.sencentrabackup");
-            BackupSnapshot.create(source, identityPath, vault,
-                    new BackupSelection(true, true, true, true, true, true),
+            BackupSnapshot.create(source, identityPath, vault, new BackupSelection(true, true, true, true, true, true),
                     root, archive, recovery);
             Path profile = root.resolve("target");
             Files.createDirectory(profile);
@@ -164,8 +152,7 @@ public final class BackupRestoreCheck {
             check(Files.exists(sentinel), "Existing profile lost on invalid snapshot");
             BackupRestore.Result restored;
             try (var guard = ProfileLock.acquire(profile)) {
-                rejected(() -> BackupRestore.restoreLocked(archive, guard, newPassword, null, null,
-                        true));
+                rejected(() -> BackupRestore.restoreLocked(archive, guard, newPassword, null, null, true));
                 check(Files.readString(sentinel).equals("old profile"),
                         "Locked restore altered existing profile on failure");
                 restored = BackupRestore.restoreLocked(archive, guard, password, null, null, true);
@@ -177,32 +164,26 @@ public final class BackupRestoreCheck {
             check(restored.nodeId().equals(local), "Restored node ID mismatch");
             check(Files.readString(restored.previousProfile().resolve("existing")).equals("old profile"),
                     "Previous profile missing");
-            verify(profile, password, local, peer, messageId, text, transferId, file, offline, incoming,
-                    queued,
+            verify(profile, password, local, peer, messageId, text, transferId, file, offline, incoming, queued,
                     incomingText, queuedText, profileDescription);
             rejected(() -> BackupRestore.restore(archive, profile, password, true));
             Path recovered = root.resolve("recovered");
             BackupRestore.Result result;
             try (var guard = ProfileLock.acquire(recovered)) {
-                result = BackupRestore.restoreLocked(archive, guard, null, recovery, newPassword,
-                        false);
+                result = BackupRestore.restoreLocked(archive, guard, null, recovery, newPassword, false);
             }
-            check(result.previousProfile() == null && result.nodeId().equals(local),
-                    "Recovery result mismatch");
-            verify(recovered, newPassword, local, peer, messageId, text, transferId, file, offline,
-                    incoming, queued,
+            check(result.previousProfile() == null && result.nodeId().equals(local), "Recovery result mismatch");
+            verify(recovered, newPassword, local, peer, messageId, text, transferId, file, offline, incoming, queued,
                     incomingText, queuedText, profileDescription);
             Path interrupted = root.resolve("interrupted");
             try (var guard = ProfileLock.acquire(interrupted)) {
                 Files.createDirectory(guard.previousProfile());
                 Files.writeString(guard.previousProfile().resolve("marker"), "retained");
                 guard.recoverInterruptedReplacement();
-                check(Files.exists(interrupted.resolve("marker")),
-                        "Interrupted replacement not recovered");
+                check(Files.exists(interrupted.resolve("marker")), "Interrupted replacement not recovered");
             }
             try (var paths = Files.list(root)) {
-                check(paths.noneMatch(
-                        p -> p.getFileName().toString().startsWith(".sencentra-restore-")),
+                check(paths.noneMatch(p -> p.getFileName().toString().startsWith(".sencentra-restore-")),
                         "Restore staging leaked");
             }
             System.out.println(
@@ -218,39 +199,32 @@ public final class BackupRestoreCheck {
         }
     }
 
-    private static void verify(Path profile, char[] password, String local, String peer, String messageId,
-            byte[] text,
-            String transferId, byte[] file, byte[] offline, String incoming, String queued,
-            String incomingText, String queuedText, String profileDescription) throws Exception {
+    private static void verify(Path profile, char[] password, String local, String peer, String messageId, byte[] text,
+            String transferId, byte[] file, byte[] offline, String incoming, String queued, String incomingText,
+            String queuedText, String profileDescription) throws Exception {
         try (var vault = new VaultManager(profile.resolve("keys/vault.bin"))) {
             vault.unlock(password);
             var identity = new IdentityStorage(vault, profile.resolve("keys/identity.bin")).load();
             check(identity.nodeId().equals(local), "Identity changed");
-            check(Arrays.equals(offline,
-                    new OfflineEncryptionService(identity, vault).publicBundle().encryptionKey()),
+            check(Arrays.equals(offline, new OfflineEncryptionService(identity, vault).publicBundle().encryptionKey()),
                     "Offline key changed");
             var database = new DatabaseManager(profile.resolve("sencentra.db"));
             try (var history = new HistoryEncryptionService(vault.deriveKey("history"));
                     var c = database.getConnection();
-                    var p = c.prepareStatement(
-                            "SELECT local_payload FROM messages WHERE message_id=?")) {
+                    var p = c.prepareStatement("SELECT local_payload FROM messages WHERE message_id=?")) {
                 p.setString(1, messageId);
                 try (var rows = p.executeQuery()) {
-                    check(rows.next() && Arrays.equals(text,
-                            history.decrypt(rows.getBytes(1), messageId, local, peer)),
+                    check(rows.next() && Arrays.equals(text, history.decrypt(rows.getBytes(1), messageId, local, peer)),
                             "History changed");
                 }
             }
-            var restoredProfile = new ProfileService(local,
-                    new SettingsStorage(database), vault, () -> {
-                    });
-            check(profileDescription.equals(restoredProfile.get().description()),
-                    "Restored profile changed");
+            var restoredProfile = new ProfileService(local, new SettingsStorage(database), vault, () -> {
+            });
+            check(profileDescription.equals(restoredProfile.get().description()), "Restored profile changed");
             var storage = new MessageStorage(database);
             var received = storage.findMessageById(incoming).orElseThrow();
             var expired = storage.findMessageById(queued).orElseThrow();
-            check(received.unread() && received.status().equals("RECEIVED")
-                    && received.encryptedPayload().length == 0,
+            check(received.unread() && received.status().equals("RECEIVED") && received.encryptedPayload().length == 0,
                     "Restored incoming record invalid");
             check(expired.status().equals("EXPIRED") && expired.encryptedPayload().length == 0,
                     "Restored pending record invalid");
@@ -261,25 +235,19 @@ public final class BackupRestoreCheck {
             } catch (IllegalArgumentException expected) {
             }
             var statistics = new NetworkStatistics();
-            var routing = new DataRoutingService(local,
-                    new PeerManager(new ConnectionManager(), local),
+            var routing = new DataRoutingService(local, new PeerManager(new ConnectionManager(), local),
                     new RoutingTable(local, statistics), p -> {
                     }, statistics);
             try (var history = new HistoryEncryptionService(vault.deriveKey("history"))) {
                 var messaging = new MessagingService(identity, p -> Optional.empty(), routing,
-                        new PeerStorage(database), storage,
-                        new EncryptionService(), history,
+                        new PeerStorage(database), storage, new EncryptionService(), history,
                         new MessageSignatureService(), JsonDecoding.createMapper());
                 var conversation = messaging.getConversationHistory(peer, 20);
                 check(conversation.stream()
-                        .anyMatch(m -> m.messageId().equals(incoming)
-                                && m.text().equals(incomingText) && m.unread()),
+                        .anyMatch(m -> m.messageId().equals(incoming) && m.text().equals(incomingText) && m.unread()),
                         "Incoming history unavailable");
-                check(conversation.stream()
-                        .anyMatch(m -> m.messageId().equals(queued)
-                                && m.text().equals(queuedText)
-                                && m.status().equals("EXPIRED")),
-                        "Expired history unavailable");
+                check(conversation.stream().anyMatch(m -> m.messageId().equals(queued) && m.text().equals(queuedText)
+                        && m.status().equals("EXPIRED")), "Expired history unavailable");
                 check(messaging.getConversations(20, 0).size() == 1, "Restored chat list unavailable");
                 check(messaging.searchHistory(peer, incomingText, 10, null).hits().size() == 1,
                         "Restored search unavailable");

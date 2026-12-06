@@ -40,45 +40,39 @@ public final class FileTransitCheck {
                 "wire JSON retry");
         int lastWire = codec.write(out, last, size -> guard.admit(last, A, LIMIT, size));
         var usage = guard.usage(A, A, B, id);
-        require(usage.uniqueChunks() == 2
-                && usage.uniqueCiphertextBytes() == bytes + 2L * FileManifest.CHUNK_OVERHEAD
+        require(usage.uniqueChunks() == 2 && usage.uniqueCiphertextBytes() == bytes + 2L * FileManifest.CHUNK_OVERHEAD
                 && usage.wireBytes() == 2L * written + lastWire, "unique chunks versus retries");
 
         int before = out.size();
         require(codec.write(out, last, size -> guard.admit(last, A, 0, size)) == 0 && out.size() == before,
                 "limit reduction does not write");
-        require(!guard.admit(chunk(id, bytes + 1, 0, FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD),
-                A, LIMIT, written), "size binding");
+        require(!guard.admit(chunk(id, bytes + 1, 0, FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD), A, LIMIT,
+                written), "size binding");
         require(guard.admit(first, S, LIMIT, written), "other authenticated ingress has independent tracking");
         require(!guard.admit(mutated(last, "fileBytes", "5"), A, LIMIT, lastWire), "string size");
         require(!guard.admit(mutated(last, "index", "1"), A, LIMIT, lastWire), "string index");
-        require(!guard.admit(mutated(last, "ciphertext", "AAAA"), A, LIMIT, lastWire),
-                "wrong ciphertext length");
-        require(!guard.admit(mutated(last, "transferId", "not-a-uuid"), A, LIMIT, lastWire),
-                "invalid transfer ID");
+        require(!guard.admit(mutated(last, "ciphertext", "AAAA"), A, LIMIT, lastWire), "wrong ciphertext length");
+        require(!guard.admit(mutated(last, "transferId", "not-a-uuid"), A, LIMIT, lastWire), "invalid transfer ID");
         var extra = ((ObjectNode) last.payload()).deepCopy().put("extra", "ignored?");
         require(!guard.admit(packet(PacketType.FILE_CHUNK, extra), A, LIMIT, lastWire), "extra field");
+        require(!guard.admit(packet(PacketType.FILE_CHUNK, ((ObjectNode) last.payload()).deepCopy().put("index", 2)), A,
+                LIMIT, lastWire), "index outside file");
         require(!guard.admit(
-                packet(PacketType.FILE_CHUNK, ((ObjectNode) last.payload()).deepCopy().put("index", 2)),
-                A, LIMIT, lastWire), "index outside file");
-        require(!guard.admit(
-                packet(PacketType.FILE_CHUNK,
-                        ((ObjectNode) last.payload()).deepCopy().put("fileBytes", 1.5)),
-                A, LIMIT, lastWire), "fractional size");
+                packet(PacketType.FILE_CHUNK, ((ObjectNode) last.payload()).deepCopy().put("fileBytes", 1.5)), A, LIMIT,
+                lastWire), "fractional size");
 
         Packet finish = proof(PacketType.FILE_FINISH, id, bytes, -1);
         require(!guard.admit(finish, A, 0, 512), "zero blocks finish");
         require(guard.admit(finish, A, LIMIT, 512), "finish");
         require(!guard.admit(proof(PacketType.FILE_FINISH, id, bytes, 0), A, LIMIT, 512), "finish index");
-        require(guard.admit(proof(PacketType.FILE_ACK, id, bytes, 0), B, 0, 512),
-                "ACK independent of relay limit");
+        require(guard.admit(proof(PacketType.FILE_ACK, id, bytes, 0), B, 0, 512), "ACK independent of relay limit");
         require(guard.admit(proof(PacketType.FILE_FINISH, UUID.randomUUID().toString(), 0, -1), A, LIMIT, 512),
                 "empty finish");
 
         FileTransitGuard bounded = new FileTransitGuard(clock::get);
         for (int i = 0; i < FileTransitGuard.MAX_TRANSFERS_PER_PEER; i++) {
-            require(bounded.admit(proof(PacketType.FILE_FINISH, UUID.randomUUID().toString(), 0, -1),
-                    A, LIMIT, 512), "bounded insertion");
+            require(bounded.admit(proof(PacketType.FILE_FINISH, UUID.randomUUID().toString(), 0, -1), A, LIMIT, 512),
+                    "bounded insertion");
         }
         Packet next = proof(PacketType.FILE_FINISH, UUID.randomUUID().toString(), 0, -1);
         require(!bounded.admit(next, A, LIMIT, 512), "no active eviction");

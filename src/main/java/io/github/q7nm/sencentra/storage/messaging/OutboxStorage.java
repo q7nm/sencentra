@@ -45,17 +45,14 @@ final class OutboxStorage {
         }
     }
 
-    Optional<Message> findNextPending(String sourceId, long now)
-            throws SQLException {
+    Optional<Message> findNextPending(String sourceId, long now) throws SQLException {
         return findNextPending(sourceId, now, Set.of());
     }
 
-    Optional<Message> findNextPending(String sourceId, long now,
-            Set<String> excludedRecipients) throws SQLException {
+    Optional<Message> findNextPending(String sourceId, long now, Set<String> excludedRecipients) throws SQLException {
         var excluded = List.copyOf(excludedRecipients);
         String exclusion = excluded.isEmpty() ? ""
-                : " AND destination_id NOT IN ("
-                        + String.join(",", Collections.nCopies(excluded.size(), "?")) + ")\n";
+                : " AND destination_id NOT IN (" + String.join(",", Collections.nCopies(excluded.size(), "?")) + ")\n";
         String sql = """
                 SELECT message_id, source_id, destination_id,
                        encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
@@ -65,8 +62,7 @@ final class OutboxStorage {
                   AND next_attempt_at <= ?
                   AND (depends_on IS NULL OR EXISTS (SELECT 1 FROM messages original
                     WHERE original.message_id=messages.depends_on AND original.status IN ('DELIVERED','READ')))
-                """
-                + exclusion + """
+                """ + exclusion + """
                         ORDER BY CASE WHEN next_attempt_at = 0 THEN created_at ELSE next_attempt_at END,
                                  created_at, message_id
                         LIMIT 1
@@ -115,8 +111,7 @@ final class OutboxStorage {
         }
     }
 
-    boolean reserveAttempt(String messageId, long now, long retryAt)
-            throws SQLException {
+    boolean reserveAttempt(String messageId, long now, long retryAt) throws SQLException {
         String sql = """
                 UPDATE messages SET next_attempt_at = ?
                 WHERE message_id = ? AND next_attempt_at <= ?
@@ -131,8 +126,7 @@ final class OutboxStorage {
         }
     }
 
-    boolean recordTransmission(String messageId, byte[] ciphertext, long retryAt)
-            throws SQLException {
+    boolean recordTransmission(String messageId, byte[] ciphertext, long retryAt) throws SQLException {
         String sql = """
                 UPDATE messages
                 SET encrypted_payload = ?, next_attempt_at = ?
@@ -206,10 +200,9 @@ final class OutboxStorage {
         }
     }
 
-    boolean markOfflineDelivered(String messageId, String senderId, String recipientId,
-            String relayId, String reservationId) throws SQLException {
-        try (var connection = databaseManager.getConnection();
-                var statement = connection.prepareStatement("""
+    boolean markOfflineDelivered(String messageId, String senderId, String recipientId, String relayId,
+            String reservationId) throws SQLException {
+        try (var connection = databaseManager.getConnection(); var statement = connection.prepareStatement("""
                         UPDATE messages SET status='DELIVERED', next_attempt_at=0
                         WHERE message_id=? AND source_id=? AND destination_id=?
                             AND local_payload IS NOT NULL AND status IN ('QUEUED','SENT')

@@ -15,9 +15,8 @@ final class RelayProtocol {
     }
 
     static void requireDirect(Packet packet, String peerId, String localId, String error) {
-        if (!peerId.equals(packet.sourceId()) || !localId.equals(packet.destinationId())
-                || packet.requestId() == null || !packet.path().isEmpty()
-                || packet.ttl() != 0 || packet.hopIndex() != 0) {
+        if (!peerId.equals(packet.sourceId()) || !localId.equals(packet.destinationId()) || packet.requestId() == null
+                || !packet.path().isEmpty() || packet.ttl() != 0 || packet.hopIndex() != 0) {
             throw new SecurityException(error);
         }
     }

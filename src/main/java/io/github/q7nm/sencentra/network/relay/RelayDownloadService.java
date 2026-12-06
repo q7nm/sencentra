@@ -32,12 +32,11 @@ public final class RelayDownloadService {
         LIST, FETCH
     }
 
-    public record Request(Operation operation, String objectId, int index,
-            long expiresAt, byte[] signature) {
+    public record Request(Operation operation, String objectId, int index, long expiresAt, byte[] signature) {
     }
 
-    public record Reply(Operation operation, String objectId, int index,
-            List<RelayStorage.StoredObject> objects, byte[] ciphertext, byte[] signature) {
+    public record Reply(Operation operation, String objectId, int index, List<RelayStorage.StoredObject> objects,
+            byte[] ciphertext, byte[] signature) {
     }
 
     private record Pending(String peerId, Request request, CompletableFuture<Reply> future) {
@@ -49,8 +48,7 @@ public final class RelayDownloadService {
     private final RelayStorage storage;
     private final RelayPendingRequests<Pending> pending = new RelayPendingRequests<>(MAX_PENDING, 10);
 
-    public RelayDownloadService(NodeIdentity identity, PeerManager peers, ObjectMapper mapper,
-            RelayStorage storage) {
+    public RelayDownloadService(NodeIdentity identity, PeerManager peers, ObjectMapper mapper, RelayStorage storage) {
         this.identity = identity;
         this.peers = peers;
         this.mapper = mapper;
@@ -58,8 +56,7 @@ public final class RelayDownloadService {
     }
 
     public CompletableFuture<List<RelayStorage.StoredObject>> list(String relayId, String afterId) {
-        return request(relayId, Operation.LIST, afterId, 0)
-                .thenApply(reply -> List.copyOf(reply.objects()));
+        return request(relayId, Operation.LIST, afterId, 0).thenApply(reply -> List.copyOf(reply.objects()));
     }
 
     public CompletableFuture<Optional<byte[]>> fetch(String relayId, String reservationId, int index) {
@@ -74,8 +71,7 @@ public final class RelayDownloadService {
         }
         String id = UUID.randomUUID().toString();
         var result = new CompletableFuture<Reply>();
-        var unsigned = new Request(operation, objectId, index,
-                System.currentTimeMillis() + REQUEST_LIFETIME, null);
+        var unsigned = new Request(operation, objectId, index, System.currentTimeMillis() + REQUEST_LIFETIME, null);
         var entry = new Pending(relayId, unsigned, result);
         if (!pending.register(id, entry, result)) {
             return CompletableFuture.failedFuture(new IOException("Too many pending relay downloads"));
@@ -84,16 +80,15 @@ public final class RelayDownloadService {
             validate(unsigned);
             var signed = new Request(operation, objectId, index, unsigned.expiresAt(),
                     RelayProtocol.sign(identity, requestData(identity.nodeId(), relayId, id, unsigned)));
-            connection.send(new Packet(PacketType.STORAGE_DOWNLOAD, identity.nodeId(), relayId,
-                    id, 0, List.of(), 0, mapper.valueToTree(signed)));
+            connection.send(new Packet(PacketType.STORAGE_DOWNLOAD, identity.nodeId(), relayId, id, 0, List.of(), 0,
+                    mapper.valueToTree(signed)));
         } catch (Exception exception) {
             result.completeExceptionally(exception);
         }
         return result;
     }
 
-    public void handle(Packet packet, String peerId, PeerConnection connection,
-            PublicKey peerKey) throws Exception {
+    public void handle(Packet packet, String peerId, PeerConnection connection, PublicKey peerKey) throws Exception {
         RelayProtocol.requireDirect(packet, peerId, identity.nodeId(), "Invalid relay download packet");
         validateUuid(packet.requestId());
         if (packet.type() == PacketType.STORAGE_DOWNLOAD_RESULT) {
@@ -126,13 +121,11 @@ public final class RelayDownloadService {
         byte[] ciphertext = request.operation() == Operation.FETCH
                 ? storage.readChunk(peerId, request.objectId(), request.index()).orElse(null)
                 : null;
-        var unsigned = new Reply(request.operation(), request.objectId(), request.index(),
-                objects, ciphertext, null);
-        var reply = new Reply(unsigned.operation(), unsigned.objectId(), unsigned.index(),
-                objects, ciphertext,
+        var unsigned = new Reply(request.operation(), request.objectId(), request.index(), objects, ciphertext, null);
+        var reply = new Reply(unsigned.operation(), unsigned.objectId(), unsigned.index(), objects, ciphertext,
                 RelayProtocol.sign(identity, replyData(identity.nodeId(), peerId, packet.requestId(), unsigned)));
-        connection.send(new Packet(PacketType.STORAGE_DOWNLOAD_RESULT, identity.nodeId(), peerId,
-                packet.requestId(), 0, List.of(), 0, mapper.valueToTree(reply)));
+        connection.send(new Packet(PacketType.STORAGE_DOWNLOAD_RESULT, identity.nodeId(), peerId, packet.requestId(), 0,
+                List.of(), 0, mapper.valueToTree(reply)));
     }
 
     private static void validate(Request request) {
@@ -154,9 +147,8 @@ public final class RelayDownloadService {
 
     private static void validateReply(Request request, Reply reply) {
         if (reply == null || reply.operation() != request.operation()
-                || !Objects.equals(reply.objectId(), request.objectId())
-                || reply.index() != request.index() || reply.objects() == null
-                || reply.objects().size() > RelayStorage.DOWNLOAD_PAGE_SIZE) {
+                || !Objects.equals(reply.objectId(), request.objectId()) || reply.index() != request.index()
+                || reply.objects() == null || reply.objects().size() > RelayStorage.DOWNLOAD_PAGE_SIZE) {
             throw new SecurityException("Unexpected download response");
         }
         if (request.operation() == Operation.LIST) {
@@ -170,8 +162,7 @@ public final class RelayDownloadService {
                 previous = object.id();
             }
         } else if (!reply.objects().isEmpty() || (reply.ciphertext() != null
-                && (reply.ciphertext().length == 0
-                        || reply.ciphertext().length > RelayStorage.MAX_CHUNK_BYTES))) {
+                && (reply.ciphertext().length == 0 || reply.ciphertext().length > RelayStorage.MAX_CHUNK_BYTES))) {
             throw new SecurityException("Invalid chunk response");
         }
     }
@@ -182,9 +173,8 @@ public final class RelayDownloadService {
         }
     }
 
-    private static void writeHeader(DataOutputStream out, String domain, String source,
-            String destination, String requestId, Operation operation, String objectId,
-            int index) throws IOException {
+    private static void writeHeader(DataOutputStream out, String domain, String source, String destination,
+            String requestId, Operation operation, String objectId, int index) throws IOException {
         out.writeUTF(domain);
         out.writeUTF(source);
         out.writeUTF(destination);
@@ -194,23 +184,23 @@ public final class RelayDownloadService {
         out.writeInt(index);
     }
 
-    private static byte[] requestData(String source, String destination, String requestId,
-            Request request) throws IOException {
+    private static byte[] requestData(String source, String destination, String requestId, Request request)
+            throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            writeHeader(out, "SENCENTRA-RELAY-DOWNLOAD-V1", source, destination, requestId,
-                    request.operation(), request.objectId(), request.index());
+            writeHeader(out, "SENCENTRA-RELAY-DOWNLOAD-V1", source, destination, requestId, request.operation(),
+                    request.objectId(), request.index());
             out.writeLong(request.expiresAt());
         }
         return buffer.toByteArray();
     }
 
-    private static byte[] replyData(String source, String destination, String requestId,
-            Reply reply) throws IOException {
+    private static byte[] replyData(String source, String destination, String requestId, Reply reply)
+            throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
-            writeHeader(out, "SENCENTRA-RELAY-DOWNLOAD-RESULT-V1", source, destination, requestId,
-                    reply.operation(), reply.objectId(), reply.index());
+            writeHeader(out, "SENCENTRA-RELAY-DOWNLOAD-RESULT-V1", source, destination, requestId, reply.operation(),
+                    reply.objectId(), reply.index());
             out.writeInt(reply.objects().size());
             for (var object : reply.objects()) {
                 out.writeUTF(object.id());

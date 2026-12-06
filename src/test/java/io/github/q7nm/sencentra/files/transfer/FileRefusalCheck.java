@@ -61,12 +61,12 @@ public final class FileRefusalCheck {
         require(rejected(tracker, mutated(refusal, "transferId", UUID.randomUUID().toString())), "other transfer");
         require(rejected(tracker, mutated(refusal, "fileBytes", "1")), "coerced size");
         var foreign = identity();
-        var spoof = FileRouteRefusal.create(foreign, FileRouteRefusal.Attempt.from(
-                chunk(List.of(A, S, foreign.nodeId(), B)), List.of(A, S, foreign.nodeId(), B)),
+        var spoof = FileRouteRefusal.create(foreign, FileRouteRefusal.Attempt
+                .from(chunk(List.of(A, S, foreign.nodeId(), B)), List.of(A, S, foreign.nodeId(), B)),
                 FileRouteRefusal.Reason.POLICY, MAPPER);
         require(rejected(tracker, spoof), "foreign attempt");
-        var wrongPath = new Packet(refusal.type(), refusal.sourceId(), refusal.destinationId(), refusal.requestId(),
-                1, List.of(relay.nodeId(), A), 1, refusal.payload());
+        var wrongPath = new Packet(refusal.type(), refusal.sourceId(), refusal.destinationId(), refusal.requestId(), 1,
+                List.of(relay.nodeId(), A), 1, refusal.payload());
         require(rejected(tracker, wrongPath), "different return path");
         byte[] bad = payload.signature();
         bad[0] ^= 1;
@@ -81,8 +81,8 @@ public final class FileRefusalCheck {
         tracker.acknowledged(attempt.transferId(), 0);
         require(rejected(tracker, refusal), "already acknowledged");
         tracker.register(attempt, 0, 1000);
-        var newer = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), attempt.type(),
-                attempt.transferId(), attempt.fileBytes(), attempt.index(), attempt.path());
+        var newer = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), attempt.type(), attempt.transferId(),
+                attempt.fileBytes(), attempt.index(), attempt.path());
         tracker.register(newer, 0, 2000);
         require(rejected(tracker, refusal), "superseded attempt");
 
@@ -96,10 +96,10 @@ public final class FileRefusalCheck {
         var tracker = new FileAttemptTracker(clock::get);
         String id = UUID.randomUUID().toString();
         long bytes = FileManifest.CHUNK_BYTES + 1L;
-        var first = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK,
-                id, bytes, 0, path);
-        var second = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK,
-                id, bytes, 1, path);
+        var first = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK, id, bytes, 0,
+                path);
+        var second = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK, id, bytes, 1,
+                path);
         var firstRefusal = FileRouteRefusal.create(relay, first, FileRouteRefusal.Reason.RATE, MAPPER);
         var secondRefusal = FileRouteRefusal.create(relay, second, FileRouteRefusal.Reason.POLICY, MAPPER);
         var firstPending = tracker.register(first, 0, 1000);
@@ -116,8 +116,8 @@ public final class FileRefusalCheck {
         require(tracker.accept(firstRefusal, MAPPER) != null, "earlier chunk refusal still valid");
 
         tracker.register(first, 0, 4000);
-        var replacement = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK,
-                id, bytes, 1, path);
+        var replacement = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK, id, bytes,
+                1, path);
         tracker.register(second, 1, 4000);
         var replacementPending = tracker.register(replacement, 1, 5000);
         require(rejected(tracker, secondRefusal), "superseded later chunk refusal rejected");
@@ -125,8 +125,8 @@ public final class FileRefusalCheck {
         require(tracker.takeDue(id, 1, 4999) == null, "replacement deadline retained");
         require(tracker.takeDue(id, 1, 5000).equals(replacementPending), "replacement due once");
 
-        var finish = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_FINISH,
-                id, bytes, -1, path);
+        var finish = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_FINISH, id, bytes, -1,
+                path);
         var finishPending = tracker.register(finish, 2, 6000);
         require(tracker.takeDue(id, 1, 6000) == null, "finish not confused with chunk");
         require(tracker.takeDue(id, 2, 6000).equals(finishPending), "finish uses completion prefix");
@@ -143,8 +143,7 @@ public final class FileRefusalCheck {
         var errors = new LinkedBlockingQueue<Throwable>();
         var atA = new LinkedBlockingQueue<Packet>();
         var atB = new LinkedBlockingQueue<Packet>();
-        try (var links = new NettyTestLinks(codec, errors::add);
-                var manager = new ConnectionManager()) {
+        try (var links = new NettyTestLinks(codec, errors::add); var manager = new ConnectionManager()) {
             var a = links.connect();
             var b = links.connect();
             a.client().setPacketHandler(atA::add);
@@ -152,8 +151,8 @@ public final class FileRefusalCheck {
             var peers = new PeerManager(manager, relay.nodeId());
             peers.registerAuthenticatedPeer(sender.nodeId(), a.server());
             peers.registerAuthenticatedPeer(B, b.server());
-            var routing = new DataRoutingService(relay.nodeId(), peers,
-                    new RoutingTable(relay.nodeId(), statistics), p -> {
+            var routing = new DataRoutingService(relay.nodeId(), peers, new RoutingTable(relay.nodeId(), statistics),
+                    p -> {
                     }, statistics);
             routing.setFileRefusalIdentity(relay);
             List<String> path = List.of(sender.nodeId(), relay.nodeId(), B);
@@ -163,22 +162,22 @@ public final class FileRefusalCheck {
             require(rejection != null && rejection.type() == PacketType.FILE_REJECT, "relay emits refusal");
             require(FileRouteRefusal.verifies(rejection, FileRouteRefusal.read(rejection, MAPPER),
                     FileRouteRefusal.Attempt.from(original, path)), "actual relay signature");
-            require(statistics.snapshot().failedForwardings() == 1
-                    && statistics.snapshot().relayedPackets() == 0, "denied forwarding counted");
+            require(statistics.snapshot().failedForwardings() == 1 && statistics.snapshot().relayedPackets() == 0,
+                    "denied forwarding counted");
             require(atB.poll(250, TimeUnit.MILLISECONDS) == null, "Denied packet reached recipient");
             require(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
             checkLocalDelivery(sender, relay, original, rejection, manager);
             routing.setFileRelayPolicy(new RelayPolicy(100 * 1024 * 1024L));
             b.server().close();
             checkUnreachable(relay, sender, routing, atA, chunk(path));
-            Packet finish = new Packet(PacketType.FILE_FINISH, sender.nodeId(), B, UUID.randomUUID().toString(),
-                    2, path, 1, MAPPER.valueToTree(new FileProofPayload(UUID.randomUUID().toString(), 1, -1,
-                            new byte[32])));
+            Packet finish = new Packet(PacketType.FILE_FINISH, sender.nodeId(), B, UUID.randomUUID().toString(), 2,
+                    path, 1,
+                    MAPPER.valueToTree(new FileProofPayload(UUID.randomUUID().toString(), 1, -1, new byte[32])));
             checkUnreachable(relay, sender, routing, atA, finish);
             forwardFailure(routing, sender, mutated(original, "ciphertext", "AAAA"));
             require(atA.poll(250, TimeUnit.MILLISECONDS) == null, "invalid chunk generated a refusal");
-            Packet ack = new Packet(PacketType.FILE_ACK, sender.nodeId(), B, UUID.randomUUID().toString(),
-                    2, path, 1, finish.payload());
+            Packet ack = new Packet(PacketType.FILE_ACK, sender.nodeId(), B, UUID.randomUUID().toString(), 2, path, 1,
+                    finish.payload());
             forwardFailure(routing, sender, ack);
             require(atA.poll(250, TimeUnit.MILLISECONDS) == null, "ACK generated a refusal");
         }
@@ -193,8 +192,8 @@ public final class FileRefusalCheck {
         require(notice.type() == PacketType.FILE_REJECT, "unexpected refusal type");
         var attempt = FileRouteRefusal.Attempt.from(original, original.path());
         var payload = FileRouteRefusal.read(notice, MAPPER);
-        require(payload.reason() == FileRouteRefusal.Reason.UNREACHABLE
-                && notice.sourceId().equals(relay.nodeId()) && FileRouteRefusal.verifies(notice, payload, attempt),
+        require(payload.reason() == FileRouteRefusal.Reason.UNREACHABLE && notice.sourceId().equals(relay.nodeId())
+                && FileRouteRefusal.verifies(notice, payload, attempt),
                 "unreachable refusal must authenticate the failed attempt");
         var tracker = new FileAttemptTracker();
         tracker.register(attempt, Math.max(0, attempt.index()), 1000);
@@ -214,16 +213,16 @@ public final class FileRefusalCheck {
         }
     }
 
-    private static void checkLocalDelivery(NodeIdentity sender, NodeIdentity relay, Packet original,
-            Packet rejection, ConnectionManager manager) throws Exception {
+    private static void checkLocalDelivery(NodeIdentity sender, NodeIdentity relay, Packet original, Packet rejection,
+            ConnectionManager manager) throws Exception {
         var directory = Files.createTempDirectory("sencentra-refusal-delivery-");
         try {
             var statistics = new NetworkStatistics();
             var delivered = new LinkedBlockingQueue<Packet>();
             var handled = new LinkedBlockingQueue<Packet>();
             var peers = new PeerManager(manager, sender.nodeId());
-            var routing = new DataRoutingService(sender.nodeId(), peers,
-                    new RoutingTable(sender.nodeId(), statistics), delivered::add, statistics);
+            var routing = new DataRoutingService(sender.nodeId(), peers, new RoutingTable(sender.nodeId(), statistics),
+                    delivered::add, statistics);
             var database = new DatabaseManager(directory.resolve("unused.db"));
             var handshake = new EndToEndHandshakeService(sender, new HelloService(), new AuthService(),
                     new KeyAgreementService(), new KeyConfirmationService(), new PeerStorage(database));
@@ -246,14 +245,15 @@ public final class FileRefusalCheck {
 
     private static Packet chunk(List<String> path) {
         return new Packet(PacketType.FILE_CHUNK, path.getFirst(), path.getLast(), UUID.randomUUID().toString(),
-                path.size() - 1, path, 1, MAPPER.valueToTree(
-                        new FileChunkPayload(UUID.randomUUID().toString(), 1, 0, new byte[30])));
+                path.size() - 1, path, 1,
+                MAPPER.valueToTree(new FileChunkPayload(UUID.randomUUID().toString(), 1, 0, new byte[30])));
     }
 
     private static NodeIdentity identity() throws Exception {
         var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        return new NodeIdentity(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(pair.getPublic().getEncoded())), pair);
+        return new NodeIdentity(
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded())),
+                pair);
     }
 
     private static Packet mutated(Packet p, String field, String value) {
@@ -261,8 +261,8 @@ public final class FileRefusalCheck {
     }
 
     private static Packet withPayload(Packet p, ObjectNode payload) {
-        return new Packet(p.type(), p.sourceId(), p.destinationId(), p.requestId(), p.ttl(),
-                p.path(), p.hopIndex(), payload);
+        return new Packet(p.type(), p.sourceId(), p.destinationId(), p.requestId(), p.ttl(), p.path(), p.hopIndex(),
+                payload);
     }
 
     private static boolean rejected(FileAttemptTracker tracker, Packet packet) throws Exception {

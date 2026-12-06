@@ -31,8 +31,7 @@ public final class RelayProtocolCheck {
         String error = "Invalid relay packet";
         RelayProtocol.requireDirect(new Packet(PacketType.STORAGE_QUERY, peer, local, request, 0, List.of(), 0, null),
                 peer, local, error);
-        for (Packet packet : List.of(
-                new Packet(PacketType.STORAGE_QUERY, other, local, request, 0, List.of(), 0, null),
+        for (Packet packet : List.of(new Packet(PacketType.STORAGE_QUERY, other, local, request, 0, List.of(), 0, null),
                 new Packet(PacketType.STORAGE_QUERY, peer, other, request, 0, List.of(), 0, null),
                 new Packet(PacketType.STORAGE_QUERY, peer, null, request, 0, List.of(), 0, null),
                 new Packet(PacketType.STORAGE_QUERY, peer, local, null, 0, List.of(), 0, null),

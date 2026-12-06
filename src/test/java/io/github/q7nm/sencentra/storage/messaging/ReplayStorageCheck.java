@@ -29,8 +29,7 @@ public final class ReplayStorageCheck {
     }
 
     private static Message incoming(String id, String peer, long now, boolean control) {
-        return new Message(id, peer, LOCAL, new byte[] { 1 }, new byte[] { 2 }, now,
-                "RECEIVED", !control, control);
+        return new Message(id, peer, LOCAL, new byte[] { 1 }, new byte[] { 2 }, now, "RECEIVED", !control, control);
     }
 
     private static int pendingCount(DatabaseManager database) throws SQLException {
@@ -117,10 +116,9 @@ public final class ReplayStorageCheck {
         var storage = new MessageStorage(database);
         var placements = new OfflinePlacementStorage(database);
         String messageId = id(), reservationId = id();
-        storage.saveMessage(new Message(messageId, LOCAL, PEER, new byte[] { 1 }, new byte[] { 2 }, now,
-                "SENT", false, false));
-        check(placements.begin(messageId, LOCAL, PEER, OTHER, reservationId, now, now + 60_000),
-                "Placement rejected");
+        storage.saveMessage(
+                new Message(messageId, LOCAL, PEER, new byte[] { 1 }, new byte[] { 2 }, now, "SENT", false, false));
+        check(placements.begin(messageId, LOCAL, PEER, OTHER, reservationId, now, now + 60_000), "Placement rejected");
         check(placements.transition(messageId, reservationId, OfflinePlacementStorage.State.UPLOADING,
                 OfflinePlacementStorage.State.COMMITTING, now + 60_000), "Commit history missing");
         check(!storage.markOfflineDelivered(messageId, LOCAL, PEER, PEER, reservationId),

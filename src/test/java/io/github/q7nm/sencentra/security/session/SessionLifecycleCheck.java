@@ -62,8 +62,9 @@ public final class SessionLifecycleCheck {
             var crypto = new EncryptionService();
             byte[] plaintext = { 1, 2, 3 };
             byte[] ciphertext = crypto.encrypt(evictedSnapshot, "message", "source", "destination", plaintext);
-            check(Arrays.equals(plaintext, crypto.decrypt(evictedSnapshot, "message", "source", "destination",
-                    ciphertext)), "Eviction corrupted an in-flight cryptographic operation");
+            check(Arrays.equals(plaintext,
+                    crypto.decrypt(evictedSnapshot, "message", "source", "destination", ciphertext)),
+                    "Eviction corrupted an in-flight cryptographic operation");
             cache.install("first", replacement);
             checkClosed(first);
             check(replacedSnapshot.sendKey()[0] == 1 && replacedSnapshot.receiveKey()[0] == 1,
@@ -83,8 +84,9 @@ public final class SessionLifecycleCheck {
 
     private static NodeIdentity identity() throws GeneralSecurityException {
         var key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        return new NodeIdentity(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(key.getPublic().getEncoded())), key);
+        return new NodeIdentity(
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key.getPublic().getEncoded())),
+                key);
     }
 
     private static final class TrackingAgreement extends KeyAgreementService {

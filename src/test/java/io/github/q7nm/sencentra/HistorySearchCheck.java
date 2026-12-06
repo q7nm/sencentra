@@ -58,17 +58,15 @@ public final class HistorySearchCheck {
             var storage = new MessageStorage(db);
             try (var crypto = new HistoryEncryptionService(vault.deriveKey("history"));
                     var spool = FileSpool.open(db, LOCAL, vault)) {
-                String original = insert(storage, crypto, LOCAL, PEER, "old hidden phrase", 10,
-                        "DELIVERED", false, false);
-                String incoming = insert(storage, crypto, PEER, LOCAL, "ПРИВЕТ мир", 11, "RECEIVED",
-                        true, false);
-                String other = insert(storage, crypto, OTHER, LOCAL, "привет другой", 11, "RECEIVED",
-                        true, false);
+                String original = insert(storage, crypto, LOCAL, PEER, "old hidden phrase", 10, "DELIVERED", false,
+                        false);
+                String incoming = insert(storage, crypto, PEER, LOCAL, "ПРИВЕТ мир", 11, "RECEIVED", true, false);
+                String other = insert(storage, crypto, OTHER, LOCAL, "привет другой", 11, "RECEIVED", true, false);
                 String deleted = insert(storage, crypto, PEER, LOCAL, "привет deleted", 12, "DELETED", false, false);
                 String foreign = insert(storage, crypto, PEER, OTHER, "привет foreign", 13, "RECEIVED", false, false);
                 String internal = insert(storage, crypto, PEER, LOCAL, "привет internal", 14, "RECEIVED", false, true);
-                byte[] edit = crypto.encrypt(MessageContent.edit(original, 2, "новый привет").encode(),
-                        original, LOCAL, PEER);
+                byte[] edit = crypto.encrypt(MessageContent.edit(original, 2, "новый привет").encode(), original, LOCAL,
+                        PEER);
                 try (var c = db.getConnection();
                         var p = c.prepareStatement("INSERT INTO message_edits VALUES(?,?,?)")) {
                     p.setString(1, original);
@@ -77,20 +75,15 @@ public final class HistorySearchCheck {
                     p.executeUpdate();
                 }
                 var editable = storage.findLatestEditableMessage(LOCAL, PEER).orElseThrow();
-                check(editable.message().messageId().equals(original)
-                        && editable.edit().orElseThrow().revision() == 2,
+                check(editable.message().messageId().equals(original) && editable.edit().orElseThrow().revision() == 2,
                         "Latest own message includes current revision");
                 check(storage.findLatestEditableMessage(LOCAL, OTHER).isEmpty(),
                         "Incoming-only conversation has no edit target");
-                var manifest = spool.prepareOutgoing(new byte[] { 1, 2, 3 }, "Holiday.JPG", PEER,
-                        "image/jpeg");
+                var manifest = spool.prepareOutgoing(new byte[] { 1, 2, 3 }, "Holiday.JPG", PEER, "image/jpeg");
                 String transfer = manifest.transferId();
-                byte[] metadata = crypto.encrypt(
-                        new FileAttachmentMetadata(manifest, "old caption", null).encode(),
+                byte[] metadata = crypto.encrypt(new FileAttachmentMetadata(manifest, "old caption", null).encode(),
                         transfer, LOCAL, PEER);
-                try (var c = db.getConnection();
-                        var p = c.prepareStatement(
-                                """
+                try (var c = db.getConnection(); var p = c.prepareStatement("""
                                         INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,created_at,status,control,file_offer_record,attachment_metadata)
                                         VALUES (?,?,?,X'',15,'DELIVERED',1,1,?)
                                         """)) {
@@ -100,8 +93,7 @@ public final class HistorySearchCheck {
                     p.setBytes(4, metadata);
                     p.executeUpdate();
                 }
-                byte[] caption = crypto.encrypt(
-                        MessageContent.edit(transfer, 1, "new caption").encode(), transfer,
+                byte[] caption = crypto.encrypt(MessageContent.edit(transfer, 1, "new caption").encode(), transfer,
                         LOCAL, PEER);
                 try (var c = db.getConnection();
                         var p = c.prepareStatement("INSERT INTO message_edits VALUES(?,?,?)")) {
@@ -111,33 +103,25 @@ public final class HistorySearchCheck {
                     p.executeUpdate();
                 }
                 var latestEditable = storage.findLatestEditableMessage(LOCAL, PEER).orElseThrow();
-                check(latestEditable.message().messageId().equals(transfer)
-                        && latestEditable.attachment().isPresent()
-                        && latestEditable.edit().orElseThrow().revision() == 1,
-                        "Latest own attachment caption");
+                check(latestEditable.message().messageId().equals(transfer) && latestEditable.attachment().isPresent()
+                        && latestEditable.edit().orElseThrow().revision() == 1, "Latest own attachment caption");
                 var joined = storage.findHistoryRows(LOCAL, PEER, 10, 0);
                 check(joined.size() == 3 && joined.getFirst().message().messageId().equals(transfer)
-                        && joined.getLast().message().messageId().equals(original),
-                        "Joined history visibility/order");
+                        && joined.getLast().message().messageId().equals(original), "Joined history visibility/order");
                 check(Arrays.equals(joined.getFirst().attachment().orElseThrow().metadata(), metadata)
-                        && Arrays.equals(joined.getFirst().edit().orElseThrow().localPayload(),
-                                caption)
+                        && Arrays.equals(joined.getFirst().edit().orElseThrow().localPayload(), caption)
                         && joined.getFirst().edit().orElseThrow().revision() == 1,
                         "Joined attachment and caption edit");
                 check(joined.get(1).edit().isEmpty() && joined.get(1).attachment().isEmpty()
-                        && joined.get(1).message().unread(),
-                        "Joined unedited incoming message");
+                        && joined.get(1).message().unread(), "Joined unedited incoming message");
                 check(joined.getLast().edit().orElseThrow().revision() == 2
-                        && Arrays.equals(joined.getLast().edit().orElseThrow().localPayload(),
-                                edit),
+                        && Arrays.equals(joined.getLast().edit().orElseThrow().localPayload(), edit),
                         "Joined text edit");
-                check(storage.findHistoryRows(LOCAL, PEER, 1, 1).getFirst().message().messageId()
-                        .equals(incoming),
+                check(storage.findHistoryRows(LOCAL, PEER, 1, 1).getFirst().message().messageId().equals(incoming),
                         "Joined history offset");
                 var latest = storage.findConversations(LOCAL, 10, 0).getFirst().lastHistory();
                 check(latest.message().messageId().equals(transfer) && latest.attachment().isPresent()
-                        && latest.edit().orElseThrow().revision() == 1,
-                        "Joined conversation latest attachment");
+                        && latest.edit().orElseThrow().revision() == 1, "Joined conversation latest attachment");
                 for (String visible : List.of(transfer, incoming, original))
                     check(storage.hasHistoryMessage(LOCAL, PEER, visible), "Visible history target rejected");
                 for (String hidden : List.of(other, deleted, foreign, internal, "missing"))
@@ -145,19 +129,17 @@ public final class HistorySearchCheck {
                 checkConversationSearch(db, storage);
                 var search = new HistorySearch(LOCAL, storage, crypto);
                 var page = search.search(null, "привет", 10, null);
-                check(page.hits().size() == 3 && page.hits().stream()
-                        .map(nonnullValue -> Objects.requireNonNull(nonnullValue).messageId())
-                        .collect(Collectors.toSet()).equals(Set.of(original, incoming, other)),
+                check(page.hits().size() == 3
+                        && page.hits().stream().map(nonnullValue -> Objects.requireNonNull(nonnullValue).messageId())
+                                .collect(Collectors.toSet()).equals(Set.of(original, incoming, other)),
                         "Global case-insensitive search");
                 check(search.search(PEER, "привет", 10, null).hits().size() == 2, "Peer filter");
-                check(search.search(null, "old hidden", 10, null).hits().isEmpty(),
-                        "Old revision exposed");
-                check(search.search(null, "old caption", 10, null).hits().isEmpty(),
-                        "Old caption exposed");
+                check(search.search(null, "old hidden", 10, null).hits().isEmpty(), "Old revision exposed");
+                check(search.search(null, "old caption", 10, null).hits().isEmpty(), "Old caption exposed");
                 check(search.search(null, "new caption", 10, null).hits().getFirst().revision() == 1,
                         "Latest caption missing");
-                check(search.search(null, "holiday.jpg", 10, null).hits().getFirst().messageId()
-                        .equals(transfer), "Filename search");
+                check(search.search(null, "holiday.jpg", 10, null).hits().getFirst().messageId().equals(transfer),
+                        "Filename search");
                 var ids = new HashSet<String>();
                 HistorySearchPage.Cursor cursor = null;
                 do {
@@ -177,48 +159,34 @@ public final class HistorySearchCheck {
                 } while (cursor != null);
                 check(ids.equals(Set.of(original, incoming)), "Peer paging lost or included messages");
                 for (int i = 0; i < 130; i++)
-                    insert(storage, crypto, LOCAL, PEER, "unrelated", 100 + i, "DELIVERED", false,
-                            false);
+                    insert(storage, crypto, LOCAL, PEER, "unrelated", 100 + i, "DELIVERED", false, false);
                 check(storage.hasHistoryMessage(LOCAL, PEER, incoming), "Older history target available");
                 check(storage.findHistoryRows(LOCAL, PEER, 1, 131).getFirst().message().messageId().equals(incoming),
                         "Older page offset");
                 var limited = search.search(null, "привет", 10, null);
-                check(limited.hits().isEmpty() && limited.scanned() == 128 && limited.next() != null,
-                        "Scan budget");
-                check(search.search(null, "привет", 10, limited.next()).hits().size() == 3,
-                        "Continue empty page");
-                check(storage.findMessageById(incoming).orElseThrow().unread(),
-                        "Search marked message read");
+                check(limited.hits().isEmpty() && limited.scanned() == 128 && limited.next() != null, "Scan budget");
+                check(search.search(null, "привет", 10, limited.next()).hits().size() == 3, "Continue empty page");
+                check(storage.findMessageById(incoming).orElseThrow().unread(), "Search marked message read");
                 for (int i = 0; i < 420; i++)
-                    insert(storage, crypto, LOCAL, PEER, "prefix", 1000 + i, "DELIVERED", false,
-                            false);
+                    insert(storage, crypto, LOCAL, PEER, "prefix", 1000 + i, "DELIVERED", false, false);
                 var prefix = storage.findMessagesWithPeerPrefix(LOCAL, PEER, 501);
                 var expanded = storage.findMessagesWithPeerPrefix(LOCAL, PEER, 601);
-                check(prefix.size() == 501 && expanded.size() == 553,
-                        "Prefix crosses former 500 row cap");
-                check(prefix.stream().map(item -> Objects.requireNonNull(item).messageId()).toList()
-                        .equals(
-                                expanded.subList(0, 501).stream()
-                                        .map(item -> Objects
-                                                .requireNonNull(item)
-                                                .messageId())
-                                        .toList()),
+                check(prefix.size() == 501 && expanded.size() == 553, "Prefix crosses former 500 row cap");
+                check(prefix.stream().map(item -> Objects.requireNonNull(item).messageId()).toList().equals(expanded
+                        .subList(0, 501).stream().map(item -> Objects.requireNonNull(item).messageId()).toList()),
                         "Prefix stable newest ordering");
                 check(expanded.getLast().messageId().equals(original), "Oldest message preserved");
-                check(expanded.stream().map(item -> Objects.requireNonNull(item).messageId()).distinct()
-                        .count() == 553, "Duplicate prefix messages");
-                String newest = insert(storage, crypto, PEER, LOCAL, "new arrival", 2000, "RECEIVED",
-                        true, false);
+                check(expanded.stream().map(item -> Objects.requireNonNull(item).messageId()).distinct().count() == 553,
+                        "Duplicate prefix messages");
+                String newest = insert(storage, crypto, PEER, LOCAL, "new arrival", 2000, "RECEIVED", true, false);
                 var refreshed = storage.findMessagesWithPeerPrefix(LOCAL, PEER, 554);
                 check(refreshed.getFirst().messageId().equals(newest)
                         && refreshed.getLast().messageId().equals(original),
                         "Expanded prefix preserves old anchor after new arrival");
                 var window = storage.findHistoryWindow(LOCAL, PEER, 100, null, null, 0);
-                check(window.rows().size() == 100 && window.older() && !window.newer()
-                        && window.anchorFound(),
+                check(window.rows().size() == 100 && window.older() && !window.newer() && window.anchorFound(),
                         "Bounded latest window");
-                check(window.rows().getFirst().message().messageId().equals(newest),
-                        "Latest window begins at newest");
+                check(window.rows().getFirst().message().messageId().equals(newest), "Latest window begins at newest");
                 String firstAnchor = window.rows().getLast().message().messageId();
                 var olderWindow = storage.findHistoryWindow(LOCAL, PEER, 100, firstAnchor, null, 50);
                 check(olderWindow.rows().size() == 100 && olderWindow.newer() && olderWindow.older(),
@@ -227,30 +195,24 @@ public final class HistorySearchCheck {
                         "Older window overlaps previous window");
                 String newerAnchor = olderWindow.rows().getFirst().message().messageId();
                 var backWindow = storage.findHistoryWindow(LOCAL, PEER, 100, newerAnchor, null, 50);
-                check(backWindow.rows().stream().map(row -> row.message().messageId()).toList()
-                        .equals(window.rows().stream().map(row -> row.message().messageId())
-                                .toList())
-                        && !backWindow.newer(), "Return to latest window");
+                check(backWindow.rows().stream().map(row -> row.message().messageId()).toList().equals(
+                        window.rows().stream().map(row -> row.message().messageId()).toList()) && !backWindow.newer(),
+                        "Return to latest window");
                 var distant = storage.findHistoryWindow(LOCAL, PEER, 100, original, null, 50);
-                check(distant.rows().size() == 51 && distant.newer() && !distant.older()
-                        && distant.anchorFound()
+                check(distant.rows().size() == 51 && distant.newer() && !distant.older() && distant.anchorFound()
                         && distant.rows().getLast().message().messageId().equals(original),
                         "Distant anchor bounded jump");
                 String stableAnchor = distant.rows().getFirst().message().messageId();
                 var stable = storage.findHistoryWindow(LOCAL, PEER, 100, stableAnchor, null, 0);
-                String tied = insert(storage, crypto, LOCAL, PEER, "same timestamp", 2000, "DELIVERED",
-                        false, false);
+                String tied = insert(storage, crypto, LOCAL, PEER, "same timestamp", 2000, "DELIVERED", false, false);
                 var afterArrival = storage.findHistoryWindow(LOCAL, PEER, 100, stableAnchor, null, 0);
                 check(afterArrival.rows().stream().map(row -> row.message().messageId()).toList()
-                        .equals(stable.rows().stream().map(row -> row.message().messageId())
-                                .toList()),
+                        .equals(stable.rows().stream().map(row -> row.message().messageId()).toList()),
                         "Anchored window survives a new arrival");
-                check(storage.findHistoryWindow(LOCAL, PEER, 100, null, null, 0).rows().getFirst()
-                        .message().messageId().equals(tied),
-                        "Window preserves rowid ordering for equal timestamps");
+                check(storage.findHistoryWindow(LOCAL, PEER, 100, null, null, 0).rows().getFirst().message().messageId()
+                        .equals(tied), "Window preserves rowid ordering for equal timestamps");
                 var missing = storage.findHistoryWindow(LOCAL, PEER, 100, other, stableAnchor, 0);
-                check(!missing.anchorFound()
-                        && missing.rows().getFirst().message().messageId().equals(stableAnchor),
+                check(!missing.anchorFound() && missing.rows().getFirst().message().messageId().equals(stableAnchor),
                         "Foreign anchor rejected; valid fallback retained");
                 var ordered = storage.findHistoryRowsPrefix(LOCAL, PEER, 1000);
                 for (String anchorId : List.of(tied, newest, stableAnchor, transfer, original, other, "missing")) {
@@ -262,10 +224,8 @@ public final class HistorySearchCheck {
                     }
                 }
                 checkWindow(storage, ordered, 100, null, stableAnchor, 50);
-                var references = storage.findHistoryReferences(LOCAL, PEER,
-                        Set.of(original, transfer, other));
-                check(references.size() == 2
-                        && references.stream().allMatch(row -> row.edit().isPresent()),
+                var references = storage.findHistoryReferences(LOCAL, PEER, Set.of(original, transfer, other));
+                check(references.size() == 2 && references.stream().allMatch(row -> row.edit().isPresent()),
                         "Bounded references include current edits, exclude other chats");
                 check(storage.findMessageById(incoming).orElseThrow().unread(),
                         "Window and references did not mark read");
@@ -302,14 +262,12 @@ public final class HistorySearchCheck {
                 checkConversationPrefix(storage, crypto);
                 String editPeer = "e".repeat(64);
                 insert(storage, crypto, LOCAL, editPeer, "first", 5000, "DELIVERED", false, false);
-                String lastOwn = insert(storage, crypto, LOCAL, editPeer, "second", 5000, "QUEUED",
-                        false, false);
+                String lastOwn = insert(storage, crypto, LOCAL, editPeer, "second", 5000, "QUEUED", false, false);
                 insert(storage, crypto, editPeer, LOCAL, "incoming", 5001, "RECEIVED", true, false);
                 insert(storage, crypto, LOCAL, editPeer, "deleted", 5002, "DELETED", false, false);
                 insert(storage, crypto, LOCAL, editPeer, "control", 5003, "QUEUED", false, true);
-                check(storage.findLatestEditableMessage(LOCAL, editPeer).orElseThrow().message()
-                        .messageId().equals(lastOwn),
-                        "Latest own edit target skips incoming, deleted, control and other conversations");
+                check(storage.findLatestEditableMessage(LOCAL, editPeer).orElseThrow().message().messageId().equals(
+                        lastOwn), "Latest own edit target skips incoming, deleted, control and other conversations");
                 String self = insert(storage, crypto, LOCAL, LOCAL, "self search", 11, "DELIVERED", false, false);
                 var tiedIds = new ArrayList<>(List.of(incoming, other, self));
                 tiedIds.sort(Comparator.reverseOrder());
@@ -339,9 +297,8 @@ public final class HistorySearchCheck {
                 var denseIds = new ArrayList<String>();
                 for (int i = 0; i < 20; i++) {
                     boolean outgoing = i % 2 == 0;
-                    denseIds.add(insert(storage, crypto, outgoing ? LOCAL : densePeer,
-                            outgoing ? densePeer : LOCAL, "dense search", 7000,
-                            outgoing ? "DELIVERED" : "RECEIVED", !outgoing, false));
+                    denseIds.add(insert(storage, crypto, outgoing ? LOCAL : densePeer, outgoing ? densePeer : LOCAL,
+                            "dense search", 7000, outgoing ? "DELIVERED" : "RECEIVED", !outgoing, false));
                     insert(storage, crypto, PEER, OTHER, "foreign search", 7000, "RECEIVED", false, false);
                 }
                 denseIds.sort(Comparator.reverseOrder());
@@ -356,8 +313,7 @@ public final class HistorySearchCheck {
                 check(storage.findSearchRows(LOCAL, "f".repeat(64), null, 16).isEmpty(),
                         "Peer search with no messages");
             }
-            System.out.println(
-                    "Sencentra bounded encrypted history search, latest edits and pagination checks passed");
+            System.out.println("Sencentra bounded encrypted history search, latest edits and pagination checks passed");
         } finally {
             Arrays.fill(password, '\0');
             try (var paths = Files.walk(root)) {
@@ -372,10 +328,10 @@ public final class HistorySearchCheck {
         try (var connection = db.getConnection();
                 var peer = connection.prepareStatement(
                         "INSERT INTO peers(node_id,public_key,display_name,first_seen,last_seen) VALUES(?,X'01',?,0,0)");
-                var contact = connection.prepareStatement(
-                        "INSERT INTO contacts(node_id,nickname,created_at) VALUES(?,?,0)");
-                var state = connection.prepareStatement(
-                        "INSERT INTO settings(setting_key,setting_value) VALUES(?,?)")) {
+                var contact = connection
+                        .prepareStatement("INSERT INTO contacts(node_id,nickname,created_at) VALUES(?,?,0)");
+                var state = connection
+                        .prepareStatement("INSERT INTO settings(setting_key,setting_value) VALUES(?,?)")) {
             peer.setString(1, PEER);
             peer.setString(2, "Владислав");
             peer.executeUpdate();
@@ -394,24 +350,20 @@ public final class HistorySearchCheck {
         }
         try {
             var matches = storage.searchConversations(LOCAL, "вЛаД", 10, 0);
-            check(matches.size() == 2 && matches.stream()
-                    .anyMatch(row -> row.peerId().equals(OTHER) && row.archived()),
+            check(matches.size() == 2 && matches.stream().anyMatch(row -> row.peerId().equals(OTHER) && row.archived()),
                     "Unicode chat search includes archived non-contacts");
-            check(matches.stream().noneMatch(row -> row.peerId().equals(contactOnly)),
-                    "Contact without chat excluded");
+            check(matches.stream().noneMatch(row -> row.peerId().equals(contactOnly)), "Contact without chat excluded");
             check(storage.searchConversations(LOCAL, "дРУГ_100%", 10, 0).getFirst().peerId().equals(PEER),
                     "Literal nickname search");
             check(storage.searchConversations(LOCAL, "100_", 10, 0).isEmpty(), "No SQL wildcard matching");
-            check(storage.searchConversations(LOCAL, "влад", 1, 1).getFirst().peerId()
-                    .equals(matches.get(1).peerId()),
+            check(storage.searchConversations(LOCAL, "влад", 1, 1).getFirst().peerId().equals(matches.get(1).peerId()),
                     "Stable chat search pagination");
             check(storage.findConversations(LOCAL, 10, 0, false).size() == 1
                     && storage.findConversations(LOCAL, 10, 0, true).size() == 1,
                     "Normal and archive listings unchanged");
         } finally {
             try (var connection = db.getConnection();
-                    var delete = connection
-                            .prepareStatement("DELETE FROM settings WHERE setting_key=?")) {
+                    var delete = connection.prepareStatement("DELETE FROM settings WHERE setting_key=?")) {
                 delete.setString(1, "conversation_state_" + OTHER);
                 delete.executeUpdate();
             }
@@ -422,16 +374,15 @@ public final class HistorySearchCheck {
             throws Exception {
         for (int i = 1; i <= 510; i++) {
             String peer = String.format(Locale.ROOT, "%064x", i);
-            insert(storage, crypto, LOCAL, peer, "conversation prefix", 3000 + i, "DELIVERED", false,
-                    false);
+            insert(storage, crypto, LOCAL, peer, "conversation prefix", 3000 + i, "DELIVERED", false, false);
         }
         var first = storage.findConversationsPrefix(LOCAL, 50, false);
         var all = storage.findConversationsPrefix(LOCAL, 601, false);
         check(all.size() == 512, "Conversation prefix truncated");
         check(all.stream().map(row -> Objects.requireNonNull(row).peerId()).distinct().count() == 512,
                 "Duplicate conversation prefix");
-        check(first.stream().map(row -> Objects.requireNonNull(row).peerId()).toList().equals(
-                all.subList(0, 50).stream().map(row -> Objects.requireNonNull(row).peerId()).toList()),
+        check(first.stream().map(row -> Objects.requireNonNull(row).peerId()).toList()
+                .equals(all.subList(0, 50).stream().map(row -> Objects.requireNonNull(row).peerId()).toList()),
                 "Conversation prefix ordering");
         try {
             storage.findConversations(LOCAL, 501, 0);
@@ -445,19 +396,16 @@ public final class HistorySearchCheck {
         storage.setConversationState(LOCAL, archived, MessageStorage.ConversationState.ARCHIVED);
         var prioritized = storage.findConversationsPrefix(LOCAL, 2, false, Set.of(draft, archived));
         check(prioritized.size() == 2 && prioritized.get(0).peerId().equals(pinned)
-                && prioritized.get(1).peerId().equals(draft),
-                "Pinned and draft priority before prefix limit");
+                && prioritized.get(1).peerId().equals(draft), "Pinned and draft priority before prefix limit");
         check(storage.findConversationsPrefix(LOCAL, 2, true, Set.of(draft, archived)).stream()
                 .map(row -> Objects.requireNonNull(row).peerId()).toList().equals(List.of(archived)),
                 "Draft priority must preserve archive scope");
-        check(storage.findConversationsPrefix(LOCAL, 2, false).get(1).peerId()
-                .equals(first.getFirst().peerId()),
+        check(storage.findConversationsPrefix(LOCAL, 2, false).get(1).peerId().equals(first.getFirst().peerId()),
                 "Normal conversation order unchanged");
     }
 
-    private static String insert(MessageStorage storage, HistoryEncryptionService crypto,
-            String from, String to, String text, long time, String status,
-            boolean unread, boolean control) throws Exception {
+    private static String insert(MessageStorage storage, HistoryEncryptionService crypto, String from, String to,
+            String text, long time, String status, boolean unread, boolean control) throws Exception {
         String id = UUID.randomUUID().toString();
         if ("DELETED".equals(status)) {
             storage.saveMessage(new Message(id, from, to, new byte[0], null, time, status, false, control));

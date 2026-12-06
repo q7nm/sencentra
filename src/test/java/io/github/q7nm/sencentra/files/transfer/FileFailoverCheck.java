@@ -11,8 +11,8 @@ import io.github.q7nm.sencentra.routing.Route;
 
 public final class FileFailoverCheck {
 
-    private static final String A = "a".repeat(64), B = "b".repeat(64),
-            R = "c".repeat(64), S = "d".repeat(64), T = "e".repeat(64);
+    private static final String A = "a".repeat(64), B = "b".repeat(64), R = "c".repeat(64), S = "d".repeat(64),
+            T = "e".repeat(64);
 
     public static void main(String[] args) {
         AtomicLong clock = new AtomicLong();
@@ -53,8 +53,8 @@ public final class FileFailoverCheck {
         require(planner.select(id) == null && planner.exclusions(id).nodes().isEmpty(), "terminal state released");
 
         var tracker = new FileAttemptTracker(clock::get);
-        var attempt = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(),
-                PacketType.FILE_CHUNK, id, 1, 0, first.path());
+        var attempt = new FileRouteRefusal.Attempt(UUID.randomUUID().toString(), PacketType.FILE_CHUNK, id, 1, 0,
+                first.path());
         var pending = tracker.register(attempt, 0, 1000);
         require(tracker.takeDue(id, 0, 999) == null, "not yet timed out");
         require(tracker.takeDue(id, 1, 1000) == null, "wrong progress cannot take attempt");
@@ -103,8 +103,7 @@ public final class FileFailoverCheck {
         clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(1));
         require(pacer.delayMillis(bytes) == 0, "frame admitted at deadline");
         clock.addAndGet(TimeUnit.SECONDS.toNanos(10));
-        require(pacer.delayMillis(bytes) == 0 && pacer.delayMillis(bytes) == 250,
-                "idle does not accumulate burst");
+        require(pacer.delayMillis(bytes) == 0 && pacer.delayMillis(bytes) == 250, "idle does not accumulate burst");
         long oldRate = pacer.getBytesPerSecond();
         pacer.setBytesPerSecond(oldRate * 2);
         require(pacer.delayMillis(bytes) == 250, "rate change preserves outstanding deadline");

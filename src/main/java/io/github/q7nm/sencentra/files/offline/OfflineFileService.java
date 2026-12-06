@@ -44,9 +44,9 @@ public final class OfflineFileService implements AutoCloseable {
     private final Map<String, String> objectCursors = new HashMap<>();
     private final Map<String, String> receiptCursors = new HashMap<>();
 
-    public OfflineFileService(NodeIdentity identity, PeerManager peers, DatabaseManager database,
-            FileSpool spool, FileProgressStorage progress, MessagingService messaging,
-            LiveFileTransferService live, StorageCapacityService capacity, Runnable changed) {
+    public OfflineFileService(NodeIdentity identity, PeerManager peers, DatabaseManager database, FileSpool spool,
+            FileProgressStorage progress, MessagingService messaging, LiveFileTransferService live,
+            StorageCapacityService capacity, Runnable changed) {
         localId = identity.nodeId();
         this.peers = Objects.requireNonNull(peers);
         this.spool = Objects.requireNonNull(spool);
@@ -110,8 +110,8 @@ public final class OfflineFileService implements AutoCloseable {
         receiptCursors.keySet().retainAll(connected);
         if (connected.isEmpty())
             return;
-        String relay = connected.stream().filter(id -> id.compareTo(lastReceiptPeer) > 0)
-                .findFirst().orElse(connected.getFirst());
+        String relay = connected.stream().filter(id -> id.compareTo(lastReceiptPeer) > 0).findFirst()
+                .orElse(connected.getFirst());
         lastReceiptPeer = relay;
         if (stopping())
             return;
@@ -130,8 +130,8 @@ public final class OfflineFileService implements AutoCloseable {
         objectCursors.keySet().retainAll(connected);
         if (connected.isEmpty())
             return;
-        String relay = connected.stream().filter(id -> id.compareTo(lastObjectPeer) > 0)
-                .findFirst().orElse(connected.getFirst());
+        String relay = connected.stream().filter(id -> id.compareTo(lastObjectPeer) > 0).findFirst()
+                .orElse(connected.getFirst());
         lastObjectPeer = relay;
         if (stopping())
             return;

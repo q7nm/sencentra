@@ -38,8 +38,8 @@ public final class HistoryExport {
     private record Attachment(String fileName, String mediaType, long size, String presentation) {
     }
 
-    private record Entry(String id, String source, String destination, long createdAt, String status,
-            String text, String replyTo, long revision, Attachment attachment, boolean forwarded) {
+    private record Entry(String id, String source, String destination, long createdAt, String status, String text,
+            String replyTo, long revision, Attachment attachment, boolean forwarded) {
     }
 
     private final String localId;
@@ -61,8 +61,8 @@ public final class HistoryExport {
             throw new IllegalArgumentException("Invalid export peer");
         Objects.requireNonNull(format);
         Path destination = Objects.requireNonNull(requested).toAbsolutePath().normalize();
-        if (destination.getParent() == null || !destination.getFileName().toString()
-                .endsWith(format == Format.TXT ? ".txt" : ".json"))
+        if (destination.getParent() == null
+                || !destination.getFileName().toString().endsWith(format == Format.TXT ? ".txt" : ".json"))
             throw new IOException("Filename must match export format");
         Path parent = destination.getParent().toRealPath();
         destination = parent.resolve(destination.getFileName());
@@ -128,8 +128,8 @@ public final class HistoryExport {
                 if (file != null)
                     FileAttachmentMetadata.validateCaption(text);
             }
-            return new Entry(row.messageId(), row.sourceId(), row.destinationId(), row.createdAt(),
-                    row.status(), text, reply, row.revision(), file, forwarded);
+            return new Entry(row.messageId(), row.sourceId(), row.destinationId(), row.createdAt(), row.status(), text,
+                    reply, row.revision(), file, forwarded);
         } finally {
             wipe(plain);
             wipe(row.payload());
@@ -194,8 +194,8 @@ public final class HistoryExport {
             storage.visitExportRows(localId, peer, row -> {
                 var entry = decode(row);
                 out.write(Instant.ofEpochMilli(entry.createdAt()) + " "
-                        + (localId.equals(entry.source()) ? "YOU" : "PEER")
-                        + " [" + safe(entry.status()) + "] " + safe(entry.id()) + "\n");
+                        + (localId.equals(entry.source()) ? "YOU" : "PEER") + " [" + safe(entry.status()) + "] "
+                        + safe(entry.id()) + "\n");
                 if (entry.forwarded())
                     out.write("  Forwarded\n");
                 if (entry.replyTo() != null)
@@ -214,7 +214,6 @@ public final class HistoryExport {
     }
 
     private static String safe(String value) {
-        return value.replace("\r\n", "\n").replace('\r', '\n')
-                .replaceAll("[\\p{Cc}&&[^\\n\\t]]", "�");
+        return value.replace("\r\n", "\n").replace('\r', '\n').replaceAll("[\\p{Cc}&&[^\\n\\t]]", "�");
     }
 }

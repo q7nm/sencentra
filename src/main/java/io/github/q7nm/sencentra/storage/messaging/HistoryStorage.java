@@ -61,16 +61,15 @@ final class HistoryStorage {
             e.revision AS edit_revision,e.local_payload AS edit_payload,
             """ + ATTACHMENT_COLUMNS;
 
-    static final String HISTORY_JOINS = "LEFT JOIN message_edits e ON e.message_id=m.message_id\n"
-            + ATTACHMENT_JOINS;
+    static final String HISTORY_JOINS = "LEFT JOIN message_edits e ON e.message_id=m.message_id\n" + ATTACHMENT_JOINS;
 
     private static AttachmentRow mapAttachment(ResultSet row) throws SQLException {
         return new AttachmentRow(row.getBytes("attachment_metadata"), row.getString("source_id"),
                 row.getString("destination_id"), row.getString("attachment_state"),
                 row.getInt("attachment_delivered") != 0, row.getInt("attachment_source_paused") != 0,
                 row.getInt("attachment_destination_paused") != 0, row.getString("spool_state"),
-                row.getInt("attachment_exported") != 0, row.getInt("attachment_prefix"),
-                row.getInt("selective_count"), row.getInt("selective_last"), row.getLong("received_bytes"));
+                row.getInt("attachment_exported") != 0, row.getInt("attachment_prefix"), row.getInt("selective_count"),
+                row.getInt("selective_last"), row.getLong("received_bytes"));
     }
 
     static HistoryRow mapHistoryRow(ResultSet row) throws SQLException {
@@ -78,9 +77,7 @@ final class HistoryStorage {
         byte[] editPayload = row.getBytes("edit_payload");
         Optional<Edit> edit = editPayload == null ? Optional.empty()
                 : Optional.<Edit>of(new Edit(row.getLong("edit_revision"), editPayload));
-        Optional<AttachmentRow> attachment = message.fileOffer()
-                ? Optional.of(mapAttachment(row))
-                : Optional.empty();
+        Optional<AttachmentRow> attachment = message.fileOffer() ? Optional.of(mapAttachment(row)) : Optional.empty();
         return new HistoryRow(message, edit, attachment);
     }
 
@@ -98,8 +95,7 @@ final class HistoryStorage {
         }
     }
 
-    Optional<Message> findMessageById(String messageId)
-            throws SQLException {
+    Optional<Message> findMessageById(String messageId) throws SQLException {
 
         String sql = """
                 SELECT message_id, source_id, destination_id,
@@ -180,15 +176,14 @@ final class HistoryStorage {
                     if (Thread.currentThread().isInterrupted())
                         throw new InterruptedIOException("History export interrupted");
                     visitor.accept(new SearchRow(rows.getString(1), rows.getString(2), rows.getString(3),
-                            rows.getLong(4), rows.getString(5), rows.getBytes(6), rows.getBytes(7),
-                            rows.getLong(8), rows.getBytes(9)));
+                            rows.getLong(4), rows.getString(5), rows.getBytes(6), rows.getBytes(7), rows.getLong(8),
+                            rows.getBytes(9)));
                 }
             }
         }
     }
 
-    List<SearchRow> findSearchRows(String localId, String peerId,
-            HistorySearchPage.Cursor before, int limit)
+    List<SearchRow> findSearchRows(String localId, String peerId, HistorySearchPage.Cursor before, int limit)
             throws SQLException {
         if (limit < 1 || limit > 32)
             throw new IllegalArgumentException("Invalid search batch");
@@ -246,16 +241,15 @@ final class HistoryStorage {
             query.setInt(index, limit);
             try (var result = query.executeQuery()) {
                 while (result.next())
-                    rows.add(new SearchRow(result.getString(1), result.getString(2),
-                            result.getString(3), result.getLong(4), result.getString(5), result.getBytes(6),
-                            result.getBytes(7), result.getLong(8), result.getBytes(9)));
+                    rows.add(new SearchRow(result.getString(1), result.getString(2), result.getString(3),
+                            result.getLong(4), result.getString(5), result.getBytes(6), result.getBytes(7),
+                            result.getLong(8), result.getBytes(9)));
             }
         }
         return rows;
     }
 
-    List<Message> findMessagesWithPeer(String localId, String peerId,
-            int limit, int offset) throws SQLException {
+    List<Message> findMessagesWithPeer(String localId, String peerId, int limit, int offset) throws SQLException {
         return new ArrayList<>(findHistoryRows(localId, peerId, limit, offset).stream()
                 .map(row -> Objects.requireNonNull(row).message()).toList());
     }
@@ -284,8 +278,7 @@ final class HistoryStorage {
     }
 
     HistorySlice findHistoryWindow(String localId, String peerId, int limit, String anchor, String fallback,
-            int newerCount)
-            throws SQLException {
+            int newerCount) throws SQLException {
         if (limit < 1 || limit > 499 || newerCount < 0 || newerCount >= limit)
             throw new IllegalArgumentException("Invalid history window");
         try (Connection connection = databaseManager.getConnection()) {
@@ -409,8 +402,7 @@ final class HistoryStorage {
         var event = SQLiteOperationEvent.start("HistoryStorage.readHistory");
         try {
             String boundary = anchor == null ? ""
-                    : newer ? "AND (created_at,rowid)>(?,?)"
-                            : "AND (created_at,rowid)<=(?,?)";
+                    : newer ? "AND (created_at,rowid)>(?,?)" : "AND (created_at,rowid)<=(?,?)";
             String direction = newer ? "ASC" : "DESC";
             String sql = """
                     WITH history_page AS (

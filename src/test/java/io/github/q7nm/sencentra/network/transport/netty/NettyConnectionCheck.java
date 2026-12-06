@@ -38,8 +38,8 @@ public final class NettyConnectionCheck {
     }
 
     private static Packet packet(String request) {
-        return new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
-                request, 0, List.of(), 0, JsonDecoding.createMapper().createObjectNode());
+        return new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), request, 0, List.of(), 0,
+                JsonDecoding.createMapper().createObjectNode());
     }
 
     public static void main(String[] args) throws Exception {
@@ -58,20 +58,18 @@ public final class NettyConnectionCheck {
 
         try (var listener = new ServerSocket(0, 8, InetAddress.getLoopbackAddress())) {
             listener.setSoTimeout(5000);
-            var channel = (SocketChannel) new Bootstrap().group(group)
-                    .channel(NioSocketChannel.class).option(ChannelOption.AUTO_READ, false)
-                    .handler(new ChannelInboundHandlerAdapter() {
+            var channel = (SocketChannel) new Bootstrap().group(group).channel(NioSocketChannel.class)
+                    .option(ChannelOption.AUTO_READ, false).handler(new ChannelInboundHandlerAdapter() {
+
                         @Override
                         public void channelRead(ChannelHandlerContext ctx, Object msg) {
                             readCount.incrementAndGet();
                             ctx.fireChannelRead(msg);
                         }
-                    })
-                    .connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), listener.getLocalPort()))
-                    .sync().channel();
-            try (var remote = listener.accept();
-                    var connection = new NettyPeerConnection(channel, codec, p -> {
-                    }, errors::add, true)) {
+                    }).connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), listener.getLocalPort())).sync()
+                    .channel();
+            try (var remote = listener.accept(); var connection = new NettyPeerConnection(channel, codec, p -> {
+            }, errors::add, true)) {
                 reference.set(connection);
                 remote.setSoTimeout(5000);
                 connection.setCloseHandler(peer -> {
@@ -106,8 +104,8 @@ public final class NettyConnectionCheck {
                 int bytes = connection.send(packet("before-start"));
                 check(rawCodec.read(remote.getInputStream()).requestId().equals("before-start"),
                         "Send before start failed");
-                check(statistics.snapshot().sentFrames() == 1
-                        && statistics.snapshot().sentBytes() == bytes, "Write accounting");
+                check(statistics.snapshot().sentFrames() == 1 && statistics.snapshot().sentBytes() == bytes,
+                        "Write accounting");
 
                 var wire = new ByteArrayOutputStream();
                 rawCodec.write(wire, packet("first"));
@@ -134,8 +132,7 @@ public final class NettyConnectionCheck {
                 var independentWrite = new FutureTask<>(() -> connection.send(packet("during-handler")));
                 Thread.ofVirtual().start(independentWrite);
                 try {
-                    check(independentWrite.get(3, TimeUnit.SECONDS) > 0,
-                            "Independent write did not complete");
+                    check(independentWrite.get(3, TimeUnit.SECONDS) > 0, "Independent write did not complete");
                     check(rawCodec.read(remote.getInputStream()).requestId().equals("during-handler"),
                             "Write blocked by inbound worker");
                 } finally {
@@ -148,8 +145,8 @@ public final class NettyConnectionCheck {
                 check("queued-during-handler".equals(received.poll(5, TimeUnit.SECONDS)),
                         "Packet queued during handler was lost");
                 var largePayload = JsonDecoding.createMapper().createObjectNode().put("data", "x".repeat(200_000));
-                var large = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64),
-                        "large", 0, List.of(), 0, largePayload);
+                var large = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), "large", 0, List.of(), 0,
+                        largePayload);
                 rawCodec.write(remote.getOutputStream(), large);
                 check("large".equals(received.poll(5, TimeUnit.SECONDS)),
                         "Frame spanning multiple manual reads was lost");

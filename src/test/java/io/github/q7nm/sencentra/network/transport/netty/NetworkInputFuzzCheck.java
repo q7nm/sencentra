@@ -46,13 +46,10 @@ public final class NetworkInputFuzzCheck {
 
     private static void checkMalformed(FrameCodec codec, byte[] valid) throws IOException {
         String json = new String(valid, StandardCharsets.UTF_8);
-        for (String invalid : List.of("null", "[]", "{}", json + " {}",
-                json.replace("\"ttl\":0", "\"ttl\":0.5"),
-                json.replace("\"hopIndex\":0", "\"hopIndex\":0.5"),
-                json.replace("\"PING\"", "99999"),
+        for (String invalid : List.of("null", "[]", "{}", json + " {}", json.replace("\"ttl\":0", "\"ttl\":0.5"),
+                json.replace("\"hopIndex\":0", "\"hopIndex\":0.5"), json.replace("\"PING\"", "99999"),
                 json.replace("\"PING\"", Integer.toString(PacketType.PING.ordinal())),
-                json.replace("\"ttl\":0", "\"ttl\":2147483648"),
-                json.replace("\"ttl\":0", "\"ttl\":" + "9".repeat(65)),
+                json.replace("\"ttl\":0", "\"ttl\":2147483648"), json.replace("\"ttl\":0", "\"ttl\":" + "9".repeat(65)),
                 json.replace("\"payload\":{}", "\"payload\":" + "[".repeat(40) + "0" + "]".repeat(40)))) {
             check(!json.equals(invalid), "Malformed fixture unchanged");
             reject(codec, invalid.getBytes(StandardCharsets.UTF_8));
@@ -87,8 +84,8 @@ public final class NetworkInputFuzzCheck {
     }
 
     private static void checkFrames(FrameCodec codec, byte[] valid, Random random) {
-        byte[] frame = ByteBuffer.allocate(valid.length + FrameCodec.HEADER_SIZE)
-                .putInt(valid.length).put(valid).array();
+        byte[] frame = ByteBuffer.allocate(valid.length + FrameCodec.HEADER_SIZE).putInt(valid.length).put(valid)
+                .array();
         var admissions = new AtomicInteger();
         var channel = new EmbeddedChannel(new NettyFrameDecoder(codec, size -> {
             check(size == frame.length, "Admission size changed");
@@ -137,8 +134,8 @@ public final class NetworkInputFuzzCheck {
             int length = i < 3 ? 63 + i : random.nextInt(129);
             byte[] signature = new byte[length];
             random.nextBytes(signature);
-            var node = MAPPER.createObjectNode().put("messageId", id)
-                    .put("encryptedPayload", "AQ==").put("signature", signature);
+            var node = MAPPER.createObjectNode().put("messageId", id).put("encryptedPayload", "AQ==").put("signature",
+                    signature);
             DataPayload payload;
             try {
                 payload = JsonDecoding.tree(MAPPER, node, DataPayload.class);

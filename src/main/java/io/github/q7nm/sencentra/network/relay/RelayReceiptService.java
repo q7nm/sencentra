@@ -35,12 +35,12 @@ public final class RelayReceiptService {
         SUBMIT, LIST, FILE_SUBMIT, FILE_LIST
     }
 
-    public record Request(Operation operation, String cursor, OfflineReceipt receipt,
-            byte[] fileReceipt, long expiresAt, byte[] signature) {
+    public record Request(Operation operation, String cursor, OfflineReceipt receipt, byte[] fileReceipt,
+            long expiresAt, byte[] signature) {
     }
 
-    public record Reply(Operation operation, boolean accepted, List<OfflineReceipt> receipts,
-            List<byte[]> fileReceipts, byte[] signature) {
+    public record Reply(Operation operation, boolean accepted, List<OfflineReceipt> receipts, List<byte[]> fileReceipts,
+            byte[] signature) {
     }
 
     private record Pending(String peerId, Request request, CompletableFuture<Reply> future) {
@@ -52,16 +52,14 @@ public final class RelayReceiptService {
     private final RelayStorage storage;
     private final RelayPendingRequests<Pending> pending = new RelayPendingRequests<>(MAX_PENDING, 10);
 
-    public RelayReceiptService(NodeIdentity identity, PeerManager peers, ObjectMapper mapper,
-            RelayStorage storage) {
+    public RelayReceiptService(NodeIdentity identity, PeerManager peers, ObjectMapper mapper, RelayStorage storage) {
         this.identity = Objects.requireNonNull(identity);
         this.peers = Objects.requireNonNull(peers);
         this.mapper = Objects.requireNonNull(mapper);
         this.storage = Objects.requireNonNull(storage);
     }
 
-    public CompletableFuture<Boolean> submit(String relayId, String reservationId,
-            String messageId, String senderId) {
+    public CompletableFuture<Boolean> submit(String relayId, String reservationId, String messageId, String senderId) {
         try {
             var receipt = OfflineReceipt.create(identity, relayId, reservationId, messageId, senderId);
             return request(relayId, Operation.SUBMIT, null, receipt, null)
@@ -101,8 +99,8 @@ public final class RelayReceiptService {
         });
     }
 
-    private CompletableFuture<Reply> request(String relayId, Operation operation,
-            String cursor, OfflineReceipt receipt, byte[] fileReceipt) {
+    private CompletableFuture<Reply> request(String relayId, Operation operation, String cursor, OfflineReceipt receipt,
+            byte[] fileReceipt) {
         var connection = peers.getConnection(relayId).orElse(null);
         if (connection == null || connection.isClosed()) {
             return CompletableFuture.failedFuture(new IOException("Relay is not connected"));
@@ -119,16 +117,15 @@ public final class RelayReceiptService {
             validate(unsigned);
             var signed = new Request(operation, cursor, receipt, fileReceipt, unsigned.expiresAt(),
                     RelayProtocol.sign(identity, requestData(identity.nodeId(), relayId, id, unsigned)));
-            connection.send(new Packet(PacketType.STORAGE_RECEIPT, identity.nodeId(), relayId,
-                    id, 0, List.of(), 0, mapper.valueToTree(signed)));
+            connection.send(new Packet(PacketType.STORAGE_RECEIPT, identity.nodeId(), relayId, id, 0, List.of(), 0,
+                    mapper.valueToTree(signed)));
         } catch (Exception exception) {
             result.completeExceptionally(exception);
         }
         return result;
     }
 
-    public void handle(Packet packet, String peerId, PeerConnection connection, PublicKey peerKey)
-            throws Exception {
+    public void handle(Packet packet, String peerId, PeerConnection connection, PublicKey peerKey) throws Exception {
         RelayProtocol.requireDirect(packet, peerId, identity.nodeId(), "Invalid relay receipt packet");
         validateUuid(packet.requestId());
         if (packet.type() == PacketType.STORAGE_RECEIPT_RESULT) {
@@ -157,8 +154,8 @@ public final class RelayReceiptService {
         boolean accepted = switch (request.operation()) {
             case LIST, FILE_LIST -> true;
             case SUBMIT -> storage.acceptReceipt(identity.nodeId(), peerId, request.receipt());
-            case FILE_SUBMIT -> storage.acceptFileReceipt(identity.nodeId(), peerId,
-                    FileShardReceipt.decode(request.fileReceipt()));
+            case FILE_SUBMIT ->
+                storage.acceptFileReceipt(identity.nodeId(), peerId, FileShardReceipt.decode(request.fileReceipt()));
         };
         List<OfflineReceipt> receipts = request.operation() == Operation.LIST
                 ? storage.listReceipts(peerId, request.cursor())
@@ -170,8 +167,8 @@ public final class RelayReceiptService {
         var unsigned = new Reply(request.operation(), accepted, receipts, fileReceipts, null);
         var reply = new Reply(unsigned.operation(), accepted, receipts, fileReceipts,
                 RelayProtocol.sign(identity, replyData(identity.nodeId(), peerId, packet.requestId(), unsigned)));
-        connection.send(new Packet(PacketType.STORAGE_RECEIPT_RESULT, identity.nodeId(), peerId,
-                packet.requestId(), 0, List.of(), 0, mapper.valueToTree(reply)));
+        connection.send(new Packet(PacketType.STORAGE_RECEIPT_RESULT, identity.nodeId(), peerId, packet.requestId(), 0,
+                List.of(), 0, mapper.valueToTree(reply)));
     }
 
     private static void validate(Request request) {
@@ -230,8 +227,7 @@ public final class RelayReceiptService {
             throw new SecurityException("Unexpected file receipts");
         String previous = request.cursor() == null ? "" : request.cursor();
         for (var receipt : reply.receipts()) {
-            if (receipt == null || !relayId.equals(receipt.relayId())
-                    || !identity.nodeId().equals(receipt.senderId())
+            if (receipt == null || !relayId.equals(receipt.relayId()) || !identity.nodeId().equals(receipt.senderId())
                     || receipt.reservationId().compareTo(previous) <= 0) {
                 throw new SecurityException("Invalid receipt list");
             }
@@ -245,8 +241,8 @@ public final class RelayReceiptService {
         }
     }
 
-    private static void header(DataOutputStream out, String domain, String source, String destination,
-            String requestId, Operation operation) throws IOException {
+    private static void header(DataOutputStream out, String domain, String source, String destination, String requestId,
+            Operation operation) throws IOException {
         out.writeUTF(domain);
         out.writeUTF(source);
         out.writeUTF(destination);
@@ -261,8 +257,8 @@ public final class RelayReceiptService {
         out.write(receipt.signature());
     }
 
-    private static byte[] requestData(String source, String destination, String requestId,
-            Request request) throws IOException {
+    private static byte[] requestData(String source, String destination, String requestId, Request request)
+            throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
             header(out, "SENCENTRA-RELAY-RECEIPT-REQUEST-V1", source, destination, requestId, request.operation());
@@ -277,8 +273,8 @@ public final class RelayReceiptService {
         return buffer.toByteArray();
     }
 
-    private static byte[] replyData(String source, String destination, String requestId,
-            Reply reply) throws IOException {
+    private static byte[] replyData(String source, String destination, String requestId, Reply reply)
+            throws IOException {
         var buffer = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(buffer)) {
             header(out, "SENCENTRA-RELAY-RECEIPT-RESULT-V1", source, destination, requestId, reply.operation());

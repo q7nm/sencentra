@@ -177,10 +177,8 @@ final class AttachmentDialog {
         EventControllerKey keys = new EventControllerKey();
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
         keys.onKeyPressed((key, code, modifiers) -> {
-            if ((key != 0xff0d && key != 0xff8d)
-                    || modifiers.contains(ModifierType.SHIFT_MASK)
-                    || modifiers.contains(ModifierType.CONTROL_MASK)
-                    || modifiers.contains(ModifierType.ALT_MASK))
+            if ((key != 0xff0d && key != 0xff8d) || modifiers.contains(ModifierType.SHIFT_MASK)
+                    || modifiers.contains(ModifierType.CONTROL_MASK) || modifiers.contains(ModifierType.ALT_MASK))
                 return false;
             submit.run();
             return true;

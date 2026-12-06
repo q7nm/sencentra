@@ -85,42 +85,41 @@ public final class TransportHardeningCheck {
         check(new AuthPayload(source, signature).signerNodeId().equals(source), "Canonical signer ID rejected");
         check(new PeerAnnouncePayload(source, key, null, "127.0.0.1", 1, 1, signature).nodeId().equals(source),
                 "Canonical announcement ID rejected");
-        check(new RouteRequestPayload("test", source, destination, 2, List.of(source, relay), requirements)
-                .path().equals(List.of(source, relay)), "Canonical route request rejected");
+        check(new RouteRequestPayload("test", source, destination, 2, List.of(source, relay), requirements).path()
+                .equals(List.of(source, relay)), "Canonical route request rejected");
         check(new RouteReplyPayload("test", source, destination, List.of(source, relay, destination), requirements)
                 .path().equals(List.of(source, relay, destination)), "Canonical route reply rejected");
         check(new RouteRequirements(0, List.of(relay)).excludedNodes().equals(List.of(relay)),
                 "Canonical excluded node rejected");
-        rejectIdentity("Invalid packet identity", () -> new Packet(PacketType.PING, null, destination, "test", 0,
-                List.of(), 0, null));
+        rejectIdentity("Invalid packet identity",
+                () -> new Packet(PacketType.PING, null, destination, "test", 0, List.of(), 0, null));
         rejectIdentity("Invalid node ID", () -> new HelloPayload(null, key, nonce, key));
         rejectIdentity("Invalid signer node ID", () -> new AuthPayload(null, signature));
-        rejectIdentity("Invalid node ID",
-                () -> new PeerAnnouncePayload(null, key, null, "127.0.0.1", 1, 1, signature));
+        rejectIdentity("Invalid node ID", () -> new PeerAnnouncePayload(null, key, null, "127.0.0.1", 1, 1, signature));
         for (String invalid : List.of("", "a".repeat(63), "a".repeat(65), "A".repeat(64), "g".repeat(64),
                 "０".repeat(64), "a".repeat(63) + "\n", " " + "a".repeat(63))) {
-            rejectIdentity("Invalid packet identity", () -> new Packet(PacketType.PING, invalid, destination,
-                    "test", 0, List.of(), 0, null));
-            rejectIdentity("Invalid packet identity", () -> new Packet(PacketType.PING, source, invalid,
-                    "test", 0, List.of(), 0, null));
-            rejectIdentity("Invalid packet path", () -> new Packet(PacketType.PING, source, destination,
-                    "test", 0, List.of(invalid), 0, null));
+            rejectIdentity("Invalid packet identity",
+                    () -> new Packet(PacketType.PING, invalid, destination, "test", 0, List.of(), 0, null));
+            rejectIdentity("Invalid packet identity",
+                    () -> new Packet(PacketType.PING, source, invalid, "test", 0, List.of(), 0, null));
+            rejectIdentity("Invalid packet path",
+                    () -> new Packet(PacketType.PING, source, destination, "test", 0, List.of(invalid), 0, null));
             rejectIdentity("Invalid node ID", () -> new HelloPayload(invalid, key, nonce, key));
             rejectIdentity("Invalid signer node ID", () -> new AuthPayload(invalid, signature));
             rejectIdentity("Invalid node ID",
                     () -> new PeerAnnouncePayload(invalid, key, null, "127.0.0.1", 1, 1, signature));
-            rejectIdentity("Invalid origin ID", () -> new RouteRequestPayload("test", invalid, destination, 2,
-                    List.of(invalid), requirements));
-            rejectIdentity("Invalid destination ID", () -> new RouteRequestPayload("test", source, invalid, 2,
-                    List.of(source), requirements));
-            rejectIdentity("Path contains invalid node ID", () -> new RouteRequestPayload("test", source,
-                    destination, 2, List.of(source, invalid), requirements));
+            rejectIdentity("Invalid origin ID",
+                    () -> new RouteRequestPayload("test", invalid, destination, 2, List.of(invalid), requirements));
+            rejectIdentity("Invalid destination ID",
+                    () -> new RouteRequestPayload("test", source, invalid, 2, List.of(source), requirements));
+            rejectIdentity("Path contains invalid node ID", () -> new RouteRequestPayload("test", source, destination,
+                    2, List.of(source, invalid), requirements));
             rejectIdentity("Invalid origin ID", () -> new RouteReplyPayload("test", invalid, destination,
                     List.of(invalid, destination), requirements));
-            rejectIdentity("Invalid destination ID", () -> new RouteReplyPayload("test", source, invalid,
-                    List.of(source, invalid), requirements));
-            rejectIdentity("Path contains invalid node ID", () -> new RouteReplyPayload("test", source,
-                    destination, List.of(source, invalid, destination), requirements));
+            rejectIdentity("Invalid destination ID",
+                    () -> new RouteReplyPayload("test", source, invalid, List.of(source, invalid), requirements));
+            rejectIdentity("Path contains invalid node ID", () -> new RouteReplyPayload("test", source, destination,
+                    List.of(source, invalid, destination), requirements));
             rejectIdentity("Invalid excluded nodes", () -> new RouteRequirements(0, List.of(invalid)));
         }
     }
@@ -132,15 +131,15 @@ public final class TransportHardeningCheck {
             check(CanonicalUuid.matchesParsed(valid) && CanonicalUuid.isValid(valid), "Canonical UUID rejected");
             check(new DataPayload(valid, new byte[] { 1 }, new byte[64]).messageId().equals(valid),
                     "Canonical message UUID rejected");
-            check(new FileChunkPayload(valid, 1, 0, new byte[1 + FileManifest.CHUNK_OVERHEAD])
-                    .transferId().equals(valid), "Canonical chunk UUID rejected");
+            check(new FileChunkPayload(valid, 1, 0, new byte[1 + FileManifest.CHUNK_OVERHEAD]).transferId()
+                    .equals(valid), "Canonical chunk UUID rejected");
             check(new FileProofPayload(valid, 1, 0, new byte[32]).transferId().equals(valid),
                     "Canonical proof UUID rejected");
         }
         check(!CanonicalUuid.isValid(null), "Absent UUID accepted");
         rejectIdentity("Invalid message UUID", () -> new DataPayload(null, new byte[] { 1 }, new byte[64]));
-        rejectIdentity("Invalid file chunk", () -> new FileChunkPayload(null, 1, 0,
-                new byte[1 + FileManifest.CHUNK_OVERHEAD]));
+        rejectIdentity("Invalid file chunk",
+                () -> new FileChunkPayload(null, 1, 0, new byte[1 + FileManifest.CHUNK_OVERHEAD]));
         rejectIdentity("Invalid file proof", () -> new FileProofPayload(null, 1, 0, new byte[32]));
         for (String invalid : List.of("", "1-1-1-1-1", "ABCDEF01-2345-6789-ABCD-EF0123456789",
                 "abcdef01-2345-6789-abcd-ef012345678g", canonical + " ", " " + canonical,
@@ -163,8 +162,8 @@ public final class TransportHardeningCheck {
                     () -> new FileChunkPayload(invalid, 1, 0, new byte[1 + FileManifest.CHUNK_OVERHEAD]));
             rejectIdentity(parseError == null ? "Invalid file proof" : parseError,
                     () -> new FileProofPayload(invalid, 1, 0, new byte[32]));
-            rejectIdentity("Invalid file attempt", () -> new FileRouteRefusal.Attempt(invalid,
-                    PacketType.FILE_CHUNK, canonical, 1, 0, List.of("a".repeat(64), "b".repeat(64))));
+            rejectIdentity("Invalid file attempt", () -> new FileRouteRefusal.Attempt(invalid, PacketType.FILE_CHUNK,
+                    canonical, 1, 0, List.of("a".repeat(64), "b".repeat(64))));
         }
     }
 
@@ -189,6 +188,7 @@ public final class TransportHardeningCheck {
         concatenated.write(expectedFrame);
         concatenated.write(expectedFrame);
         var input = new ByteArrayInputStream(concatenated.toByteArray()) {
+
             @Override
             public synchronized int read(byte[] b, int off, int len) {
                 return super.read(b, off, Math.min(len, 1));
@@ -250,9 +250,8 @@ public final class TransportHardeningCheck {
                 var tcp = new NettyTransport(0, loopback4, codec, p -> {
                 }, e -> {
                 }, c -> {
-                }, 1000,
-                        ep -> !NetworkAddresses.isLocalListener(ep.getAddress(), ep.getPort(), null,
-                                own.getLocalPort()))) {
+                }, 1000, ep -> !NetworkAddresses.isLocalListener(ep.getAddress(), ep.getPort(), null,
+                        own.getLocalPort()))) {
             try {
                 tcp.connect("127.0.0.1", own.getLocalPort()).close();
                 throw new AssertionError("Own listener was dialed");
@@ -260,8 +259,7 @@ public final class TransportHardeningCheck {
                 check(expected.getMessage().startsWith("No permitted endpoint"), "Unexpected rejection");
             }
             other.setSoTimeout(2000);
-            try (var connected = tcp.connect("127.0.0.1", other.getLocalPort());
-                    var accepted = other.accept()) {
+            try (var connected = tcp.connect("127.0.0.1", other.getLocalPort()); var accepted = other.accept()) {
                 check(connected.isOpen() && accepted.isConnected(), "Other profile connection was rejected");
             }
         }
@@ -274,8 +272,7 @@ public final class TransportHardeningCheck {
             check(NetworkPreferences.load(settings).equals(defaults), "network defaults");
             var saved = new NetworkPreferences(57726, "::1", "localhost");
             saved.save(settings);
-            var loaded = NetworkPreferences.load(
-                    new SettingsStorage(database));
+            var loaded = NetworkPreferences.load(new SettingsStorage(database));
             check(loaded.equals(saved), "network settings persisted");
             check(loaded.override(57727, null, null).port() == 57727
                     && loaded.override(57727, null, null).bindHost().equals("::1"), "explicit port override");

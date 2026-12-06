@@ -58,8 +58,7 @@ public final class CryptoAdversarialCheck {
     private static NodeIdentity identity() throws Exception {
         var key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         return new NodeIdentity(
-                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                        .digest(key.getPublic().getEncoded())),
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key.getPublic().getEncoded())),
                 key);
     }
 
@@ -68,8 +67,7 @@ public final class CryptoAdversarialCheck {
         byte[] valid = "\"value\"".getBytes(StandardCharsets.UTF_8);
         byte[] absent = "null".getBytes(StandardCharsets.UTF_8);
         check("value".equals(JsonDecoding.read(mapper, valid, String.class)), "JSON value decoding");
-        check("value".equals(JsonDecoding.tree(mapper, mapper.readTree(valid), String.class)),
-                "JSON tree decoding");
+        check("value".equals(JsonDecoding.tree(mapper, mapper.readTree(valid), String.class)), "JSON tree decoding");
         reject(() -> JsonDecoding.tree(mapper, mapper.readTree(absent), String.class));
         try {
             JsonDecoding.read(mapper, absent, String.class);
@@ -96,9 +94,8 @@ public final class CryptoAdversarialCheck {
         auth.verifyAuth(proof, vA, hB.payload());
         var fresh = hello.createHello(b);
         reject(() -> auth.verifyAuth(proof, vA, fresh.payload()));
-        reject(() -> hello.verifyHello(
-                new HelloPayload(c.nodeId(), hA.payload().publicKey(), hA.payload().nonce(),
-                        hA.payload().ephemeralPublicKey())));
+        reject(() -> hello.verifyHello(new HelloPayload(c.nodeId(), hA.payload().publicKey(), hA.payload().nonce(),
+                hA.payload().ephemeralPublicKey())));
         var agreement = new KeyAgreementService();
         var kA = agreement.deriveKeys(hA, vB);
         var kB = agreement.deriveKeys(hB, vA);
@@ -110,11 +107,9 @@ public final class CryptoAdversarialCheck {
         var confirmation = new KeyConfirmationService();
         var phase = KeyConfirmationService.Phase.INITIATOR;
         byte[] tag = confirmation.createSendConfirmation(kA, id, a.nodeId(), b.nodeId(), phase);
-        check(confirmation.verifyReceiveConfirmation(kB, id, a.nodeId(), b.nodeId(), phase, tag),
-                "Key confirmation");
-        check(!confirmation.verifyReceiveConfirmation(kB, other, a.nodeId(), b.nodeId(), phase, tag)
-                && !confirmation.verifyReceiveConfirmation(kB, id, a.nodeId(), b.nodeId(),
-                        KeyConfirmationService.Phase.RESPONDER, tag),
+        check(confirmation.verifyReceiveConfirmation(kB, id, a.nodeId(), b.nodeId(), phase, tag), "Key confirmation");
+        check(!confirmation.verifyReceiveConfirmation(kB, other, a.nodeId(), b.nodeId(), phase, tag) && !confirmation
+                .verifyReceiveConfirmation(kB, id, a.nodeId(), b.nodeId(), KeyConfirmationService.Phase.RESPONDER, tag),
                 "Confirmation context substitution");
         var crypto = new EncryptionService();
         byte[] encrypted = crypto.encrypt(kA, id, a.nodeId(), b.nodeId(), text);
@@ -122,8 +117,7 @@ public final class CryptoAdversarialCheck {
         byte[] obsoleteSession = encrypted.clone();
         obsoleteSession[0] = 2;
         reject(() -> crypto.decrypt(kB, id, a.nodeId(), b.nodeId(), obsoleteSession));
-        check(Arrays.equals(text, crypto.decrypt(kB, id, a.nodeId(), b.nodeId(), encrypted)),
-                "Session plaintext");
+        check(Arrays.equals(text, crypto.decrypt(kB, id, a.nodeId(), b.nodeId(), encrypted)), "Session plaintext");
         check(!Arrays.equals(encrypted, crypto.encrypt(kA, id, a.nodeId(), b.nodeId(), text)), "Nonce reuse");
         reject(() -> crypto.decrypt(kB, other, a.nodeId(), b.nodeId(), encrypted));
         reject(() -> crypto.decrypt(kB, id, c.nodeId(), b.nodeId(), encrypted));
@@ -144,12 +138,9 @@ public final class CryptoAdversarialCheck {
         check(signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), b.nodeId(), encrypted, signature),
                 "Valid message signature");
         check(!signatures.verify(c.keyPair().getPublic(), id, a.nodeId(), b.nodeId(), encrypted, signature)
-                && !signatures.verify(a.keyPair().getPublic(), other, a.nodeId(), b.nodeId(), encrypted,
-                        signature)
-                && !signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), c.nodeId(), encrypted,
-                        signature)
-                && !signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), b.nodeId(), encrypted,
-                        new byte[63]),
+                && !signatures.verify(a.keyPair().getPublic(), other, a.nodeId(), b.nodeId(), encrypted, signature)
+                && !signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), c.nodeId(), encrypted, signature)
+                && !signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), b.nodeId(), encrypted, new byte[63]),
                 "Signature context");
         byte[] changed = encrypted.clone();
         changed[changed.length - 1] ^= 1;
@@ -157,25 +148,20 @@ public final class CryptoAdversarialCheck {
                 "Ciphertext signature");
         byte[] ack = signatures.signDeliveryAck(b.keyPair().getPrivate(), id, b.nodeId(), a.nodeId());
         check(signatures.verifyDeliveryAck(b.keyPair().getPublic(), id, b.nodeId(), a.nodeId(), ack)
-                && !signatures.verifyDeliveryAck(b.keyPair().getPublic(), other, b.nodeId(), a.nodeId(),
-                        ack)
-                && !signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), b.nodeId(), encrypted,
-                        ack),
+                && !signatures.verifyDeliveryAck(b.keyPair().getPublic(), other, b.nodeId(), a.nodeId(), ack)
+                && !signatures.verify(a.keyPair().getPublic(), id, a.nodeId(), b.nodeId(), encrypted, ack),
                 "Acknowledgement context");
         var mapper = JsonDecoding.createMapper();
-        var packet = new Packet(PacketType.DATA, a.nodeId(), b.nodeId(), id, 1,
-                List.of(a.nodeId(), b.nodeId()), 0,
+        var packet = new Packet(PacketType.DATA, a.nodeId(), b.nodeId(), id, 1, List.of(a.nodeId(), b.nodeId()), 0,
                 mapper.valueToTree(new DataPayload(id, encrypted, signature)));
         var frame = new FrameCodec(new NetworkStatistics());
         var wire = mapper.readTree(frame.encodePayload(packet));
         check(wire.path("sourceId").asString().equals(a.nodeId())
                 && wire.path("destinationId").asString().equals(b.nodeId())
-                && wire.path("requestId").asString().equals(id)
-                && wire.path("type").asString().equals("DATA")
+                && wire.path("requestId").asString().equals(id) && wire.path("type").asString().equals("DATA")
                 && wire.path("path").get(0).asString().equals(a.nodeId())
-                && wire.path("path").get(1).asString().equals(b.nodeId())
-                && wire.path("ttl").asInt() == 1 && wire.path("hopIndex").asInt() == 0,
-                "Current transport metadata visibility changed");
+                && wire.path("path").get(1).asString().equals(b.nodeId()) && wire.path("ttl").asInt() == 1
+                && wire.path("hopIndex").asInt() == 0, "Current transport metadata visibility changed");
         var wireData = JsonDecoding.tree(mapper, wire.path("payload"), DataPayload.class);
         check(wireData.messageId().equals(id) && Arrays.equals(wireData.encryptedPayload(), encrypted)
                 && Arrays.equals(wireData.signature(), signature), "Frame changed protected message payload");
@@ -187,8 +173,7 @@ public final class CryptoAdversarialCheck {
             byte[] obsoleteHistory = sealed.clone();
             obsoleteHistory[0] = 2;
             reject(() -> history.decrypt(obsoleteHistory, id, a.nodeId(), b.nodeId()));
-            check(Arrays.equals(history.decrypt(sealed, id, a.nodeId(), b.nodeId()), text),
-                    "History plaintext");
+            check(Arrays.equals(history.decrypt(sealed, id, a.nodeId(), b.nodeId()), text), "History plaintext");
             reject(() -> history.decrypt(sealed, other, a.nodeId(), b.nodeId()));
             reject(() -> history.decrypt(sealed, id, b.nodeId(), a.nodeId()));
             sealed[sealed.length - 1] ^= 1;
@@ -222,28 +207,17 @@ public final class CryptoAdversarialCheck {
             var envelope = sender.encrypt(id, b.nodeId(), System.currentTimeMillis(), text, bundle);
             check(Arrays.equals(receiver.decrypt(envelope), text), "HPKE plaintext");
             reject(() -> sender.decrypt(envelope));
-            reject(() -> receiver
-                    .decrypt(new OfflineEncryptionService.Envelope(other, envelope.sourceId(),
-                            envelope.destinationId(),
-                            envelope.createdAt(), envelope.senderIdentityKey(),
-                            envelope.recipientKeyId(),
-                            envelope.encapsulation(), envelope.ciphertext(),
-                            envelope.signature())));
-            reject(() -> receiver
-                    .decrypt(new OfflineEncryptionService.Envelope(id, envelope.sourceId(),
-                            envelope.destinationId(),
-                            envelope.createdAt() + 1, envelope.senderIdentityKey(),
-                            envelope.recipientKeyId(),
-                            envelope.encapsulation(), envelope.ciphertext(),
-                            envelope.signature())));
+            reject(() -> receiver.decrypt(new OfflineEncryptionService.Envelope(other, envelope.sourceId(),
+                    envelope.destinationId(), envelope.createdAt(), envelope.senderIdentityKey(),
+                    envelope.recipientKeyId(), envelope.encapsulation(), envelope.ciphertext(), envelope.signature())));
+            reject(() -> receiver.decrypt(new OfflineEncryptionService.Envelope(id, envelope.sourceId(),
+                    envelope.destinationId(), envelope.createdAt() + 1, envelope.senderIdentityKey(),
+                    envelope.recipientKeyId(), envelope.encapsulation(), envelope.ciphertext(), envelope.signature())));
             byte[] corrupt = envelope.ciphertext();
             corrupt[0] ^= 1;
-            reject(() -> receiver
-                    .decrypt(new OfflineEncryptionService.Envelope(id, envelope.sourceId(),
-                            envelope.destinationId(),
-                            envelope.createdAt(), envelope.senderIdentityKey(),
-                            envelope.recipientKeyId(),
-                            envelope.encapsulation(), corrupt, envelope.signature())));
+            reject(() -> receiver.decrypt(new OfflineEncryptionService.Envelope(id, envelope.sourceId(),
+                    envelope.destinationId(), envelope.createdAt(), envelope.senderIdentityKey(),
+                    envelope.recipientKeyId(), envelope.encapsulation(), corrupt, envelope.signature())));
             check(Arrays.equals(receiver.decrypt(envelope), text), "Envelope array mutated");
             var secondEnvelope = sender.encrypt(other, b.nodeId(), System.currentTimeMillis(), text, bundle);
             check(!Arrays.equals(envelope.encapsulation(), secondEnvelope.encapsulation()),

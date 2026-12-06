@@ -166,8 +166,8 @@ public final class ProfileCheck {
             cacheStorage.remove(peer);
             check(cacheStorage.load(p -> false).isEmpty(), "Remote profile withdrawal persisted");
             cacheStorage.save(peer, imported);
-            check(cacheStorage.load(p -> p.equals(peer)).isEmpty()
-                    && !settings.containsSetting(cacheKey), "Blocked cached profile survived startup");
+            check(cacheStorage.load(p -> p.equals(peer)).isEmpty() && !settings.containsSetting(cacheKey),
+                    "Blocked cached profile survived startup");
             for (int i = 1; i <= 257; i++)
                 cacheStorage.save(String.format(Locale.ROOT, "%064x", i), ProfileDetails.defaults());
             var bounded = cacheStorage.load(p -> false);

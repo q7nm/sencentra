@@ -84,8 +84,8 @@ public final class ImageCompression {
                     boolean alpha = oriented.getColorModel().hasAlpha();
                     String extension = alpha ? "png" : "jpg";
                     byte[] bytes = encode(oriented, alpha);
-                    return new Result(bytes, outputName(fileName, extension),
-                            alpha ? "image/png" : "image/jpeg", oriented.getWidth(), oriented.getHeight());
+                    return new Result(bytes, outputName(fileName, extension), alpha ? "image/png" : "image/jpeg",
+                            oriented.getWidth(), oriented.getHeight());
                 } finally {
                     if (oriented != scaled)
                         oriented.flush();
@@ -287,15 +287,15 @@ public final class ImageCompression {
             int length = (u8(data, pos) << 8) | u8(data, pos + 1);
             if (length < 2 || length > data.length - pos)
                 throw new IOException("Invalid JPEG segment length");
-            if (marker == 225 && length >= 8 && data[pos + 2] == 'E' && data[pos + 3] == 'x'
-                    && data[pos + 4] == 'i' && data[pos + 5] == 'f' && data[pos + 6] == 0 && data[pos + 7] == 0) {
+            if (marker == 225 && length >= 8 && data[pos + 2] == 'E' && data[pos + 3] == 'x' && data[pos + 4] == 'i'
+                    && data[pos + 5] == 'f' && data[pos + 6] == 0 && data[pos + 7] == 0) {
                 if (exif)
                     throw new IOException("Duplicate JPEG orientation metadata");
                 orientation = tiffOrientation(data, pos + 8, length - 8);
                 exif = true;
             }
-            if (marker == 226 && length >= 6 && data[pos + 2] == 'M' && data[pos + 3] == 'P'
-                    && data[pos + 4] == 'F' && data[pos + 5] == 0)
+            if (marker == 226 && length >= 6 && data[pos + 2] == 'M' && data[pos + 3] == 'P' && data[pos + 4] == 'F'
+                    && data[pos + 5] == 0)
                 throw new IOException("Multi-picture JPEG must be sent in original mode");
             pos += length;
             if (marker == 218) {
@@ -394,9 +394,8 @@ public final class ImageCompression {
         int width = source.getWidth(), height = source.getHeight();
         double ratio = Math.min(1.0, maxEdge / (double) Math.max(width, height));
         int w = Math.max(1, (int) Math.round(width * ratio)), h = Math.max(1, (int) Math.round(height * ratio));
-        var target = new BufferedImage(w, h, source.getColorModel().hasAlpha()
-                ? BufferedImage.TYPE_INT_ARGB
-                : BufferedImage.TYPE_INT_RGB);
+        var target = new BufferedImage(w, h,
+                source.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = target.createGraphics();
         try {
             graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);

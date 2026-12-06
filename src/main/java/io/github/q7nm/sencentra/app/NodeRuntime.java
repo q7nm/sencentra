@@ -167,11 +167,7 @@ public final class NodeRuntime implements AutoCloseable {
     private volatile boolean closed;
     private final ShutdownWait.Once shutdown = new ShutdownWait.Once();
 
-    public NodeRuntime(
-            NodeIdentity identity,
-            int port,
-            String bindHost,
-            String advertisedHost,
+    public NodeRuntime(NodeIdentity identity, int port, String bindHost, String advertisedHost,
             VaultManager vaultManager) throws IOException, SQLException, GeneralSecurityException {
 
         if (vaultManager == null || !vaultManager.isUnlocked()) {
@@ -202,20 +198,16 @@ public final class NodeRuntime implements AutoCloseable {
 
         this.peerStorage = new PeerStorage(databaseManager);
         this.contactStorage = new ContactStorage(databaseManager);
-        this.peerStorage.deleteExpiredAddresses(
-                System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
+        this.peerStorage
+                .deleteExpiredAddresses(System.currentTimeMillis() - PeerAnnouncementService.ADDRESS_TTL_MILLIS);
         this.settingsStorage = new SettingsStorage(databaseManager);
-        this.privacy = new PrivacyService(identity.nodeId(), settingsStorage,
-                contactStorage);
-        this.profileService = new ProfileService(identity.nodeId(),
-                settingsStorage, vaultManager,
+        this.privacy = new PrivacyService(identity.nodeId(), settingsStorage, contactStorage);
+        this.profileService = new ProfileService(identity.nodeId(), settingsStorage, vaultManager,
                 () -> events.publish(new AppEvent.ProfileChanged()));
         this.notifications = new NotificationService(settingsStorage);
         this.relayStorage = new RelayStorage(databaseManager, settingsStorage);
-        this.lanEnabled = Boolean.parseBoolean(settingsStorage
-                .findSetting("lan_discovery_enabled").orElse("true"));
-        this.relayPolicy = new RelayPolicy(Long.parseLong(settingsStorage
-                .findSetting("max_relay_file_bytes")
+        this.lanEnabled = Boolean.parseBoolean(settingsStorage.findSetting("lan_discovery_enabled").orElse("true"));
+        this.relayPolicy = new RelayPolicy(Long.parseLong(settingsStorage.findSetting("max_relay_file_bytes")
                 .orElse(Long.toString(RelayPolicy.DEFAULT_FILE_BYTES))));
         relayPolicy.setContacts(id -> {
             try {
@@ -253,47 +245,24 @@ public final class NodeRuntime implements AutoCloseable {
         AuthService authService = new AuthService();
 
         String profileName = settingsStorage.findSetting("profile_name").orElse(null);
-        this.announcementService = new PeerAnnouncementService(
-                identity,
-                peerStorage,
-                () -> NetworkAddresses.advertised(bindAddress, advertisedHost),
-                port,
-                profileName);
+        this.announcementService = new PeerAnnouncementService(identity, peerStorage,
+                () -> NetworkAddresses.advertised(bindAddress, advertisedHost), port, profileName);
 
         this.offlineEncryption = new OfflineEncryptionService(identity, vaultManager);
         this.offlineKeys = new OfflineKeyStorage(databaseManager);
-        PeerExchangeService peerExchangeService = new PeerExchangeService(
-                identity,
-                announcementService,
-                objectMapper,
-                offlineKeys,
-                offlineEncryption.publicBundle());
+        PeerExchangeService peerExchangeService = new PeerExchangeService(identity, announcementService, objectMapper,
+                offlineKeys, offlineEncryption.publicBundle());
 
-        this.routeDiscoveryService = new RouteDiscoveryService(
-                identity.nodeId(),
-                peerManager,
-                routingTable,
+        this.routeDiscoveryService = new RouteDiscoveryService(identity.nodeId(), peerManager, routingTable,
                 objectMapper, relayPolicy);
 
-        this.routeProbeService = new RouteProbeService(
-                identity.nodeId(),
-                peerManager,
-                routingTable,
-                objectMapper, statistics, relayPolicy);
-        this.fileRouteService = new FileRouteService(routingTable, routeDiscoveryService,
-                routeProbeService);
+        this.routeProbeService = new RouteProbeService(identity.nodeId(), peerManager, routingTable, objectMapper,
+                statistics, relayPolicy);
+        this.fileRouteService = new FileRouteService(routingTable, routeDiscoveryService, routeProbeService);
 
-        this.packetDispatcher = new PacketDispatcher(
-                identity,
-                helloService,
-                authService,
-                peerManager,
-                routingTable,
-                peerStorage,
-                peerExchangeService,
-                routeDiscoveryService,
-                routeProbeService,
-                objectMapper, statistics, storageCapacity);
+        this.packetDispatcher = new PacketDispatcher(identity, helloService, authService, peerManager, routingTable,
+                peerStorage, peerExchangeService, routeDiscoveryService, routeProbeService, objectMapper, statistics,
+                storageCapacity);
 
         packetDispatcher.getDataRoutingService().setFileRelayPolicy(relayPolicy);
         packetDispatcher.getDataRoutingService().setFileRelayBytesPerSecond(
@@ -304,12 +273,10 @@ public final class NodeRuntime implements AutoCloseable {
                 if (known.isEmpty())
                     return false;
                 byte[] encoded = known.get().publicKey();
-                if (!HexFormat.of()
-                        .formatHex(MessageDigest.getInstance("SHA-256").digest(encoded))
+                if (!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded))
                         .equals(packet.sourceId()))
                     return false;
-                var key = KeyFactory.getInstance("Ed25519")
-                        .generatePublic(new X509EncodedKeySpec(encoded));
+                var key = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(encoded));
                 DataPayload payload = JsonDecoding.<DataPayload>tree(objectMapper, packet.payload(), DataPayload.class);
                 return packet.requestId().equals(payload.messageId())
                         && new MessageSignatureService().verify(key, payload.messageId(), packet.sourceId(),
@@ -319,19 +286,11 @@ public final class NodeRuntime implements AutoCloseable {
             }
         });
 
-        this.handshakeService = new EndToEndHandshakeService(
-                identity,
-                helloService,
-                authService,
-                new KeyAgreementService(),
-                new KeyConfirmationService(),
-                peerStorage);
+        this.handshakeService = new EndToEndHandshakeService(identity, helloService, authService,
+                new KeyAgreementService(), new KeyConfirmationService(), peerStorage);
 
-        this.sessionCoordinator = new E2ESessionCoordinator(
-                identity,
-                handshakeService,
-                packetDispatcher.getDataRoutingService(),
-                objectMapper);
+        this.sessionCoordinator = new E2ESessionCoordinator(identity, handshakeService,
+                packetDispatcher.getDataRoutingService(), objectMapper);
 
         byte[] historyKey = vaultManager.deriveKey("history");
         try {
@@ -340,40 +299,30 @@ public final class NodeRuntime implements AutoCloseable {
             Arrays.fill(historyKey, (byte) 0);
         }
 
-        this.offlineDelivery = new OfflineDeliveryService(identity.nodeId(), peerManager,
-                storageCapacity, offlineEncryption, offlineKeys, historyEncryptionService,
-                new OfflinePlacementStorage(databaseManager), objectMapper);
+        this.offlineDelivery = new OfflineDeliveryService(identity.nodeId(), peerManager, storageCapacity,
+                offlineEncryption, offlineKeys, historyEncryptionService, new OfflinePlacementStorage(databaseManager),
+                objectMapper);
         offlineDelivery.setRelayAllowed(id -> !relayPolicy.avoids(id));
 
-        MessagingService messagingService = new MessagingService(
-                identity,
-                sessionCoordinator::findSession,
-                packetDispatcher.getDataRoutingService(),
-                peerStorage,
-                messageStorage,
-                new EncryptionService(),
-                historyEncryptionService,
-                new MessageSignatureService(),
-                objectMapper);
+        MessagingService messagingService = new MessagingService(identity, sessionCoordinator::findSession,
+                packetDispatcher.getDataRoutingService(), peerStorage, messageStorage, new EncryptionService(),
+                historyEncryptionService, new MessageSignatureService(), objectMapper);
 
         messagingService.setPrivacy(privacy);
         FileSpool fileSpool = FileSpool.open(databaseManager, identity.nodeId(), vaultManager);
-        this.fileTransfers = new FileTransferService(identity.nodeId(),
-                fileSpool,
-                messageStorage, contactStorage, messagingService,
-                () -> events.publish(new AppEvent.FileTransfersChanged()));
+        this.fileTransfers = new FileTransferService(identity.nodeId(), fileSpool, messageStorage, contactStorage,
+                messagingService, () -> events.publish(new AppEvent.FileTransfersChanged()));
         fileTransfers.recover();
         var fileProgress = new FileProgressStorage(databaseManager);
-        this.liveFiles = new LiveFileTransferService(identity.nodeId(), fileSpool,
-                fileProgress,
-                messagingService, fileRouteService, packetDispatcher.getDataRoutingService(), objectMapper,
+        this.liveFiles = new LiveFileTransferService(identity.nodeId(), fileSpool, fileProgress, messagingService,
+                fileRouteService, packetDispatcher.getDataRoutingService(), objectMapper,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
         liveFiles.setRelaySendBytesPerSecond(
                 loadFileRate("relay_send_bytes_per_second", NetworkLimits.DEFAULT_RELAY_SEND_BYTES_PER_SECOND));
         this.fileOperations = new FileOperations(fileTransfers, liveFiles,
                 () -> events.publish(new AppEvent.FileOperationsChanged()));
-        this.offlineFiles = new OfflineFileService(identity, peerManager, databaseManager, fileSpool,
-                fileProgress, messagingService, liveFiles, storageCapacity,
+        this.offlineFiles = new OfflineFileService(identity, peerManager, databaseManager, fileSpool, fileProgress,
+                messagingService, liveFiles, storageCapacity,
                 () -> events.publish(new AppEvent.FileTransfersChanged()));
         offlineFiles.setRelayAllowed(id -> !relayPolicy.avoids(id));
         messagingService.setFileOffersChanged(() -> events.publish(new AppEvent.FileTransfersChanged()));
@@ -383,30 +332,20 @@ public final class NodeRuntime implements AutoCloseable {
                 () -> events.publish(new AppEvent.TypingChanged()));
 
         typingService.setPrivacy(privacy);
-        this.profileExchange = new ProfileExchange(identity, profileService,
-                contactStorage, peerStorage,
+        this.profileExchange = new ProfileExchange(identity, profileService, contactStorage, peerStorage,
                 sessionCoordinator::findSession, packetDispatcher.getDataRoutingService(), objectMapper,
-                new ProfileCacheStorage(databaseManager, vaultManager,
-                        identity.nodeId()),
+                new ProfileCacheStorage(databaseManager, vaultManager, identity.nodeId()),
                 () -> events.publish(new AppEvent.ProfileChanged()));
 
         profileExchange.setPrivacy(privacy);
-        this.chatService = new ChatService(
-                routeDiscoveryService,
-                routingTable,
-                routeProbeService,
-                sessionCoordinator,
-                messagingService,
-                offlineDelivery,
-                typingService,
-                this::connectKnownPeer);
+        this.chatService = new ChatService(routeDiscoveryService, routingTable, routeProbeService, sessionCoordinator,
+                messagingService, offlineDelivery, typingService, this::connectKnownPeer);
         this.offlineInbox = new OfflineInboxService(peerManager, storageCapacity.downloads(),
                 storageCapacity.receipts(), offlineEncryption, messagingService,
-                new OfflineImportStorage(databaseManager),
-                objectMapper);
+                new OfflineImportStorage(databaseManager), objectMapper);
 
-        this.contactService = new ContactService(identity.nodeId(), contactStorage,
-                peerStorage, peerManager::isConnected, chatService);
+        this.contactService = new ContactService(identity.nodeId(), contactStorage, peerStorage,
+                peerManager::isConnected, chatService);
         contactService.subscribe(() -> {
             events.publish(new AppEvent.DirectoryChanged());
             messagingService.notifyConversationsChanged();
@@ -431,8 +370,7 @@ public final class NodeRuntime implements AutoCloseable {
         sessionCoordinator.setDataHandler(packet -> {
             if (packet.type() == PacketType.TYPING)
                 typingService.receive(packet);
-            else if (packet.type() == PacketType.PROFILE_QUERY
-                    || packet.type() == PacketType.PROFILE_RESULT)
+            else if (packet.type() == PacketType.PROFILE_QUERY || packet.type() == PacketType.PROFILE_RESULT)
                 profileExchange.receive(packet);
             else if (LiveFileTransferService.handles(packet.type()))
                 liveFiles.receive(packet);
@@ -442,27 +380,22 @@ public final class NodeRuntime implements AutoCloseable {
         packetDispatcher.setLocalDeliveryHandler(sessionCoordinator::handleDelivered);
 
         Predicate<InetSocketAddress> endpointAllowed = endpoint -> !NetworkAddresses
-                .isLocalListener(endpoint.getAddress(),
-                        endpoint.getPort(), bindAddress, port);
-        NettyTransport transport = new NettyTransport(port, bindAddress, frameCodec,
-                packet -> {
-                }, this::handleNetworkError, this::prepareConnection,
-                5000, endpointAllowed);
+                .isLocalListener(endpoint.getAddress(), endpoint.getPort(), bindAddress, port);
+        NettyTransport transport = new NettyTransport(port, bindAddress, frameCodec, packet -> {
+        }, this::handleNetworkError, this::prepareConnection, 5000, endpointAllowed);
         this.tcpServer = transport;
         this.tcpClient = transport;
 
-        this.reconnectService = new ReconnectService(new NeighborStorage(databaseManager),
-                peerManager::isConnected, this::restoreNeighbor);
+        this.reconnectService = new ReconnectService(new NeighborStorage(databaseManager), peerManager::isConnected,
+                this::restoreNeighbor);
         this.lanDiscovery = new LanDiscoveryService(identity, port, bindAddress, peerManager::isConnected,
                 this::connectLanPeer, () -> events.publish(new AppEvent.NetworkChanged()));
-        this.backupService = new BackupService(databaseManager,
-                AppPaths.getKeysDirectory().resolve("identity.bin"), AppPaths.getDataDirectory(),
-                identity.nodeId(), vaultManager);
-        fileOperations.setMaintenance(new StorageMaintenance(databaseManager,
-                fileSpool, backupService, () -> {
-                    messagingService.notifyConversationsChanged();
-                    events.publish(new AppEvent.FileTransfersChanged());
-                }));
+        this.backupService = new BackupService(databaseManager, AppPaths.getKeysDirectory().resolve("identity.bin"),
+                AppPaths.getDataDirectory(), identity.nodeId(), vaultManager);
+        fileOperations.setMaintenance(new StorageMaintenance(databaseManager, fileSpool, backupService, () -> {
+            messagingService.notifyConversationsChanged();
+            events.publish(new AppEvent.FileTransfersChanged());
+        }));
     }
 
     public void start() throws IOException {
@@ -555,15 +488,14 @@ public final class NodeRuntime implements AutoCloseable {
             throw new IllegalStateException("Node is not running");
         }
 
-        tcpClient.connect(host, port, candidate -> prepareConnection(candidate, null,
-                () -> !closed, peerId -> {
-                    try {
-                        reconnectService.remember(new Neighbor(peerId, host, port));
-                        events.publish(new AppEvent.NetworkChanged());
-                    } catch (SQLException exception) {
-                        System.err.println("[sencentra] Cannot save neighbor: " + exception.getMessage());
-                    }
-                }), 5000);
+        tcpClient.connect(host, port, candidate -> prepareConnection(candidate, null, () -> !closed, peerId -> {
+            try {
+                reconnectService.remember(new Neighbor(peerId, host, port));
+                events.publish(new AppEvent.NetworkChanged());
+            } catch (SQLException exception) {
+                System.err.println("[sencentra] Cannot save neighbor: " + exception.getMessage());
+            }
+        }), 5000);
     }
 
     public void disconnect(String peerId) throws SQLException {
@@ -588,8 +520,7 @@ public final class NodeRuntime implements AutoCloseable {
         return lanDiscovery.getPeers();
     }
 
-    public synchronized void setLanDiscoveryEnabled(boolean enabled)
-            throws IOException, SQLException {
+    public synchronized void setLanDiscoveryEnabled(boolean enabled) throws IOException, SQLException {
         if (closed || !tcpServer.isRunning()) {
             throw new IllegalStateException("Node is not running");
         }
@@ -620,8 +551,8 @@ public final class NodeRuntime implements AutoCloseable {
 
     public Optional<NetworkEndpoint> getConnectedEndpoint(String peerId) {
         return peerManager.getConnection(peerId).flatMap(connection -> {
-            if (!(connection.remoteAddress() instanceof InetSocketAddress address)
-                    || address.getAddress() == null || address.getPort() == 0 || !connection.isOpen())
+            if (!(connection.remoteAddress() instanceof InetSocketAddress address) || address.getAddress() == null
+                    || address.getPort() == 0 || !connection.isOpen())
                 return Optional.empty();
             return Optional
                     .<NetworkEndpoint>of(new NetworkEndpoint(address.getAddress().getHostAddress(), address.getPort()));
@@ -656,18 +587,15 @@ public final class NodeRuntime implements AutoCloseable {
         return peerManager.getConnectedPeerIds().stream().sorted().toList();
     }
 
-    public List<PeerInfo> getKnownPeers()
-            throws SQLException {
+    public List<PeerInfo> getKnownPeers() throws SQLException {
         return peerStorage.findAllPeers();
     }
 
-    public void renamePeer(String peerId, String nickname)
-            throws SQLException {
+    public void renamePeer(String peerId, String nickname) throws SQLException {
         contactService.renameContact(peerId, nickname);
     }
 
-    public void setProfileName(String profileName)
-            throws Exception {
+    public void setProfileName(String profileName) throws Exception {
 
         String normalizedName = profileName == null ? null : profileName.trim();
 
@@ -734,8 +662,8 @@ public final class NodeRuntime implements AutoCloseable {
 
     public synchronized void setTextRelayPolicy(RelayPolicy.TextPolicy next) throws SQLException {
         Objects.requireNonNull(next);
-        settingsStorage.saveSetting("text_relay_policy", "1:" + (next.enabled() ? "1" : "0") + ":" +
-                (next.contactsOnly() ? "1" : "0") + ":" + next.bytesPerSecond());
+        settingsStorage.saveSetting("text_relay_policy", "1:" + (next.enabled() ? "1" : "0") + ":"
+                + (next.contactsOnly() ? "1" : "0") + ":" + next.bytesPerSecond());
         relayPolicy.setTextPolicy(next);
         routingTable.notifyQualityChanged();
     }
@@ -800,8 +728,7 @@ public final class NodeRuntime implements AutoCloseable {
         routingTable.notifyQualityChanged();
     }
 
-    public CompletionStage<Optional<ProfileDetails>> requestPeerProfile(
-            String peerId) {
+    public CompletionStage<Optional<ProfileDetails>> requestPeerProfile(String peerId) {
         return profileExchange.request(peerId, () -> chatService.prepareConversation(peerId));
     }
 
@@ -817,8 +744,7 @@ public final class NodeRuntime implements AutoCloseable {
         return profileService;
     }
 
-    public String getProfileName()
-            throws SQLException {
+    public String getProfileName() throws SQLException {
         return settingsStorage.findSetting("profile_name").orElse(null);
     }
 
@@ -864,21 +790,18 @@ public final class NodeRuntime implements AutoCloseable {
         return connectKnownPeer(destinationId).handle((connected, error) -> {
             routeDiscoveryService.findDirectRoute(destinationId);
             return destinationId;
-        }).thenCompose(id -> fileRouteService.findRoutes(id, requirements.fileBytes(),
-                requirements.excludedNodes()));
+        }).thenCompose(id -> fileRouteService.findRoutes(id, requirements.fileBytes(), requirements.excludedNodes()));
     }
 
     public String discoverRoute(String destinationId) throws IOException {
         return routeDiscoveryService.discoverRoute(destinationId);
     }
 
-    public CompletableFuture<Boolean> probeRoute(String destinationId)
-            throws IOException {
+    public CompletableFuture<Boolean> probeRoute(String destinationId) throws IOException {
         return probeRoute(destinationId, 1);
     }
 
-    public CompletableFuture<Boolean> probeRoute(String destinationId, int rank)
-            throws IOException {
+    public CompletableFuture<Boolean> probeRoute(String destinationId, int rank) throws IOException {
         List<Route> candidates = routingTable.findRoutes(destinationId);
         if (rank < 1 || rank > candidates.size()) {
             throw new IllegalArgumentException("Route rank is not available");
@@ -919,8 +842,7 @@ public final class NodeRuntime implements AutoCloseable {
         return privacy.blockedPeers();
     }
 
-    public void configurePrivacy(PrivacyService.Preferences next)
-            throws Exception {
+    public void configurePrivacy(PrivacyService.Preferences next) throws Exception {
         chatService.configurePrivacy(next);
         events.publish(new AppEvent.TypingChanged());
     }
@@ -1017,9 +939,8 @@ public final class NodeRuntime implements AutoCloseable {
             if (!allowed.getAsBoolean())
                 return false;
             PeerAddress address = new PeerAddress(nodeId, peer.host(), peer.port(), null);
-            return tryConnectAddress(nodeId, address,
-                    System.nanoTime() + TimeUnit.SECONDS.toNanos(6),
-                    3000, allowed, authenticatedId -> {
+            return tryConnectAddress(nodeId, address, System.nanoTime() + TimeUnit.SECONDS.toNanos(6), 3000, allowed,
+                    authenticatedId -> {
                     });
         } finally {
             connecting.remove(nodeId);
@@ -1031,8 +952,7 @@ public final class NodeRuntime implements AutoCloseable {
     }
 
     private boolean connectPeer(String destinationId, Neighbor restoring) {
-        BooleanSupplier allowed = () -> !closed
-                && (restoring == null || reconnectService.isEnabled(restoring));
+        BooleanSupplier allowed = () -> !closed && (restoring == null || reconnectService.isEnabled(restoring));
 
         if (!allowed.getAsBoolean()) {
             return false;
@@ -1048,15 +968,13 @@ public final class NodeRuntime implements AutoCloseable {
             List<PeerAddress> addresses = new ArrayList<>();
             var manual = contactStorage.find(destinationId).orElse(null);
             if (manual != null && manual.manualHost() != null) {
-                addCandidate(addresses, new PeerAddress(destinationId,
-                        manual.manualHost(), manual.manualPort(), null));
+                addCandidate(addresses, new PeerAddress(destinationId, manual.manualHost(), manual.manualPort(), null));
             }
 
             List<PeerAddress> local = new ArrayList<>();
-            for (LanPeer peer : lanDiscovery.getPeers().stream()
-                    .sorted(Comparator
-                            .comparingLong((LanPeer peer) -> Objects.requireNonNull(peer).seenAt())
-                            .reversed())
+            for (LanPeer peer : lanDiscovery
+                    .getPeers().stream().sorted(Comparator
+                            .comparingLong((LanPeer peer) -> Objects.requireNonNull(peer).seenAt()).reversed())
                     .toList()) {
                 if (peer.nodeId().equals(destinationId)) {
                     local.add(new PeerAddress(destinationId, peer.host(), peer.port(), null));
@@ -1067,13 +985,12 @@ public final class NodeRuntime implements AutoCloseable {
             List<PeerAddress> learned = peerStorage.findAddresses(destinationId);
             if (!learned.isEmpty()) {
                 long newest = learned.getFirst().announcedAt();
-                appendPreferred(addresses, learned.stream()
-                        .filter(address -> address.announcedAt() == newest).toList());
+                appendPreferred(addresses,
+                        learned.stream().filter(address -> address.announcedAt() == newest).toList());
             }
 
-            reconnectService.find(destinationId)
-                    .ifPresent(neighbor -> addCandidate(addresses, new PeerAddress(destinationId,
-                            neighbor.host(), neighbor.port(), null)));
+            reconnectService.find(destinationId).ifPresent(neighbor -> addCandidate(addresses,
+                    new PeerAddress(destinationId, neighbor.host(), neighbor.port(), null)));
 
             appendPreferred(addresses, learned);
             List<PeerAddress> preferred = addresses;
@@ -1101,8 +1018,8 @@ public final class NodeRuntime implements AutoCloseable {
                     }
                 };
 
-                if (tryConnectAddress(destinationId, address, deadline,
-                        (int) Math.min(1500, remaining), allowed, authenticated)) {
+                if (tryConnectAddress(destinationId, address, deadline, (int) Math.min(1500, remaining), allowed,
+                        authenticated)) {
                     return true;
                 }
             }
@@ -1132,25 +1049,23 @@ public final class NodeRuntime implements AutoCloseable {
         }
     }
 
-    private boolean tryConnectAddress(String nodeId, PeerAddress address,
-            long overallDeadline, int timeout, BooleanSupplier allowed,
-            Consumer<String> authenticated) {
+    private boolean tryConnectAddress(String nodeId, PeerAddress address, long overallDeadline, int timeout,
+            BooleanSupplier allowed, Consumer<String> authenticated) {
         if (peerManager.isConnected(nodeId))
             return true;
         if (!allowed.getAsBoolean() || Thread.currentThread().isInterrupted()
                 || !addressRetries.ready(address, EndpointRetryCache.now()))
             return false;
         boolean connected = dialAddress(nodeId, address, overallDeadline, timeout, allowed, authenticated);
-        if (!connected && !closed && allowed.getAsBoolean()
-                && !Thread.currentThread().isInterrupted() && !peerManager.isConnected(nodeId)) {
+        if (!connected && !closed && allowed.getAsBoolean() && !Thread.currentThread().isInterrupted()
+                && !peerManager.isConnected(nodeId)) {
             addressRetries.failed(address, EndpointRetryCache.now());
         }
         return connected || peerManager.isConnected(nodeId);
     }
 
-    private boolean dialAddress(String nodeId, PeerAddress address,
-            long overallDeadline, int timeout, BooleanSupplier allowed,
-            Consumer<String> authenticated) {
+    private boolean dialAddress(String nodeId, PeerAddress address, long overallDeadline, int timeout,
+            BooleanSupplier allowed, Consumer<String> authenticated) {
         PeerConnection connection;
         try {
             connection = tcpClient.connect(address.host(), address.port(),
@@ -1159,8 +1074,7 @@ public final class NodeRuntime implements AutoCloseable {
             return false;
         }
 
-        long deadline = Math.min(overallDeadline,
-                System.nanoTime() + TimeUnit.SECONDS.toNanos(3));
+        long deadline = Math.min(overallDeadline, System.nanoTime() + TimeUnit.SECONDS.toNanos(3));
         boolean accepted = false;
         try {
             while (!closed && !connection.isClosed() && System.nanoTime() < deadline) {
@@ -1191,8 +1105,7 @@ public final class NodeRuntime implements AutoCloseable {
     private void markAddressSuccessful(String nodeId, PeerAddress address) {
         addressRetries.succeeded(address);
         try {
-            peerStorage.updateAddressLastSuccessful(nodeId, address.host(),
-                    address.port(), System.currentTimeMillis());
+            peerStorage.updateAddressLastSuccessful(nodeId, address.host(), address.port(), System.currentTimeMillis());
         } catch (SQLException exception) {
             System.err.println("[sencentra] Cannot update peer address: " + exception.getMessage());
         }
@@ -1203,8 +1116,8 @@ public final class NodeRuntime implements AutoCloseable {
         });
     }
 
-    private void prepareConnection(PeerConnection connection, String expectedNodeId,
-            BooleanSupplier allowed, Consumer<String> authenticated) {
+    private void prepareConnection(PeerConnection connection, String expectedNodeId, BooleanSupplier allowed,
+            Consumer<String> authenticated) {
         try {
             if (closed || !allowed.getAsBoolean()) {
                 throw new IllegalStateException("Connection no longer requested");
@@ -1224,8 +1137,8 @@ public final class NodeRuntime implements AutoCloseable {
         if (!closed) {
             String message = error.getMessage();
 
-            System.err.println("[sencentra] Network error: "
-                    + (message == null ? error.getClass().getSimpleName() : message));
+            System.err.println(
+                    "[sencentra] Network error: " + (message == null ? error.getClass().getSimpleName() : message));
         }
     }
 
@@ -1246,11 +1159,10 @@ public final class NodeRuntime implements AutoCloseable {
                 chatService::close, backupService::close, events::close, fileOperations::close, typingService::close,
                 profileRefresh::close, profileExchange::close, offlineInbox::close, fileTransfers::stop,
                 offlineFiles::close, liveFiles::close);
-        ShutdownWait.finish("background operations",
-                chatService::awaitTermination, connectionTasks::awaitTermination,
-                maintenance::awaitTermination, offlineInbox::awaitTermination,
-                profileExchange::awaitTermination, reconnectService::awaitTermination,
-                lanDiscovery::awaitTermination, typingService::awaitTermination, events::awaitTermination);
+        ShutdownWait.finish("background operations", chatService::awaitTermination, connectionTasks::awaitTermination,
+                maintenance::awaitTermination, offlineInbox::awaitTermination, profileExchange::awaitTermination,
+                reconnectService::awaitTermination, lanDiscovery::awaitTermination, typingService::awaitTermination,
+                events::awaitTermination);
         fileTransfers.close();
         handshakeService.close();
         historyEncryptionService.close();
