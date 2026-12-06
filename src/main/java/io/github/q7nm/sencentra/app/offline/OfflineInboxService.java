@@ -10,6 +10,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.network.relay.RelayDownloadService;
@@ -19,7 +21,6 @@ import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
 import io.github.q7nm.sencentra.storage.offline.OfflineImportStorage;
 import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-import tools.jackson.databind.ObjectMapper;
 
 public final class OfflineInboxService implements AutoCloseable {
 

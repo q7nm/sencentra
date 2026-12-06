@@ -20,6 +20,14 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import jdk.jfr.Category;
+import jdk.jfr.Enabled;
+import jdk.jfr.Event;
+import jdk.jfr.Label;
+import jdk.jfr.Name;
+import jdk.jfr.StackTrace;
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -39,13 +47,6 @@ import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.routing.FileRouteService;
 import io.github.q7nm.sencentra.routing.Route;
-import jdk.jfr.Category;
-import jdk.jfr.Enabled;
-import jdk.jfr.Event;
-import jdk.jfr.Label;
-import jdk.jfr.Name;
-import jdk.jfr.StackTrace;
-import tools.jackson.databind.ObjectMapper;
 
 public final class LiveFileTransferService implements AutoCloseable {
 

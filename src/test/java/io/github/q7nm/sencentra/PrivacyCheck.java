@@ -1,23 +1,33 @@
 package io.github.q7nm.sencentra;
 
-import java.nio.file.*;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
-import io.github.q7nm.sencentra.identity.*;
+import io.github.q7nm.sencentra.identity.IdentityManager;
+import io.github.q7nm.sencentra.identity.IdentityStorage;
 import io.github.q7nm.sencentra.messaging.MessagingService;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.routing.*;
+import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.routing.RoutingTable;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
 import io.github.q7nm.sencentra.security.session.EncryptionService;
-import io.github.q7nm.sencentra.security.vault.*;
-import io.github.q7nm.sencentra.storage.*;
-import io.github.q7nm.sencentra.storage.directory.*;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
+import io.github.q7nm.sencentra.storage.directory.ContactStorage;
+import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
 public final class PrivacyCheck {

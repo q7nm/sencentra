@@ -5,9 +5,10 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
 import io.github.q7nm.sencentra.protocol.Packet;
-import tools.jackson.databind.ObjectMapper;
 
 public final class FileAttemptTracker {
 

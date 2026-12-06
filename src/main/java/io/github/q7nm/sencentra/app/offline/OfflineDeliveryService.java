@@ -17,6 +17,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.network.relay.RelayUploadService;
@@ -30,7 +32,6 @@ import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage;
 import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage.Placement;
 import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage.State;
 import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-import tools.jackson.databind.ObjectMapper;
 
 public final class OfflineDeliveryService {
 

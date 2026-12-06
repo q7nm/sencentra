@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
@@ -32,7 +34,6 @@ import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-import tools.jackson.databind.ObjectMapper;
 
 public final class SessionRecoveryCheck {
 

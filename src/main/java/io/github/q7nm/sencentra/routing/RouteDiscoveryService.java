@@ -1,7 +1,15 @@
 package io.github.q7nm.sencentra.routing;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -9,6 +17,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+
+import tools.jackson.databind.ObjectMapper;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
@@ -20,7 +30,6 @@ import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.RouteRequirements;
 import io.github.q7nm.sencentra.protocol.payload.routing.RouteReplyPayload;
 import io.github.q7nm.sencentra.protocol.payload.routing.RouteRequestPayload;
-import tools.jackson.databind.ObjectMapper;
 
 public class RouteDiscoveryService {
 

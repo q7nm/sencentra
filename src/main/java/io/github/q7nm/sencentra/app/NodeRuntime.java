@@ -29,6 +29,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.app.notifications.NotificationService;
 import io.github.q7nm.sencentra.app.offline.OfflineDeliveryService;
 import io.github.q7nm.sencentra.app.offline.OfflineInboxService;
@@ -107,7 +109,6 @@ import io.github.q7nm.sencentra.storage.offline.OfflineImportStorage;
 import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
 import io.github.q7nm.sencentra.storage.offline.OfflinePlacementStorage;
 import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-import tools.jackson.databind.ObjectMapper;
 
 public final class NodeRuntime implements AutoCloseable {
 

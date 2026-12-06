@@ -2,9 +2,10 @@ package io.github.q7nm.sencentra.protocol.payload;
 
 import org.jspecify.annotations.Nullable;
 
+import tools.jackson.databind.JsonNode;
+
 import io.github.q7nm.sencentra.config.ProfileLimits;
 import io.github.q7nm.sencentra.protocol.PacketType;
-import tools.jackson.databind.JsonNode;
 
 public record ProfilePayload(byte[] ciphertext, byte[] signature) {
 

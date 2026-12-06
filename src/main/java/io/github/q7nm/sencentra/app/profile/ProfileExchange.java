@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
@@ -41,7 +43,6 @@ import io.github.q7nm.sencentra.security.MessageSignatureService;
 import io.github.q7nm.sencentra.security.session.EncryptionService;
 import io.github.q7nm.sencentra.storage.directory.ContactStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
-import tools.jackson.databind.ObjectMapper;
 
 public final class ProfileExchange implements AutoCloseable {
 

@@ -6,8 +6,6 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 
-import io.github.q7nm.sencentra.config.AppPaths;
-import io.github.q7nm.sencentra.config.NetworkLimits;
 import jdk.jfr.Category;
 import jdk.jfr.Enabled;
 import jdk.jfr.Event;
@@ -15,6 +13,9 @@ import jdk.jfr.Label;
 import jdk.jfr.Name;
 import jdk.jfr.StackTrace;
 import jdk.jfr.Threshold;
+
+import io.github.q7nm.sencentra.config.AppPaths;
+import io.github.q7nm.sencentra.config.NetworkLimits;
 
 public class DatabaseManager {
 

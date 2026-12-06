@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 import java.nio.file.Path;
 import java.time.Instant;

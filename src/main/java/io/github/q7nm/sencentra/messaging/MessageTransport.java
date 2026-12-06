@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.Message;
@@ -38,7 +40,6 @@ import io.github.q7nm.sencentra.security.session.SessionKeys;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-import tools.jackson.databind.ObjectMapper;
 
 final class MessageTransport {
 

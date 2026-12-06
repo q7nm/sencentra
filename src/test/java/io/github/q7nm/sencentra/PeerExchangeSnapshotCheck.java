@@ -10,6 +10,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.peer.PeerAnnouncementService;
 import io.github.q7nm.sencentra.peer.PeerExchangeService;
@@ -22,7 +24,6 @@ import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
-import tools.jackson.databind.ObjectMapper;
 
 public final class PeerExchangeSnapshotCheck {
 

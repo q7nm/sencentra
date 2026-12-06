@@ -1,7 +1,12 @@
 package io.github.q7nm.sencentra.network.transport;
 
-import java.io.*;
-import java.net.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.SQLException;
@@ -9,6 +14,8 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+
+import tools.jackson.databind.node.ObjectNode;
 
 import io.github.q7nm.sencentra.config.NetworkPreferences;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -32,7 +39,6 @@ import io.github.q7nm.sencentra.protocol.payload.routing.RouteReplyPayload;
 import io.github.q7nm.sencentra.protocol.payload.routing.RouteRequestPayload;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
-import tools.jackson.databind.node.ObjectNode;
 
 public final class TransportHardeningCheck {
 

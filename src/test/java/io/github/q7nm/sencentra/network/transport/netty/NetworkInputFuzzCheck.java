@@ -8,6 +8,10 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.relay.RelayUploadService;
@@ -19,9 +23,6 @@ import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
 import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService.Envelope;
 import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-import io.netty.buffer.Unpooled;
-import io.netty.channel.embedded.EmbeddedChannel;
-import tools.jackson.databind.ObjectMapper;
 
 public final class NetworkInputFuzzCheck {
 

@@ -1,6 +1,12 @@
 package io.github.q7nm.sencentra.gui.startup;
 
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.button;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.closeOnEscape;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalScroll;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 import java.nio.file.Path;
 import java.util.Arrays;

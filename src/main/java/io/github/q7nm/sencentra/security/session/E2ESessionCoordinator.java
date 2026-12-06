@@ -11,6 +11,8 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
@@ -20,7 +22,6 @@ import io.github.q7nm.sencentra.protocol.payload.handshake.E2EHelloReplyPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.E2EReadyPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
-import tools.jackson.databind.ObjectMapper;
 
 public class E2ESessionCoordinator {
 

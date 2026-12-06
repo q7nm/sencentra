@@ -2,9 +2,10 @@ package io.github.q7nm.sencentra.protocol;
 
 import java.util.List;
 
+import tools.jackson.databind.JsonNode;
+
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
-import tools.jackson.databind.JsonNode;
 
 public record Packet(PacketType type, String sourceId, String destinationId, String requestId, int ttl,
         List<String> path, int hopIndex, JsonNode payload) {

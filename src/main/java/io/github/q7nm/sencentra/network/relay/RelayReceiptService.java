@@ -11,6 +11,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
@@ -21,7 +23,6 @@ import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
 import io.github.q7nm.sencentra.storage.relay.RelayStorage;
-import tools.jackson.databind.ObjectMapper;
 
 public final class RelayReceiptService {
 

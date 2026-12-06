@@ -13,13 +13,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.netty.util.concurrent.ImmediateEventExecutor;
+
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.protocol.FrameCodec;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
-import io.netty.util.concurrent.ImmediateEventExecutor;
 
 public final class NettyTransportCheck {
 

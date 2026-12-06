@@ -11,6 +11,9 @@ import java.util.Optional;
 
 import javax.imageio.ImageIO;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.app.profile.ProfileDetails;
 import io.github.q7nm.sencentra.app.profile.ProfileWire;
 import io.github.q7nm.sencentra.config.NetworkLimits;
@@ -20,8 +23,6 @@ import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
 import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 public final class ProfileTrafficCheck {
 

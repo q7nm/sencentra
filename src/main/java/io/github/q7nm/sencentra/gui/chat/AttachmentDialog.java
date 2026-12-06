@@ -1,6 +1,9 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.*;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.button;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.check;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.text;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -14,12 +17,29 @@ import org.gnome.adw.HeaderBar;
 import org.gnome.adw.ToolbarView;
 import org.gnome.gdk.ModifierType;
 import org.gnome.gdk.Texture;
-import org.gnome.gtk.*;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.Button;
+import org.gnome.gtk.CheckButton;
+import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.Label;
+import org.gnome.gtk.Orientation;
+import org.gnome.gtk.Picture;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.PropagationPhase;
+import org.gnome.gtk.Revealer;
+import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.TextView;
+import org.gnome.gtk.Window;
+import org.gnome.gtk.WrapMode;
 import org.javagi.base.GErrorException;
 
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.gui.AttachmentSize;
-import io.github.q7nm.sencentra.gui.widgets.*;
+import io.github.q7nm.sencentra.gui.widgets.FormFields;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 final class AttachmentDialog {
 

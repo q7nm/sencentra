@@ -10,6 +10,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
@@ -20,7 +22,6 @@ import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.RouteRequirements;
 import io.github.q7nm.sencentra.protocol.payload.routing.ProbeAckPayload;
 import io.github.q7nm.sencentra.protocol.payload.routing.ProbePayload;
-import tools.jackson.databind.ObjectMapper;
 
 public class RouteProbeService {
 

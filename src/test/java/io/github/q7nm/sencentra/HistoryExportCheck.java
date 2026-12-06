@@ -1,17 +1,22 @@
 package io.github.q7nm.sencentra;
 
 import java.io.IOException;
-import java.nio.file.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
-import java.util.*;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.UUID;
 
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.messaging.HistoryExport;
-import io.github.q7nm.sencentra.messaging.model.*;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.security.vault.*;
+import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 

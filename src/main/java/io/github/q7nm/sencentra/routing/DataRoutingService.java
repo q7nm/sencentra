@@ -9,6 +9,8 @@ import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
+import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
 import io.github.q7nm.sencentra.files.transit.FileTransitGuard;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
@@ -19,7 +21,6 @@ import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
-import tools.jackson.databind.ObjectMapper;
 
 public class DataRoutingService {
 
