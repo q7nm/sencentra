@@ -28,14 +28,12 @@ def export_package_icons(output, platform, gtk_prefix=None):
     """Render from canonical SVG in this build's private staging directory."""
     env = dict(os.environ)
     if sys.platform == "win32":
-        # CairoSVG uses cairocffi; Windows Python needs an explicit DLL search directory.
         prefix = Path(gtk_prefix).resolve()
         directory = str(prefix / "bin")
         previous = env.get("CAIROCFFI_DLL_DIRECTORIES")
         env["CAIROCFFI_DLL_DIRECTORIES"] = directory + (os.pathsep + previous if previous else "")
         env["PATH"] = directory + os.pathsep + env.get("PATH", "")
     elif sys.platform == "darwin":
-        # Homebrew's Cairo may live outside the system library search path on ARM.
         cairo = Path(run("brew", "--prefix", "cairo", capture=True).strip()) / "lib"
         previous = env.get("DYLD_FALLBACK_LIBRARY_PATH")
         env["DYLD_FALLBACK_LIBRARY_PATH"] = str(cairo) + (os.pathsep + previous if previous else "")
@@ -90,8 +88,6 @@ def cache_template(query, modules, gtk, env=None):
     by_name = {src.name: dst.relative_to(gtk).as_posix() for src, dst in modules}
     result = []
     for line in output.splitlines():
-        # A cache entry starts with the quoted module filename. Other quoted
-        # lines describe its formats, not paths.
         if line.startswith('"') and line.endswith('"'):
             value = line[1:-1].replace("\\\\", "/").replace("\\", "/")
             name = value.rsplit("/", 1)[-1]
@@ -159,8 +155,6 @@ def mac_gtk(gtk, notice):
     cache_template(prefixes["gdk-pixbuf"] / "bin/gdk-pixbuf-query-loaders", modules, gtk)
     if (gtk / "share/glib-2.0/schemas").is_dir():
         run(prefixes["glib"] / "bin/glib-compile-schemas", gtk / "share/glib-2.0/schemas")
-    # Every linked non-system dylib is copied and its install name rewritten
-    # to a path relative to the importing library, never the CI Homebrew prefix.
     system_prefixes = ("/usr/lib/", "/System/Library/", "/Library/Apple/System/Library/")
     index = 0
     while index < len(queue):
@@ -188,7 +182,6 @@ def mac_gtk(gtk, notice):
         if changes:
             run("install_name_tool", *changes, file)
         run("codesign", "--force", "--sign", "-", file)
-    # Reject accidental absolute Homebrew dependencies before creating the DMG.
     for file in queue:
         for line in run("otool", "-L", file, capture=True).splitlines()[1:]:
             dep = line.strip().split(" (compatibility version", 1)[0]
@@ -215,7 +208,6 @@ def verify_jar(jar):
     with zipfile.ZipFile(jar) as archive:
         manifest = archive.read("META-INF/MANIFEST.MF").decode()
         if "DistributionLauncher" not in manifest:
-            # Manifest continuation can split the class name.
             if "DistributionLauncher" not in manifest.replace("\r\n ", ""):
                 raise RuntimeError("Executable JAR manifest missing")
         for icon in (
@@ -330,8 +322,6 @@ def package_macos(work, source, arch, version, sha, dirty, name):
     shutil.copy2(icon, input_dir / "Sencentra.icns")
     image_root = work / "image"
     image_root.mkdir()
-    # Keep explicit runtime modules and native Java launchers for DistributionLauncher.
-    # --bind-services is incompatible with linking jdk.jlink from a runtime image without JMODs.
     modules = ",".join((
         "java.se", "jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.cryptoki",
         "jdk.localedata", "jdk.charsets", "jdk.zipfs", "jdk.accessibility",

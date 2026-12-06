@@ -21,7 +21,6 @@ import zipfile
 from package_desktop import ROOT, DIST, build_jar, export_package_icons, merge, publish, resources, run
 
 REPO = "https://repo.msys2.org/mingw/ucrt64/"
-# Official MSYS2 mirrorlist.mingw entries. Prefer the last working mirror.
 MSYS2_MIRRORS = [
     REPO,
     "https://mirror.msys2.org/mingw/ucrt64/",

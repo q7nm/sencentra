@@ -16,7 +16,6 @@ def desktop_value(value):
 
 
 def exec_arg(value):
-    # Exec has a separate quoting layer; percent starts a field code.
     value = str(value).replace("%", "%%")
     value = "".join(chr(92) + ch if ch in (chr(92), '"', '$', chr(96)) else ch for ch in value)
     return desktop_value('"' + value + '"')
@@ -43,7 +42,6 @@ def main():
                 f"icons/hicolor/symbolic/apps/{APP_ID}-symbolic.svg"):
         files[data / rel] = (source / rel).read_bytes()
 
-    # Preflight all destinations. Never silently replace a user's installed entry.
     for path, content in files.items():
         if path.is_symlink() or (path.exists() and not path.is_file()):
             parser.error(f"not a regular file: {path}")

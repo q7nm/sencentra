@@ -21,17 +21,28 @@ public final class StartupStyle {
                     border-radius: 32px;
                 }
                 .sencentra-startup-password {
-                    border-radius: 8px; min-height: 28px; padding: 4px 8px;
+                    border-radius: 8px;
+                    min-height: 28px;
+                    padding: 4px 8px;
                 }
                 .sencentra-startup-submit {
-                    border-radius: 10px; min-height: 32px;
+                    border-radius: 10px;
+                    min-height: 32px;
                 }
                 .sencentra-startup-secondary {
-                    border: none; box-shadow: none; background-image: none; background-color: transparent;
-                    border-radius: 9px; padding: 7px 8px;
+                    border: none;
+                    box-shadow: none;
+                    background-image: none;
+                    background-color: transparent;
+                    border-radius: 9px;
+                    padding: 7px 8px;
                 }
-                .sencentra-startup-secondary:hover { background-color: alpha(currentColor,0.075); }
-                .sencentra-startup-secondary:active { background-color: alpha(currentColor,0.15); }
+                .sencentra-startup-secondary:hover {
+                    background-color: alpha(currentColor,0.075);
+                }
+                .sencentra-startup-secondary:active {
+                    background-color: alpha(currentColor,0.15);
+                }
                 """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
     }

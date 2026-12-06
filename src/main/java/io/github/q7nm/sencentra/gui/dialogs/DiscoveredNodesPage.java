@@ -369,9 +369,15 @@ final class DiscoveredNodesPage {
                     border-radius: 4px;
                     background-color: transparent;
                 }
-                .sencentra-connection-dot.sencentra-directly-connected { background-color: #438d67; }
-                .sencentra-discovery-row:hover { background-color: alpha(currentColor, 0.075); }
-                .sencentra-discovery-row:active { background-color: alpha(currentColor, 0.15); }
+                .sencentra-connection-dot.sencentra-directly-connected {
+                    background-color: #438d67;
+                }
+                .sencentra-discovery-row:hover {
+                    background-color: alpha(currentColor, 0.075);
+                }
+                .sencentra-discovery-row:active {
+                    background-color: alpha(currentColor, 0.15);
+                }
                 """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
     }

@@ -95,13 +95,28 @@
   <build>
     <directory>${sencentra.build.directory}</directory>
     <resources>
-      <resource><directory>src/main/resources</directory></resource>
-      <resource><directory>src/main/build-info</directory><filtering>true</filtering></resource>
-      <resource><directory>data</directory><includes><include>icons/**/*.svg</include></includes></resource>
-      <resource><directory>${project.basedir}</directory><targetPath>META-INF</targetPath><includes><include>LICENSE</include></includes></resource>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>src/main/build-info</directory>
+        <filtering>true</filtering>
+      </resource>
+      <resource>
+        <directory>data</directory>
+        <includes>
+          <include>icons/**/*.svg</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+        </includes>
+      </resource>
     </resources>
     <plugins>
-      <!-- Keep dependency JARs intact, including signed crypto providers and SQLite native resources. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-dependency-plugin</artifactId>
@@ -110,7 +125,9 @@
           <execution>
             <id>embed-runtime-dependencies</id>
             <phase>prepare-package</phase>
-            <goals><goal>copy-dependencies</goal></goals>
+            <goals>
+              <goal>copy-dependencies</goal>
+            </goals>
             <configuration>
               <includeScope>runtime</includeScope>
               <outputDirectory>${project.build.outputDirectory}/META-INF/sencentra-libs</outputDirectory>
@@ -124,7 +141,9 @@
         <version>3.5.1</version>
         <configuration>
           <archive>
-            <manifest><mainClass>io.github.q7nm.sencentra.packaging.DistributionLauncher</mainClass></manifest>
+            <manifest>
+              <mainClass>io.github.q7nm.sencentra.packaging.DistributionLauncher</mainClass>
+            </manifest>
           </archive>
         </configuration>
       </plugin>
@@ -166,7 +185,11 @@
   <profiles>
     <profile>
       <id>gtk-macos</id>
-      <activation><os><family>mac</family></os></activation>
+      <activation>
+        <os>
+          <family>mac</family>
+        </os>
+      </activation>
       <properties>
         <sencentra.gtk.libraryPath>/opt/homebrew/lib:/usr/local/lib</sencentra.gtk.libraryPath>
         <sencentra.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED -XstartOnFirstThread -Djava.awt.headless=true "-Djava.library.path=${sencentra.gtk.libraryPath}"</sencentra.gtk.jvmArgs>
@@ -174,7 +197,11 @@
     </profile>
     <profile>
       <id>gtk-windows</id>
-      <activation><os><family>windows</family></os></activation>
+      <activation>
+        <os>
+          <family>windows</family>
+        </os>
+      </activation>
       <properties>
         <sencentra.gtk.libraryPath>C:/msys64/mingw64/bin</sencentra.gtk.libraryPath>
         <sencentra.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED "-Djava.library.path=${sencentra.gtk.libraryPath}"</sencentra.gtk.jvmArgs>

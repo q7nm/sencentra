@@ -34,19 +34,35 @@ public final class FormFields {
                             border-radius: 9px;
                         }
                         .sencentra-dialog button.suggested-action, .sencentra-settings .sencentra-settings-card button.suggested-action {
-                            background-image: none; background-color: #4879c5; color: white;
+                            background-image: none;
+                            background-color: #4879c5;
+                            color: white;
                         }
-                        .sencentra-dialog button.suggested-action:hover, .sencentra-settings .sencentra-settings-card button.suggested-action:hover { background-color: #398de5; }
-                        .sencentra-dialog button.suggested-action:disabled, .sencentra-settings .sencentra-settings-card button.suggested-action:disabled { opacity: 0.6; }
-                        .sencentra-dialog button.suggested-action:active, .sencentra-settings .sencentra-settings-card button.suggested-action:active { background-color: #315c88; }
+                        .sencentra-dialog button.suggested-action:hover, .sencentra-settings .sencentra-settings-card button.suggested-action:hover {
+                            background-color: #398de5;
+                        }
+                        .sencentra-dialog button.suggested-action:disabled, .sencentra-settings .sencentra-settings-card button.suggested-action:disabled {
+                            opacity: 0.6;
+                        }
+                        .sencentra-dialog button.suggested-action:active, .sencentra-settings .sencentra-settings-card button.suggested-action:active {
+                            background-color: #315c88;
+                        }
                         .sencentra-dialog button.flat, .sencentra-dialog button.sencentra-list-action {
-                            background-image: none; background-color: transparent; box-shadow: none; border: none;
+                            background-image: none;
+                            background-color: transparent;
+                            box-shadow: none;
+                            border: none;
                         }
                         .sencentra-dialog button.flat:hover, .sencentra-dialog button.sencentra-list-action:hover {
                             background-color: alpha(currentColor,0.075);
                         }
-                        .sencentra-dialog button.sencentra-list-action { padding: 10px 12px; }
-                        .sencentra-form-card passwordentry { min-height: 28px; padding: 4px 8px; }
+                        .sencentra-dialog button.sencentra-list-action {
+                            padding: 10px 12px;
+                        }
+                        .sencentra-form-card passwordentry {
+                            min-height: 28px;
+                            padding: 4px 8px;
+                        }
                         .sencentra-form-card {
                             background-color: alpha(currentColor, 0.055);
                             border: 1px solid alpha(currentColor, 0.10);
@@ -63,8 +79,12 @@ public final class FormFields {
                             border: 1px solid alpha(currentColor, 0.16);
                             border-radius: 8px;
                         }
-                        .sencentra-form-text:focus-within { border-color: alpha(currentColor, 0.48); }
-                        .sencentra-form-text textview, .sencentra-form-text textview text { background-color: transparent; }
+                        .sencentra-form-text:focus-within {
+                            border-color: alpha(currentColor, 0.48);
+                        }
+                        .sencentra-form-text textview, .sencentra-form-text textview text {
+                            background-color: transparent;
+                        }
                         .sencentra-form-card separator {
                             background-color: alpha(currentColor, 0.09);
                             min-height: 1px;

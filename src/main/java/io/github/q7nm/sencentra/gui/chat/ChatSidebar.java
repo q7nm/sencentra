@@ -320,31 +320,59 @@ final class ChatSidebar {
             return;
         styles = new CssProvider();
         styles.loadFromString("""
-                        .sencentra-chat-sidebar { background-color: alpha(currentColor, 0.045); }
+                        .sencentra-chat-sidebar {
+                            background-color: alpha(currentColor, 0.045);
+                        }
                         .sencentra-chat-sidebar .sencentra-sidebar-mode,
                         .sencentra-chat-sidebar .sencentra-sidebar-action,
                         .sencentra-chat-sidebar .sencentra-sidebar-archive,
                         .sencentra-chat-sidebar .sencentra-sidebar-row {
-                            border: none; box-shadow: none; background-image: none;
-                            background-color: transparent; border-radius: 9px;
+                            border: none;
+                            box-shadow: none;
+                            background-image: none;
+                            background-color: transparent;
+                            border-radius: 9px;
                         }
-                        .sencentra-chat-sidebar .sencentra-sidebar-row { padding: 9px 10px; min-height: 48px; }
-                        .sencentra-chat-sidebar .sencentra-sidebar-archive { padding: 8px 10px; min-height: 24px; }
-                        .sencentra-chat-sidebar .sencentra-sidebar-mode { padding: 7px 4px; }
-                        .sencentra-chat-sidebar .sencentra-sidebar-action { padding: 6px; }
+                        .sencentra-chat-sidebar .sencentra-sidebar-row {
+                            padding: 9px 10px;
+                            min-height: 48px;
+                        }
+                        .sencentra-chat-sidebar .sencentra-sidebar-archive {
+                            padding: 8px 10px;
+                            min-height: 24px;
+                        }
+                        .sencentra-chat-sidebar .sencentra-sidebar-mode {
+                            padding: 7px 4px;
+                        }
+                        .sencentra-chat-sidebar .sencentra-sidebar-action {
+                            padding: 6px;
+                        }
                         .sencentra-chat-sidebar .sencentra-sidebar-mode:hover,
                         .sencentra-chat-sidebar .sencentra-sidebar-action:hover,
                         .sencentra-chat-sidebar .sencentra-sidebar-archive:hover,
-                        .sencentra-chat-sidebar .sencentra-sidebar-row:hover { background-color: alpha(currentColor, 0.075); }
+                        .sencentra-chat-sidebar .sencentra-sidebar-row:hover {
+                            background-color: alpha(currentColor, 0.075);
+                        }
                         .sencentra-chat-sidebar .sencentra-sidebar-action:active,
                         .sencentra-chat-sidebar .sencentra-sidebar-row:active,
-                        .sencentra-chat-sidebar .sencentra-sidebar-archive:active { background-color: alpha(currentColor, 0.19); }
-                        .sencentra-chat-sidebar .sencentra-selected { background-color: alpha(currentColor, 0.15); }
-                        .sencentra-chat-sidebar .sencentra-unread {
-                            background-color: #4879c5; color: white; border-radius: 10px;
-                            padding: 2px 7px; font-size: 0.86em; font-weight: bold;
+                        .sencentra-chat-sidebar .sencentra-sidebar-archive:active {
+                            background-color: alpha(currentColor, 0.19);
                         }
-                        .sencentra-chat-sidebar entry { border-radius: 8px; padding: 5px 8px; }
+                        .sencentra-chat-sidebar .sencentra-selected {
+                            background-color: alpha(currentColor, 0.15);
+                        }
+                        .sencentra-chat-sidebar .sencentra-unread {
+                            background-color: #4879c5;
+                            color: white;
+                            border-radius: 10px;
+                            padding: 2px 7px;
+                            font-size: 0.86em;
+                            font-weight: bold;
+                        }
+                        .sencentra-chat-sidebar entry {
+                            border-radius: 8px;
+                            padding: 5px 8px;
+                        }
                         """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
     }
