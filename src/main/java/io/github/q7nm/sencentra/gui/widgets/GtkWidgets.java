@@ -2,7 +2,6 @@ package io.github.q7nm.sencentra.gui.widgets;
 
 import java.lang.foreign.Arena;
 import java.util.Arrays;
-import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
 import org.gnome.adw.AlertDialog;
@@ -13,8 +12,6 @@ import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.CheckButton;
-import org.gnome.gtk.DropDown;
-import org.gnome.gtk.Entry;
 import org.gnome.gtk.EventControllerKey;
 import org.gnome.gtk.EventSequenceState;
 import org.gnome.gtk.GestureClick;
@@ -24,7 +21,6 @@ import org.gnome.gtk.Picture;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.ScrolledWindow;
-import org.gnome.gtk.StringList;
 import org.gnome.gtk.TextIter;
 import org.gnome.gtk.TextView;
 import org.gnome.gtk.Widget;
@@ -163,20 +159,6 @@ public final class GtkWidgets {
         });
     }
 
-    public static DropDown choices(String... options) {
-        StringList model = new StringList();
-        for (String option : options)
-            model.append(Objects.requireNonNull(option));
-        return new DropDown(model, null);
-    }
-
-    public static Entry entry(Box box, String title, String value, int max) {
-        box.append(label(title));
-        Entry entry = FormFields.input(value, null, max);
-        box.append(entry);
-        return entry;
-    }
-
     public static String text(TextView view) {
         try (Arena arena = Arena.ofConfined()) {
             var start = new TextIter(arena);
@@ -192,18 +174,6 @@ public final class GtkWidgets {
         try {
             picture.setPaintable(bytes == null ? null : Texture.fromBytes(bytes));
         } catch (Exception e) {
-            picture.setPaintable(null);
-        } finally {
-            if (bytes != null)
-                Arrays.fill(bytes, (byte) 0);
-        }
-    }
-
-    public static void avatar(Picture picture, byte[] bytes, String name, String identity) {
-        try {
-            String label = name == null || name.equals(identity) || name.matches("[0-9a-fA-F]{64}") ? null : name;
-            image(picture, AvatarImages.render(bytes, label, identity));
-        } catch (Exception error) {
             picture.setPaintable(null);
         } finally {
             if (bytes != null)

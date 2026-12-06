@@ -311,7 +311,6 @@ final class DiscoveredNodesPage {
         private NodeView current;
 
         NodeRow() {
-            button.addCssClass("sencentra-discovery-row");
             button.addCssClass("flat");
             button.setHexpand(true);
             Box line = new Box(Orientation.HORIZONTAL, 10);
@@ -358,9 +357,6 @@ final class DiscoveredNodesPage {
             return;
         styles = new CssProvider();
         styles.loadFromString("""
-                .sencentra-discovery-row {
-                    padding: 7px 10px;
-                }
                 .sencentra-connection-dot {
                     border-radius: 4px;
                     background-color: transparent;

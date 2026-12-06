@@ -2,7 +2,6 @@ package io.github.q7nm.sencentra.gui.widgets;
 
 import java.util.Objects;
 
-import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.Widget;
@@ -15,11 +14,6 @@ public final class UiUpdates {
     public static void text(Label label, String value) {
         if (!Objects.equals(label.getText(), value))
             label.setText(value);
-    }
-
-    public static void caption(Button button, String value) {
-        if (!Objects.equals(button.getLabel(), value))
-            button.setLabel(value);
     }
 
     public static void visible(Widget widget, boolean value) {

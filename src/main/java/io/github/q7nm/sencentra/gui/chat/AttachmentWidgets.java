@@ -194,10 +194,6 @@ final class AttachmentWidgets {
         return file.photo() && GtkPanels.previewable(file);
     }
 
-    String photoId() {
-        return file.transferId();
-    }
-
     void displayPhoto(PhotoCache cache, boolean visible) {
         if (!photoEligible())
             return;

@@ -102,12 +102,6 @@ public final class SettingsLayout {
                 }
                 .sencentra-settings .sencentra-usage progress {
                     min-width: 0;
-                    min-height: 8px;
-                    border-radius: 5px;
-                }
-                .sencentra-settings .sencentra-usage trough {
-                    min-height: 8px;
-                    border-radius: 5px;
                 }
                 .sencentra-settings .sencentra-usage.warning progress {
                     background-color: @warning_color;

@@ -25,7 +25,6 @@ import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.Widget;
-import org.gnome.gtk.Window;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
@@ -97,12 +96,12 @@ final class GlobalSearchPage {
     private HistorySearchPage.Cursor cursor;
     private Scope scope = Scope.MESSAGES;
 
-    GlobalSearchPage(Window window, NodeRuntime runtime, ExecutorService worker, AtomicBoolean closed, Runnable back,
+    GlobalSearchPage(NodeRuntime runtime, ExecutorService worker, AtomicBoolean closed, Runnable back,
             Consumer<GtkPanels.Jump> jump, Consumer<ChatSidebar.Row> select, BooleanSupplier canSelect) {
-        this(window, runtime, worker, closed, back, jump, select, canSelect, false);
+        this(runtime, worker, closed, back, jump, select, canSelect, false);
     }
 
-    GlobalSearchPage(Window window, NodeRuntime runtime, ExecutorService worker, AtomicBoolean closed, Runnable back,
+    GlobalSearchPage(NodeRuntime runtime, ExecutorService worker, AtomicBoolean closed, Runnable back,
             Consumer<GtkPanels.Jump> jump, Consumer<ChatSidebar.Row> select, BooleanSupplier canSelect,
             boolean conversationOnly) {
         this.conversationOnly = conversationOnly;
@@ -112,10 +111,9 @@ final class GlobalSearchPage {
         this.jump = jump;
         this.select = select;
         this.canSelect = canSelect;
-        FormFields.install(window);
+
         Button returnButton = new Button();
         returnButton.setChild(SencentraIcons.create(SencentraIcons.Kind.LEFT));
-        returnButton.addCssClass("sencentra-sidebar-action");
         returnButton.addCssClass("flat");
         returnButton.setTooltipText("Close search");
         returnButton.onClicked(back::run);
@@ -128,9 +126,7 @@ final class GlobalSearchPage {
         }
         Box tabs = new Box(Orientation.HORIZONTAL, 4);
         tabs.setHomogeneous(true);
-        messages.addCssClass("sencentra-sidebar-mode");
         messages.addCssClass("flat");
-        chats.addCssClass("sencentra-sidebar-mode");
         chats.addCssClass("flat");
         tabs.append(messages);
         tabs.append(chats);

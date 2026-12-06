@@ -38,7 +38,6 @@ import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.gui.settings.GtkSettings;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsLayout;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.messaging.model.FileAttachment;
@@ -116,7 +115,7 @@ public final class GtkPanels {
             chatPages = chatNavigation ? new Stack() : null;
             dialog = adaptive ? new Dialog() : null;
             window = adaptive ? parent : new Window();
-            FormFields.install(window);
+
             if (dialog != null) {
                 dialog.setTitle(title);
                 dialog.setContentWidth(settings ? 920 : 480);

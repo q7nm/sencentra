@@ -274,7 +274,6 @@ final class ConnectionRouteSection {
         private Participant current;
 
         ParticipantRow() {
-            button.addCssClass("sencentra-list-action");
             button.addCssClass("flat");
             Box row = new Box(Orientation.HORIZONTAL, 10);
             row.append(avatar.widget());

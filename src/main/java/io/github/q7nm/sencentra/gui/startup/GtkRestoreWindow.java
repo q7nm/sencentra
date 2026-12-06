@@ -57,7 +57,7 @@ public final class GtkRestoreWindow {
 
     public void show() {
         StartupStyle.install(window);
-        FormFields.install(window);
+
         window.setTitle("Restore encrypted backup");
         window.setTransientFor(parent);
         window.setModal(true);

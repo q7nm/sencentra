@@ -129,7 +129,6 @@ final class ChatSettingsNavigation {
         clear(profile);
         if (profile.getParent() == null) {
             inset(profile);
-            profile.addCssClass("sencentra-chat-settings");
             pages.addNamed(page("Node profile", profile), "profile");
         }
         if (person.self() != null) {

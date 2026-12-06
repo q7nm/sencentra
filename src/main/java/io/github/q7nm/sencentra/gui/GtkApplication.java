@@ -127,7 +127,7 @@ public final class GtkApplication {
             BooleanSupplier vaultExists, Startup startup, Restore restore) {
         ExecutorService worker = workers.commands();
         StartupStyle.install(window);
-        FormFields.install(window);
+
         Box content = panel();
         Box heading = new Box(Orientation.VERTICAL, 7);
         heading.setHalign(Align.CENTER);

@@ -5,46 +5,18 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.CheckButton;
-import org.gnome.gtk.CssProvider;
 import org.gnome.gtk.Entry;
-import org.gnome.gtk.Gtk;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Separator;
 import org.gnome.gtk.TextView;
 import org.gnome.gtk.Widget;
-import org.gnome.gtk.Window;
 import org.gnome.gtk.WrapMode;
 
 public final class FormFields {
 
-    private static CssProvider styles;
-
     private FormFields() {
-    }
-
-    public static void install(Window window) {
-        if (styles != null)
-            return;
-        styles = new CssProvider();
-        styles.loadFromString("""
-                        button.sencentra-list-action {
-                            padding: 10px 12px;
-                        }
-                        .sencentra-form-text {
-                            background-color: alpha(currentColor, 0.035);
-                            border: 1px solid alpha(currentColor, 0.16);
-                            border-radius: 8px;
-                        }
-                        .sencentra-form-text:focus-within {
-                            border-color: alpha(currentColor, 0.48);
-                        }
-                        .sencentra-form-text textview, .sencentra-form-text textview text {
-                            background-color: transparent;
-                        }
-                        """);
-        Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
     }
 
     public static Box card() {
@@ -130,7 +102,7 @@ public final class FormFields {
         GtkWidgets.configureVerticalScroll(scroll);
         scroll.setPropagateNaturalHeight(false);
         scroll.setSizeRequest(-1, height);
-        scroll.addCssClass("sencentra-form-text");
+        scroll.setHasFrame(true);
         scroll.setChild(field);
         contents.append(heading);
         contents.append(scroll);

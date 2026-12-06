@@ -47,7 +47,6 @@ final class AddContactDialog {
     }
 
     void show() {
-        FormFields.install(panel.window);
         Stack pages = new Stack();
         pages.setVhomogeneous(true);
         pages.setHhomogeneous(true);

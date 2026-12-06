@@ -23,15 +23,9 @@ final class ChatStyle {
                             padding: 12px 10px;
                             min-height: 44px;
                         }
-                        .sencentra-chat-search .sencentra-sidebar-row {
+                        .sencentra-chat-sidebar .sencentra-sidebar-row, .sencentra-chat-search .sencentra-sidebar-row {
                             padding: 9px 10px;
                             min-height: 48px;
-                        }
-                        .sencentra-chat-search-header .sencentra-sidebar-action {
-                            padding: 6px;
-                        }
-                        .sencentra-chat-settings .sencentra-chat-setting-action {
-                            padding: 7px 8px;
                         }
                         .sencentra-chat-history {
                             background-color: alpha(currentColor, 0.035);
@@ -85,9 +79,6 @@ final class ChatStyle {
                             padding: 4px 10px;
                             font-size: 0.85em;
                         }
-                        .sencentra-message-menu button {
-                            padding: 7px 10px;
-                        }
                         .sencentra-composer {
                             padding: 3px 0;
                         }
@@ -133,10 +124,6 @@ final class ChatStyle {
                         }
                         .sencentra-viewer-footer {
                             padding: 8px 14px;
-                        }
-                        .sencentra-viewer-mode {
-                            border-radius: 9px;
-                            padding: 6px 12px;
                         }
                         .sencentra-viewer-mode.sencentra-selected {
                             background-color: alpha(@accent_bg_color,0.24);

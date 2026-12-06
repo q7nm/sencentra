@@ -42,9 +42,7 @@ final class ChatSettingsDialog {
     }
 
     void show() {
-        FormFields.install(panel.window);
         panel.window.setDefaultSize(480, 640);
-        panel.body.addCssClass("sencentra-chat-settings");
         panel.body.setMarginStart(16);
         panel.body.setMarginEnd(16);
         panel.body.setSpacing(12);
@@ -139,7 +137,6 @@ final class ChatSettingsDialog {
     private void action(Box card, SencentraIcons.Kind icon, String title, boolean destructive, Runnable operation) {
         Button button = new Button();
         button.addCssClass("flat");
-        button.addCssClass("sencentra-chat-setting-action");
         if (destructive)
             button.addCssClass("destructive-action");
         Box line = new Box(Orientation.HORIZONTAL, 10);

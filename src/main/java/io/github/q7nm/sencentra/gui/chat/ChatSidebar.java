@@ -169,7 +169,6 @@ final class ChatSidebar {
         inset(footer, 10);
         Box line = new Box(Orientation.HORIZONTAL, 6);
         Button profileButton = new Button();
-        profileButton.addCssClass("sencentra-sidebar-action");
         profileButton.addCssClass("flat");
         profileButton.setHexpand(true);
         profileButton.setTooltipText("My profile");
@@ -222,14 +221,12 @@ final class ChatSidebar {
     private static void iconButton(Button button, SencentraIcons.Kind kind, String tooltip) {
         button.setChild(SencentraIcons.create(kind));
         button.setTooltipText(tooltip);
-        button.addCssClass("sencentra-sidebar-action");
         button.addCssClass("flat");
         button.setValign(Align.CENTER);
     }
 
     private static void modeButton(Button button, String title) {
         button.setLabel(title);
-        button.addCssClass("sencentra-sidebar-mode");
         button.addCssClass("flat");
     }
 
@@ -328,19 +325,9 @@ final class ChatSidebar {
                         .sencentra-chat-sidebar {
                             background-color: alpha(currentColor, 0.045);
                         }
-                        .sencentra-chat-sidebar .sencentra-sidebar-row {
-                            padding: 9px 10px;
-                            min-height: 48px;
-                        }
                         .sencentra-chat-sidebar .sencentra-sidebar-archive {
                             padding: 8px 10px;
                             min-height: 24px;
-                        }
-                        .sencentra-chat-sidebar .sencentra-sidebar-mode {
-                            padding: 7px 4px;
-                        }
-                        .sencentra-chat-sidebar .sencentra-sidebar-action {
-                            padding: 6px;
                         }
                         .sencentra-chat-sidebar .sencentra-selected {
                             background-color: alpha(currentColor, 0.15);

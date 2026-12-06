@@ -248,15 +248,14 @@ public final class GtkMainWindow {
         this.chatRoute = new ChatRouteIndicator(runtime, workers.observations(), closed, chatHeader.connection,
                 sidebar);
         this.panels = new GtkPanels(window, runtime, commands, workers.dialogs(), this::refresh);
-        this.globalSearch = new GlobalSearchPage(window, runtime, workers.search(), closed, this::closeGlobalSearch,
+        this.globalSearch = new GlobalSearchPage(runtime, workers.search(), closed, this::closeGlobalSearch,
                 this::jumpTo, row -> select(row),
                 () -> !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen());
-        this.localSearch = new GlobalSearchPage(window, runtime, workers.search(), closed, this::closeLocalSearch,
-                target -> {
-                    closeLocalSearch();
-                    jumpTo(target);
-                }, row -> {
-                }, () -> !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen(), true);
+        this.localSearch = new GlobalSearchPage(runtime, workers.search(), closed, this::closeLocalSearch, target -> {
+            closeLocalSearch();
+            jumpTo(target);
+        }, row -> {
+        }, () -> !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen(), true);
         this.notifications = new DesktopNotifications(runtime);
         this.activity = new ConversationActivity(runtime, commands, closed, () -> selected, typing,
                 sidebar::updateTyping);

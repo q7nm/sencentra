@@ -175,7 +175,6 @@ final class ForwardDialog {
     private void add(Recipient result, long expected) {
         DirectoryEntry recipient = result.entry();
         Button button = new Button();
-        button.addCssClass("sencentra-list-action");
         button.addCssClass("flat");
         Box row = new Box(Orientation.HORIZONTAL, 10);
         AvatarView avatar = new AvatarView(40);

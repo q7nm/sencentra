@@ -37,7 +37,6 @@ import org.javagi.base.GErrorException;
 
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.gui.AttachmentSize;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
@@ -88,7 +87,7 @@ final class AttachmentDialog {
         boolean photo = preview.image() != null;
         dialog.setTitle(photo ? "Send an image" : "Send a file");
         dialog.setContentWidth(420);
-        FormFields.install(parent);
+
         Box body = new Box(Orientation.VERTICAL, 12);
         body.setMarginStart(20);
         body.setMarginEnd(20);

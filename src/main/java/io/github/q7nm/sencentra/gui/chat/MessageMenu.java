@@ -94,7 +94,6 @@ final class MessageMenu {
             return;
         Popover popup = new Popover();
         popup.setHasArrow(false);
-        popup.addCssClass("sencentra-message-menu");
         Box items = new Box(Orientation.VERTICAL, 2);
         items.setMarginTop(4);
         items.setMarginBottom(4);

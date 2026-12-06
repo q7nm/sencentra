@@ -48,7 +48,6 @@ final class ProfileEditor {
     }
 
     void show() {
-        FormFields.install(panel.window);
         panel.nativeDialog().setContentWidth(460);
         panel.nativeDialog().setContentHeight(620);
         panel.body.setMarginStart(0);
