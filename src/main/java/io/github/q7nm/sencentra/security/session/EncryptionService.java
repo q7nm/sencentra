@@ -1,4 +1,3 @@
-
 package io.github.q7nm.sencentra.security.session;
 
 import java.io.ByteArrayOutputStream;

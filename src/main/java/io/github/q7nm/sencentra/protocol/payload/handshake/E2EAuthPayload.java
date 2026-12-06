@@ -1,4 +1,3 @@
-
 package io.github.q7nm.sencentra.protocol.payload.handshake;
 
 public record E2EAuthPayload(AuthPayload authentication, byte[] keyConfirmation) {
