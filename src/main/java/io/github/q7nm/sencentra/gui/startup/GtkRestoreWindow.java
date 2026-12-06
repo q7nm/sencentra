@@ -4,7 +4,6 @@ import io.github.q7nm.sencentra.backup.BackupRestore;
 import io.github.q7nm.sencentra.gui.GtkApplication;
 import io.github.q7nm.sencentra.gui.widgets.GtkFileChoice;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import java.util.function.Consumer;
 import org.gnome.glib.GLib;
@@ -32,6 +31,7 @@ public final class GtkRestoreWindow {
     private final GtkApplication.Restore restore;
     private final Runnable finished;
     private final Window window = new Window();
+    private final Stack pages = new Stack();
     private final Box body = new Box(Orientation.VERTICAL, 8);
     private final Label status = label("");
     private Path archive, recovery;
@@ -70,7 +70,12 @@ public final class GtkRestoreWindow {
         status.setMarginStart(14);
         status.setMarginEnd(14);
         status.setMarginBottom(10);
-        window.setChild(outer);
+        pages.setTransitionType(StackTransitionType.CROSSFADE);
+        pages.setHhomogeneous(false);
+        pages.setVhomogeneous(false);
+        pages.onNotify("transition-running", ignored -> discardRestorePage());
+        pages.addNamed(outer, "restore");
+        window.setChild(pages);
         window.onCloseRequest(() -> {
             if (busy)
                 return true;
@@ -233,7 +238,6 @@ public final class GtkRestoreWindow {
         body.append(actions);
         closeOnEscape(window);
         window.present();
-        GtkMotion.fadeIn(body, GtkMotion.SHORT);
     }
 
     private void showResult(Path previousProfile) {
@@ -270,11 +274,28 @@ public final class GtkRestoreWindow {
         details.append(unlock);
         page.setChild(details);
 
-        clear(body);
-        window.setChild(page);
+        body.setSensitive(false);
+        status.setText("");
+        pages.addNamed(page, "result");
+        pages.setVisibleChildName("result");
         window.setDefaultWidget(unlock);
         unlock.grabFocus();
-        GtkMotion.fadeIn(page, GtkMotion.SHORT);
+        discardRestorePage();
+    }
+
+    private void discardRestorePage() {
+        if (!restored || pages.getTransitionRunning())
+            return;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+            if (!closed && !pages.getTransitionRunning()) {
+                var form = pages.getChildByName("restore");
+                if (form != null) {
+                    clear(body);
+                    pages.remove(form);
+                }
+            }
+            return false;
+        });
     }
 
     private void choose(String title, Consumer<Path> done) {

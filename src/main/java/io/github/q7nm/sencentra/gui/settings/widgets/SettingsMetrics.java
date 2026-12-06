@@ -1,6 +1,5 @@
 package io.github.q7nm.sencentra.gui.settings.widgets;
 
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import org.gnome.gtk.*;
 import java.util.Locale;
@@ -59,7 +58,6 @@ public final class SettingsMetrics {
         private final Detail amount;
         private final ProgressBar bar = new ProgressBar();
         private final Label percent = label("—");
-        private final GtkMotion.Progress motion = new GtkMotion.Progress(bar);
         private final boolean warnAtLimit;
 
         public Usage(String title, boolean warnAtLimit) {
@@ -82,7 +80,7 @@ public final class SettingsMetrics {
             double ratio = limit > 0 ? Math.max(0, used / (double) limit) : 0;
             UiUpdates.css(bar, "error", warnAtLimit && ratio >= 0.95);
             UiUpdates.css(bar, "warning", warnAtLimit && ratio >= 0.8 && ratio < 0.95);
-            motion.set(Math.min(1, ratio));
+            bar.setFraction(Math.min(1, ratio));
             UiUpdates.text(percent, limit > 0 ? String.format(Locale.ROOT, "%.1f%% used", ratio * 100)
                     : used > 0 ? "No capacity; existing data remains" : "No capacity");
         }

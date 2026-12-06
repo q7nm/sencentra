@@ -18,7 +18,6 @@ public final class FormFields {
                         .sencentra-dialog button, .sencentra-form-card button, .sencentra-dialog passwordentry,
                         .sencentra-form-card passwordentry, .sencentra-form-card dropdown {
                             border-radius: 9px;
-                            transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                         }
                         .sencentra-dialog button.suggested-action, .sencentra-settings .sencentra-settings-card button.suggested-action {
                             background-image: none; background-color: #4879c5; color: white;
@@ -44,13 +43,11 @@ public final class FormFields {
                             border-radius: 8px;
                             min-height: 28px;
                             padding: 4px 8px;
-                            transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                         }
                         .sencentra-form-text {
                             background-color: alpha(currentColor, 0.035);
                             border: 1px solid alpha(currentColor, 0.16);
                             border-radius: 8px;
-                            transition: border-color 160ms ease-out;
                         }
                         .sencentra-form-text:focus-within { border-color: alpha(currentColor, 0.48); }
                         .sencentra-form-text textview, .sencentra-form-text textview text { background-color: transparent; }

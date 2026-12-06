@@ -18,7 +18,7 @@ final class ChatStyle {
                         .sencentra-chat-search-header { padding: 12px 10px; min-height: 44px; }
                         .sencentra-chat-search .sencentra-sidebar-row, .sencentra-chat-search-header .sencentra-sidebar-action {
                             border: none; box-shadow: none; background-image: none; background-color: transparent;
-                            border-radius: 9px; transition: background-color 160ms ease-out;
+                            border-radius: 9px;
                         }
                         .sencentra-chat-search .sencentra-sidebar-row { padding: 9px 10px; min-height: 48px; }
                         .sencentra-chat-search-header .sencentra-sidebar-action { padding: 6px; }
@@ -32,7 +32,6 @@ final class ChatStyle {
                         .sencentra-chat-action, .sencentra-message-menu button {
                             border: none; box-shadow: none; background-image: none;
                             background-color: transparent; border-radius: 9px;
-                            transition: background-color 160ms ease-out;
                         }
                         .sencentra-chat-action { padding: 6px 8px; }
                         .sencentra-chat-action:hover, .sencentra-message-menu button:hover {
@@ -49,7 +48,6 @@ final class ChatStyle {
                         .sencentra-message {
                             padding: 9px 12px; border-radius: 14px;
                             background-color: alpha(currentColor, 0.075);
-                            transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
                         }
                         .sencentra-message.sencentra-outgoing { background-color: alpha(#4879c5, 0.22); }
                         .sencentra-message.sencentra-outgoing.sencentra-grouped { border-top-right-radius: 5px; }
@@ -84,7 +82,6 @@ final class ChatStyle {
                         .sencentra-composer-send {
                             border: none; box-shadow: none; background-image: none; background-color: #4879c5;
                             border-radius: 22px; padding: 8px;
-                            transition: background-color 160ms ease-out, opacity 160ms ease-out;
                         }
                         .sencentra-composer-send:hover { background-color: #398de5; }
                         .sencentra-composer-send:disabled { background-color: alpha(currentColor,0.18); opacity: 0.6; }
@@ -93,7 +90,6 @@ final class ChatStyle {
                             border: none; box-shadow: none; background-image: none;
                             background-color: alpha(currentColor,0.055);
                             border-radius: 11px; padding: 8px 10px;
-                            transition: background-color 160ms ease-out;
                         }
                         .sencentra-file-card:hover { background-color: alpha(currentColor,0.10); }
                         .sencentra-file-card:active { background-color: alpha(currentColor,0.16); }
@@ -106,7 +102,6 @@ final class ChatStyle {
                             border: none; box-shadow: none; background-image: none;
                             background-color: alpha(currentColor,0.055);
                             border-radius: 10px; padding: 3px;
-                            transition: background-color 160ms ease-out;
                         }
                         .sencentra-photo-card:hover { background-color: alpha(currentColor,0.12); }
                         .sencentra-photo-card picture { border-radius: 8px; }
@@ -119,7 +114,6 @@ final class ChatStyle {
                         .sencentra-viewer-mode.sencentra-selected { background-color: alpha(#4879c5,0.24); }
                         .sencentra-chat-latest {
                             border-radius: 24px; padding: 8px;
-                            transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
                         }
                         """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);

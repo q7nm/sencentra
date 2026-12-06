@@ -4,7 +4,6 @@ import org.jspecify.annotations.Nullable;
 import io.github.q7nm.sencentra.gui.AttachmentSize;
 import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
@@ -80,6 +79,7 @@ final class ChatHistory {
     private final ScrolledWindow historyScroll;
     private final Overlay panel = new Overlay();
     private final Button latest = new Button();
+    private final Revealer latestReveal = new Revealer();
 
     private static final int MAX_RESTORE_FRAMES = 60;
     private ScrollRestore pendingRestore;
@@ -196,15 +196,18 @@ final class ChatHistory {
         latest.addCssClass("sencentra-chat-latest");
         latest.setChild(SencentraIcons.create(SencentraIcons.Kind.DOWN));
         latest.setTooltipText("Go to latest message");
-        latest.setHalign(Align.END);
-        latest.setValign(Align.END);
-        latest.setMarginEnd(18);
-        latest.setMarginBottom(18);
+        latestReveal.setHalign(Align.END);
+        latestReveal.setValign(Align.END);
+        latestReveal.setMarginEnd(18);
+        latestReveal.setMarginBottom(18);
+        latestReveal.setTransitionType(RevealerTransitionType.CROSSFADE);
+        latestReveal.setCanTarget(false);
         latest.setSizeRequest(42, 42);
         latest.setFocusOnClick(false);
-        latest.setVisible(false);
-        panel.addOverlay(latest);
-        panel.setMeasureOverlay(latest, false);
+        latest.setSensitive(false);
+        latestReveal.setChild(latest);
+        panel.addOverlay(latestReveal);
+        panel.setMeasureOverlay(latestReveal, false);
     }
 
     Overlay panel() {
@@ -231,10 +234,10 @@ final class ChatHistory {
         var value = historyScroll.getVadjustment();
         boolean show = selected && initialized
                 && (newer || value.getUpper() - value.getPageSize() - value.getValue() > 100);
-        boolean wasVisible = latest.getVisible();
-        UiUpdates.visible(latest, show);
-        if (show && !wasVisible)
-            GtkMotion.fadeIn(latest, GtkMotion.SHORT);
+        if (latestReveal.getCanTarget() != show)
+            latestReveal.setCanTarget(show);
+        UiUpdates.sensitive(latest, show);
+        UiUpdates.reveal(latestReveal, show);
     }
 
     ScrolledWindow widget() {
@@ -314,7 +317,9 @@ final class ChatHistory {
         forceBottomPeer = null;
         jumpMessage = null;
         unreadBoundary = null;
-        UiUpdates.visible(latest, false);
+        latestReveal.setCanTarget(false);
+        UiUpdates.sensitive(latest, false);
+        UiUpdates.reveal(latestReveal, false);
         UiUpdates.visible(empty, false);
     }
 
@@ -510,24 +515,13 @@ final class ChatHistory {
         if (state == null)
             return;
         RowBinding binding = createBinding(item, state.message());
+        if (animateIds.remove(id))
+            binding.prepareAppearance();
         bound.put(item, binding);
         rows.put(id, binding);
         item.setChild(binding.widget());
         binding.apply(state);
-        if (animateIds.remove(id)) {
-            if (binding.widget().getMapped())
-                GtkMotion.fadeIn(binding.widget(), GtkMotion.SHORT);
-            else {
-                boolean[] first = { true };
-                binding.widget().onMap(() -> {
-                    if (first[0]) {
-                        first[0] = false;
-                        if (bound.get(item) == binding)
-                            GtkMotion.fadeIn(binding.widget(), GtkMotion.SHORT);
-                    }
-                });
-            }
-        }
+        binding.reveal();
     }
 
     private void unbind(ListItem item) {
@@ -544,6 +538,10 @@ final class ChatHistory {
         var binding = new RowBinding(item, message, actions, files);
         binding.widget().onNotify("child-revealed", ignored -> finishRetirement(binding));
         binding.widget().onUnmap(() -> finishRetirement(binding));
+        binding.widget().onMap(() -> {
+            if (states.containsKey(binding.id))
+                binding.reveal();
+        });
         return binding;
     }
 
@@ -867,6 +865,7 @@ final class ChatHistory {
         private final Revealer wrapper = new Revealer();
         ConversationMessage message;
         private RowState applied;
+        private boolean appearing;
 
         RowBinding(ListItem item, ConversationMessage message, Actions actions, FileOperations files) {
             this.item = item;
@@ -886,18 +885,27 @@ final class ChatHistory {
             return wrapper;
         }
 
+        void prepareAppearance() {
+            appearing = true;
+            wrapper.setTransitionType(RevealerTransitionType.NONE);
+            wrapper.setRevealChild(false);
+            wrapper.setTransitionType(RevealerTransitionType.CROSSFADE);
+        }
+
         void retire() {
             if (!wrapper.getRevealChild())
                 return;
             bubble.menu.dispose();
             bubble.clearSelection();
             wrapper.setSensitive(false);
+            wrapper.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
             wrapper.setRevealChild(false);
         }
 
         void reveal() {
-            if (wrapper.getRevealChild())
+            if (wrapper.getRevealChild() || appearing && !wrapper.getMapped())
                 return;
+            appearing = false;
             wrapper.setSensitive(true);
             wrapper.setRevealChild(true);
         }

@@ -5,7 +5,6 @@ import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.gui.widgets.ConnectionRoute;
 
 import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Label;
@@ -40,12 +39,11 @@ final class SidebarList {
         final SidebarRow row;
         final Revealer wrapper = new Revealer();
         boolean retiring;
-        long generation;
+        boolean retirementQueued;
 
         Slot(boolean contact) {
             row = new SidebarRow(contact);
             wrapper.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-            wrapper.setTransitionDuration(GtkMotion.PAGE);
             Box spacing = new Box(Orientation.VERTICAL, 0);
             spacing.setMarginBottom(4);
             spacing.append(row.button);
@@ -132,14 +130,22 @@ final class SidebarList {
             return;
         }
         slot.retiring = true;
-        long generation = ++slot.generation;
         UiUpdates.sensitive(slot.row.button, false);
         UiUpdates.reveal(slot.wrapper, false);
-        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, GtkMotion.PAGE + 40, () -> {
-            if (slot.retiring && slot.generation == generation && views.get(id) == slot) {
+        scheduleRetirement(id, slot);
+    }
+
+    private void scheduleRetirement(String id, Slot slot) {
+        if (!slot.retiring || slot.retirementQueued)
+            return;
+        slot.retirementQueued = true;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+            slot.retirementQueued = false;
+            if (slot.retiring && views.get(id) == slot && !slot.wrapper.getRevealChild()
+                    && (!slot.wrapper.getMapped() || !slot.wrapper.getChildRevealed())) {
+                views.remove(id);
                 if (Objects.equals(slot.wrapper.getParent(), rows))
                     rows.remove(slot.wrapper);
-                views.remove(id);
             }
             return false;
         });
@@ -221,18 +227,21 @@ final class SidebarList {
             if (slot == null) {
                 slot = new Slot("CONTACTS".equals(mode));
                 views.put(row.peerId(), slot);
-                slot.wrapper.onNotify("child-revealed", ignored -> scheduleMoveCompletion());
+                Slot created = slot;
+                String id = row.peerId();
+                slot.wrapper.onNotify("child-revealed", ignored -> {
+                    scheduleMoveCompletion();
+                    scheduleRetirement(id, created);
+                });
+                slot.wrapper.onUnmap(() -> scheduleRetirement(id, created));
                 if (!initialized || !rows.getMapped()) {
-                    slot.wrapper.setTransitionDuration(0);
+                    slot.wrapper.setTransitionType(RevealerTransitionType.NONE);
                     UiUpdates.reveal(slot.wrapper, true);
-                    slot.wrapper.setTransitionDuration(GtkMotion.PAGE);
+                    slot.wrapper.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
                 }
                 rows.insertChildAfter(slot.wrapper, previous);
             }
-            if (slot.retiring) {
-                slot.retiring = false;
-                slot.generation++;
-            }
+            slot.retiring = false;
             slot.row.setTyping(typingPeers.contains(row.peerId()));
             slot.row.update(row, action);
             UiUpdates.sensitive(slot.row.button, enabled);

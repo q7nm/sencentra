@@ -23,7 +23,6 @@ public final class AvatarView {
         root.setChild(bounds);
         root.setHalign(Align.CENTER);
         root.setValign(Align.CENTER);
-        images.setTransitionDuration(GtkMotion.PAGE);
         for (int i = 0; i < pictures.length; i++) {
             Picture picture = pictures[i];
             picture.setCanShrink(true);

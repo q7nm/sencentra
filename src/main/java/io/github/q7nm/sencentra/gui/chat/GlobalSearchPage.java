@@ -438,12 +438,13 @@ final class GlobalSearchPage {
             if (row == null) {
                 row = new ResultRow();
                 pane.views.put(key, row);
+                ResultRow created = row;
+                row.wrapper.onNotify("child-revealed", ignored -> scheduleRetirement(pane, key, created));
+                row.wrapper.onUnmap(() -> scheduleRetirement(pane, key, created));
                 pane.rows.insertChildAfter(row.wrapper, previous);
             }
-            if (row.retiring) {
-                row.retiring = false;
-                row.revision++;
-            }
+            row.retiring = false;
+            UiUpdates.sensitive(row.button, true);
             row.update(result, generation, scope);
             if (!Objects.equals(row.wrapper.getPrevSibling(), previous))
                 pane.rows.reorderChildAfter(row.wrapper, previous);
@@ -461,13 +462,22 @@ final class GlobalSearchPage {
             return;
         }
         row.retiring = true;
-        long expected = ++row.revision;
+        UiUpdates.sensitive(row.button, false);
         UiUpdates.reveal(row.wrapper, false);
-        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, GtkMotion.PAGE + 40, () -> {
-            if (row.retiring && row.revision == expected && pane.views.get(key) == row) {
+        scheduleRetirement(pane, key, row);
+    }
+
+    private void scheduleRetirement(ResultPane pane, Key key, ResultRow row) {
+        if (!row.retiring || row.retirementQueued)
+            return;
+        row.retirementQueued = true;
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+            row.retirementQueued = false;
+            if (row.retiring && pane.views.get(key) == row && !row.wrapper.getRevealChild()
+                    && (!row.wrapper.getMapped() || !row.wrapper.getChildRevealed())) {
+                pane.views.remove(key);
                 if (Objects.equals(row.wrapper.getParent(), pane.rows))
                     pane.rows.remove(row.wrapper);
-                pane.views.remove(key);
             }
             return false;
         });
@@ -480,8 +490,8 @@ final class GlobalSearchPage {
         final Label name = compact(""), date = new Label(""), preview = compact("");
         Result result;
         Scope rowScope;
-        long rowGeneration, revision;
-        boolean retiring;
+        long rowGeneration;
+        boolean retiring, retirementQueued;
 
         ResultRow() {
             button.addCssClass("sencentra-sidebar-row");
@@ -511,7 +521,6 @@ final class GlobalSearchPage {
             spacing.append(button);
             wrapper.setChild(spacing);
             wrapper.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
-            wrapper.setTransitionDuration(GtkMotion.PAGE);
         }
 
         void update(Result next, long current, Scope scope) {

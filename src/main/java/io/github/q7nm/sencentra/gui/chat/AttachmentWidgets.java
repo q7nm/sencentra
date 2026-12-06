@@ -4,7 +4,6 @@ import io.github.q7nm.sencentra.gui.AttachmentSize;
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.messaging.model.FileAttachment;
@@ -49,7 +48,6 @@ final class AttachmentWidgets {
     final Label state = new Label("");
     final Label pauseOwner = new Label(" ");
     final ProgressBar progress = new ProgressBar();
-    final GtkMotion.Progress progressMotion = new GtkMotion.Progress(progress);
     final Label local = new Label(" ");
     private ConversationMessage message;
     private final Actions host;
@@ -164,7 +162,7 @@ final class AttachmentWidgets {
                 : file.localPaused() && file.remotePaused() ? "Paused by both sides"
                         : file.localPaused() ? "Paused by you" : "Paused by the other peer");
         double fraction = file.size() == 0 ? 0 : (double) file.confirmedBytes() / file.size();
-        progressMotion.set(file.delivered() ? 1 : Math.min(0.99, fraction));
+        progress.setFraction(file.delivered() ? 1 : Math.max(0, Math.min(0.99, fraction)));
         progress.setText(file.delivered() ? "Verified delivery · " + AttachmentSize.format(file.size())
                 : file.phase() == FileAttachment.Phase.VERIFYING ? "Awaiting verification"
                         : AttachmentSize.format(file.confirmedBytes()) + " / " + AttachmentSize.format(file.size()));

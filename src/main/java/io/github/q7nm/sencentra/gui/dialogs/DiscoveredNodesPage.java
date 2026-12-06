@@ -3,7 +3,6 @@ package io.github.q7nm.sencentra.gui.dialogs;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.PeerAvatarCache;
 import io.github.q7nm.sencentra.gui.widgets.AvatarView;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
@@ -254,11 +253,8 @@ final class DiscoveredNodesPage {
         renderedEntries = visible;
         rendering = true;
         try {
-            if (changed) {
+            if (changed)
                 renderRows(visible);
-                if (newQuery && !visible.isEmpty())
-                    GtkMotion.fadeIn(rows, GtkMotion.SHORT);
-            }
             rows.setSensitive(true);
             status.setText(visible.isEmpty() ? "No matching nodes." : "");
             status.setVisible(visible.isEmpty());
@@ -361,12 +357,10 @@ final class DiscoveredNodesPage {
                     background-color: transparent;
                     border-radius: 8px;
                     padding: 7px 10px;
-                    transition: background-color 160ms ease-out;
                 }
                 .sencentra-connection-dot {
                     border-radius: 4px;
                     background-color: transparent;
-                    transition: background-color 160ms ease-out;
                 }
                 .sencentra-connection-dot.sencentra-directly-connected { background-color: #438d67; }
                 .sencentra-discovery-row:hover { background-color: alpha(currentColor, 0.075); }

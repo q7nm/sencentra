@@ -19,16 +19,13 @@ public final class StartupStyle {
                 }
                 .sencentra-startup-password {
                     border-radius: 8px; min-height: 28px; padding: 4px 8px;
-                    transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
                 }
                 .sencentra-startup-submit {
                     border-radius: 10px; min-height: 32px;
-                    transition: background-color 160ms ease-out, opacity 160ms ease-out;
                 }
                 .sencentra-startup-secondary {
                     border: none; box-shadow: none; background-image: none; background-color: transparent;
                     border-radius: 9px; padding: 7px 8px;
-                    transition: background-color 160ms ease-out;
                 }
                 .sencentra-startup-secondary:hover { background-color: alpha(currentColor,0.075); }
                 .sencentra-startup-secondary:active { background-color: alpha(currentColor,0.15); }

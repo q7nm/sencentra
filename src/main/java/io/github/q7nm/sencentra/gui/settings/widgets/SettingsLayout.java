@@ -95,7 +95,6 @@ public final class SettingsLayout {
                     min-height: 24px;
                     box-shadow: none;
                     background-image: none;
-                    transition: background-color 160ms ease-out;
                 }
                 .sencentra-settings .sencentra-settings-nav:hover {
                     background-color: alpha(currentColor, 0.075);
@@ -111,7 +110,6 @@ public final class SettingsLayout {
                 }
                 .sencentra-settings .sencentra-usage progress {
                     min-width: 0;
-                    transition: background-color 200ms ease-out;
                     min-height: 8px;
                     border-radius: 5px;
                 }

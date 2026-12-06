@@ -326,7 +326,6 @@ final class ChatSidebar {
                         .sencentra-chat-sidebar .sencentra-sidebar-row {
                             border: none; box-shadow: none; background-image: none;
                             background-color: transparent; border-radius: 9px;
-                            transition: background-color 160ms ease-out, color 160ms ease-out;
                         }
                         .sencentra-chat-sidebar .sencentra-sidebar-row { padding: 9px 10px; min-height: 48px; }
                         .sencentra-chat-sidebar .sencentra-sidebar-archive { padding: 8px 10px; min-height: 24px; }

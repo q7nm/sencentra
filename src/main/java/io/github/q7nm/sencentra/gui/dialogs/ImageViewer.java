@@ -2,7 +2,6 @@ package io.github.q7nm.sencentra.gui.dialogs;
 
 import io.github.q7nm.sencentra.gui.AttachmentSize;
 import io.github.q7nm.sencentra.app.FileOperations;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
@@ -142,7 +141,6 @@ final class ImageViewer {
         };
         window.setChild(root);
         window.present();
-        GtkMotion.fadeIn(root, GtkMotion.SHORT);
         try {
             files.viewerImage(message.peerId(), message.messageId())
                     .whenComplete((bytes, error) -> GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {

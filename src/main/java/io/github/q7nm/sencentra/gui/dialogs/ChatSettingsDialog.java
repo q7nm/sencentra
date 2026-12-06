@@ -3,7 +3,6 @@ package io.github.q7nm.sencentra.gui.dialogs;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
@@ -108,7 +107,6 @@ final class ChatSettingsDialog {
         action(danger, SencentraIcons.Kind.TRASH, "Clear local history…", true, () -> ask(
                 "Permanently clear local history? This cannot be undone.", "Clear history",
                 () -> panel.stage(() -> runtime.getChatService().clearHistory(peer, true), ignored -> done())));
-        GtkMotion.fadeIn(panel.body, GtkMotion.SHORT);
         if (!view.blocked())
             remote.request(runtime, worker, this::profileVisible);
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 3000, () -> {
