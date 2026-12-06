@@ -404,7 +404,7 @@ public final class LiveFileTransferService implements AutoCloseable {
         }
         try {
             var future = routes.findRoutes(row.destinationId(), Math.max(1, manifest.size()),
-                    excluded.nodes(), excluded.paths()).orTimeout(25, TimeUnit.SECONDS);
+                    excluded.nodes(), excluded.paths(), excluded.retryablePaths()).orTimeout(25, TimeUnit.SECONDS);
             searches.put(row.transferId(), new Search(row, retryAt, future));
         } catch (RuntimeException exception) {
             allowOffline(row.transferId());

@@ -233,8 +233,8 @@ public class DataRoutingService {
                 currentIndex + 1,
                 packet.payload());
 
+        var decision = new AtomicReference<>(FileTransitGuard.Decision.INVALID);
         try {
-            var decision = new AtomicReference<>(FileTransitGuard.Decision.INVALID);
             int bytes = FileTransitGuard.handles(packet.type())
                     ? sendToPeer(nextHopId, forwardedPacket, size -> {
                         var result = fileTransit.decide(packet, authenticatedPeerId, fileRelayPolicy.getMaxFileBytes(),
@@ -249,24 +249,32 @@ public class DataRoutingService {
                                             || textSourceVerifier.test(packet)));
             if (bytes == 0) {
                 statistics.forwardingFailed();
-                rejectFile(packet, decision.get());
+                var denied = decision.get();
+                if (denied != FileTransitGuard.Decision.ALLOW && denied != FileTransitGuard.Decision.INVALID)
+                    rejectFile(packet, FileRouteRefusal.Reason.valueOf(denied.name()));
             } else
                 statistics.relayPacket(bytes);
-        } catch (IOException | RuntimeException exception) {
+        } catch (IOException exception) {
+            statistics.forwardingFailed();
+            if (decision.get() == FileTransitGuard.Decision.ALLOW || !peerManager.isConnected(nextHopId))
+                rejectFile(packet, FileRouteRefusal.Reason.UNREACHABLE);
+            throw exception;
+        } catch (RuntimeException exception) {
             statistics.forwardingFailed();
             throw exception;
         }
     }
 
-    private void rejectFile(Packet original, FileTransitGuard.Decision decision) {
+    private void rejectFile(Packet original, FileRouteRefusal.Reason reason) {
         NodeIdentity identity = refusalIdentity;
         if (identity == null || (original.type() != PacketType.FILE_CHUNK && original.type() != PacketType.FILE_FINISH)
-                || decision == FileTransitGuard.Decision.ALLOW || decision == FileTransitGuard.Decision.INVALID
                 || !refusalBudget.tryConsume(1))
             return;
         try {
+            if (reason == FileRouteRefusal.Reason.UNREACHABLE && !FileTransitGuard.validFileAttempt(original))
+                return;
             var refusal = FileRouteRefusal.create(identity, FileRouteRefusal.Attempt.from(original, original.path()),
-                    FileRouteRefusal.Reason.valueOf(decision.name()), refusalMapper);
+                    reason, refusalMapper);
             sendAlongPath(refusal, refusal.path());
         } catch (Exception ignored) {
         }

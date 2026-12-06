@@ -28,7 +28,13 @@ public final class FileRouteService {
 
     public CompletableFuture<List<Route>> findRoutes(String destinationId, long fileBytes,
             List<String> excludedNodes, List<List<String>> excludedPaths) {
+        return findRoutes(destinationId, fileBytes, excludedNodes, excludedPaths, List.of());
+    }
+
+    public CompletableFuture<List<Route>> findRoutes(String destinationId, long fileBytes,
+            List<String> excludedNodes, List<List<String>> excludedPaths, List<List<String>> retryablePaths) {
         List<List<String>> cooledPaths = excludedPaths.stream().map(List::copyOf).toList();
+        List<List<String>> retryable = retryablePaths.stream().map(List::copyOf).filter(cooledPaths::contains).toList();
         RouteRequirements requirements = new RouteRequirements(fileBytes, excludedNodes);
         if (!requirements.requiresFileRelay()) {
             throw new IllegalArgumentException("File size must be positive");
@@ -42,8 +48,26 @@ public final class FileRouteService {
                 .thenCompose(cached -> {
                     if (!cached.isEmpty())
                         return CompletableFuture.completedFuture(cached);
-                    return discovery.discoverCandidatesAsync(destinationId, requirements)
-                            .thenCompose(candidates -> verify(candidates, requirements, cooledPaths));
+                    var discovered = discovery.discoverCandidatesAsync(destinationId, requirements);
+                    if (retryable.isEmpty())
+                        return discovered.thenCompose(candidates -> verify(candidates, requirements, cooledPaths));
+                    return discovered.exceptionally(error -> List.of())
+                            .thenCompose(candidates -> verify(candidates, requirements, cooledPaths)
+                                    .thenCompose(alternatives -> {
+                                        if (!alternatives.isEmpty())
+                                            return CompletableFuture.completedFuture(alternatives);
+                                        var previous = new ArrayList<Route>();
+                                        previous.addAll(candidates);
+                                        for (Route route : routingTable.findRoutes(destinationId)) {
+                                            if (previous.stream()
+                                                    .noneMatch(candidate -> candidate.path().equals(route.path())))
+                                                previous.add(route);
+                                        }
+                                        return verify(
+                                                previous.stream().filter(route -> retryable.contains(route.path()))
+                                                        .toList(),
+                                                requirements, List.of());
+                                    }));
                 })
                 .thenCompose(routes -> routes.isEmpty()
                         ? CompletableFuture.failedFuture(new IOException("No permitted file route found"))

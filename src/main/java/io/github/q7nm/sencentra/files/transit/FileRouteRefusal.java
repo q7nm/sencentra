@@ -27,7 +27,7 @@ public final class FileRouteRefusal {
     }
 
     public enum Reason {
-        POLICY, CAPACITY, RATE
+        POLICY, CAPACITY, RATE, UNREACHABLE
     }
 
     public record Attempt(String requestId, PacketType type, String transferId, long fileBytes,

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import java.util.stream.Stream;
 
 final class FileRoutePlanner {
 
@@ -20,12 +21,13 @@ final class FileRoutePlanner {
     private final Map<String, State> states = new HashMap<>();
     private final LongSupplier clock;
 
-    record Exclusions(List<String> nodes, List<List<String>> paths) {
+    record Exclusions(List<String> nodes, List<List<String>> paths, List<List<String>> retryablePaths) {
     }
 
     private static final class State {
         final Map<String, Long> nodes = new LinkedHashMap<>();
         final Map<List<String>, Long> paths = new LinkedHashMap<>();
+        final Map<List<String>, Long> transientPaths = new LinkedHashMap<>();
         List<Route> candidates = List.of();
         long verifiedUntil;
         long touched;
@@ -53,6 +55,7 @@ final class FileRoutePlanner {
         existing.touched = now;
         existing.nodes.values().removeIf(until -> now - until >= 0);
         existing.paths.values().removeIf(until -> now - until >= 0);
+        existing.transientPaths.values().removeIf(until -> now - until >= 0);
         return existing;
     }
 
@@ -63,6 +66,7 @@ final class FileRoutePlanner {
             return null;
         return state.candidates.stream().filter(route -> !route.isExpired()
                 && !state.paths.containsKey(route.path())
+                && !state.transientPaths.containsKey(route.path())
                 && route.path().stream().noneMatch(state.nodes::containsKey)).findFirst().orElse(null);
     }
 
@@ -72,6 +76,8 @@ final class FileRoutePlanner {
         if (state == null)
             return;
         state.candidates = routes.stream().limit(4).toList();
+        for (Route route : state.candidates)
+            state.transientPaths.remove(route.path());
         state.verifiedUntil = now + TimeUnit.SECONDS.toNanos(10);
     }
 
@@ -79,7 +85,9 @@ final class FileRoutePlanner {
         State state = state(id, clock.getAsLong());
         return state == null ? null
                 : new Exclusions(List.copyOf(state.nodes.keySet()),
-                        List.copyOf(state.paths.keySet()));
+                        Stream.concat(state.paths.keySet().stream(), state.transientPaths.keySet().stream())
+                                .distinct().toList(),
+                        state.transientPaths.keySet().stream().filter(path -> !state.paths.containsKey(path)).toList());
     }
 
     synchronized void failed(String id, List<String> path) {
@@ -87,7 +95,7 @@ final class FileRoutePlanner {
         State state = state(id, now);
         if (state == null)
             return;
-        cool(state.paths, List.copyOf(path), now + TimeUnit.SECONDS.toNanos(20), MAX_PATHS);
+        cool(state.transientPaths, List.copyOf(path), now + TimeUnit.SECONDS.toNanos(20), MAX_PATHS);
     }
 
     synchronized void refused(String id, String relay, FileRouteRefusal.Reason reason, List<String> path) {
@@ -95,10 +103,15 @@ final class FileRoutePlanner {
         State state = state(id, now);
         if (state == null)
             return;
+        if (reason == FileRouteRefusal.Reason.UNREACHABLE) {
+            failed(id, path);
+            return;
+        }
         if (reason == FileRouteRefusal.Reason.RATE) {
             boolean alternative = now - state.verifiedUntil < 0 && state.candidates.stream()
                     .anyMatch(route -> !route.isExpired() && !route.path().contains(relay)
                             && !state.paths.containsKey(route.path())
+                            && !state.transientPaths.containsKey(route.path())
                             && route.path().stream().noneMatch(state.nodes::containsKey));
             if (!alternative)
                 return;

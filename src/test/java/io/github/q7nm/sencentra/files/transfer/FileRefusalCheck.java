@@ -18,6 +18,8 @@ import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.payload.files.FileChunkPayload;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.routing.RoutingTable;
+import io.github.q7nm.sencentra.routing.RelayPolicy;
+import io.github.q7nm.sencentra.protocol.payload.files.FileProofPayload;
 import io.github.q7nm.sencentra.security.session.AuthService;
 import io.github.q7nm.sencentra.security.session.E2ESessionCoordinator;
 import io.github.q7nm.sencentra.security.session.EndToEndHandshakeService;
@@ -27,6 +29,7 @@ import io.github.q7nm.sencentra.security.session.KeyConfirmationService;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
@@ -165,6 +168,49 @@ public final class FileRefusalCheck {
             require(atB.poll(250, TimeUnit.MILLISECONDS) == null, "Denied packet reached recipient");
             require(errors.isEmpty(), "Unexpected transport error: " + errors.peek());
             checkLocalDelivery(sender, relay, original, rejection, manager);
+            routing.setFileRelayPolicy(new RelayPolicy(100 * 1024 * 1024L));
+            b.server().close();
+            checkUnreachable(relay, sender, routing, atA, chunk(path));
+            Packet finish = new Packet(PacketType.FILE_FINISH, sender.nodeId(), B, UUID.randomUUID().toString(),
+                    2, path, 1, MAPPER.valueToTree(new FileProofPayload(UUID.randomUUID().toString(), 1, -1,
+                            new byte[32])));
+            checkUnreachable(relay, sender, routing, atA, finish);
+            forwardFailure(routing, sender, mutated(original, "ciphertext", "AAAA"));
+            require(atA.poll(250, TimeUnit.MILLISECONDS) == null, "invalid chunk generated a refusal");
+            Packet ack = new Packet(PacketType.FILE_ACK, sender.nodeId(), B, UUID.randomUUID().toString(),
+                    2, path, 1, finish.payload());
+            forwardFailure(routing, sender, ack);
+            require(atA.poll(250, TimeUnit.MILLISECONDS) == null, "ACK generated a refusal");
+        }
+    }
+
+    private static void checkUnreachable(NodeIdentity relay, NodeIdentity sender, DataRoutingService routing,
+            LinkedBlockingQueue<Packet> received, Packet original) throws Exception {
+        forwardFailure(routing, sender, original);
+        Packet notice = received.poll(2, TimeUnit.SECONDS);
+        if (notice == null)
+            throw new AssertionError("Missing unreachable refusal");
+        require(notice.type() == PacketType.FILE_REJECT, "unexpected refusal type");
+        var attempt = FileRouteRefusal.Attempt.from(original, original.path());
+        var payload = FileRouteRefusal.read(notice, MAPPER);
+        require(payload.reason() == FileRouteRefusal.Reason.UNREACHABLE
+                && notice.sourceId().equals(relay.nodeId()) && FileRouteRefusal.verifies(notice, payload, attempt),
+                "unreachable refusal must authenticate the failed attempt");
+        var tracker = new FileAttemptTracker();
+        tracker.register(attempt, Math.max(0, attempt.index()), 1000);
+        require(rejected(tracker, mutated(notice, "reason", "POLICY")), "changed unreachable reason");
+        var accepted = tracker.accept(notice, MAPPER);
+        require(accepted != null && accepted.reason() == FileRouteRefusal.Reason.UNREACHABLE,
+                "valid unreachable refusal rejected");
+        require(rejected(tracker, notice), "replayed unreachable refusal");
+    }
+
+    private static void forwardFailure(DataRoutingService routing, NodeIdentity sender, Packet packet) {
+        try {
+            routing.processRoutedPacket(packet, sender.nodeId());
+            throw new AssertionError("Expected disconnected next hop");
+        } catch (IOException expected) {
+            require(expected.getMessage().contains("Peer is not connected"), "unexpected failure");
         }
     }
 

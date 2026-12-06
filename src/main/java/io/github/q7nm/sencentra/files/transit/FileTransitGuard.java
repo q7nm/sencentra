@@ -96,6 +96,11 @@ public final class FileTransitGuard {
         return type == PacketType.FILE_CHUNK || type == PacketType.FILE_FINISH || type == PacketType.FILE_ACK;
     }
 
+    public static boolean validFileAttempt(Packet packet) {
+        return (packet.type() == PacketType.FILE_CHUNK || packet.type() == PacketType.FILE_FINISH)
+                && geometry(packet) != null;
+    }
+
     public enum Decision {
         ALLOW, INVALID, POLICY, CAPACITY, RATE
     }

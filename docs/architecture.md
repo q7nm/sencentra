@@ -32,7 +32,7 @@ The profile directory is lowercase `sencentra` under the platform data directory
 
 History is decrypted in memory when read. Search scans at most 128 eligible rows per call, returns at most 50 matches, and uses a bounded recent candidate query with an ordinary SQL fallback for sparse or exhausted ranges. There is no plaintext search index. The GTK history window loads up to 100 messages with 50-message navigation steps and stable anchor IDs; the sidebar still aggregates conversation history and native performance requires measurement. Remote profile details use bounded encrypted persistent caching; profile visibility is not retrospective revocation.
 
-File transfer progress is durable; direct routes use bounded four-chunk windows and relay routes retain one-chunk attempts. Receipt verification, reservation quotas and explicit file export are separate from transport acknowledgement. Quotas do not preallocate disk or cover all physical database overhead.
+File transfer progress is durable; direct and relay routes use bounded four-chunk windows, with individual relayed chunk attempts. A relay that cannot forward a valid FILE_CHUNK or FILE_FINISH may send a rate-limited Ed25519-signed FILE_REJECT (UNREACHABLE), bound to the outstanding attempt and original path. This can expedite a retry but does not confirm delivery. Transient path exclusions remain distinct from policy/capacity/rate exclusions: prefer a verified alternative, otherwise freshly probe a transiently excluded path before sending. The acknowledgement timeout remains the fallback. Receipt verification, reservation quotas and explicit file export are separate from transport acknowledgement. Quotas do not preallocate disk or cover all physical database overhead.
 
 ## Development
 
