@@ -1,7 +1,9 @@
 package io.github.q7nm.sencentra.gui.notifications;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -69,11 +71,11 @@ public final class DesktopNotifications implements AutoCloseable {
                         title = senderTitle(name, notice.peerId());
                         if ("linux".equals(os)) {
                             original = runtime.getCachedPeerProfile(notice.peerId())
-                                    .map(profile -> java.util.Objects.requireNonNull(profile).avatar()).orElse(null);
+                                    .map(profile -> Objects.requireNonNull(profile).avatar()).orElse(null);
                             try {
                                 avatar = AvatarImages.render(original, "Unknown sender".equals(title) ? null : title,
                                         notice.peerId());
-                            } catch (java.io.IOException | RuntimeException ignored) {
+                            } catch (IOException | RuntimeException ignored) {
                             }
                         }
                     } else if (type.equals(body)) {

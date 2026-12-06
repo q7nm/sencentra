@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.app;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,6 +16,7 @@ import io.github.q7nm.sencentra.files.transfer.FileTransferService;
 import io.github.q7nm.sencentra.files.transfer.LiveFileTransferService;
 import io.github.q7nm.sencentra.messaging.model.FileAttachment;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
+import io.github.q7nm.sencentra.storage.StorageMaintenance;
 
 public final class FileOperations implements AutoCloseable {
 
@@ -40,9 +42,9 @@ public final class FileOperations implements AutoCloseable {
     public record Operation<T>(String operationId, CompletionStage<T> completion) {
     }
 
-    private io.github.q7nm.sencentra.storage.StorageMaintenance maintenance;
+    private StorageMaintenance maintenance;
 
-    void setMaintenance(io.github.q7nm.sencentra.storage.StorageMaintenance value) {
+    void setMaintenance(StorageMaintenance value) {
         maintenance = Objects.requireNonNull(value);
     }
 
@@ -116,10 +118,10 @@ public final class FileOperations implements AutoCloseable {
         try {
             Operation<String> operation = queue.submit(Kind.IMAGE, peerId, work -> transfers
                     .offerClipboardImage(peerId, owned, mode, caption, replyToMessageId, work).transferId());
-            operation.completion().whenComplete((value, error) -> java.util.Arrays.fill(owned, (byte) 0));
+            operation.completion().whenComplete((value, error) -> Arrays.fill(owned, (byte) 0));
             return operation;
         } catch (RuntimeException error) {
-            java.util.Arrays.fill(owned, (byte) 0);
+            Arrays.fill(owned, (byte) 0);
             throw error;
         }
     }
@@ -167,7 +169,7 @@ public final class FileOperations implements AutoCloseable {
         return queue.submit(Kind.REMOVE, transferId, work -> transfers.removeLocalCopy(transferId));
     }
 
-    public CompletionStage<io.github.q7nm.sencentra.storage.StorageMaintenance.Report> storageReport() {
+    public CompletionStage<StorageMaintenance.Report> storageReport() {
         return reader.submit(Kind.QUERY, "storage", work -> maintenance.report()).completion();
     }
 
@@ -177,8 +179,7 @@ public final class FileOperations implements AutoCloseable {
                 work -> maintenance.clean(completedBefore, includeUnexported, confirmed));
     }
 
-    public Operation<io.github.q7nm.sencentra.storage.StorageMaintenance.Optimization> optimizeStorage(
-            boolean confirmed) {
+    public Operation<StorageMaintenance.Optimization> optimizeStorage(boolean confirmed) {
         return queue.submit(Kind.OPTIMIZE, "storage", work -> maintenance.optimize(confirmed));
     }
 

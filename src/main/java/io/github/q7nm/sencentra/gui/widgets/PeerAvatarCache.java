@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
+import io.github.q7nm.sencentra.app.profile.ProfileCache;
 
 public final class PeerAvatarCache {
 
@@ -36,8 +37,7 @@ public final class PeerAvatarCache {
         return peer(peer, label, runtime.observePeerProfile(peer));
     }
 
-    public byte[] peer(String peer, String label,
-            io.github.q7nm.sencentra.app.profile.ProfileCache.Observation observation) {
+    public byte[] peer(String peer, String label, ProfileCache.Observation observation) {
         var profile = observation.details().orElse(null);
         Cached previous = cache.get(peer);
         if (profile == null && !observation.avatarAbsent() && previous != null && previous.fingerprint() != null)

@@ -104,7 +104,7 @@ public class PacketDispatcher {
 
     private volatile Runnable peerChangeHandler = () -> {
     };
-    private volatile java.util.function.Consumer<String> peerDisconnectedHandler = peerId -> {
+    private volatile Consumer<String> peerDisconnectedHandler = peerId -> {
     };
 
     public void setPeerChangeHandler(Runnable handler) {

@@ -5,6 +5,8 @@ import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.quantit
 import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.size;
 import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.units;
 
+import java.util.function.Consumer;
+
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
@@ -16,6 +18,7 @@ import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsMetrics;
 import io.github.q7nm.sencentra.routing.RelayPolicy;
+import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 
 public final class RelaySettingsPage {
 
@@ -30,7 +33,7 @@ public final class RelaySettingsPage {
     }
 
     private record RelayView(RelayPolicy.TextPolicy text, long fileLimit, long relayRate, long sendRate,
-            io.github.q7nm.sencentra.storage.relay.RelayStorage.Capacity capacity) {
+            RelayStorage.Capacity capacity) {
     }
 
     public void show() {
@@ -126,7 +129,7 @@ public final class RelaySettingsPage {
                     report.append(availableFiles.widget());
                     report.append(reservations.widget());
                     report.append(slots.widget());
-                    java.util.function.Consumer<io.github.q7nm.sencentra.storage.relay.RelayStorage.Capacity> render = value -> {
+                    Consumer<RelayStorage.Capacity> render = value -> {
                         totalUsage.set(value.allocated(), value.quota());
                         fileUsage.set(value.fileAllocated(), value.fileQuota());
                         available.set(size(value.available()));

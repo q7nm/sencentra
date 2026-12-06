@@ -55,7 +55,7 @@ public final class BackupSnapshotCheck {
                 boolean rejected = false;
                 try {
                     obsolete.initialize();
-                } catch (java.sql.SQLException expected) {
+                } catch (SQLException expected) {
                     rejected = true;
                 }
                 check(rejected, "Obsolete database accepted");

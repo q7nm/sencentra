@@ -1,5 +1,6 @@
 package io.github.q7nm.sencentra;
 
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -29,7 +30,7 @@ public final class VaultPasswordCheck {
             var offline = new OfflineEncryptionService(identity, vault);
             byte[] bundle = offline.publicBundle().encryptionKey();
             byte[] identityBytes = Files.readAllBytes(identityFile);
-            require(java.nio.ByteBuffer.wrap(identityBytes).getInt(4) == 1, "Identity format is not v1");
+            require(ByteBuffer.wrap(identityBytes).getInt(4) == 1, "Identity format is not v1");
             byte[] before = Files.readAllBytes(file);
             historyKey = vault.deriveKey("history");
             byte[] plaintext = new byte[] { 1, 2, 3, 4 };
