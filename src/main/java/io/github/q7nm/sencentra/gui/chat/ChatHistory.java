@@ -197,7 +197,7 @@ final class ChatHistory {
         empty.setVisible(false);
         panel.addOverlay(empty);
         panel.setMeasureOverlay(empty, false);
-        latest.addCssClass("sencentra-chat-latest");
+        latest.addCssClass("circular");
         latest.setChild(SencentraIcons.create(SencentraIcons.Kind.DOWN));
         latest.setTooltipText("Go to latest message");
         latestReveal.setHalign(Align.END);

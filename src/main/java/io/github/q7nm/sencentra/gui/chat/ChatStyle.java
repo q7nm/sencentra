@@ -23,13 +23,6 @@ final class ChatStyle {
                             padding: 12px 10px;
                             min-height: 44px;
                         }
-                        .sencentra-chat-search .sencentra-sidebar-row, .sencentra-chat-search-header .sencentra-sidebar-action {
-                            border: none;
-                            box-shadow: none;
-                            background-image: none;
-                            background-color: transparent;
-                            border-radius: 9px;
-                        }
                         .sencentra-chat-search .sencentra-sidebar-row {
                             padding: 9px 10px;
                             min-height: 48px;
@@ -37,36 +30,8 @@ final class ChatStyle {
                         .sencentra-chat-search-header .sencentra-sidebar-action {
                             padding: 6px;
                         }
-                        .sencentra-chat-search .sencentra-sidebar-row:hover, .sencentra-chat-search-header .sencentra-sidebar-action:hover {
-                            background-color: alpha(currentColor,0.075);
-                        }
-                        .sencentra-chat-search .sencentra-sidebar-row:active {
-                            background-color: alpha(currentColor,0.19);
-                        }
                         .sencentra-chat-settings .sencentra-chat-setting-action {
                             padding: 7px 8px;
-                        }
-                        .sencentra-chat-settings .sencentra-chat-setting-action:hover {
-                            background-color: alpha(currentColor,0.075);
-                        }
-                        .sencentra-chat-settings .sencentra-chat-setting-action.destructive-action {
-                            color: #d34b4b;
-                        }
-                        .sencentra-chat-action, .sencentra-message-menu button {
-                            border: none;
-                            box-shadow: none;
-                            background-image: none;
-                            background-color: transparent;
-                            border-radius: 9px;
-                        }
-                        .sencentra-chat-action {
-                            padding: 6px 8px;
-                        }
-                        .sencentra-chat-action:hover, .sencentra-message-menu button:hover {
-                            background-color: alpha(currentColor, 0.075);
-                        }
-                        .sencentra-chat-action:active, .sencentra-message-menu button:active {
-                            background-color: alpha(currentColor, 0.15);
                         }
                         .sencentra-chat-history {
                             background-color: alpha(currentColor, 0.035);
@@ -85,7 +50,7 @@ final class ChatStyle {
                             background-color: alpha(currentColor, 0.075);
                         }
                         .sencentra-message.sencentra-outgoing {
-                            background-color: alpha(#4879c5, 0.22);
+                            background-color: alpha(@accent_bg_color, 0.22);
                         }
                         .sencentra-message.sencentra-outgoing.sencentra-grouped {
                             border-top-right-radius: 5px;
@@ -94,29 +59,22 @@ final class ChatStyle {
                             border-top-left-radius: 5px;
                         }
                         .sencentra-message.sencentra-highlight {
-                            box-shadow: inset 0 0 0 2px #4879c5;
-                        }
-                        .sencentra-message-text selection, .sencentra-message-text:backdrop selection {
-                            background-color: #4879c5;
-                            color: #ffffff;
-                        }
-                        .sencentra-message-meta {
-                            font-size: 0.85em;
+                            box-shadow: inset 0 0 0 2px @accent_bg_color;
                         }
                         .sencentra-unread-divider {
-                            background-color: alpha(#4879c5,0.17);
-                            color: #398de5;
+                            background-color: alpha(@accent_bg_color,0.17);
+                            color: @accent_color;
                             font-weight: 600;
                             padding: 5px 10px;
                             border-radius: 8px;
                             font-size: 0.85em;
                         }
                         .sencentra-chat-drop:drop(active) {
-                            box-shadow: inset 0 0 0 2px #4879c5;
+                            box-shadow: inset 0 0 0 2px @accent_bg_color;
                             border-radius: 10px;
                         }
                         .sencentra-message-quote {
-                            border-left: 3px solid #4879c5;
+                            border-left: 3px solid @accent_bg_color;
                             border-radius: 5px;
                             padding: 5px 8px;
                             background-color: alpha(currentColor, 0.05);
@@ -141,69 +99,27 @@ final class ChatStyle {
                             background-color: transparent;
                         }
                         .sencentra-composer-context {
-                            border-left: 3px solid #4879c5;
+                            border-left: 3px solid @accent_bg_color;
                             border-radius: 8px;
                             background-color: alpha(currentColor,0.05);
                             padding: 4px 8px;
                         }
-                        .sencentra-composer-send {
-                            border: none;
-                            box-shadow: none;
-                            background-image: none;
-                            background-color: #4879c5;
-                            border-radius: 22px;
-                            padding: 8px;
-                        }
-                        .sencentra-composer-send:hover {
-                            background-color: #398de5;
-                        }
-                        .sencentra-composer-send:disabled {
-                            background-color: alpha(currentColor,0.18);
-                            opacity: 0.6;
-                        }
                         .sencentra-attachment-summary {
-                            background-color: alpha(currentColor,0.065);
-                            border-radius: 12px;
                             padding: 12px;
                         }
                         .sencentra-file-card {
-                            border: none;
-                            box-shadow: none;
-                            background-image: none;
-                            background-color: alpha(currentColor,0.055);
-                            border-radius: 11px;
                             padding: 8px 10px;
                         }
-                        .sencentra-file-card:hover {
-                            background-color: alpha(currentColor,0.10);
-                        }
-                        .sencentra-file-card:active {
-                            background-color: alpha(currentColor,0.16);
-                        }
                         .sencentra-file-symbol {
-                            background-color: alpha(#4879c5,0.23);
+                            background-color: alpha(@accent_bg_color,0.23);
                             border-radius: 22px;
                             padding: 5px;
                         }
-                        .sencentra-file-name {
-                            font-weight: 600;
-                        }
                         .sencentra-photo-card {
-                            border: none;
-                            box-shadow: none;
-                            background-image: none;
-                            background-color: alpha(currentColor,0.055);
-                            border-radius: 10px;
                             padding: 3px;
-                        }
-                        .sencentra-photo-card:hover {
-                            background-color: alpha(currentColor,0.12);
                         }
                         .sencentra-photo-card picture {
                             border-radius: 8px;
-                        }
-                        .sencentra-image-viewer {
-                            background-color: transparent;
                         }
                         .sencentra-viewer-header {
                             padding: 10px 14px;
@@ -223,11 +139,7 @@ final class ChatStyle {
                             padding: 6px 12px;
                         }
                         .sencentra-viewer-mode.sencentra-selected {
-                            background-color: alpha(#4879c5,0.24);
-                        }
-                        .sencentra-chat-latest {
-                            border-radius: 24px;
-                            padding: 8px;
+                            background-color: alpha(@accent_bg_color,0.24);
                         }
                         """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);

@@ -41,6 +41,7 @@ final class SidebarRow {
     SidebarRow(boolean contact) {
         this.contact = contact;
         button.addCssClass("sencentra-sidebar-row");
+        button.addCssClass("flat");
         button.setHexpand(true);
         Box content = new Box(Orientation.HORIZONTAL, 10);
         if (contact)

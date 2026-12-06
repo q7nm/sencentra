@@ -68,7 +68,7 @@ public final class GtkWidgets {
         text.setHexpand(true);
         Button copy = new Button();
         copy.setChild(SencentraIcons.create(SencentraIcons.Kind.COPY));
-        copy.addCssClass("sencentra-chat-action");
+        copy.addCssClass("flat");
         copy.setTooltipText(tooltip);
         copy.onClicked(() -> copy.getClipboard().setText(value));
         line.append(text);

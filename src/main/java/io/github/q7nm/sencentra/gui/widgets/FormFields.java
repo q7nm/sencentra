@@ -29,50 +29,8 @@ public final class FormFields {
             return;
         styles = new CssProvider();
         styles.loadFromString("""
-                        .sencentra-dialog button, .sencentra-form-card button, .sencentra-dialog passwordentry,
-                        .sencentra-form-card passwordentry, .sencentra-form-card dropdown {
-                            border-radius: 9px;
-                        }
-                        .sencentra-dialog button.suggested-action, .sencentra-settings .sencentra-settings-card button.suggested-action {
-                            background-image: none;
-                            background-color: #4879c5;
-                            color: white;
-                        }
-                        .sencentra-dialog button.suggested-action:hover, .sencentra-settings .sencentra-settings-card button.suggested-action:hover {
-                            background-color: #398de5;
-                        }
-                        .sencentra-dialog button.suggested-action:disabled, .sencentra-settings .sencentra-settings-card button.suggested-action:disabled {
-                            opacity: 0.6;
-                        }
-                        .sencentra-dialog button.suggested-action:active, .sencentra-settings .sencentra-settings-card button.suggested-action:active {
-                            background-color: #315c88;
-                        }
-                        .sencentra-dialog button.flat, .sencentra-dialog button.sencentra-list-action {
-                            background-image: none;
-                            background-color: transparent;
-                            box-shadow: none;
-                            border: none;
-                        }
-                        .sencentra-dialog button.flat:hover, .sencentra-dialog button.sencentra-list-action:hover {
-                            background-color: alpha(currentColor,0.075);
-                        }
-                        .sencentra-dialog button.sencentra-list-action {
+                        button.sencentra-list-action {
                             padding: 10px 12px;
-                        }
-                        .sencentra-form-card passwordentry {
-                            min-height: 28px;
-                            padding: 4px 8px;
-                        }
-                        .sencentra-form-card {
-                            background-color: alpha(currentColor, 0.055);
-                            border: 1px solid alpha(currentColor, 0.10);
-                            border-radius: 12px;
-                            padding: 0;
-                        }
-                        entry.sencentra-form-entry {
-                            border-radius: 8px;
-                            min-height: 28px;
-                            padding: 4px 8px;
                         }
                         .sencentra-form-text {
                             background-color: alpha(currentColor, 0.035);
@@ -85,17 +43,13 @@ public final class FormFields {
                         .sencentra-form-text textview, .sencentra-form-text textview text {
                             background-color: transparent;
                         }
-                        .sencentra-form-card separator {
-                            background-color: alpha(currentColor, 0.09);
-                            min-height: 1px;
-                        }
                         """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
     }
 
     public static Box card() {
         Box card = new Box(Orientation.VERTICAL, 0);
-        card.addCssClass("sencentra-form-card");
+        card.addCssClass("card");
         card.setHexpand(true);
         card.setHalign(Align.FILL);
         return card;
@@ -146,7 +100,6 @@ public final class FormFields {
 
     public static Entry input(String value, String placeholder, int max) {
         Entry field = new Entry();
-        field.addCssClass("sencentra-form-entry");
         field.setMaxLength(max);
         field.setText(value == null ? "" : value);
         if (placeholder != null)

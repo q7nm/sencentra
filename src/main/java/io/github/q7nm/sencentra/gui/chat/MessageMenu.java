@@ -102,6 +102,7 @@ final class MessageMenu {
         items.setMarginEnd(4);
         populate.accept((icon, title, action) -> {
             Button button = new Button();
+            button.addCssClass("flat");
             Box row = new Box(Orientation.HORIZONTAL, 10);
             row.append(SencentraIcons.create(icon));
             Label text = label(title);

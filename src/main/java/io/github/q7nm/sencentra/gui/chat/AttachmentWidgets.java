@@ -63,10 +63,12 @@ final class AttachmentWidgets {
         this.host = host;
         this.files = files;
         card.addCssClass("sencentra-file-card");
+        card.addCssClass("card");
         card.setHalign(Align.FILL);
         card.setFocusOnClick(false);
         if (message.attachment().photo()) {
             photo.addCssClass("sencentra-photo-card");
+            photo.addCssClass("card");
             photo.setFocusOnClick(false);
             photo.setHalign(Align.FILL);
             photo.setTooltipText("Open photo");
@@ -114,7 +116,6 @@ final class AttachmentWidgets {
         name.setEllipsize(EllipsizeMode.MIDDLE);
         name.setMaxWidthChars(38);
         name.addCssClass("heading");
-        name.addCssClass("sencentra-file-name");
         for (Label label : new Label[] { state, pauseOwner, local }) {
             label.setHalign(Align.START);
             label.setXalign(0);

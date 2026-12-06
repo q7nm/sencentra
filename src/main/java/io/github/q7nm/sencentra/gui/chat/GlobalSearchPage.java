@@ -116,6 +116,7 @@ final class GlobalSearchPage {
         Button returnButton = new Button();
         returnButton.setChild(SencentraIcons.create(SencentraIcons.Kind.LEFT));
         returnButton.addCssClass("sencentra-sidebar-action");
+        returnButton.addCssClass("flat");
         returnButton.setTooltipText("Close search");
         returnButton.onClicked(back::run);
         header.append(returnButton);
@@ -128,7 +129,9 @@ final class GlobalSearchPage {
         Box tabs = new Box(Orientation.HORIZONTAL, 4);
         tabs.setHomogeneous(true);
         messages.addCssClass("sencentra-sidebar-mode");
+        messages.addCssClass("flat");
         chats.addCssClass("sencentra-sidebar-mode");
+        chats.addCssClass("flat");
         tabs.append(messages);
         tabs.append(chats);
         if (!conversationOnly)
@@ -503,6 +506,7 @@ final class GlobalSearchPage {
 
         ResultRow() {
             button.addCssClass("sencentra-sidebar-row");
+            button.addCssClass("flat");
             button.setHexpand(true);
             Box line = new Box(Orientation.HORIZONTAL, 8);
             line.append(avatar.widget());

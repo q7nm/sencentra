@@ -91,7 +91,6 @@ final class ChatSettingsNavigation {
         body.setMarginEnd(16);
         body.setMarginTop(14);
         body.setMarginBottom(16);
-        body.addCssClass("sencentra-dialog");
     }
 
     private Box page(String title, Box content) {

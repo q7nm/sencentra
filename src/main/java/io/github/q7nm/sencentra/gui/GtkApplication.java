@@ -129,7 +129,6 @@ public final class GtkApplication {
         StartupStyle.install(window);
         FormFields.install(window);
         Box content = panel();
-        content.addCssClass("sencentra-startup");
         Box heading = new Box(Orientation.VERTICAL, 7);
         heading.setHalign(Align.CENTER);
         Box emblem = new Box(Orientation.VERTICAL, 0);
@@ -162,7 +161,6 @@ public final class GtkApplication {
         passwordLabel.setHalign(Align.START);
         passwordLabel.addCssClass("dim-label");
         PasswordEntry password = new PasswordEntry();
-        password.addCssClass("sencentra-startup-password");
         passwordRow.append(passwordLabel);
         passwordRow.append(password);
         FormFields.append(card, passwordRow);
@@ -172,7 +170,6 @@ public final class GtkApplication {
         repeatLabel.setHalign(Align.START);
         repeatLabel.addCssClass("dim-label");
         PasswordEntry confirmation = new PasswordEntry();
-        confirmation.addCssClass("sencentra-startup-password");
         repeatRow.append(repeatLabel);
         repeatRow.append(confirmation);
         Revealer repeatReveal = new Revealer();
@@ -188,15 +185,12 @@ public final class GtkApplication {
         content.append(status);
         Button submit = Button.withLabel("Unlock");
         submit.addCssClass("suggested-action");
-        submit.addCssClass("sencentra-startup-submit");
         content.append(submit);
         Box actions = new Box(Orientation.HORIZONTAL, 8);
         actions.setHomogeneous(true);
         Button restoreButton = Button.withLabel("Restore from backup…");
-        restoreButton.addCssClass("sencentra-startup-secondary");
         restoreButton.addCssClass("flat");
         Button quit = Button.withLabel("Quit");
-        quit.addCssClass("sencentra-startup-secondary");
         quit.addCssClass("flat");
         actions.append(restoreButton);
         actions.append(quit);

@@ -94,7 +94,7 @@ final class DiscoveredNodesPage {
         scroll.setPropagateNaturalHeight(false);
         rows.setMarginEnd(8);
         scroll.setVexpand(true);
-        rows.addCssClass("sencentra-form-card");
+        rows.addCssClass("card");
         scroll.setChild(rows);
         root.append(scroll);
         status.addCssClass("dim-label");
@@ -312,6 +312,7 @@ final class DiscoveredNodesPage {
 
         NodeRow() {
             button.addCssClass("sencentra-discovery-row");
+            button.addCssClass("flat");
             button.setHexpand(true);
             Box line = new Box(Orientation.HORIZONTAL, 10);
             line.append(avatar.widget());
@@ -358,11 +359,6 @@ final class DiscoveredNodesPage {
         styles = new CssProvider();
         styles.loadFromString("""
                 .sencentra-discovery-row {
-                    border: none;
-                    box-shadow: none;
-                    background-image: none;
-                    background-color: transparent;
-                    border-radius: 8px;
                     padding: 7px 10px;
                 }
                 .sencentra-connection-dot {
@@ -370,13 +366,7 @@ final class DiscoveredNodesPage {
                     background-color: transparent;
                 }
                 .sencentra-connection-dot.sencentra-directly-connected {
-                    background-color: #438d67;
-                }
-                .sencentra-discovery-row:hover {
-                    background-color: alpha(currentColor, 0.075);
-                }
-                .sencentra-discovery-row:active {
-                    background-color: alpha(currentColor, 0.15);
+                    background-color: @success_color;
                 }
                 """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);

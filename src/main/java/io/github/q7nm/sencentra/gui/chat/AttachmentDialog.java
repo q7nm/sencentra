@@ -90,7 +90,6 @@ final class AttachmentDialog {
         dialog.setContentWidth(420);
         FormFields.install(parent);
         Box body = new Box(Orientation.VERTICAL, 12);
-        body.addCssClass("sencentra-dialog");
         body.setMarginStart(20);
         body.setMarginEnd(20);
         body.setMarginTop(20);
@@ -102,6 +101,7 @@ final class AttachmentDialog {
         Revealer fileReveal = modeReveal(), photoReveal = modeReveal();
         Box file = new Box(Orientation.HORIZONTAL, 10);
         file.addCssClass("sencentra-attachment-summary");
+        file.addCssClass("card");
         file.setValign(Align.CENTER);
         var fileIcon = SencentraIcons.create(SencentraIcons.Kind.DOCUMENT, 28);
         fileIcon.setValign(Align.CENTER);

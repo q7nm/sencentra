@@ -146,6 +146,7 @@ final class ChatSidebar {
         archiveRow.append(archiveUnreadReveal);
         archive.setChild(archiveRow);
         archive.addCssClass("sencentra-sidebar-archive");
+        archive.addCssClass("flat");
         UiUpdates.tooltip(archive, "Open archived chats");
         Objects.requireNonNull(lists.get("CHATS")).prepend(archive);
         Box backRow = new Box(Orientation.HORIZONTAL, 10);
@@ -156,6 +157,7 @@ final class ChatSidebar {
         backRow.append(backTitle);
         back.setChild(backRow);
         back.addCssClass("sencentra-sidebar-archive");
+        back.addCssClass("flat");
         UiUpdates.tooltip(back, "Back to chats");
         back.onClicked(backToChats::run);
         Objects.requireNonNull(lists.get("ARCHIVE")).prepend(back);
@@ -168,6 +170,7 @@ final class ChatSidebar {
         Box line = new Box(Orientation.HORIZONTAL, 6);
         Button profileButton = new Button();
         profileButton.addCssClass("sencentra-sidebar-action");
+        profileButton.addCssClass("flat");
         profileButton.setHexpand(true);
         profileButton.setTooltipText("My profile");
         Box profileRow = new Box(Orientation.HORIZONTAL, 8);
@@ -220,12 +223,14 @@ final class ChatSidebar {
         button.setChild(SencentraIcons.create(kind));
         button.setTooltipText(tooltip);
         button.addCssClass("sencentra-sidebar-action");
+        button.addCssClass("flat");
         button.setValign(Align.CENTER);
     }
 
     private static void modeButton(Button button, String title) {
         button.setLabel(title);
         button.addCssClass("sencentra-sidebar-mode");
+        button.addCssClass("flat");
     }
 
     void mode(String mode, boolean changed) {
@@ -323,16 +328,6 @@ final class ChatSidebar {
                         .sencentra-chat-sidebar {
                             background-color: alpha(currentColor, 0.045);
                         }
-                        .sencentra-chat-sidebar .sencentra-sidebar-mode,
-                        .sencentra-chat-sidebar .sencentra-sidebar-action,
-                        .sencentra-chat-sidebar .sencentra-sidebar-archive,
-                        .sencentra-chat-sidebar .sencentra-sidebar-row {
-                            border: none;
-                            box-shadow: none;
-                            background-image: none;
-                            background-color: transparent;
-                            border-radius: 9px;
-                        }
                         .sencentra-chat-sidebar .sencentra-sidebar-row {
                             padding: 9px 10px;
                             min-height: 48px;
@@ -347,31 +342,16 @@ final class ChatSidebar {
                         .sencentra-chat-sidebar .sencentra-sidebar-action {
                             padding: 6px;
                         }
-                        .sencentra-chat-sidebar .sencentra-sidebar-mode:hover,
-                        .sencentra-chat-sidebar .sencentra-sidebar-action:hover,
-                        .sencentra-chat-sidebar .sencentra-sidebar-archive:hover,
-                        .sencentra-chat-sidebar .sencentra-sidebar-row:hover {
-                            background-color: alpha(currentColor, 0.075);
-                        }
-                        .sencentra-chat-sidebar .sencentra-sidebar-action:active,
-                        .sencentra-chat-sidebar .sencentra-sidebar-row:active,
-                        .sencentra-chat-sidebar .sencentra-sidebar-archive:active {
-                            background-color: alpha(currentColor, 0.19);
-                        }
                         .sencentra-chat-sidebar .sencentra-selected {
                             background-color: alpha(currentColor, 0.15);
                         }
                         .sencentra-chat-sidebar .sencentra-unread {
-                            background-color: #4879c5;
-                            color: white;
+                            background-color: @accent_bg_color;
+                            color: @accent_fg_color;
                             border-radius: 10px;
                             padding: 2px 7px;
                             font-size: 0.86em;
                             font-weight: bold;
-                        }
-                        .sencentra-chat-sidebar entry {
-                            border-radius: 8px;
-                            padding: 5px 8px;
                         }
                         """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);

@@ -48,10 +48,10 @@ final class ChatHeader {
         identity.append(labels);
         profile.setChild(identity);
         profile.setHexpand(true);
-        profile.addCssClass("sencentra-chat-action");
+        profile.addCssClass("flat");
         profile.setTooltipText("Contact and conversation");
         search.setChild(SencentraIcons.create(SencentraIcons.Kind.SEARCH));
-        search.addCssClass("sencentra-chat-action");
+        search.addCssClass("flat");
         search.setTooltipText("Search chat");
         search.setValign(Align.CENTER);
         root.append(profile);

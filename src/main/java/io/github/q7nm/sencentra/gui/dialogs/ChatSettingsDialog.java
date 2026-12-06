@@ -138,7 +138,7 @@ final class ChatSettingsDialog {
 
     private void action(Box card, SencentraIcons.Kind icon, String title, boolean destructive, Runnable operation) {
         Button button = new Button();
-        button.addCssClass("sencentra-chat-action");
+        button.addCssClass("flat");
         button.addCssClass("sencentra-chat-setting-action");
         if (destructive)
             button.addCssClass("destructive-action");

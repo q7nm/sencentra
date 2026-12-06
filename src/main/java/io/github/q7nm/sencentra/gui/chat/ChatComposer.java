@@ -74,7 +74,8 @@ final class ChatComposer {
         sendIcons.setTransitionType(StackTransitionType.CROSSFADE);
         sendIcons.setVisibleChildName("send");
         send.setChild(sendIcons);
-        send.addCssClass("sencentra-composer-send");
+        send.addCssClass("suggested-action");
+        send.addCssClass("circular");
         send.setSizeRequest(40, 40);
         send.setValign(Align.END);
         send.setFocusOnClick(false);
@@ -96,7 +97,7 @@ final class ChatComposer {
 
     private static void icon(Button button, SencentraIcons.Kind kind, String tooltip) {
         button.setChild(SencentraIcons.create(kind, 20));
-        button.addCssClass("sencentra-chat-action");
+        button.addCssClass("flat");
         button.setSizeRequest(40, 40);
         button.setValign(Align.END);
         button.setTooltipText(tooltip);

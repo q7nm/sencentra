@@ -50,7 +50,6 @@ final class ImageViewer {
         var window = panel.window;
         window.setTitle("Image preview");
         window.setDefaultSize(820, 640);
-        root.addCssClass("sencentra-image-viewer");
         Box header = new Box(Orientation.HORIZONTAL, 10);
         header.addCssClass("sencentra-viewer-header");
         Box symbol = new Box(Orientation.VERTICAL, 0);
@@ -126,7 +125,7 @@ final class ImageViewer {
         info.addCssClass("dim-label");
         footer.append(info);
         for (Button mode : new Button[] { fit, actual }) {
-            mode.addCssClass("sencentra-chat-action");
+            mode.addCssClass("flat");
             mode.addCssClass("sencentra-viewer-mode");
             mode.setFocusOnClick(false);
             mode.setSensitive(false);
@@ -211,7 +210,7 @@ final class ImageViewer {
     private static Button icon(SencentraIcons.Kind kind, String tooltip) {
         Button button = new Button();
         button.setChild(SencentraIcons.create(kind, 20));
-        button.addCssClass("sencentra-chat-action");
+        button.addCssClass("flat");
         button.setSizeRequest(40, 40);
         button.setValign(Align.CENTER);
         button.setTooltipText(tooltip);

@@ -99,7 +99,7 @@ final class MessageBubble {
             quote.setMaxWidthChars(45);
             Button reference = new Button();
             reference.setChild(quote);
-            reference.addCssClass("sencentra-chat-action");
+            reference.addCssClass("flat");
             reference.setFocusOnClick(false);
             reference.setTooltipText("Go to original message");
             reference.onClicked(() -> {
@@ -113,7 +113,7 @@ final class MessageBubble {
         meta.setHalign(Align.END);
         updateTime();
         time.addCssClass("dim-label");
-        time.addCssClass("sencentra-message-meta");
+        time.addCssClass("caption");
         meta.append(time);
         if (message.outgoing()) {
             deliveryMark.setValign(Align.CENTER);
@@ -204,7 +204,6 @@ final class MessageBubble {
             selectionEvents.setPropagationPhase(PropagationPhase.CAPTURE);
             selectionEvents.onEvent(event -> event instanceof ButtonEvent button && button.getButton() != 1);
             selectableText.addController(selectionEvents);
-            selectableText.addCssClass("sencentra-message-text");
             bubble.insertChildAfter(selectableText, meta.getPrevSibling());
         } else
             UiUpdates.text(selectableText, preview);

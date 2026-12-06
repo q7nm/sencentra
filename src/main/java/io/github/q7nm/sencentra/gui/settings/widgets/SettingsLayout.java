@@ -79,7 +79,6 @@ public final class SettingsLayout {
         body.setSizeRequest(420, -1);
         body.setHalign(Align.FILL);
         body.setHexpand(true);
-        body.addCssClass("sencentra-settings-page");
         contentScroll.setPropagateNaturalWidth(false);
     }
 
@@ -89,15 +88,8 @@ public final class SettingsLayout {
         styles = new CssProvider();
         styles.loadFromString("""
                 .sencentra-settings .sencentra-settings-nav {
-                    border: none;
-                    border-radius: 8px;
                     padding: 9px 12px;
                     min-height: 24px;
-                    box-shadow: none;
-                    background-image: none;
-                }
-                .sencentra-settings .sencentra-settings-nav:hover {
-                    background-color: alpha(currentColor, 0.075);
                 }
                 .sencentra-settings .sencentra-settings-nav.sencentra-selected {
                     background-color: alpha(currentColor, 0.13);
@@ -118,10 +110,10 @@ public final class SettingsLayout {
                     border-radius: 5px;
                 }
                 .sencentra-settings .sencentra-usage.warning progress {
-                    background-color: #c58a27;
+                    background-color: @warning_color;
                 }
                 .sencentra-settings .sencentra-usage.error progress {
-                    background-color: #d34b4b;
+                    background-color: @error_color;
                 }
                 """);
         Gtk.styleContextAddProviderForDisplay(dialog.getDisplay(), styles, 600);

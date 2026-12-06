@@ -117,7 +117,6 @@ public final class GtkPanels {
             dialog = adaptive ? new Dialog() : null;
             window = adaptive ? parent : new Window();
             FormFields.install(window);
-            body.addCssClass("sencentra-dialog");
             if (dialog != null) {
                 dialog.setTitle(title);
                 dialog.setContentWidth(settings ? 920 : 480);
@@ -284,7 +283,6 @@ public final class GtkPanels {
             }
             body.setSensitive(false);
             Box nextBody = new Box(Orientation.VERTICAL, 8);
-            nextBody.addCssClass("sencentra-dialog");
             ScrolledWindow next = scroll(nextBody);
             SettingsLayout.configurePage(nextBody, next);
             body = nextBody;
