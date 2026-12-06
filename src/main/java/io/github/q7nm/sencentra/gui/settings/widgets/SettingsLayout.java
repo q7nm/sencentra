@@ -6,7 +6,7 @@ import org.gnome.adw.HeaderBar;
 import org.gnome.adw.NavigationPage;
 import org.gnome.adw.NavigationSplitView;
 import org.gnome.adw.ToolbarView;
-import org.gnome.adw.Window;
+import org.gnome.adw.Dialog;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.CssProvider;
@@ -14,7 +14,6 @@ import org.gnome.gtk.Gtk;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Spinner;
-import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
 public final class SettingsLayout {
@@ -23,10 +22,9 @@ public final class SettingsLayout {
     private SettingsLayout() {
     }
 
-    public static NavigationSplitView create(Window window, Box navigation, Box body, Box outer,
+    public static NavigationSplitView create(Dialog dialog, Box navigation, Box body, Box outer,
             ScrolledWindow contentScroll) {
-        FormFields.install(window);
-        installStyle(window);
+        installStyle(dialog);
         var split = new NavigationSplitView();
         split.addCssClass("sencentra-settings");
         split.setMinSidebarWidth(228);
@@ -63,8 +61,8 @@ public final class SettingsLayout {
         var narrow = new Breakpoint(BreakpointCondition.parse("max-width: 760sp"));
         narrow.onApply(() -> split.setCollapsed(true));
         narrow.onUnapply(() -> split.setCollapsed(false));
-        window.addBreakpoint(narrow);
-        window.setSizeRequest(480, 440);
+        dialog.addBreakpoint(narrow);
+        dialog.setSizeRequest(480, 440);
         return split;
     }
 
@@ -83,7 +81,7 @@ public final class SettingsLayout {
         contentScroll.setPropagateNaturalWidth(false);
     }
 
-    private static void installStyle(Window window) {
+    private static void installStyle(Dialog dialog) {
         if (styles != null)
             return;
         styles = new CssProvider();
@@ -124,6 +122,6 @@ public final class SettingsLayout {
                     background-color: #d34b4b;
                 }
                 """);
-        Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
+        Gtk.styleContextAddProviderForDisplay(dialog.getDisplay(), styles, 600);
     }
 }

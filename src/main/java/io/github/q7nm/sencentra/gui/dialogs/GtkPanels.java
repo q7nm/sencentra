@@ -70,10 +70,6 @@ public final class GtkPanels {
         return active != null;
     }
 
-    private Panel open(String title, boolean settings) {
-        return open(title, settings, false);
-    }
-
     private Panel open(String title, boolean settings, boolean compact) {
         return open(title, settings, compact, false, false);
     }
@@ -116,18 +112,20 @@ public final class GtkPanels {
         Panel(String title, boolean settings, boolean compact, boolean chatNavigation, boolean adaptive) {
             chatPages = chatNavigation ? new Stack() : null;
             dialog = adaptive ? new Dialog() : null;
-            window = adaptive ? parent : settings ? new org.gnome.adw.Window() : new Window();
+            window = adaptive ? parent : new Window();
             FormFields.install(window);
             body.addCssClass("sencentra-dialog");
             if (dialog != null) {
                 dialog.setTitle(title);
-                dialog.setContentWidth(480);
+                dialog.setContentWidth(settings ? 920 : 480);
+                if (settings)
+                    dialog.setContentHeight(680);
             } else {
                 window.setTitle(title);
                 window.setTransientFor(parent);
                 window.setDestroyWithParent(true);
                 window.setModal(true);
-                window.setDefaultSize(settings ? 920 : 480, compact ? -1 : settings ? 680 : 560);
+                window.setDefaultSize(480, compact ? -1 : 560);
                 if (compact)
                     window.setResizable(false);
             }
@@ -150,7 +148,7 @@ public final class GtkPanels {
                 var inputGuard = new EventControllerLegacy();
                 inputGuard.setPropagationPhase(PropagationPhase.CAPTURE);
                 inputGuard.onEvent(event -> busy);
-                window.addController(inputGuard);
+                nativeDialog().addController(inputGuard);
             } else {
                 status.setVisible(false);
                 status.onNotify("label", ignored -> status.setVisible(!status.getText().isBlank()));
@@ -182,9 +180,9 @@ public final class GtkPanels {
                     settingsToasts = new ToastFeedback();
                     outer.append(settingsToasts.wrap(settingsPages));
                     outer.append(status);
-                    var settingsWindow = (org.gnome.adw.Window) window;
-                    settingsSplit = SettingsLayout.create(settingsWindow, navigation, body, outer, contentScroll);
-                    settingsWindow.setContent(settingsSplit);
+                    var settingsDialog = nativeDialog();
+                    settingsSplit = SettingsLayout.create(settingsDialog, navigation, body, outer, contentScroll);
+                    settingsDialog.setChild(settingsSplit);
                 } else {
                     outer.append(contentScroll);
                     outer.append(status);
@@ -409,7 +407,7 @@ public final class GtkPanels {
                 cleanup.run();
                 return;
             }
-            Widget focus = settingsPages == null ? null : window.getFocus();
+            Widget focus = settingsPages == null ? null : nativeDialog().getFocus();
             setBusy(true);
             long generation = ++operationGeneration;
             if (settingsPages == null) {
@@ -569,7 +567,7 @@ public final class GtkPanels {
     }
 
     public void settings() {
-        Panel panel = open("Settings", true);
+        Panel panel = open("Settings", true, false, false, true);
         if (panel != null)
             new GtkSettings(panel, runtime, changed).show();
     }
