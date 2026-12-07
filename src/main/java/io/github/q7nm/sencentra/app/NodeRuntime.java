@@ -54,6 +54,7 @@ import io.github.q7nm.sencentra.files.transfer.FileTransferService;
 import io.github.q7nm.sencentra.files.transfer.LiveFileTransferService;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.MessagingService;
+import io.github.q7nm.sencentra.messaging.MessagingService.E2ESessionAccess;
 import io.github.q7nm.sencentra.messaging.typing.TypingService;
 import io.github.q7nm.sencentra.network.discovery.LanDiscoveryService;
 import io.github.q7nm.sencentra.network.discovery.LanPeer;
@@ -94,6 +95,8 @@ import io.github.q7nm.sencentra.security.session.EndToEndHandshakeService;
 import io.github.q7nm.sencentra.security.session.HelloService;
 import io.github.q7nm.sencentra.security.session.KeyAgreementService;
 import io.github.q7nm.sencentra.security.session.KeyConfirmationService;
+import io.github.q7nm.sencentra.security.session.ReceiveKeys;
+import io.github.q7nm.sencentra.security.session.SessionKeys;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
@@ -299,7 +302,24 @@ public final class NodeRuntime implements AutoCloseable {
                 new OfflinePlacementStorage(databaseManager), objectMapper);
         offlineDelivery.setRelayAllowed(id -> !relayPolicy.avoids(id));
 
-        MessagingService messagingService = new MessagingService(identity, sessionCoordinator::findSession,
+        var sessionAccess = new E2ESessionAccess() {
+
+            @Override
+            public Optional<SessionKeys> findSession(String remoteNodeId) {
+                return sessionCoordinator.findSession(remoteNodeId);
+            }
+
+            @Override
+            public Optional<ReceiveKeys> findReceiveKeys(String remoteNodeId) {
+                return sessionCoordinator.findReceiveKeys(remoteNodeId);
+            }
+
+            @Override
+            public boolean hasSession(String remoteNodeId) {
+                return sessionCoordinator.hasSession(remoteNodeId);
+            }
+        };
+        MessagingService messagingService = new MessagingService(identity, sessionAccess,
                 packetDispatcher.getDataRoutingService(), peerStorage, messageStorage, new EncryptionService(),
                 historyEncryptionService, new MessageSignatureService(), objectMapper);
 
@@ -322,13 +342,13 @@ public final class NodeRuntime implements AutoCloseable {
         offlineFiles.setRelayAllowed(id -> !relayPolicy.avoids(id));
         messagingService.setFileOffersChanged(() -> events.publish(new AppEvent.FileTransfersChanged()));
 
-        this.typingService = new TypingService(identity.nodeId(), sessionCoordinator::findSession,
+        this.typingService = new TypingService(identity.nodeId(), sessionAccess,
                 packetDispatcher.getDataRoutingService(), objectMapper,
                 () -> events.publish(new AppEvent.TypingChanged()));
 
         typingService.setPrivacy(privacy);
         this.profileExchange = new ProfileExchange(identity, profileService, contactStorage, peerStorage,
-                sessionCoordinator::findSession, packetDispatcher.getDataRoutingService(), objectMapper,
+                sessionAccess, packetDispatcher.getDataRoutingService(), objectMapper,
                 new ProfileCacheStorage(databaseManager, vaultManager, identity.nodeId()),
                 () -> events.publish(new AppEvent.ProfileChanged()));
 

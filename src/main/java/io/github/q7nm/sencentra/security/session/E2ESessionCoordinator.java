@@ -21,6 +21,7 @@ import io.github.q7nm.sencentra.protocol.payload.handshake.E2EHelloReplyPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.E2EReadyPayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.HelloPayload;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.security.session.EndToEndHandshakeService.SupersededHandshakeException;
 
 public class E2ESessionCoordinator {
 
@@ -33,7 +34,7 @@ public class E2ESessionCoordinator {
 
     private final ConcurrentMap<String, CompletableFuture<Void>> pending = new ConcurrentHashMap<>();
 
-    private volatile Consumer<Packet> dataHandler = packet -> {
+    private volatile Consumer<Packet> dataHandler = _ -> {
         throw new IllegalStateException("Data handler is not set");
     };
 
@@ -61,36 +62,40 @@ public class E2ESessionCoordinator {
         return handshakeService.findSession(remoteNodeId);
     }
 
+    public Optional<ReceiveKeys> findReceiveKeys(String remoteNodeId) {
+        return handshakeService.findReceiveKeys(remoteNodeId);
+    }
+
     public boolean hasSession(String remoteNodeId) {
         return handshakeService.hasSession(remoteNodeId);
     }
 
     public CompletableFuture<Void> establishSession(String destinationId) throws Exception {
 
-        E2EHandshakeState state = handshakeService.beginHandshake(destinationId);
-        String handshakeId = state.handshakeId();
-
+        E2EHandshakeState state;
         CompletableFuture<Void> future = new CompletableFuture<>();
+        synchronized (pending) {
+            state = handshakeService.beginHandshake(destinationId);
+            pending.put(state.handshakeId(), future);
+        }
+        String handshakeId = state.handshakeId();
         future.orTimeout(HANDSHAKE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-
-        pending.put(handshakeId, future);
-
-        future.whenComplete((result, error) -> {
-            pending.remove(handshakeId);
-
-            if (error != null) {
+        future.whenComplete((_, error) -> {
+            pending.remove(handshakeId, future);
+            if (error != null)
                 handshakeService.abortHandshake(handshakeId);
-            }
         });
 
         Packet hello = new Packet(PacketType.E2E_HELLO, identity.nodeId(), destinationId, handshakeId, 0, List.of(), 0,
                 objectMapper.valueToTree(state.localSession().payload()));
 
+        if (future.isDone())
+            return future;
         try {
             dataRoutingService.sendRoutedPacket(hello);
         } catch (IOException | RuntimeException e) {
-            future.completeExceptionally(e);
-            throw e;
+            if (future.completeExceptionally(e))
+                throw e;
         }
 
         return future;
@@ -108,6 +113,7 @@ public class E2ESessionCoordinator {
                     dataHandler.accept(packet);
                 default -> throw new IllegalArgumentException("Unsupported delivered packet: " + packet.type());
             }
+        } catch (SupersededHandshakeException _) {
         } catch (Exception e) {
             throw new IllegalStateException("End-to-end processing failed", e);
         }
@@ -136,6 +142,7 @@ public class E2ESessionCoordinator {
 
             respond(packet, PacketType.E2E_AUTH, auth);
 
+        } catch (SupersededHandshakeException _) {
         } catch (Exception e) {
             failPending(handshakeId, e);
             throw e;
@@ -148,10 +155,25 @@ public class E2ESessionCoordinator {
         try {
             E2EAuthPayload auth = JsonDecoding.tree(objectMapper, packet.payload(), E2EAuthPayload.class);
 
-            E2EReadyPayload ready = handshakeService.processAuth(handshakeId, auth);
+            EndToEndHandshakeService.AuthResult result;
+            List<CompletableFuture<Void>> joined = new ArrayList<>();
+            synchronized (pending) {
+                result = handshakeService.processAuth(handshakeId, auth);
+                for (String id : result.superseded()) {
+                    var future = pending.remove(id);
+                    if (future != null)
+                        joined.add(future);
+                }
+            }
+            try {
+                respond(packet, PacketType.E2E_READY, result.ready());
+                joined.forEach(future -> future.complete(null));
+            } catch (Exception exception) {
+                joined.forEach(future -> future.completeExceptionally(exception));
+                throw exception;
+            }
 
-            respond(packet, PacketType.E2E_READY, ready);
-
+        } catch (SupersededHandshakeException _) {
         } catch (Exception e) {
             handshakeService.abortHandshake(handshakeId);
             throw e;
@@ -172,6 +194,7 @@ public class E2ESessionCoordinator {
                 future.complete(null);
             }
 
+        } catch (SupersededHandshakeException _) {
         } catch (Exception e) {
             failPending(handshakeId, e);
             throw e;

@@ -32,6 +32,7 @@ import io.github.q7nm.sencentra.security.MessageSignatureService;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
 import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
 import io.github.q7nm.sencentra.security.session.EncryptionService;
+import io.github.q7nm.sencentra.security.session.ReceiveKeys;
 import io.github.q7nm.sencentra.security.session.SessionKeys;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
@@ -89,7 +90,7 @@ public class MessagingService {
         this.messageOperations = new MessageOperations(identity, messageStorage, historyEncryptionService,
                 conversationHistory, fileMessaging, messagingPrivacy, this::notifyConversationsChanged,
                 this::notifyFileOffersChanged);
-        this.messageTransport = new MessageTransport(identity, sessionAccess::findSession, dataRoutingService,
+        this.messageTransport = new MessageTransport(identity, sessionAccess, dataRoutingService,
                 peerStorage, messageStorage, encryptionService, historyEncryptionService, signatureService,
                 objectMapper, fileMessaging, this::allowPendingSend, this::importContent,
                 this::notifyConversationsChanged);
@@ -345,6 +346,15 @@ public class MessagingService {
     public interface E2ESessionAccess {
 
         Optional<SessionKeys> findSession(String remoteNodeId);
+
+        default Optional<ReceiveKeys> findReceiveKeys(String remoteNodeId) {
+            var keys = findSession(remoteNodeId);
+            if (keys.isEmpty())
+                return Optional.empty();
+            try (var snapshot = keys.orElseThrow()) {
+                return Optional.of(snapshot.receiveKeys());
+            }
+        }
 
         default boolean hasSession(String remoteNodeId) {
             var keys = findSession(remoteNodeId);

@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.security.session;
 
 import java.util.Arrays;
+import java.util.List;
 
 public final class SessionKeys implements AutoCloseable {
 
@@ -24,6 +25,11 @@ public final class SessionKeys implements AutoCloseable {
     public synchronized byte[] receiveKey() {
         requireOpen();
         return receiveKey.clone();
+    }
+
+    public synchronized ReceiveKeys receiveKeys() {
+        requireOpen();
+        return new ReceiveKeys(List.of(receiveKey.clone()));
     }
 
     synchronized SessionKeys copy() {

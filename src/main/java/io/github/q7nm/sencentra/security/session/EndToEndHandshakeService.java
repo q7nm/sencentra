@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -82,11 +83,15 @@ public class EndToEndHandshakeService implements AutoCloseable {
         }
 
         checkHandshakeCapacity();
+        if (hasInitiator(destinationId))
+            throw new GeneralSecurityException("Handshake already in progress");
         HelloSession localSession = helloService.createHello(localIdentity);
 
         E2EHandshakeState state = E2EHandshakeState.createInitiatorState(localIdentity.nodeId(), destinationId,
                 localSession);
 
+        if (localIdentity.nodeId().compareTo(destinationId) < 0)
+            supersedeResponders(destinationId, "");
         handshakes.put(state.handshakeId(), state);
         rememberDeadline(state.handshakeId());
 
@@ -110,11 +115,13 @@ public class EndToEndHandshakeService implements AutoCloseable {
         }
 
         checkHandshakeCapacity();
-        if (handshakes.containsKey(handshakeId)) {
+        if (handshakeDeadlines.containsKey(handshakeId)) {
             throw new GeneralSecurityException("Duplicate handshake ID");
         }
 
         VerifiedHello remoteHello = helloService.verifyHello(remotePayload);
+        if (localIdentity.nodeId().compareTo(initiatorId) < 0 && hasInitiator(initiatorId))
+            throw new SupersededHandshakeException();
 
         HelloSession localSession = helloService.createHello(localIdentity);
 
@@ -182,7 +189,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
         }
     }
 
-    public synchronized E2EReadyPayload processAuth(String handshakeId, E2EAuthPayload authPayload)
+    synchronized AuthResult processAuth(String handshakeId, E2EAuthPayload authPayload)
             throws GeneralSecurityException, IOException, SQLException {
 
         E2EHandshakeState state = requireHandshake(handshakeId);
@@ -220,8 +227,12 @@ public class EndToEndHandshakeService implements AutoCloseable {
                 throw new GeneralSecurityException("Handshake state changed");
             sessions.install(state.initiatorId(), keys);
             retained = true;
+            var superseded = localIdentity.nodeId().compareTo(state.initiatorId()) > 0
+                    ? supersedeInitiators(state.initiatorId())
+                    : List.<String>of();
+            supersedeResponders(state.initiatorId(), handshakeId);
             abortHandshake(handshakeId);
-            return result;
+            return new AuthResult(result, superseded);
         } finally {
             if (!retained)
                 keys.close();
@@ -268,6 +279,19 @@ public class EndToEndHandshakeService implements AutoCloseable {
         return sessions.find(remoteNodeId);
     }
 
+    public synchronized Optional<ReceiveKeys> findReceiveKeys(String remoteNodeId) {
+        validateRemoteId(remoteNodeId);
+        long now = System.nanoTime();
+        var keys = sessions.receiveKeys(remoteNodeId);
+        for (var entry : pendingSessions.entrySet()) {
+            PendingSession pending = entry.getValue();
+            if (pending.remoteNodeId().equals(remoteNodeId)
+                    && now - Objects.requireNonNull(handshakeDeadlines.get(entry.getKey())) < 0)
+                keys.add(pending.keys().receiveKey());
+        }
+        return keys.isEmpty() ? Optional.empty() : Optional.of(new ReceiveKeys(keys));
+    }
+
     public synchronized boolean hasSession(String remoteNodeId) {
         validateRemoteId(remoteNodeId);
         return sessions.contains(remoteNodeId);
@@ -276,6 +300,42 @@ public class EndToEndHandshakeService implements AutoCloseable {
     private static void validateRemoteId(String remoteNodeId) {
         if (remoteNodeId == null || remoteNodeId.isBlank())
             throw new IllegalArgumentException("Remote node ID must not be empty");
+    }
+
+    private boolean hasInitiator(String peer) {
+        return handshakes.values().stream().anyMatch(
+                state -> state.role() == E2EHandshakeState.Role.INITIATOR && state.responderId().equals(peer));
+    }
+
+    private List<String> supersedeInitiators(String peer) {
+        var ids = handshakes.values().stream()
+                .filter(state -> state.role() == E2EHandshakeState.Role.INITIATOR && state.responderId().equals(peer))
+                .map(E2EHandshakeState::handshakeId).toList();
+        for (String id : ids) {
+            PendingSession pending = pendingSessions.get(id);
+            if (pending != null)
+                sessions.retainReceiveKey(peer, pending.keys().receiveKey());
+            supersedeHandshake(id);
+        }
+        return ids;
+    }
+
+    private void supersedeResponders(String peer, String winner) {
+        long deadline = winner.isEmpty() ? 0 : Objects.requireNonNull(handshakeDeadlines.get(winner));
+        var ids = handshakes.values().stream()
+                .filter(state -> state.role() == E2EHandshakeState.Role.RESPONDER && state.initiatorId().equals(peer)
+                        && !state.handshakeId().equals(winner)
+                        && (winner.isEmpty()
+                                || deadline - Objects.requireNonNull(handshakeDeadlines.get(state.handshakeId())) > 0))
+                .map(E2EHandshakeState::handshakeId).toList();
+        ids.forEach(this::supersedeHandshake);
+    }
+
+    private void supersedeHandshake(String handshakeId) {
+        handshakes.remove(handshakeId);
+        PendingSession pending = pendingSessions.remove(handshakeId);
+        if (pending != null)
+            pending.keys().close();
     }
 
     public synchronized void abortHandshake(String handshakeId) {
@@ -298,11 +358,12 @@ public class EndToEndHandshakeService implements AutoCloseable {
         var expired = handshakeDeadlines.entrySet().stream().filter(entry -> now - entry.getValue() >= 0)
                 .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).toList();
         expired.forEach(this::abortHandshake);
+        sessions.expire(now);
     }
 
     private void checkHandshakeCapacity() throws GeneralSecurityException {
         removeExpiredHandshakes();
-        if (handshakes.size() >= NetworkLimits.MAX_PENDING_HANDSHAKES) {
+        if (handshakeDeadlines.size() >= NetworkLimits.MAX_PENDING_HANDSHAKES) {
             throw new GeneralSecurityException("Too many pending end-to-end handshakes");
         }
     }
@@ -326,7 +387,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
             throw new IllegalStateException("Handshake service is closed");
     }
 
-    private E2EHandshakeState requireHandshake(String handshakeId) {
+    private E2EHandshakeState requireHandshake(String handshakeId) throws GeneralSecurityException {
         requireOpen();
         if (handshakeId == null || handshakeId.isBlank()) {
             throw new IllegalArgumentException("Handshake ID must not be empty");
@@ -336,10 +397,20 @@ public class EndToEndHandshakeService implements AutoCloseable {
         E2EHandshakeState state = handshakes.get(handshakeId);
 
         if (state == null) {
+            if (handshakeDeadlines.containsKey(handshakeId))
+                throw new SupersededHandshakeException();
             throw new IllegalStateException("Handshake does not exist");
         }
 
         return state;
+    }
+
+    record AuthResult(E2EReadyPayload ready, List<String> superseded) {
+    }
+
+    static final class SupersededHandshakeException extends GeneralSecurityException {
+
+        private static final long serialVersionUID = 1L;
     }
 
     private record PendingSession(String remoteNodeId, SessionKeys keys) {

@@ -11,14 +11,13 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.MessagingService.E2ESessionAccess;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
@@ -43,7 +42,7 @@ import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 final class MessageTransport {
 
     private final NodeIdentity identity;
-    private final Function<String, Optional<SessionKeys>> sessionAccess;
+    private final E2ESessionAccess sessionAccess;
     private final DataRoutingService dataRoutingService;
     private final PeerStorage peerStorage;
     private final MessageStorage messageStorage;
@@ -62,7 +61,7 @@ final class MessageTransport {
     private volatile Consumer<String> deliveryHandler = messageId -> {
     };
 
-    MessageTransport(NodeIdentity identity, Function<String, Optional<SessionKeys>> sessionAccess,
+    MessageTransport(NodeIdentity identity, E2ESessionAccess sessionAccess,
             DataRoutingService dataRoutingService, PeerStorage peerStorage, MessageStorage messageStorage,
             EncryptionService encryptionService, HistoryEncryptionService historyEncryptionService,
             MessageSignatureService signatureService, ObjectMapper objectMapper, FileMessaging fileMessaging,
@@ -106,7 +105,7 @@ final class MessageTransport {
             throw new IllegalArgumentException("Message is not pending");
         }
 
-        SessionKeys keys = sessionAccess.apply(message.destinationId())
+        SessionKeys keys = sessionAccess.findSession(message.destinationId())
                 .orElseThrow(() -> new IllegalStateException("No secure session"));
         byte[] localPayload = message.localPayload();
         byte[] plaintext = null;
@@ -187,13 +186,13 @@ final class MessageTransport {
             return;
         }
 
-        var session = sessionAccess.apply(packet.sourceId());
+        var session = sessionAccess.findReceiveKeys(packet.sourceId());
         if (session.isEmpty()) {
             encryptionService.validateEnvelope(payload.encryptedPayload());
             sendSessionMissing(packet, payload);
             return;
         }
-        SessionKeys keys = session.orElseThrow();
+        var keys = session.orElseThrow();
 
         byte[] plaintext;
         try (keys) {

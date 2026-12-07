@@ -9,6 +9,7 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 
+import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -36,7 +37,9 @@ public class EncryptionService {
     public byte[] encrypt(SessionKeys keys, String messageId, String sourceId, String destinationId, byte[] plaintext)
             throws GeneralSecurityException, IOException {
 
-        validateArguments(keys, messageId, sourceId, destinationId);
+        if (keys == null)
+            throw new IllegalArgumentException("Invalid encryption arguments");
+        validateArguments(messageId, sourceId, destinationId);
 
         if (plaintext == null || plaintext.length == 0 || plaintext.length > MAX_PLAINTEXT_SIZE) {
             throw new IllegalArgumentException("Invalid plaintext size");
@@ -72,33 +75,44 @@ public class EncryptionService {
 
     public byte[] decrypt(SessionKeys keys, String messageId, String sourceId, String destinationId,
             byte[] encryptedPayload) throws GeneralSecurityException, IOException {
+        if (keys == null)
+            throw new IllegalArgumentException("Invalid encryption arguments");
+        validateArguments(messageId, sourceId, destinationId);
+        try (var receive = keys.receiveKeys()) {
+            return decrypt(receive, messageId, sourceId, destinationId, encryptedPayload);
+        }
+    }
 
-        validateArguments(keys, messageId, sourceId, destinationId);
-
+    public byte[] decrypt(ReceiveKeys keys, String messageId, String sourceId, String destinationId,
+            byte[] encryptedPayload) throws GeneralSecurityException, IOException {
+        if (keys == null)
+            throw new IllegalArgumentException("Invalid encryption arguments");
+        validateArguments(messageId, sourceId, destinationId);
         validateEnvelope(encryptedPayload);
         ByteBuffer buffer = ByteBuffer.wrap(encryptedPayload);
         buffer.get();
 
         byte[] nonce = new byte[NONCE_SIZE];
         buffer.get(nonce);
-
         byte[] ciphertext = new byte[buffer.remaining()];
         buffer.get(ciphertext);
-
-        byte[] key = keys.receiveKey();
+        byte[] aad = createAad(messageId, sourceId, destinationId);
+        var candidates = keys.copy();
 
         try {
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-
-            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, KEY_ALGORITHM),
-                    new GCMParameterSpec(TAG_SIZE, nonce));
-
-            cipher.updateAAD(createAad(messageId, sourceId, destinationId));
-
-            return cipher.doFinal(ciphertext);
-
+            for (byte[] key : candidates) {
+                Cipher cipher = Cipher.getInstance(ALGORITHM);
+                cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, KEY_ALGORITHM),
+                        new GCMParameterSpec(TAG_SIZE, nonce));
+                cipher.updateAAD(aad);
+                try {
+                    return cipher.doFinal(ciphertext);
+                } catch (AEADBadTagException _) {
+                }
+            }
+            throw new AEADBadTagException("No matching receive key");
         } finally {
-            Arrays.fill(key, (byte) 0);
+            candidates.forEach(key -> Arrays.fill(key, (byte) 0));
         }
     }
 
@@ -130,9 +144,9 @@ public class EncryptionService {
         output.write(data);
     }
 
-    private void validateArguments(SessionKeys keys, String messageId, String sourceId, String destinationId) {
-        if (keys == null || messageId == null || messageId.isBlank() || sourceId == null || sourceId.isBlank()
-                || destinationId == null || destinationId.isBlank()) {
+    private void validateArguments(String messageId, String sourceId, String destinationId) {
+        if (messageId == null || messageId.isBlank() || sourceId == null || sourceId.isBlank() || destinationId == null
+                || destinationId.isBlank()) {
             throw new IllegalArgumentException("Invalid encryption arguments");
         }
 

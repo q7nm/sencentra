@@ -155,7 +155,7 @@ public final class SessionLifecycleCheck {
                 state = initiator.beginHandshake(b.nodeId());
                 reply = responder.processHello(state.handshakeId(), a.nodeId(), state.localSession().payload());
                 auth = initiator.processHelloReply(state.handshakeId(), reply);
-                E2EReadyPayload ready = responder.processAuth(state.handshakeId(), auth);
+                E2EReadyPayload ready = responder.processAuth(state.handshakeId(), auth).ready();
                 initiator.processReady(state.handshakeId(), ready);
                 check(initiator.hasSession(b.nodeId()) && responder.hasSession(a.nodeId()), "Session not installed");
                 try (var send = initiator.findSession(b.nodeId()).orElseThrow();

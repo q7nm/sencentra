@@ -1294,7 +1294,21 @@ def run_session_recovery(classpath):
             connect_recipient()
             wait("sender knows recipient", lambda: a.scalar(
                 "SELECT COUNT(*) FROM offline_peer_keys WHERE node_id=?", b.node_id) == 1)
-            send("warmup")
+            offsets = {node.name: node.log.stat().st_size for node in (a, b)}
+            started = time.monotonic()
+            a.command("send " + b.node_id + " crossed-a")
+            b.command("send " + a.node_id + " crossed-b")
+            for source, target in ((a, b), (b, a)):
+                wait("crossed message delivered", lambda: source.scalar(
+                    "SELECT COUNT(*) FROM messages WHERE source_id=? AND destination_id=? "
+                    "AND control=0 AND status='DELIVERED'", source.node_id, target.node_id) == 1, timeout=20)
+                assert target.scalar("SELECT COUNT(*) FROM messages WHERE source_id=? AND destination_id=? "
+                                     "AND control=0 AND status='RECEIVED'", source.node_id, target.node_id) == 1
+            assert time.monotonic() - started < 20, "Crossed delivery fell back to retry"
+            for node in (a, b):
+                output = node.log.read_bytes()[offsets[node.name]:].decode("utf-8", errors="replace")
+                assert not re.search(r"DATA from [^\n]+ failed:", output), output
+            print("Sencentra simultaneous bidirectional session checks passed")
             for attempt in range(2):
                 b.stop()
                 b.start()
@@ -1936,6 +1950,7 @@ def run_suites(suites, classpath):
                       "io.github.q7nm.sencentra.concurrent.ShutdownWaitCheck",
                       "io.github.q7nm.sencentra.CryptoAdversarialCheck",
                       "io.github.q7nm.sencentra.security.session.SessionLifecycleCheck",
+                      "io.github.q7nm.sencentra.security.session.SessionCollisionCheck",
                       "io.github.q7nm.sencentra.PeerExchangeSnapshotCheck"):
             subprocess.run([*JAVA,"-cp",classpath,check],cwd=ROOT,check=True)
     if "storage-maintenance" in suites:

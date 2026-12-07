@@ -137,7 +137,7 @@ public final class TypingService implements AutoCloseable {
             String requestId = packet.requestId();
             if (requestId == null || !CanonicalUuid.matchesParsed(requestId))
                 return;
-            var keys = sessions.findSession(packet.sourceId());
+            var keys = sessions.findReceiveKeys(packet.sourceId());
             if (keys.isEmpty())
                 return;
             byte[] plaintext;

@@ -431,7 +431,15 @@ public class PacketDispatcher {
     private void report(Session session, Packet packet, Exception e) {
         String peer = session.peerId == null ? "unauthenticated" : session.peerId;
 
-        System.err.println("[sencentra] " + packet.type() + " from " + peer + " failed: " + e);
+        StringBuilder failure = new StringBuilder(e.toString());
+        Throwable cause = e.getCause();
+        for (int depth = 0; cause != null && depth < 4; depth++, cause = cause.getCause()) {
+            failure.append(" <- ").append(cause.getClass().getName());
+            var trace = cause.getStackTrace();
+            if (trace.length > 0)
+                failure.append(" at ").append(trace[0]);
+        }
+        System.err.println("[sencentra] " + packet.type() + " from " + peer + " failed: " + failure);
     }
 
     private static final class Session {

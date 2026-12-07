@@ -296,7 +296,7 @@ public final class ProfileExchange implements AutoCloseable {
     }
 
     private byte[] open(Packet packet) throws Exception {
-        try (var keys = sessions.findSession(packet.sourceId())
+        try (var keys = sessions.findReceiveKeys(packet.sourceId())
                 .orElseThrow(() -> new GeneralSecurityException("No profile session"))) {
             var payload = JsonDecoding.tree(mapper, packet.payload(), ProfilePayload.class);
             byte[] encoded = peers.findPeerById(packet.sourceId()).orElseThrow().publicKey();
