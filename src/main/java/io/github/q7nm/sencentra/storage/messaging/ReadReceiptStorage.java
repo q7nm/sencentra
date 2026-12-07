@@ -19,10 +19,6 @@ final class ReadReceiptStorage {
         this.databaseManager = databaseManager;
     }
 
-    int markRead(String localId, String peerId, List<String> messageIds) throws SQLException {
-        return markRead(localId, peerId, messageIds, true);
-    }
-
     int markRead(String localId, String peerId, List<String> messageIds, boolean receipt) throws SQLException {
         if (messageIds.isEmpty())
             return 0;

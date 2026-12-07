@@ -22,14 +22,6 @@ final class FileOfferStorage {
         this.databaseManager = databaseManager;
     }
 
-    boolean recordFileOffer(Message message) throws SQLException {
-        return recordFileOffer(message, message.createdAt());
-    }
-
-    boolean recordFileOffer(Message message, long manifestCreatedAt) throws SQLException {
-        return recordFileOffer(message, manifestCreatedAt, null);
-    }
-
     private boolean consumeEarlyCancel(Connection connection, Message offer, long now) throws SQLException {
         try (var delete = connection.prepareStatement("""
                 DELETE FROM pending_file_cancels WHERE transfer_id=? AND source_id=? AND destination_id=?

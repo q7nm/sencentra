@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.messaging.HistorySearch;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
@@ -79,7 +80,8 @@ public final class HistorySearchCheck {
                         "Latest own message includes current revision");
                 check(storage.findLatestEditableMessage(LOCAL, OTHER).isEmpty(),
                         "Incoming-only conversation has no edit target");
-                var manifest = spool.prepareOutgoing(new byte[] { 1, 2, 3 }, "Holiday.JPG", PEER, "image/jpeg");
+                var manifest = spool.prepareOutgoing(new byte[] { 1, 2, 3 }, "Holiday.JPG", PEER, "image/jpeg",
+                        FileWorkProgress.NONE);
                 String transfer = manifest.transferId();
                 byte[] metadata = crypto.encrypt(new FileAttachmentMetadata(manifest, "old caption", null).encode(),
                         transfer, LOCAL, PEER);
@@ -119,7 +121,7 @@ public final class HistorySearchCheck {
                         "Joined text edit");
                 check(storage.findHistoryRows(LOCAL, PEER, 1, 1).getFirst().message().messageId().equals(incoming),
                         "Joined history offset");
-                var latest = storage.findConversations(LOCAL, 10, 0).getFirst().lastHistory();
+                var latest = storage.findConversations(LOCAL, 10, 0, false).getFirst().lastHistory();
                 check(latest.message().messageId().equals(transfer) && latest.attachment().isPresent()
                         && latest.edit().orElseThrow().revision() == 1, "Joined conversation latest attachment");
                 for (String visible : List.of(transfer, incoming, original))
@@ -169,19 +171,20 @@ public final class HistorySearchCheck {
                 check(storage.findMessageById(incoming).orElseThrow().unread(), "Search marked message read");
                 for (int i = 0; i < 420; i++)
                     insert(storage, crypto, LOCAL, PEER, "prefix", 1000 + i, "DELIVERED", false, false);
-                var prefix = storage.findMessagesWithPeerPrefix(LOCAL, PEER, 501);
-                var expanded = storage.findMessagesWithPeerPrefix(LOCAL, PEER, 601);
+                var prefix = storage.findHistoryRowsPrefix(LOCAL, PEER, 501);
+                var expanded = storage.findHistoryRowsPrefix(LOCAL, PEER, 601);
                 check(prefix.size() == 501 && expanded.size() == 553, "Prefix crosses former 500 row cap");
-                check(prefix.stream().map(item -> Objects.requireNonNull(item).messageId()).toList().equals(expanded
-                        .subList(0, 501).stream().map(item -> Objects.requireNonNull(item).messageId()).toList()),
+                check(prefix.stream().map(item -> Objects.requireNonNull(item).message().messageId()).toList()
+                        .equals(expanded.subList(0, 501).stream()
+                                .map(item -> Objects.requireNonNull(item).message().messageId()).toList()),
                         "Prefix stable newest ordering");
-                check(expanded.getLast().messageId().equals(original), "Oldest message preserved");
-                check(expanded.stream().map(item -> Objects.requireNonNull(item).messageId()).distinct().count() == 553,
-                        "Duplicate prefix messages");
+                check(expanded.getLast().message().messageId().equals(original), "Oldest message preserved");
+                check(expanded.stream().map(item -> Objects.requireNonNull(item).message().messageId()).distinct()
+                        .count() == 553, "Duplicate prefix messages");
                 String newest = insert(storage, crypto, PEER, LOCAL, "new arrival", 2000, "RECEIVED", true, false);
-                var refreshed = storage.findMessagesWithPeerPrefix(LOCAL, PEER, 554);
-                check(refreshed.getFirst().messageId().equals(newest)
-                        && refreshed.getLast().messageId().equals(original),
+                var refreshed = storage.findHistoryRowsPrefix(LOCAL, PEER, 554);
+                check(refreshed.getFirst().message().messageId().equals(newest)
+                        && refreshed.getLast().message().messageId().equals(original),
                         "Expanded prefix preserves old anchor after new arrival");
                 var window = storage.findHistoryWindow(LOCAL, PEER, 100, null, null, 0);
                 check(window.rows().size() == 100 && window.older() && !window.newer() && window.anchorFound(),
@@ -240,12 +243,12 @@ public final class HistorySearchCheck {
                 } catch (IllegalArgumentException expected) {
                 }
                 try {
-                    storage.findMessagesWithPeer(LOCAL, PEER, 501, 0);
+                    storage.findHistoryRows(LOCAL, PEER, 501, 0);
                     throw new AssertionError("Paged API lost limit");
                 } catch (IllegalArgumentException expected) {
                 }
                 try {
-                    storage.findMessagesWithPeerPrefix(LOCAL, PEER, 0);
+                    storage.findHistoryRowsPrefix(LOCAL, PEER, 0);
                     throw new AssertionError("Zero prefix accepted");
                 } catch (IllegalArgumentException expected) {
                 }
@@ -385,7 +388,7 @@ public final class HistorySearchCheck {
                 .equals(all.subList(0, 50).stream().map(row -> Objects.requireNonNull(row).peerId()).toList()),
                 "Conversation prefix ordering");
         try {
-            storage.findConversations(LOCAL, 501, 0);
+            storage.findConversations(LOCAL, 501, 0, false);
             throw new AssertionError("Paged API lost limit");
         } catch (IllegalArgumentException expected) {
         }

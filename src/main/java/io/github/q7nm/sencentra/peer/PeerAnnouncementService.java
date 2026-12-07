@@ -72,11 +72,6 @@ public class PeerAnnouncementService {
         this.displayName = displayName;
     }
 
-    public PeerAnnouncePayload createAnnouncement() throws GeneralSecurityException {
-        return createLocalAnnouncements().stream().findFirst()
-                .orElseThrow(() -> new IllegalStateException("No advertised address"));
-    }
-
     private List<PeerAnnouncePayload> createLocalAnnouncements() throws GeneralSecurityException {
         List<PeerAnnouncePayload> announcements = new ArrayList<>();
         long now = System.currentTimeMillis();

@@ -23,12 +23,18 @@ public final class FilePlacementRetryCheck {
         retry.record("c", Outcome.DEFERRED, now);
         require(!retry.ready("c", now + seconds(1)) && retry.ready("c", now + seconds(2)), "deferred cooldown");
         retry.cleanup(now + seconds(40));
-        require(retry.size() == 0, "expired deadlines retained");
+        require(retry.ready("a", now + seconds(40)) && retry.ready("c", now + seconds(40)),
+                "expired deadlines still block retries");
         for (int i = 0; i < FilePlacementRetry.CAPACITY + 10; i++)
             retry.record("id" + i, Outcome.NO_PLAN, now);
-        require(retry.size() == FilePlacementRetry.CAPACITY, "retry map unbounded");
-        retry.cleanup(now + seconds(10));
-        require(retry.size() == 0, "bounded map not reclaimed");
+        require(!retry.ready("id0", now), "first retry deadline lost at capacity");
+        require(!retry.ready("id" + (FilePlacementRetry.CAPACITY - 1), now), "map reached capacity early");
+        require(retry.ready("id" + FilePlacementRetry.CAPACITY, now), "retry map accepted overflow");
+        long expiry = now + seconds(10);
+        retry.cleanup(expiry);
+        String next = "id" + FilePlacementRetry.CAPACITY;
+        retry.record(next, Outcome.NO_PLAN, expiry);
+        require(!retry.ready(next, expiry), "expired entries still occupy capacity");
         System.out.println("Sencentra bounded offline file placement retry checks passed");
     }
 

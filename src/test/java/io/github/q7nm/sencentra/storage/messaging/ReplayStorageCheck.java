@@ -89,7 +89,7 @@ public final class ReplayStorageCheck {
         check(restored.findMessageById(lateEdit.messageId()).orElseThrow().deleted()
                 && restored.findEdit(target).isEmpty(), "Late edit restored deleted message");
         check(!restored.markDelivered(target), "Delivery acknowledgement changed deleted state");
-        check(restored.findMessagesWithPeer(LOCAL, PEER, 10, 0).isEmpty(), "Tombstone visible in history");
+        check(restored.findHistoryRows(LOCAL, PEER, 10, 0).isEmpty(), "Tombstone visible in history");
 
         try (var connection = reopened.getConnection(); var insert = connection.prepareStatement("""
                 INSERT INTO pending_message_deletions(message_id,source_id,destination_id) VALUES(?,?,?)

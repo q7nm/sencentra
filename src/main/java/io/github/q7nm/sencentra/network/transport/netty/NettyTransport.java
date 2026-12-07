@@ -51,7 +51,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
     private final Consumer<Packet> packetHandler;
     private final Consumer<Throwable> errorHandler;
     private final Consumer<PeerConnection> connectionHandler;
-    private final int connectTimeout;
+    private final int bindTimeout;
     private final Predicate<InetSocketAddress> endpointAllowed;
     private final MultiThreadIoEventLoopGroup io;
     private final DefaultChannelGroup channels = new DefaultChannelGroup(GlobalEventExecutor.INSTANCE, true);
@@ -66,9 +66,9 @@ public final class NettyTransport implements TransportListener, TransportDialer 
     private int activeDials;
 
     public NettyTransport(int port, InetAddress bindAddress, FrameCodec codec, Consumer<Packet> packetHandler,
-            Consumer<Throwable> errorHandler, Consumer<PeerConnection> connectionHandler, int connectTimeout,
+            Consumer<Throwable> errorHandler, Consumer<PeerConnection> connectionHandler, int bindTimeout,
             Predicate<InetSocketAddress> endpointAllowed) {
-        if (port < 0 || port > 65535 || connectTimeout <= 0)
+        if (port < 0 || port > 65535 || bindTimeout <= 0)
             throw new IllegalArgumentException("Invalid transport options");
         this.port = port;
         this.bindAddress = bindAddress;
@@ -76,7 +76,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
         this.packetHandler = Objects.requireNonNull(packetHandler);
         this.errorHandler = Objects.requireNonNull(errorHandler);
         this.connectionHandler = Objects.requireNonNull(connectionHandler);
-        this.connectTimeout = connectTimeout;
+        this.bindTimeout = bindTimeout;
         this.endpointAllowed = Objects.requireNonNull(endpointAllowed);
         io = new MultiThreadIoEventLoopGroup(2, new DefaultThreadFactory("sencentra-netty-io", true),
                 NioIoHandler.newFactory());
@@ -104,7 +104,7 @@ public final class NettyTransport implements TransportListener, TransportDialer 
                     }
                 }).bind(new InetSocketAddress(bindAddress, port));
         try {
-            await(bind, connectTimeout);
+            await(bind, bindTimeout);
             listener = bind.channel();
             channels.add(listener);
         } catch (IOException | RuntimeException failure) {
@@ -171,11 +171,6 @@ public final class NettyTransport implements TransportListener, TransportDialer 
                 });
             }
         }
-    }
-
-    @Override
-    public PeerConnection connect(String host, int port) throws IOException {
-        return connect(host, port, connectionHandler, connectTimeout);
     }
 
     @Override

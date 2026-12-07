@@ -134,17 +134,6 @@ public class MessagingService {
         }
     }
 
-    public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId)
-            throws Exception {
-        queueFileOffer(manifest, key, caption, replyToMessageId, false);
-    }
-
-    public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId,
-            boolean forwarded) throws Exception {
-        queueFileOffer(manifest, key, caption, replyToMessageId, forwarded,
-                FileAttachmentMetadata.Presentation.DOCUMENT);
-    }
-
     public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId,
             boolean forwarded, FileAttachmentMetadata.Presentation presentation) throws Exception {
         fileMessaging.queueFileOffer(manifest, key, caption, replyToMessageId, forwarded, presentation);
@@ -169,15 +158,6 @@ public class MessagingService {
 
     public FileControl readFileOffer(String transferId) throws Exception {
         return fileMessaging.readFileOffer(transferId);
-    }
-
-    public String enqueueMessage(String destinationId, String text) throws Exception {
-        return enqueueMessage(destinationId, text, null);
-    }
-
-    public synchronized String enqueueMessage(String destinationId, String text, String replyToMessageId)
-            throws Exception {
-        return enqueueMessage(destinationId, text, replyToMessageId, false);
     }
 
     public synchronized String enqueueMessage(String destinationId, String text, String replyToMessageId,
@@ -267,10 +247,6 @@ public class MessagingService {
         return conversationHistory.searchHistory(peerId, query, limit, before);
     }
 
-    public List<ConversationMessage> getConversationHistory(String peerId, int limit) throws Exception {
-        return conversationHistory.getConversationHistory(peerId, limit);
-    }
-
     public List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset) throws Exception {
         return conversationHistory.getConversationHistory(peerId, limit, offset);
     }
@@ -294,10 +270,6 @@ public class MessagingService {
 
     public long archivedUnreadCount() throws SQLException {
         return conversationHistory.archivedUnreadCount();
-    }
-
-    public List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
-        return conversationHistory.getConversations(limit, offset);
     }
 
     public List<ConversationSummary> getConversations(int limit, int offset, boolean archived) throws Exception {

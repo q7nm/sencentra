@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
 
@@ -332,57 +331,6 @@ public final class FileProgressStorage {
             delete.setString(1, transferId);
             delete.setInt(2, next);
             delete.executeUpdate();
-        }
-    }
-
-    public long confirmedBytes(FileManifest manifest) throws SQLException {
-        var event = SQLiteOperationEvent.start("FileProgressStorage.confirmedBytes");
-        try {
-            try (var connection = database.getConnection(); var query = connection.prepareStatement("""
-                    SELECT f.next_chunk,c.chunk_index FROM file_offers f
-                    LEFT JOIN file_chunk_confirmations c ON c.transfer_id=f.transfer_id AND c.chunk_index>=f.next_chunk
-                    WHERE f.transfer_id=? AND f.source_id=? AND f.destination_id=? AND f.state='ACCEPTED'
-                    """)) {
-                query.setString(1, manifest.transferId());
-                query.setString(2, manifest.sourceId());
-                query.setString(3, manifest.destinationId());
-                try (var rows = query.executeQuery()) {
-                    if (!rows.next())
-                        throw new SQLException("Unknown accepted file");
-                    int prefix = rows.getInt(1);
-                    if (prefix > manifest.chunkCount())
-                        throw new SQLException("Invalid file progress");
-                    long bytes = Math.min(manifest.size(), (long) prefix * FileManifest.CHUNK_BYTES);
-                    do {
-                        int index = rows.getInt(2);
-                        if (!rows.wasNull())
-                            bytes += manifest.plaintextBytes(index);
-                    } while (rows.next());
-                    return bytes;
-                }
-            }
-        } finally {
-            event.commit();
-        }
-    }
-
-    public boolean completeIncoming(String transferId, String localId, String peerId, int chunkCount)
-            throws SQLException {
-        var event = SQLiteOperationEvent.start("FileProgressStorage.completeIncoming");
-        try {
-            try (var connection = database.getConnection(); var update = connection.prepareStatement("""
-                            UPDATE file_offers SET next_chunk=?,delivered=1
-                            WHERE transfer_id=? AND source_id=? AND destination_id=?
-                                AND state='ACCEPTED' AND delivered=0
-                            """)) {
-                update.setInt(1, chunkCount);
-                update.setString(2, transferId);
-                update.setString(3, peerId);
-                update.setString(4, localId);
-                return update.executeUpdate() == 1;
-            }
-        } finally {
-            event.commit();
         }
     }
 

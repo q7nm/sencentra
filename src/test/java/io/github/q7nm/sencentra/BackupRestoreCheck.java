@@ -20,6 +20,7 @@ import io.github.q7nm.sencentra.backup.BackupSelection;
 import io.github.q7nm.sencentra.backup.BackupSnapshot;
 import io.github.q7nm.sencentra.config.ProfileLock;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.identity.IdentityManager;
 import io.github.q7nm.sencentra.identity.IdentityStorage;
@@ -96,7 +97,8 @@ public final class BackupRestoreCheck {
                 storage.saveMessage(new Message(queued, local, peer, new byte[0],
                         history.encrypt(new MessageContent(queuedText, null).encode(), queued, local, peer), 4,
                         "QUEUED", false, false));
-                var manifest = spool.prepareOutgoing(sourceFile, peer, "application/octet-stream");
+                var manifest = spool.prepareOutgoing(sourceFile, peer, "application/octet-stream",
+                        FileWorkProgress.NONE);
                 transferId = manifest.transferId();
                 try (var p = c.prepareStatement("""
                                 INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,local_payload,
@@ -243,13 +245,13 @@ public final class BackupRestoreCheck {
                 var messaging = new MessagingService(identity, p -> Optional.empty(), routing,
                         new PeerStorage(database), storage, new EncryptionService(), history,
                         new MessageSignatureService(), JsonDecoding.createMapper());
-                var conversation = messaging.getConversationHistory(peer, 20);
+                var conversation = messaging.getConversationHistory(peer, 20, 0);
                 check(conversation.stream()
                         .anyMatch(m -> m.messageId().equals(incoming) && m.text().equals(incomingText) && m.unread()),
                         "Incoming history unavailable");
                 check(conversation.stream().anyMatch(m -> m.messageId().equals(queued) && m.text().equals(queuedText)
                         && m.status().equals("EXPIRED")), "Expired history unavailable");
-                check(messaging.getConversations(20, 0).size() == 1, "Restored chat list unavailable");
+                check(messaging.getConversations(20, 0, false).size() == 1, "Restored chat list unavailable");
                 check(messaging.searchHistory(peer, incomingText, 10, null).hits().size() == 1,
                         "Restored search unavailable");
                 Path exported = profile.resolve("restored-chat.json");
@@ -258,7 +260,7 @@ public final class BackupRestoreCheck {
             }
             try (var spool = FileSpool.open(database, local, vault)) {
                 Path output = profile.resolve("exported.bin");
-                spool.export(transferId, output);
+                spool.export(transferId, output, FileWorkProgress.NONE);
                 check(Arrays.equals(file, Files.readAllBytes(output)), "Restored file changed");
             }
         }

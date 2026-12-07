@@ -50,10 +50,6 @@ public final class ConsoleColors {
         return apply(GRAY, text);
     }
 
-    public static boolean isEnabled() {
-        return ENABLED;
-    }
-
     private static String apply(String color, String text) {
         if (!ENABLED) {
             return text;

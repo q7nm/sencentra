@@ -1,13 +1,11 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
 import java.lang.foreign.Arena;
-import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
 import org.gnome.adw.AlertDialog;
 import org.gnome.adw.ApplicationWindow;
 import org.gnome.adw.ResponseAppearance;
-import org.gnome.gdk.Texture;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -17,7 +15,6 @@ import org.gnome.gtk.EventSequenceState;
 import org.gnome.gtk.GestureClick;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-import org.gnome.gtk.Picture;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.ScrolledWindow;
@@ -167,17 +164,6 @@ public final class GtkWidgets {
             buffer.getStartIter(start);
             buffer.getEndIter(end);
             return buffer.getText(start, end, true);
-        }
-    }
-
-    public static void image(Picture picture, byte[] bytes) {
-        try {
-            picture.setPaintable(bytes == null ? null : Texture.fromBytes(bytes));
-        } catch (Exception e) {
-            picture.setPaintable(null);
-        } finally {
-            if (bytes != null)
-                Arrays.fill(bytes, (byte) 0);
         }
     }
 

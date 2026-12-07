@@ -253,13 +253,15 @@ public final class TransportHardeningCheck {
                 }, 1000, ep -> !NetworkAddresses.isLocalListener(ep.getAddress(), ep.getPort(), null,
                         own.getLocalPort()))) {
             try {
-                tcp.connect("127.0.0.1", own.getLocalPort()).close();
+                tcp.connect("127.0.0.1", own.getLocalPort(), _ -> {
+                }, 1000).close();
                 throw new AssertionError("Own listener was dialed");
             } catch (IOException expected) {
                 check(expected.getMessage().startsWith("No permitted endpoint"), "Unexpected rejection");
             }
             other.setSoTimeout(2000);
-            try (var connected = tcp.connect("127.0.0.1", other.getLocalPort()); var accepted = other.accept()) {
+            try (var connected = tcp.connect("127.0.0.1", other.getLocalPort(), _ -> {
+            }, 1000); var accepted = other.accept()) {
                 check(connected.isOpen() && accepted.isConnected(), "Other profile connection was rejected");
             }
         }

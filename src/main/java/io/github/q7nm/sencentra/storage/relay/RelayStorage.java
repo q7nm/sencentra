@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Predicate;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -154,11 +153,6 @@ public final class RelayStorage {
     }
 
     public synchronized Optional<Reservation> reserve(String ownerId, String destinationId, Kind kind, long bytes,
-            long retentionMillis) throws SQLException, IOException {
-        return reserve(ownerId, destinationId, kind, bytes, retentionMillis, UUID.randomUUID().toString());
-    }
-
-    public synchronized Optional<Reservation> reserve(String ownerId, String destinationId, Kind kind, long bytes,
             long retentionMillis, String reservationId) throws SQLException, IOException {
         if (!CanonicalUuid.matchesParsed(reservationId)) {
             throw new IllegalArgumentException("Invalid reservation ID");
@@ -289,10 +283,6 @@ public final class RelayStorage {
                 throw exception;
             }
         }
-    }
-
-    public synchronized boolean commit(String ownerId, String id) throws SQLException {
-        return commit(ownerId, id, null);
     }
 
     public synchronized boolean commit(String ownerId, String id, String relayId) throws SQLException {

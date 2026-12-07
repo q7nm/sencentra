@@ -17,15 +17,7 @@ public final class NettyTestLinks implements AutoCloseable {
 
     public NettyTestLinks(FrameCodec codec, Consumer<Throwable> errors) throws IOException {
         transport = new NettyTransport(0, InetAddress.getLoopbackAddress(), codec, p -> {
-        }, errors, peer -> {
-            try {
-                peer.setReadTimeoutMillis(0);
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
-            if (!peer.isOutbound())
-                incoming.add(peer);
-        }, 2000, endpoint -> true);
+        }, errors, this::prepare, 2000, endpoint -> true);
         try {
             transport.start();
         } catch (IOException | RuntimeException failure) {
@@ -34,9 +26,19 @@ public final class NettyTestLinks implements AutoCloseable {
         }
     }
 
+    private void prepare(PeerConnection peer) {
+        try {
+            peer.setReadTimeoutMillis(0);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        if (!peer.isOutbound())
+            incoming.add(peer);
+    }
+
     public Link connect() throws Exception {
         PeerConnection client = transport.connect(InetAddress.getLoopbackAddress().getHostAddress(),
-                transport.getPort());
+                transport.getPort(), this::prepare, 2000);
         PeerConnection server = incoming.poll(5, TimeUnit.SECONDS);
         if (server == null) {
             client.close();

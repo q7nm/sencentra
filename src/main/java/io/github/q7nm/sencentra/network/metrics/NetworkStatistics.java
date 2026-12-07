@@ -1,6 +1,5 @@
 package io.github.q7nm.sencentra.network.metrics;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,10 +106,6 @@ public final class NetworkStatistics {
                 new RouteMetrics(key, successes, failures, last, average, now, recentFailureRate, consecutiveFailures));
     }
 
-    public synchronized List<RouteMetrics> getRouteMetrics() {
-        return List.copyOf(new ArrayList<>(metrics.values()));
-    }
-
     public synchronized Optional<RouteMetrics> findRouteMetrics(List<String> path) {
         return Optional.ofNullable(metrics.get(path));
     }
@@ -134,10 +129,6 @@ public final class NetworkStatistics {
 
         public RouteMetrics {
             path = List.copyOf(path);
-        }
-
-        public double successRate() {
-            return (double) successes / (successes + failures);
         }
     }
 }

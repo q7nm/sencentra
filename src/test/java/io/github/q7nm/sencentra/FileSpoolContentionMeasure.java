@@ -111,11 +111,12 @@ public final class FileSpoolContentionMeasure {
                 Arrays.fill(metadataKey, (byte) 0);
                 byte[] small = new byte[FileManifest.CHUNK_BYTES];
                 new Random(17L).nextBytes(small);
-                FileManifest readFile = spool.prepareOutgoing(small, "read.bin", REMOTE, MEDIA);
-                byte[] expected = spool.readCiphertext(readFile.transferId(), 0);
-                FileManifest original = work == Work.PREPARE ? null : spool.prepareOutgoing(input, REMOTE, MEDIA);
-                Incoming idleIncoming = probe == Probe.APPEND ? incoming(spool, small) : null;
-                Incoming concurrentIncoming = probe == Probe.APPEND ? incoming(spool, small) : null;
+                FileManifest readFile = spool.prepareOutgoing(small, "read.bin", REMOTE, MEDIA, FileWorkProgress.NONE);
+                byte[] expected = spool.readCiphertextBatch(readFile.transferId(), 0, 1).getFirst();
+                FileManifest original = work == Work.PREPARE ? null
+                        : spool.prepareOutgoing(input, REMOTE, MEDIA, FileWorkProgress.NONE);
+                Incoming idleIncoming = probe == Probe.APPEND ? incoming(spool, database, small) : null;
+                Incoming concurrentIncoming = probe == Probe.APPEND ? incoming(spool, database, small) : null;
                 Arrays.fill(small, (byte) 0);
 
                 Timing idle = timeProbe(() -> performProbe(spool, probe, readFile, expected, idleIncoming));
@@ -237,12 +238,13 @@ public final class FileSpoolContentionMeasure {
         return original;
     }
 
-    private static Incoming incoming(FileSpool spool, byte[] plain) throws Exception {
+    private static Incoming incoming(FileSpool spool, DatabaseManager database, byte[] plain) throws Exception {
         var manifest = new FileManifest(UUID.randomUUID().toString(), REMOTE, LOCAL, System.currentTimeMillis(),
                 "incoming.bin", MEDIA, plain.length, sha256(plain));
         byte[] key = FileChunkCipher.generateKey();
         try (var cipher = new FileChunkCipher(manifest, key)) {
             spool.acceptIncoming(manifest, key);
+            FileSpoolFixtures.recordAcceptance(database, manifest);
             return new Incoming(manifest, cipher.encrypt(0, plain));
         } finally {
             Arrays.fill(key, (byte) 0);
@@ -252,19 +254,19 @@ public final class FileSpoolContentionMeasure {
     private static void performProbe(FileSpool spool, Probe probe, FileManifest readFile, byte[] expected,
             Incoming incoming) throws Exception {
         if (probe == Probe.READ) {
-            require(Arrays.equals(expected, spool.readCiphertext(readFile.transferId(), 0)),
+            require(Arrays.equals(expected, spool.readCiphertextBatch(readFile.transferId(), 0, 1).getFirst()),
                     "Read fixture ciphertext changed");
         } else {
             if (incoming == null)
                 throw new IllegalStateException("Missing incoming fixture");
-            require(spool.append(incoming.manifest().transferId(), 0, incoming.ciphertext()),
+            require(spool.appendIncoming(incoming.manifest().transferId(), 0, incoming.ciphertext()),
                     "New incoming chunk not stored");
         }
     }
 
     private static void finishIncoming(FileSpool spool, Incoming incoming) throws Exception {
         String id = incoming.manifest().transferId();
-        require(!spool.append(id, 0, incoming.ciphertext()), "Duplicate incoming chunk inserted");
+        require(!spool.appendIncoming(id, 0, incoming.ciphertext()), "Duplicate incoming chunk inserted");
         spool.complete(id);
         spool.verifyComplete(id);
         require(spool.discard(id), "Incoming fixture not removed");

@@ -220,11 +220,6 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public FileManifest prepareOutgoing(Path source, String destinationId, String mediaType)
-            throws IOException, GeneralSecurityException, SQLException {
-        return prepareOutgoing(source, destinationId, mediaType, FileWorkProgress.NONE);
-    }
-
     public FileManifest prepareOutgoing(Path source, String destinationId, String mediaType, FileWorkProgress progress)
             throws IOException, GeneralSecurityException, SQLException {
         String transferId = UUID.randomUUID().toString();
@@ -239,11 +234,6 @@ public final class FileSpool implements AutoCloseable {
         } finally {
             operation.release();
         }
-    }
-
-    public FileManifest prepareOutgoing(byte[] source, String fileName, String destinationId, String mediaType)
-            throws IOException, GeneralSecurityException, SQLException {
-        return prepareOutgoing(source, fileName, destinationId, mediaType, FileWorkProgress.NONE);
     }
 
     public FileManifest prepareOutgoing(byte[] source, String fileName, String destinationId, String mediaType,
@@ -577,33 +567,23 @@ public final class FileSpool implements AutoCloseable {
         return Files.getFileStore(parent).getUsableSpace() - FileStoragePolicy.DISK_RESERVE >= bytes;
     }
 
-    public boolean append(String transferId, int index, byte[] ciphertext)
-            throws SQLException, IOException, GeneralSecurityException {
-        var operation = beginOperation(transferId);
-        try {
-            return append(transferId, index, ciphertext, false);
-        } finally {
-            operation.release();
-        }
-    }
-
     public boolean appendIncoming(String transferId, int index, byte[] ciphertext)
             throws SQLException, IOException, GeneralSecurityException {
         var operation = beginOperation(transferId);
         try {
-            return append(transferId, index, ciphertext, true);
+            return append(transferId, index, ciphertext);
         } finally {
             operation.release();
         }
     }
 
-    private boolean append(String transferId, int index, byte[] ciphertext, boolean requireAccepted)
+    private boolean append(String transferId, int index, byte[] ciphertext)
             throws SQLException, IOException, GeneralSecurityException {
         var event = SQLiteOperationEvent.start("FileSpool.append");
         try {
             ensureOpen();
             Row row = requireRow(transferId);
-            if (requireAccepted && row.direction() != Direction.IN)
+            if (row.direction() != Direction.IN)
                 throw new SecurityException("Not an incoming file");
             if (ciphertext == null || ciphertext.length > FileManifest.CHUNK_BYTES + FileManifest.CHUNK_OVERHEAD) {
                 throw new IllegalArgumentException("Invalid file chunk length");
@@ -637,17 +617,15 @@ public final class FileSpool implements AutoCloseable {
             try (var connection = database.getConnection(); var transaction = connection.createStatement()) {
                 SQLiteOperationEvent.beginImmediate(transaction);
                 try {
-                    if (requireAccepted) {
-                        try (var query = connection.prepareStatement("""
-                                SELECT 1 FROM file_offers WHERE transfer_id=? AND destination_id=?
-                                    AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0
-                                """)) {
-                            query.setString(1, transferId);
-                            query.setString(2, localId);
-                            try (var allowed = query.executeQuery()) {
-                                if (!allowed.next())
-                                    throw new IOException("Incoming file is no longer active");
-                            }
+                    try (var query = connection.prepareStatement("""
+                            SELECT 1 FROM file_offers WHERE transfer_id=? AND destination_id=?
+                                AND state='ACCEPTED' AND delivered=0 AND source_paused=0 AND destination_paused=0
+                            """)) {
+                        query.setString(1, transferId);
+                        query.setString(2, localId);
+                        try (var allowed = query.executeQuery()) {
+                            if (!allowed.next())
+                                throw new IOException("Incoming file is no longer active");
                         }
                     }
                     byte[] existing = readChunk(connection, transferId, index);
@@ -877,11 +855,6 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public byte[] readCiphertext(String transferId, int index)
-            throws SQLException, IOException, GeneralSecurityException {
-        return readCiphertextBatch(transferId, index, 1).getFirst();
-    }
-
     public List<byte[]> readCiphertextBatch(String transferId, int first, int count)
             throws SQLException, IOException, GeneralSecurityException {
         var event = SQLiteOperationEvent.start("FileSpool.readCiphertextBatch");
@@ -971,10 +944,6 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public byte[] previewImage(String transferId) throws SQLException, IOException, GeneralSecurityException {
-        return previewImage(transferId, 768);
-    }
-
     public byte[] previewImage(String transferId, int maxEdge)
             throws SQLException, IOException, GeneralSecurityException {
         var operation = beginOperation(transferId);
@@ -1036,10 +1005,6 @@ public final class FileSpool implements AutoCloseable {
         } finally {
             operation.release();
         }
-    }
-
-    public void export(String transferId, Path destination) throws SQLException, IOException, GeneralSecurityException {
-        export(transferId, destination, FileWorkProgress.NONE);
     }
 
     public void export(String transferId, Path destination, FileWorkProgress progress)

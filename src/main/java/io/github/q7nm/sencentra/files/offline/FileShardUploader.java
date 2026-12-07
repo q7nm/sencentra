@@ -54,10 +54,6 @@ public final class FileShardUploader {
         this.placements = Objects.requireNonNull(placements);
     }
 
-    public synchronized Outcome placeNext(String transferId) throws Exception {
-        return placeNext(transferId, () -> true);
-    }
-
     public synchronized Outcome placeNext(String transferId, BooleanSupplier allowed) throws Exception {
         Objects.requireNonNull(allowed);
         if (!allowed.getAsBoolean())

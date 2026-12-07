@@ -109,10 +109,6 @@ final class ConversationStorage {
         }
     }
 
-    List<ConversationRow> findConversations(String localId, int limit, int offset) throws SQLException {
-        return findConversations(localId, limit, offset, false);
-    }
-
     List<ConversationRow> findConversations(String localId, int limit, int offset, boolean archived)
             throws SQLException {
         validateConversationPage(limit, offset);

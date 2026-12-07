@@ -3,8 +3,6 @@ package io.github.q7nm.sencentra.storage.directory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 
 import io.github.q7nm.sencentra.peer.Contact;
@@ -43,17 +41,6 @@ public final class ContactStorage {
                 return result.next() ? Optional.of(map(result)) : Optional.empty();
             }
         }
-    }
-
-    public List<Contact> findAll() throws SQLException {
-        List<Contact> contacts = new ArrayList<>();
-        try (var connection = databaseManager.getConnection();
-                var statement = connection.prepareStatement("SELECT * FROM contacts ORDER BY created_at, node_id");
-                var result = statement.executeQuery()) {
-            while (result.next())
-                contacts.add(map(result));
-        }
-        return List.copyOf(contacts);
     }
 
     public void rename(String nodeId, String nickname) throws SQLException {

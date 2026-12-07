@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.UUID;
 
 import io.github.q7nm.sencentra.files.model.FileOffer;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.messaging.model.Message;
@@ -42,9 +43,9 @@ public final class FileLifecycleCheck {
             try (var vault = new VaultManager(dir.resolve("test.vault"))) {
                 vault.create("test-file-lifecycle-password".toCharArray());
                 try (var spool = FileSpool.open(db, A, vault)) {
-                    var manifest = spool.prepareOutgoing(source, B, "application/octet-stream");
+                    var manifest = spool.prepareOutgoing(source, B, "application/octet-stream", FileWorkProgress.NONE);
                     String transfer = manifest.transferId();
-                    messages.recordFileOffer(message(transfer, A, B, true));
+                    recordOutgoingOffer(messages, transfer);
                     messages.recordFileDecision(message(null, B, A, false), transfer, true);
                     require(progress.nextOutgoing(A, Long.MAX_VALUE).isPresent(), "accepted transfer ready");
 
@@ -88,13 +89,13 @@ public final class FileLifecycleCheck {
                             "cancelled spool not released");
                     require(Arrays.equals(Files.readAllBytes(source), new byte[] { 1, 2, 3 }), "original removed");
 
-                    var rejected = spool.prepareOutgoing(source, B, "application/octet-stream");
-                    messages.recordFileOffer(message(rejected.transferId(), A, B, true));
+                    var rejected = spool.prepareOutgoing(source, B, "application/octet-stream", FileWorkProgress.NONE);
+                    recordOutgoingOffer(messages, rejected.transferId());
                     messages.recordFileDecision(message(null, B, A, false), rejected.transferId(), false);
                     require(spool.discardTerminalTransfers() == 1, "rejected outgoing spool retained");
 
-                    var completed = spool.prepareOutgoing(source, B, "application/octet-stream");
-                    messages.recordFileOffer(message(completed.transferId(), A, B, true));
+                    var completed = spool.prepareOutgoing(source, B, "application/octet-stream", FileWorkProgress.NONE);
+                    recordOutgoingOffer(messages, completed.transferId());
                     messages.recordFileDecision(message(null, B, A, false), completed.transferId(), true);
                     require(progress.acknowledge(completed.transferId(), A, B, 0, 1), "completed chunk");
                     require(progress.acknowledge(completed.transferId(), A, B, -1, 1), "completed proof");
@@ -111,6 +112,11 @@ public final class FileLifecycleCheck {
             }
         }
         System.out.println("Sencentra durable file lifecycle and terminal cleanup checks passed");
+    }
+
+    private static void recordOutgoingOffer(MessageStorage storage, String transferId) throws Exception {
+        var offer = message(transferId, A, B, true);
+        storage.recordFileOffer(offer, offer.createdAt(), null);
     }
 
     private static Message message(String id, String source, String destination, boolean outgoing) {

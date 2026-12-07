@@ -112,25 +112,25 @@ public final class PreGuiCheck {
             }
 
             storage.setLimits(4000, 100);
-            check(storage.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.FILE, 101, 60000).isEmpty(),
-                    "file quota bypass");
-            check(storage.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 1001, 60000)
-                    .isEmpty(), "owner quota bypass");
-            var reserved = storage.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 100, 60000)
-                    .orElseThrow();
-            check(!storage.commit(sender.nodeId(), reserved.id()), "empty upload committed");
+            check(storage.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.FILE, 101, 60000,
+                    UUID.randomUUID().toString()).isEmpty(), "file quota bypass");
+            check(storage.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 1001, 60000,
+                    UUID.randomUUID().toString()).isEmpty(), "owner quota bypass");
+            var reserved = storage.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 100, 60000,
+                    UUID.randomUUID().toString()).orElseThrow();
+            check(!storage.commit(sender.nodeId(), reserved.id(), relay.nodeId()), "empty upload committed");
             check(!storage.append(stranger.nodeId(), reserved.id(), 0, new byte[100]), "foreign upload accepted");
             check(storage.append(sender.nodeId(), reserved.id(), 0, new byte[100]), "upload refused");
             check(!storage.append(sender.nodeId(), reserved.id(), 0, new byte[100]), "duplicate chunk accepted");
-            check(storage.commit(sender.nodeId(), reserved.id()), "complete upload not committed");
+            check(storage.commit(sender.nodeId(), reserved.id(), relay.nodeId()), "complete upload not committed");
             check(storage.readChunk(stranger.nodeId(), reserved.id(), 0).isEmpty(), "foreign download allowed");
             check(storage.readChunk(recipient.nodeId(), reserved.id(), 0).orElseThrow().length == 100,
                     "recipient download failed");
 
             storage.setLimits(0, 0);
             check(storage.capacity().allocated() == 100, "quota reduction evicted committed object");
-            check(storage.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 1, 60000).isEmpty(),
-                    "reservation accepted with zero quota");
+            check(storage.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 1, 60000,
+                    UUID.randomUUID().toString()).isEmpty(), "reservation accepted with zero quota");
 
             var receipt = OfflineReceipt.create(recipient, relay.nodeId(), reserved.id(), messageId, sender.nodeId());
             receipt.verify();
@@ -171,13 +171,13 @@ public final class PreGuiCheck {
             check(readContent.encode().length == 20, "unexpected read receipt content length");
             reject(IllegalArgumentException.class, () -> readContent.validateFor(messageId));
             String incoming = UUID.randomUUID().toString();
-            messages.saveMessageIfAbsent(new Message(incoming, recipient.nodeId(), sender.nodeId(), new byte[] { 1 },
-                    new byte[] { 2 }, now, "RECEIVED"));
-            check(messages.markRead(sender.nodeId(), recipient.nodeId(), List.of(incoming)) == 1,
+            check(messages.importVisibleMessage(new Message(incoming, recipient.nodeId(), sender.nodeId(),
+                    new byte[] { 1 }, new byte[] { 2 }, now, "RECEIVED")), "incoming fixture not imported");
+            check(messages.markRead(sender.nodeId(), recipient.nodeId(), List.of(incoming), true) == 1,
                     "local read not marked");
             check(messages.findPendingRead(sender.nodeId()).orElseThrow().messageId().equals(incoming),
                     "pending receipt lost");
-            check(messages.markRead(sender.nodeId(), recipient.nodeId(), List.of(incoming)) == 0,
+            check(messages.markRead(sender.nodeId(), recipient.nodeId(), List.of(incoming), true) == 0,
                     "duplicate local read");
             String controlId = UUID.randomUUID().toString();
             var control = new Message(controlId, sender.nodeId(), recipient.nodeId(), new byte[0], new byte[] { 3 },
@@ -185,8 +185,8 @@ public final class PreGuiCheck {
             check(messages.queueReadReceipt(incoming, control), "receipt not queued");
             check(!messages.queueReadReceipt(incoming, control), "duplicate receipt queued");
             check(messages.findPendingRead(sender.nodeId()).isEmpty(), "pending receipt not cleared");
-            check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
-                    .noneMatch(nonnullValue -> Objects.requireNonNull(nonnullValue).control()),
+            check(messages.findHistoryRows(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
+                    .noneMatch(nonnullValue -> Objects.requireNonNull(nonnullValue).message().control()),
                     "control message visible in history");
             var wrongReceipt = new Message(UUID.randomUUID().toString(), stranger.nodeId(), sender.nodeId(),
                     new byte[] { 1 }, new byte[] { 2 }, now, "RECEIVED", false, true);
@@ -237,8 +237,8 @@ public final class PreGuiCheck {
                     new byte[] { 1 }, new byte[] { 2 }, now, "RECEIVED", false, true);
             reject(SecurityException.class, () -> messages.importEdit(foreignEdit, incoming, 3, new byte[] { 9 }));
             check(messages.findMessageById(foreignEdit.messageId()).isEmpty(), "foreign edit not rolled back");
-            check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
-                    .noneMatch(nonnullValue -> Objects.requireNonNull(nonnullValue).control()),
+            check(messages.findHistoryRows(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
+                    .noneMatch(nonnullValue -> Objects.requireNonNull(nonnullValue).message().control()),
                     "edit visible as separate message");
 
             var deletionContent = MessageContent.delete(messageId);
@@ -295,8 +295,9 @@ public final class PreGuiCheck {
             check(messages.findMessageById(pendingEdit).orElseThrow().deleted(), "queued edit not canceled");
             check(messages.findMessageById(localDeleteControl.messageId()).isPresent(), "deletion not queued");
             check(!messages.markDelivered(pendingOriginal), "deleted status downgraded");
-            check(messages.findMessagesWithPeer(sender.nodeId(), recipient.nodeId(), 50, 0).stream().noneMatch(
-                    nonnullValue -> Objects.requireNonNull(nonnullValue).deleted()), "deleted row visible in history");
+            check(messages.findHistoryRows(sender.nodeId(), recipient.nodeId(), 50, 0).stream()
+                    .noneMatch(nonnullValue -> Objects.requireNonNull(nonnullValue).message().deleted()),
+                    "deleted row visible in history");
 
             var outdated = new DatabaseManager(directory.resolve("outdated.db"));
             try (var connection = outdated.getConnection(); var statement = connection.createStatement()) {

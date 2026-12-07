@@ -87,7 +87,8 @@ public final class FileSpoolCheck {
                     byte[] large = new byte[FileManifest.CHUNK_BYTES * 17 + 13];
                     new SecureRandom().nextBytes(large);
                     long started = System.nanoTime();
-                    var batched = sender.prepareOutgoing(large, "batch.bin", b, "application/octet-stream");
+                    var batched = sender.prepareOutgoing(large, "batch.bin", b, "application/octet-stream",
+                            FileWorkProgress.NONE);
                     long elapsed = System.nanoTime() - started;
                     var batchSnapshot = sender.snapshot(batched.transferId()).orElseThrow();
                     check(batchSnapshot.state() == FileSpool.State.COMPLETE && batchSnapshot.receivedChunks() == 18
@@ -98,7 +99,8 @@ public final class FileSpoolCheck {
                     var window = sender.readCiphertextBatch(batched.transferId(), 4, 4);
                     check(window.size() == 4, "bounded read window size");
                     for (int i = 0; i < window.size(); i++)
-                        check(Arrays.equals(window.get(i), sender.readCiphertext(batched.transferId(), 4 + i)),
+                        check(Arrays.equals(window.get(i),
+                                sender.readCiphertextBatch(batched.transferId(), 4 + i, 1).getFirst()),
                                 "read window order and ciphertext");
                     var last = sender.readCiphertextBatch(batched.transferId(), 16, 2);
                     check(last.getLast().length == batched.ciphertextBytes(17), "read window partial final chunk");
@@ -136,8 +138,9 @@ public final class FileSpoolCheck {
                     } finally {
                         picture.flush();
                     }
-                    var photo = sender.prepareOutgoing(imageBytes.toByteArray(), "preview.png", b, "image/png");
-                    byte[] preview = sender.previewImage(photo.transferId());
+                    var photo = sender.prepareOutgoing(imageBytes.toByteArray(), "preview.png", b, "image/png",
+                            FileWorkProgress.NONE);
+                    byte[] preview = sender.previewImage(photo.transferId(), 768);
                     try (var stream = new MemoryCacheImageInputStream(new ByteArrayInputStream(preview))) {
                         var readers = ImageIO.getImageReaders(stream);
                         check(readers.hasNext(), "preview decoder available");
@@ -161,7 +164,7 @@ public final class FileSpoolCheck {
                     check(sender.snapshot(photo.transferId()).orElseThrow().exportedAt() == 0,
                             "preview marked file exported");
                     check(sender.discard(photo.transferId()), "preview spool cleanup");
-                    reject(IOException.class, () -> sender.previewImage(manifest.transferId()));
+                    reject(IOException.class, () -> sender.previewImage(manifest.transferId(), 768));
                     fileKey = sender.copyFileKey(manifest.transferId());
                     check(defaults.shouldAutoAccept(manifest, true) && !defaults.shouldAutoAccept(manifest, false),
                             "contact-only auto acceptance");
@@ -182,27 +185,28 @@ public final class FileSpoolCheck {
                     Arrays.fill(wrong, (byte) 0);
                     reject(IOException.class, () -> receiver.complete(manifest.transferId()));
                     reject(IOException.class, () -> receiver.readCiphertextBatch(manifest.transferId(), 0, 2));
-                    byte[] tail = sender.readCiphertext(manifest.transferId(), 1);
+                    byte[] tail = sender.readCiphertextBatch(manifest.transferId(), 1, 1).getFirst();
                     var messages = new MessageStorage(receiverDb);
                     long now = System.currentTimeMillis();
                     messages.recordFileOffer(new Message(manifest.transferId(), a, b, new byte[] { 1 },
-                            new byte[] { 2 }, now, "RECEIVED", false, true));
+                            new byte[] { 2 }, now, "RECEIVED", false, true), now, null);
                     messages.recordFileDecision(new Message(UUID.randomUUID().toString(), b, a, new byte[0],
                             new byte[] { 2 }, now, "QUEUED", false, true), manifest.transferId(), true);
-                    byte[] corrupt = sender.readCiphertext(manifest.transferId(), 0);
+                    byte[] corrupt = sender.readCiphertextBatch(manifest.transferId(), 0, 1).getFirst();
                     corrupt[corrupt.length - 1] ^= 1;
                     reject(GeneralSecurityException.class,
                             () -> receiver.appendDirectBatch(manifest.transferId(), a, manifest.size(),
                                     List.<FileSpool.IncomingChunk>of(new FileSpool.IncomingChunk(1, tail),
                                             new FileSpool.IncomingChunk(0, corrupt))));
                     check(receiver.receivedChunks(manifest.transferId()).isEmpty(), "invalid batch committed");
-                    check(receiver.append(manifest.transferId(), 1, tail), "out-of-order chunk rejected");
-                    check(!receiver.append(manifest.transferId(), 1, tail), "duplicate inserted");
+                    check(receiver.appendIncoming(manifest.transferId(), 1, tail), "out-of-order chunk rejected");
+                    check(!receiver.appendIncoming(manifest.transferId(), 1, tail), "duplicate inserted");
                     check(receiver.snapshot(manifest.transferId()).orElseThrow().confirmedPlaintextBytes() == 31,
                             "progress counted retry");
-                    byte[] broken = sender.readCiphertext(manifest.transferId(), 0);
+                    byte[] broken = sender.readCiphertextBatch(manifest.transferId(), 0, 1).getFirst();
                     broken[broken.length - 1] ^= 1;
-                    reject(GeneralSecurityException.class, () -> receiver.append(manifest.transferId(), 0, broken));
+                    reject(GeneralSecurityException.class,
+                            () -> receiver.appendIncoming(manifest.transferId(), 0, broken));
                     check(receiver.receivedChunks(manifest.transferId()).cardinality() == 1, "tampered chunk stored");
                     receiver.setPolicy(new FileStoragePolicy(defaults.autoAcceptBytes(), 0, 0));
                     check(receiver.usage().reservedBytes() == reserved, "quota reduction evicted file");
@@ -216,8 +220,10 @@ public final class FileSpoolCheck {
                     check(Arrays.equals(receiver.copyFileKey(manifest.transferId()), fileKey), "restart lost file key");
                     var received = receiver.appendDirectBatch(manifest.transferId(), a, manifest.size(),
                             List.<FileSpool.IncomingChunk>of(
-                                    new FileSpool.IncomingChunk(0, sender.readCiphertext(manifest.transferId(), 0)),
-                                    new FileSpool.IncomingChunk(1, sender.readCiphertext(manifest.transferId(), 1))));
+                                    new FileSpool.IncomingChunk(0,
+                                            sender.readCiphertextBatch(manifest.transferId(), 0, 1).getFirst()),
+                                    new FileSpool.IncomingChunk(1,
+                                            sender.readCiphertextBatch(manifest.transferId(), 1, 1).getFirst())));
                     check(received.inserted() == 1 && received.proofs().size() == 2,
                             "batch duplicate or quota accounting");
                     check(FileProof.verify(manifest, fileKey, true, 0, received.proofs().get(0))
@@ -251,7 +257,8 @@ public final class FileSpoolCheck {
                     });
                     check(exportedBytes.get() == original.length, "export final byte count");
                     check(Arrays.equals(Files.readAllBytes(export), original), "export mismatch");
-                    reject(FileAlreadyExistsException.class, () -> receiver.export(manifest.transferId(), export));
+                    reject(FileAlreadyExistsException.class,
+                            () -> receiver.export(manifest.transferId(), export, FileWorkProgress.NONE));
                     check(receiver.snapshot(manifest.transferId()).isPresent(), "export removed temporary file");
                     check(receiver.cleanupExpired(Long.MAX_VALUE) == 0, "default retention deleted file");
                     check(receiver.snapshot(manifest.transferId()).orElseThrow().exportedAt() > 0,

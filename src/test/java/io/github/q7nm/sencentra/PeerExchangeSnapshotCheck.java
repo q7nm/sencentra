@@ -73,7 +73,8 @@ public final class PeerExchangeSnapshotCheck {
             }, 57725, "Original");
             var remoteAnnouncements = new PeerAnnouncementService(remote, peers, () -> List.of("127.0.0.2"), 57725,
                     "Remote");
-            check(announcements.processAnnouncement(remoteAnnouncements.createAnnouncement()), "Remote announcement");
+            check(announcements.processAnnouncement(remoteAnnouncements.createKnownAnnouncements().getFirst()),
+                    "Remote announcement");
             check(keys.remember(remoteBundle), "Remote bundle");
             var mapper = JsonDecoding.createMapper();
             var exchange = new PeerExchangeService(local, announcements, mapper, keys, localBundle);

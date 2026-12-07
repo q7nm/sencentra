@@ -2,6 +2,8 @@ package io.github.q7nm.sencentra.network.transport;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
@@ -45,30 +47,52 @@ public final class ConnectionAdmissionCheck {
             manager.addConnection(second);
             manager.removeConnection(first);
             manager.removeConnection(second);
+            var denied = new ArrayList<FakeConnection>();
             for (int i = 3; i <= 16; i++) {
-                reject(manager, new FakeConnection(address(i), false), "Incoming connection rate limit exceeded");
+                var connection = new FakeConnection(address(i), false);
+                reject(manager, connection, "Incoming connection rate limit exceeded");
+                denied.add(connection);
             }
-            reject(manager, new FakeConnection(address(1), false), "Incoming connection rate limit exceeded");
+            var repeated = new FakeConnection(address(1), false);
+            reject(manager, repeated, "Incoming connection rate limit exceeded");
+            denied.add(repeated);
             check(admissionCount(manager) == 2, "Globally rejected addresses retained admission state");
-            check(manager.getConnectionCount() == 0, "Rejected connection registered");
-            manager.addConnection(new FakeConnection(address(3), true));
-            check(manager.getConnectionCount() == 1 && admissionCount(manager) == 2,
-                    "Outbound connection consumed inbound admission");
+            var outbound = new FakeConnection(address(3), true);
+            manager.addConnection(outbound);
+            check(admissionCount(manager) == 2, "Outbound connection consumed inbound admission");
+            manager.closeAll();
+            check(outbound.isClosed() && first.isOpen() && second.isOpen(), "Registered outbound set incorrect");
+            check(denied.stream().allMatch(connection -> connection != null && connection.isOpen()),
+                    "Rejected connection registered");
         }
     }
 
     private static void checkConnectionLimits() throws Exception {
         try (var manager = new ConnectionManager()) {
-            for (int i = 0; i < NetworkLimits.MAX_CONNECTIONS_PER_IP; i++)
-                manager.addConnection(new FakeConnection(address(1), true));
-            reject(manager, new FakeConnection(address(1), true), "Connection limit for remote IP reached");
-            for (int i = NetworkLimits.MAX_CONNECTIONS_PER_IP; i < NetworkLimits.MAX_CONNECTIONS; i++)
-                manager.addConnection(new FakeConnection(address(i + 2), true));
-            reject(manager, new FakeConnection(address(100), true), "Connection limit reached");
-            check(manager.getConnectionCount() == NetworkLimits.MAX_CONNECTIONS, "Connection count changed");
-            manager.removeConnection(manager.getConnections().getFirst());
-            manager.addConnection(new FakeConnection(address(100), true));
-            check(manager.getConnectionCount() == NetworkLimits.MAX_CONNECTIONS, "Released slot not reusable");
+            List<FakeConnection> admitted = new ArrayList<>();
+            for (int i = 0; i < NetworkLimits.MAX_CONNECTIONS_PER_IP; i++) {
+                var connection = new FakeConnection(address(1), true);
+                manager.addConnection(connection);
+                admitted.add(connection);
+            }
+            var overAddressLimit = new FakeConnection(address(1), true);
+            reject(manager, overAddressLimit, "Connection limit for remote IP reached");
+            for (int i = NetworkLimits.MAX_CONNECTIONS_PER_IP; i < NetworkLimits.MAX_CONNECTIONS; i++) {
+                var connection = new FakeConnection(address(i + 2), true);
+                manager.addConnection(connection);
+                admitted.add(connection);
+            }
+            var replacement = new FakeConnection(address(100), true);
+            reject(manager, replacement, "Connection limit reached");
+            var removed = admitted.removeFirst();
+            manager.removeConnection(removed);
+            manager.addConnection(replacement);
+            admitted.add(replacement);
+            reject(manager, new FakeConnection(address(101), true), "Connection limit reached");
+            manager.closeAll();
+            check(admitted.stream().allMatch(connection -> connection != null && connection.isClosed()),
+                    "Admitted connection was not closed");
+            check(removed.isOpen() && overAddressLimit.isOpen(), "Unregistered connection was closed");
         }
     }
 

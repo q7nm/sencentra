@@ -109,10 +109,6 @@ public final class FileTransitGuard {
         ALLOW, INVALID, POLICY, CAPACITY, RATE
     }
 
-    public boolean admit(Packet packet, String authenticatedPeerId, long maxFileBytes, int wireBytes) {
-        return decide(packet, authenticatedPeerId, maxFileBytes, wireBytes) == Decision.ALLOW;
-    }
-
     public synchronized Decision decide(Packet packet, String authenticatedPeerId, long maxFileBytes, int wireBytes) {
         if (packet == null || !handles(packet.type()) || authenticatedPeerId == null
                 || !NodeIdentity.isCanonicalId(authenticatedPeerId) || packet.destinationId() == null || wireBytes <= 0

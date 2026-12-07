@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.UUID;
 
 import io.github.q7nm.sencentra.files.model.FileOffer;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.messaging.model.Message;
@@ -30,15 +31,15 @@ public final class FileExpiryCheck {
             var progress = new FileProgressStorage(db);
             String stale = id();
             Message old = message(stale, B, A, NOW, false);
-            require(messages.recordFileOffer(old, NOW - WEEK), "expired offline offer acknowledged");
+            require(messages.recordFileOffer(old, NOW - WEEK, null), "expired offline offer acknowledged");
             require(messages.findFileOffer(stale).isEmpty(), "expired offline offer reactivated");
-            require(!messages.recordFileOffer(old, NOW - WEEK), "expired offer replay imported");
+            require(!messages.recordFileOffer(old, NOW - WEEK, null), "expired offer replay imported");
             require(messages.recordFileLifecycle(message(id(), B, A, NOW, false), stale, Type.CANCEL, 1),
                     "late control for archived offer");
             require(messages.findFileOffer(stale).isEmpty(), "archived control revived offer");
 
             String delayed = id();
-            messages.recordFileOffer(message(delayed, A, B, NOW, true), NOW);
+            messages.recordFileOffer(message(delayed, A, B, NOW, true), NOW, null);
             messages.recordFileDecision(message(id(), B, A, NOW + WEEK, false), delayed, true);
             require(messages.findFileOffer(delayed).orElseThrow().state() == FileOffer.State.EXPIRED,
                     "late accept before maintenance revived offer");
@@ -70,7 +71,8 @@ public final class FileExpiryCheck {
                 }
             }
             var restarted = new MessageStorage(db);
-            require(restarted.recordFileOffer(message(early, B, A, NOW, false), NOW), "cancelled offer not recorded");
+            require(restarted.recordFileOffer(message(early, B, A, NOW, false), NOW, null),
+                    "cancelled offer not recorded");
             require(restarted.findFileOffer(early).orElseThrow().state() == FileOffer.State.CANCELLED,
                     "durable early cancellation lost on offer");
             require(!restarted.recordFileLifecycle(cancel, early, Type.CANCEL, 1),
@@ -89,8 +91,9 @@ public final class FileExpiryCheck {
             try (var vault = new VaultManager(dir.resolve("test.vault"))) {
                 vault.create("test-file-expiry-password".toCharArray());
                 try (var spool = FileSpool.open(db, A, vault)) {
-                    String pending = spool.prepareOutgoing(source, B, "application/octet-stream").transferId();
-                    messages.recordFileOffer(message(pending, A, B, NOW, true), NOW);
+                    String pending = spool.prepareOutgoing(source, B, "application/octet-stream", FileWorkProgress.NONE)
+                            .transferId();
+                    messages.recordFileOffer(message(pending, A, B, NOW, true), NOW, null);
                     require(messages.expireFileOffers(A, NOW + WEEK - 1) == 0, "premature expiry");
                     require(messages.expireFileOffers(A, NOW + WEEK) == 1, "pending expiry boundary");
                     require(messages.findFileOffer(pending).orElseThrow().state() == FileOffer.State.EXPIRED,
@@ -117,8 +120,9 @@ public final class FileExpiryCheck {
                     require(messages.findFileOffer(pending).isEmpty(), "archived late accept revived");
                     require(Files.readAllBytes(source).length == 3, "original removed");
 
-                    String active = spool.prepareOutgoing(source, B, "application/octet-stream").transferId();
-                    messages.recordFileOffer(message(active, A, B, NOW, true), NOW);
+                    String active = spool.prepareOutgoing(source, B, "application/octet-stream", FileWorkProgress.NONE)
+                            .transferId();
+                    messages.recordFileOffer(message(active, A, B, NOW, true), NOW, null);
                     messages.recordFileDecision(message(id(), B, A, NOW, false), active, true);
                     require(progress.acknowledge(active, A, B, 0, 1), "progress");
                     long latest;
@@ -139,8 +143,9 @@ public final class FileExpiryCheck {
                     require(messages.expireFileOffers(A, latest + MONTH) == 1, "retry improperly prolonged lifetime");
                     require(spool.discardTerminalTransfers() == 1, "inactive spool retained");
 
-                    String complete = spool.prepareOutgoing(source, B, "application/octet-stream").transferId();
-                    messages.recordFileOffer(message(complete, A, B, NOW, true), NOW);
+                    String complete = spool
+                            .prepareOutgoing(source, B, "application/octet-stream", FileWorkProgress.NONE).transferId();
+                    messages.recordFileOffer(message(complete, A, B, NOW, true), NOW, null);
                     messages.recordFileDecision(message(id(), B, A, NOW, false), complete, true);
                     require(progress.acknowledge(complete, A, B, 0, 1) && progress.acknowledge(complete, A, B, -1, 1),
                             "completion");
@@ -233,7 +238,7 @@ public final class FileExpiryCheck {
             messages.recordFileDecision(message(id(), B, A, pruneAt, false), visible, true);
             require(messages.findFileOffer(visible).isEmpty(), "late decision revived pruned visible offer");
             String fresh = id();
-            require(messages.recordFileOffer(message(fresh, B, A, NOW, false), NOW),
+            require(messages.recordFileOffer(message(fresh, B, A, NOW, false), NOW, null),
                     "lifetime cap still blocks offers");
             require(messages.findFileOffer(fresh).orElseThrow().state() == FileOffer.State.PENDING,
                     "new offer not pending");

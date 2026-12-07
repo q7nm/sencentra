@@ -201,12 +201,14 @@ public final class NettyTransportCheck {
             }
             client.start();
             try {
-                client.connect(address.getHostAddress(), client.getPort());
+                client.connect(address.getHostAddress(), client.getPort(), _ -> {
+                }, 2000);
                 throw new AssertionError("Disallowed endpoint accepted");
             } catch (IOException expected) {
                 check(expected.getMessage().contains("No permitted endpoint"), "Endpoint filtering");
             }
-            try (var outbound = client.connect(address.getHostAddress(), server.getPort())) {
+            try (var outbound = client.connect(address.getHostAddress(), server.getPort(), _ -> {
+            }, 2000)) {
                 var inbound = incoming.poll(5, TimeUnit.SECONDS);
                 if (inbound == null)
                     throw new AssertionError("Incoming connection not accepted");
@@ -218,7 +220,8 @@ public final class NettyTransportCheck {
                     check(packet("server").equals(atClient.poll(5, TimeUnit.SECONDS)), "Client receive");
                 }
             }
-            try (var reconnected = client.connect(address.getHostAddress(), server.getPort())) {
+            try (var reconnected = client.connect(address.getHostAddress(), server.getPort(), _ -> {
+            }, 2000)) {
                 var inbound = incoming.poll(5, TimeUnit.SECONDS);
                 if (inbound == null)
                     throw new AssertionError("Reconnection not accepted");
@@ -231,7 +234,8 @@ public final class NettyTransportCheck {
                 }
             }
             try {
-                client.connect(address.getHostAddress(), server.getPort());
+                client.connect(address.getHostAddress(), server.getPort(), _ -> {
+                }, 2000);
                 throw new AssertionError("Closed transport accepted dial");
             } catch (IOException expected) {
             }

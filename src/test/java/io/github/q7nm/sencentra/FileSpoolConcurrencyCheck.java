@@ -108,13 +108,13 @@ public final class FileSpoolConcurrencyCheck {
     }
 
     private static FileManifest prepare(FileSpool spool, byte[] data) throws Exception {
-        return spool.prepareOutgoing(data, "fixture.bin", REMOTE, MEDIA);
+        return spool.prepareOutgoing(data, "fixture.bin", REMOTE, MEDIA, FileWorkProgress.NONE);
     }
 
     private static void checkIndependentOperations(FileSpool spool, DatabaseManager database, byte[] data)
             throws Exception {
         FileManifest fixture = prepare(spool, data);
-        byte[] expected = spool.readCiphertext(fixture.transferId(), 0);
+        byte[] expected = spool.readCiphertextBatch(fixture.transferId(), 0, 1).getFirst();
         var gate = new Gate(Phase.HASHING, false);
         try (var executor = Executors.newFixedThreadPool(2)) {
             Future<FileManifest> preparation = executor
@@ -123,7 +123,7 @@ public final class FileSpoolConcurrencyCheck {
             try {
                 gate.awaitReached();
                 independent = executor.submit(() -> {
-                    require(Arrays.equals(expected, spool.readCiphertext(fixture.transferId(), 0)),
+                    require(Arrays.equals(expected, spool.readCiphertextBatch(fixture.transferId(), 0, 1).getFirst()),
                             "Independent read changed ciphertext");
                     return prepare(spool, data);
                 }).get(5, TimeUnit.SECONDS);
@@ -152,6 +152,7 @@ public final class FileSpoolConcurrencyCheck {
         byte[] encrypted;
         try (var cipher = new FileChunkCipher(incoming, key)) {
             spool.acceptIncoming(incoming, key);
+            FileSpoolFixtures.recordAcceptance(database, incoming);
             encrypted = cipher.encrypt(0, plain);
         } finally {
             Arrays.fill(key, (byte) 0);
@@ -167,7 +168,7 @@ public final class FileSpoolConcurrencyCheck {
             });
             try {
                 gate.awaitReached();
-                require(executor.submit(() -> spool.append(incoming.transferId(), 0, encrypted)).get(3,
+                require(executor.submit(() -> spool.appendIncoming(incoming.transferId(), 0, encrypted)).get(3,
                         TimeUnit.SECONDS), "Independent append did not commit during export");
                 require(!export.isDone(), "Export escaped its gate");
             } finally {
@@ -189,7 +190,7 @@ public final class FileSpoolConcurrencyCheck {
         FileManifest manifest = prepare(spool, source);
         String id = manifest.transferId();
         Path valid = directory.resolve("boundary-valid.bin");
-        spool.export(id, valid);
+        spool.export(id, valid, FileWorkProgress.NONE);
         require(Arrays.equals(source, Files.readAllBytes(valid)), "Exact batch export changed bytes");
 
         try (var connection = database.getConnection(); var insert = connection.prepareStatement("""
@@ -202,7 +203,7 @@ public final class FileSpoolConcurrencyCheck {
         }
         Path extra = directory.resolve("boundary-extra.bin");
         try {
-            spool.export(id, extra);
+            spool.export(id, extra, FileWorkProgress.NONE);
             throw new AssertionError("Extra chunk after full batch was accepted");
         } catch (GeneralSecurityException expected) {
             require(!Files.exists(extra), "Failed export left output");
@@ -215,7 +216,7 @@ public final class FileSpoolConcurrencyCheck {
         }
         Path missing = directory.resolve("boundary-missing.bin");
         try {
-            spool.export(id, missing);
+            spool.export(id, missing, FileWorkProgress.NONE);
             throw new AssertionError("Missing chunk at batch boundary was accepted");
         } catch (EOFException expected) {
             require(!Files.exists(missing), "Failed export left output");
@@ -234,6 +235,7 @@ public final class FileSpoolConcurrencyCheck {
         byte[] encrypted;
         try (var cipher = new FileChunkCipher(manifest, key)) {
             spool.acceptIncoming(manifest, key);
+            FileSpoolFixtures.recordAcceptance(database, manifest);
             encrypted = cipher.encrypt(0, plain);
         } finally {
             Arrays.fill(key, (byte) 0);
@@ -262,7 +264,7 @@ public final class FileSpoolConcurrencyCheck {
             CountDownLatch ready, CountDownLatch start) throws Exception {
         ready.countDown();
         await(start);
-        return spool.append(manifest.transferId(), 0, encrypted);
+        return spool.appendIncoming(manifest.transferId(), 0, encrypted);
     }
 
     private static void checkReentrantCallback(FileSpool spool, DatabaseManager database, byte[] data)

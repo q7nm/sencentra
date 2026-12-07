@@ -34,8 +34,4 @@ final class FilePlacementRetry {
             return;
         deadlines.put(transferId, now + TimeUnit.SECONDS.toNanos(seconds));
     }
-
-    int size() {
-        return deadlines.size();
-    }
 }

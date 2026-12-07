@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.protocol.PacketType;
@@ -69,15 +70,20 @@ public final class TextRelayCheck {
             relay.setLimits(16 * 1024 * 1024, 8 * 1024 * 1024);
             relay.setMessageAdmission(policy::allowsText);
             policy.setTextPolicy(RelayPolicy.TextPolicy.defaults());
-            var reservation = relay.reserve(A, B, RelayStorage.Kind.MESSAGE, 3, 60000).orElseThrow();
+            var reservation = relay.reserve(A, B, RelayStorage.Kind.MESSAGE, 3, 60000, UUID.randomUUID().toString())
+                    .orElseThrow();
             policy.setTextPolicy(new RelayPolicy.TextPolicy(false, false, 0));
-            check(relay.reserve(A, B, RelayStorage.Kind.MESSAGE, 3, 60000).isEmpty(), "Disabled offline storage");
-            check(relay.append(A, reservation.id(), 0, new byte[] { 1, 2, 3 }) && relay.commit(A, reservation.id()),
-                    "Existing storage obligation destroyed");
-            check(relay.reserve(A, B, RelayStorage.Kind.FILE, 3, 60000).isPresent(), "File storage wrongly disabled");
+            check(relay.reserve(A, B, RelayStorage.Kind.MESSAGE, 3, 60000, UUID.randomUUID().toString()).isEmpty(),
+                    "Disabled offline storage");
+            check(relay.append(A, reservation.id(), 0, new byte[] { 1, 2, 3 })
+                    && relay.commit(A, reservation.id(), "c".repeat(64)), "Existing storage obligation destroyed");
+            check(relay.reserve(A, B, RelayStorage.Kind.FILE, 3, 60000, UUID.randomUUID().toString()).isPresent(),
+                    "File storage wrongly disabled");
             policy.setTextPolicy(new RelayPolicy.TextPolicy(true, true, 0));
-            check(relay.reserve(B, A, RelayStorage.Kind.MESSAGE, 3, 60000).isEmpty()
-                    && relay.reserve(A, B, RelayStorage.Kind.MESSAGE, 3, 60000).isPresent(), "Offline contact policy");
+            check(relay.reserve(B, A, RelayStorage.Kind.MESSAGE, 3, 60000, UUID.randomUUID().toString()).isEmpty()
+                    && relay.reserve(A, B, RelayStorage.Kind.MESSAGE, 3, 60000, UUID.randomUUID().toString())
+                            .isPresent(),
+                    "Offline contact policy");
         } finally {
             try (var paths = Files.walk(root)) {
                 for (Path p : paths.sorted(Comparator.reverseOrder()).toList())

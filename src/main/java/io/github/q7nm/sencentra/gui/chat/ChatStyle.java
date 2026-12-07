@@ -67,11 +67,13 @@ final class ChatStyle {
                             box-shadow: inset 0 0 0 2px @accent_bg_color;
                             border-radius: 10px;
                         }
-                        .sencentra-message-quote {
+                        .sencentra-message-quote, .sencentra-composer-context {
                             border-left: 3px solid @accent_bg_color;
+                            background-color: alpha(currentColor, 0.05);
+                        }
+                        .sencentra-message-quote {
                             border-radius: 5px;
                             padding: 5px 8px;
-                            background-color: alpha(currentColor, 0.05);
                         }
                         .sencentra-chat-date {
                             background-color: alpha(currentColor, 0.075);
@@ -90,9 +92,7 @@ final class ChatStyle {
                             background-color: transparent;
                         }
                         .sencentra-composer-context {
-                            border-left: 3px solid @accent_bg_color;
                             border-radius: 8px;
-                            background-color: alpha(currentColor,0.05);
                             padding: 4px 8px;
                         }
                         .sencentra-attachment-summary {

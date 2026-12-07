@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.UUID;
 
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.identity.IdentityManager;
 import io.github.q7nm.sencentra.identity.IdentityStorage;
@@ -43,7 +44,8 @@ public final class VaultPasswordCheck {
             try (var history = new HistoryEncryptionService(historyKey);
                     var spool = FileSpool.open(database, identity.nodeId(), vault)) {
                 byte[] encrypted = history.encrypt(plaintext, messageId, identity.nodeId(), peer);
-                transfer = spool.prepareOutgoing(source, peer, "application/octet-stream").transferId();
+                transfer = spool.prepareOutgoing(source, peer, "application/octet-stream", FileWorkProgress.NONE)
+                        .transferId();
                 reject(GeneralSecurityException.class,
                         () -> vault.changePassword("wrong-test-password".toCharArray(), newPassword));
                 require(vault.isUnlocked() && Arrays.equals(before, Files.readAllBytes(file)),
@@ -91,7 +93,7 @@ public final class VaultPasswordCheck {
                                 reopenedHistory.decrypt(encrypted, messageId, identity.nodeId(), peer)),
                                 "history lost after restart");
                         Path exported = root.resolve("exported.bin");
-                        reopenedSpool.export(transfer, exported);
+                        reopenedSpool.export(transfer, exported, FileWorkProgress.NONE);
                         require(Arrays.equals(plaintext, Files.readAllBytes(exported)),
                                 "encrypted file lost after restart");
                     } finally {

@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.offline.FileShardHeader;
 import io.github.q7nm.sencentra.files.offline.FileShardPlacementStorage;
 import io.github.q7nm.sencentra.files.offline.FileShardUploader;
@@ -92,22 +93,24 @@ public final class FileShardUploadCheck {
                                 && capacity.availableSlots() == expectedCapacity.availableSlots()
                                 && capacity.maxRetentionMillis() == RelayStorage.MAX_RETENTION_MILLIS,
                                 "Authenticated capacity query changed");
-                        var manifest = spool.prepareOutgoing(source, recipient.nodeId(), "application/octet-stream");
+                        var manifest = spool.prepareOutgoing(source, recipient.nodeId(), "application/octet-stream",
+                                FileWorkProgress.NONE);
                         long now = System.currentTimeMillis();
                         messages.recordFileOffer(new Message(manifest.transferId(), sender.nodeId(), recipient.nodeId(),
-                                new byte[0], new byte[] { 1 }, now, "QUEUED", false, true), manifest.createdAt());
+                                new byte[0], new byte[] { 1 }, now, "QUEUED", false, true), manifest.createdAt(), null);
                         var uploader = new FileShardUploader(sender, senderPeers, client, spool, placements);
-                        require(uploader.placeNext(manifest.transferId()) == FileShardUploader.Outcome.DEFERRED,
-                                "unaccepted file uploaded");
+                        require(uploader.placeNext(manifest.transferId(),
+                                () -> true) == FileShardUploader.Outcome.DEFERRED, "unaccepted file uploaded");
                         require(relayStore.capacity().allocated() == 0, "unaccepted reservation");
                         messages.recordFileDecision(new Message(id(), recipient.nodeId(), sender.nodeId(),
                                 new byte[] { 1 }, new byte[] { 2 }, now, "RECEIVED", false, true),
                                 manifest.transferId(), true);
                         relayStore.setLimits(8 * RelayStorage.MIB, 0);
-                        require(uploader.placeNext(manifest.transferId()) == FileShardUploader.Outcome.NO_PLAN,
-                                "zero file quota ignored");
+                        require(uploader.placeNext(manifest.transferId(),
+                                () -> true) == FileShardUploader.Outcome.NO_PLAN, "zero file quota ignored");
                         relayStore.setLimits(8 * RelayStorage.MIB, 4 * RelayStorage.MIB);
-                        require(uploader.placeNext(manifest.transferId()) == FileShardUploader.Outcome.STORED,
+                        require(uploader.placeNext(manifest.transferId(),
+                                () -> true) == FileShardUploader.Outcome.STORED,
                                 "network upload failed: " + errors.get());
                         var stored = placements.active(manifest.transferId(), System.currentTimeMillis());
                         require(stored.size() == 1
@@ -128,14 +131,15 @@ public final class FileShardUploadCheck {
                         for (int i = 0; i < manifest.chunkCount(); i++) {
                             byte[] data = relayStore.readChunk(recipient.nodeId(), h.reservationId(), i + 1)
                                     .orElseThrow();
-                            require(Arrays.equals(data, spool.readCiphertext(manifest.transferId(), i)),
+                            require(Arrays.equals(data,
+                                    spool.readCiphertextBatch(manifest.transferId(), i, 1).getFirst()),
                                     "ciphertext changed");
                             digest.add(i, data);
                         }
                         require(digest.verifies(h), "stored digest");
                         require(relayStore.readChunk(other.nodeId(), h.reservationId(), 0).isEmpty(), "foreign access");
-                        require(uploader.placeNext(manifest.transferId()) == FileShardUploader.Outcome.NO_PLAN,
-                                "replicated on same relay");
+                        require(uploader.placeNext(manifest.transferId(),
+                                () -> true) == FileShardUploader.Outcome.NO_PLAN, "replicated on same relay");
                         require(placements.confirmed(manifest).isEmpty(), "relay commit counted as recipient delivery");
                         require(Arrays.equals(Files.readAllBytes(source), original), "original touched");
                         require(spool.snapshot(manifest.transferId()).isPresent(), "sender spool removed");
@@ -145,7 +149,7 @@ public final class FileShardUploadCheck {
                         relayStore.setLimits(8 * RelayStorage.MIB, 4 * RelayStorage.MIB);
 
                         var range = new FileShardHeader.Range(manifest.size(), 0, 1);
-                        byte[] chunk = spool.readCiphertext(manifest.transferId(), 0);
+                        byte[] chunk = spool.readCiphertextBatch(manifest.transferId(), 0, 1).getFirst();
                         var expected = new FileShardHeader.Digest(range);
                         expected.add(0, chunk);
                         long created = System.currentTimeMillis();

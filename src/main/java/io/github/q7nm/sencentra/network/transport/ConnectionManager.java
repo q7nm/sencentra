@@ -104,15 +104,6 @@ public class ConnectionManager implements AutoCloseable {
         }
     }
 
-    public List<PeerConnection> getConnections() {
-        connections.removeIf(connection -> !connection.isOpen());
-        return List.copyOf(connections);
-    }
-
-    public int getConnectionCount() {
-        return getConnections().size();
-    }
-
     public void closeAll() {
         List<PeerConnection> snapshot;
         synchronized (this) {

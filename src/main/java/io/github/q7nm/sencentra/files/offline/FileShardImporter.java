@@ -41,11 +41,6 @@ public final class FileShardImporter {
         this.receipts = capacity.receipts();
     }
 
-    public synchronized Outcome importObject(String relayId, RelayStorage.StoredObject object) throws Exception {
-        return importObject(relayId, object, () -> {
-        });
-    }
-
     public synchronized Outcome importObject(String relayId, RelayStorage.StoredObject object, Runnable changed)
             throws Exception {
         Objects.requireNonNull(changed);

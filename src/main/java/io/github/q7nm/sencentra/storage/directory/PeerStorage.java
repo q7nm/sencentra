@@ -188,40 +188,6 @@ public class PeerStorage {
         return peers;
     }
 
-    public void updateNickname(String nodeId, String nickname) throws SQLException {
-
-        if (nodeId == null || nodeId.isBlank()) {
-            throw new IllegalArgumentException("Node ID must not be empty");
-        }
-
-        String normalizedNickname = nickname == null ? null : nickname.trim();
-
-        if (normalizedNickname != null && normalizedNickname.isEmpty()) {
-            normalizedNickname = null;
-        }
-
-        if (normalizedNickname != null && normalizedNickname.length() > 64) {
-            throw new IllegalArgumentException("Nickname must not exceed 64 characters");
-        }
-
-        String sql = """
-                UPDATE peers
-                SET nickname = ?
-                WHERE node_id = ?
-                """;
-
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, normalizedNickname);
-            statement.setString(2, nodeId);
-
-            if (statement.executeUpdate() == 0) {
-                throw new IllegalArgumentException("Unknown peer: " + nodeId);
-            }
-        }
-    }
-
     public void saveAddress(PeerAddress address) throws SQLException {
 
         String sql = """
@@ -388,22 +354,6 @@ public class PeerStorage {
             statement.setString(2, nodeId);
             statement.setString(3, host);
             statement.setInt(4, port);
-
-            statement.executeUpdate();
-        }
-    }
-
-    public void removePeer(String nodeId) throws SQLException {
-
-        String sql = """
-                DELETE FROM peers
-                WHERE node_id = ?
-                """;
-
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, nodeId);
 
             statement.executeUpdate();
         }

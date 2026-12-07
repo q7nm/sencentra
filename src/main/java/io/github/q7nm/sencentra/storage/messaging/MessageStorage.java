@@ -113,15 +113,7 @@ public class MessageStorage {
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
-            statement.setString(1, message.messageId());
-            statement.setString(2, message.sourceId());
-            statement.setString(3, message.destinationId());
-            statement.setBytes(4, message.encryptedPayload());
-            statement.setBytes(5, message.localPayload());
-            statement.setLong(6, message.createdAt());
-            statement.setString(7, message.status());
-            statement.setInt(8, message.unread() ? 1 : 0);
-            statement.setInt(9, message.control() ? 1 : 0);
+            bindMessageColumns(statement, message);
             statement.setString(10, dependsOn);
             statement.setInt(11, "QUEUED".equals(message.status()) ? 1 : 0);
             statement.setInt(12, NetworkLimits.MAX_QUEUED_MESSAGES);
@@ -149,14 +141,6 @@ public class MessageStorage {
     public static final long FILE_OFFER_TTL = TimeUnit.DAYS.toMillis(7);
     public static final long FILE_IDLE_TTL = TimeUnit.DAYS.toMillis(30);
     public static final long FILE_TERMINAL_TTL = TimeUnit.DAYS.toMillis(30);
-
-    public boolean recordFileOffer(Message message) throws SQLException {
-        return fileOfferStorage.recordFileOffer(message);
-    }
-
-    public boolean recordFileOffer(Message message, long manifestCreatedAt) throws SQLException {
-        return fileOfferStorage.recordFileOffer(message, manifestCreatedAt);
-    }
 
     public boolean recordFileOffer(Message message, long manifestCreatedAt, byte[] attachmentMetadata)
             throws SQLException {
@@ -213,10 +197,6 @@ public class MessageStorage {
         @Override
         public byte[] metadata() {
             return metadata.clone();
-        }
-
-        public boolean paused() {
-            return sourcePaused || destinationPaused;
         }
 
         public long confirmedBytes(FileManifest manifest, boolean outgoing) {
@@ -276,15 +256,6 @@ public class MessageStorage {
         return historyStorage.findSearchRows(localId, peerId, before, limit);
     }
 
-    public List<Message> findMessagesWithPeer(String localId, String peerId, int limit, int offset)
-            throws SQLException {
-        return historyStorage.findMessagesWithPeer(localId, peerId, limit, offset);
-    }
-
-    public List<Message> findMessagesWithPeerPrefix(String localId, String peerId, int limit) throws SQLException {
-        return historyStorage.findMessagesWithPeerPrefix(localId, peerId, limit);
-    }
-
     public List<HistoryRow> findHistoryRows(String localId, String peerId, int limit, int offset) throws SQLException {
         return historyStorage.findHistoryRows(localId, peerId, limit, offset);
     }
@@ -334,10 +305,6 @@ public class MessageStorage {
         return conversationStorage.archivedUnreadCount(localId);
     }
 
-    public List<ConversationRow> findConversations(String localId, int limit, int offset) throws SQLException {
-        return conversationStorage.findConversations(localId, limit, offset);
-    }
-
     public List<ConversationRow> findConversations(String localId, int limit, int offset, boolean archived)
             throws SQLException {
         return conversationStorage.findConversations(localId, limit, offset, archived);
@@ -356,10 +323,6 @@ public class MessageStorage {
     public List<ConversationRow> findConversationsPrefix(String localId, int limit, boolean archived,
             Set<String> priority) throws SQLException {
         return conversationStorage.findConversationsPrefix(localId, limit, archived, priority);
-    }
-
-    public int markRead(String localId, String peerId, List<String> messageIds) throws SQLException {
-        return readReceiptStorage.markRead(localId, peerId, messageIds);
     }
 
     public int markRead(String localId, String peerId, List<String> messageIds, boolean receipt) throws SQLException {
@@ -424,9 +387,6 @@ public class MessageStorage {
     public record ConversationRow(String peerId, String label, HistoryRow lastHistory, long unreadCount, boolean pinned,
             boolean archived) {
 
-        public Message lastMessage() {
-            return lastHistory.message();
-        }
     }
 
     public boolean retryExpiredText(String local, String peer, String id) throws SQLException {
@@ -553,12 +513,6 @@ public class MessageStorage {
                 resultSet.getInt("file_visible") != 0);
     }
 
-    public boolean saveMessageIfAbsent(Message message) throws SQLException {
-        try (Connection connection = databaseManager.getConnection()) {
-            return saveMessageIfAbsent(connection, message);
-        }
-    }
-
     static boolean saveMessageIfAbsent(Connection connection, Message message) throws SQLException {
         String sql = """
                 INSERT OR IGNORE INTO messages (
@@ -576,17 +530,21 @@ public class MessageStorage {
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
-            statement.setString(1, message.messageId());
-            statement.setString(2, message.sourceId());
-            statement.setString(3, message.destinationId());
-            statement.setBytes(4, message.encryptedPayload());
-            statement.setBytes(5, message.localPayload());
-            statement.setLong(6, message.createdAt());
-            statement.setString(7, message.status());
-            statement.setInt(8, message.unread() ? 1 : 0);
-            statement.setInt(9, message.control() ? 1 : 0);
+            bindMessageColumns(statement, message);
 
             return statement.executeUpdate() == 1;
         }
+    }
+
+    private static void bindMessageColumns(PreparedStatement statement, Message message) throws SQLException {
+        statement.setString(1, message.messageId());
+        statement.setString(2, message.sourceId());
+        statement.setString(3, message.destinationId());
+        statement.setBytes(4, message.encryptedPayload());
+        statement.setBytes(5, message.localPayload());
+        statement.setLong(6, message.createdAt());
+        statement.setString(7, message.status());
+        statement.setInt(8, message.unread() ? 1 : 0);
+        statement.setInt(9, message.control() ? 1 : 0);
     }
 }

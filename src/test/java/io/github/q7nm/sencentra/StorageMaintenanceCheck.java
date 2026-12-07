@@ -11,6 +11,7 @@ import java.util.UUID;
 import io.github.q7nm.sencentra.backup.BackupService;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
 import io.github.q7nm.sencentra.identity.IdentityManager;
@@ -85,21 +86,26 @@ public final class StorageMaintenanceCheck {
                 });
                 byte[] data = new byte[300000];
                 new Random(27).nextBytes(data);
-                var exported = spool.prepareOutgoing(data, "exported.bin", peer, "application/octet-stream");
-                var unsaved = spool.prepareOutgoing(data, "unsaved.bin", peer, "application/octet-stream");
-                var active = spool.prepareOutgoing(data, "active.bin", peer, "application/octet-stream");
+                var exported = spool.prepareOutgoing(data, "exported.bin", peer, "application/octet-stream",
+                        FileWorkProgress.NONE);
+                var unsaved = spool.prepareOutgoing(data, "unsaved.bin", peer, "application/octet-stream",
+                        FileWorkProgress.NONE);
+                var active = spool.prepareOutgoing(data, "active.bin", peer, "application/octet-stream",
+                        FileWorkProgress.NONE);
                 record(db, history, exported, true);
                 record(db, history, unsaved, true);
                 record(db, history, active, false);
                 Path output = root.resolve("exported.bin");
-                spool.export(exported.transferId(), output);
+                spool.export(exported.transferId(), output, FileWorkProgress.NONE);
                 String message = UUID.randomUUID().toString();
                 messages.saveMessage(new Message(message, local, peer, new byte[0],
                         history.encrypt(new MessageContent("history retained", null).encode(), message, local, peer),
                         System.currentTimeMillis(), "DELIVERED", false, false));
-                var reservation = relay.reserve(owner, peer, RelayStorage.Kind.MESSAGE, 3, 60000).orElseThrow();
+                var reservation = relay
+                        .reserve(owner, peer, RelayStorage.Kind.MESSAGE, 3, 60000, UUID.randomUUID().toString())
+                        .orElseThrow();
                 check(relay.append(owner, reservation.id(), 0, new byte[] { 1, 2, 3 })
-                        && relay.commit(owner, reservation.id()), "Relay fixture");
+                        && relay.commit(owner, reservation.id(), local), "Relay fixture");
                 var before = storage.report();
                 check(before.localTransfers() == 3 && before.localStoredBytes() == spool.usage().storedBytes()
                         && before.relayMessageBytes() == 3 && before.relayReservations() == 1
@@ -114,7 +120,8 @@ public final class StorageMaintenanceCheck {
                 spool.setPolicy(new FileStoragePolicy(0, 0, 0));
                 check(spool.usage().transfers() == 3, "Lower quota deleted files");
                 try {
-                    spool.prepareOutgoing(data, "forbidden.bin", peer, "application/octet-stream");
+                    spool.prepareOutgoing(data, "forbidden.bin", peer, "application/octet-stream",
+                            FileWorkProgress.NONE);
                     throw new AssertionError("Quota ignored");
                 } catch (IOException expected) {
                 }
@@ -144,7 +151,8 @@ public final class StorageMaintenanceCheck {
                         + id + "','" + owner + "','" + peer + "','MESSAGE'," + huge + "," + future + "," + future
                         + ")");
                 try {
-                    spool.prepareOutgoing(data, "disk-reserve.bin", peer, "application/octet-stream");
+                    spool.prepareOutgoing(data, "disk-reserve.bin", peer, "application/octet-stream",
+                            FileWorkProgress.NONE);
                     throw new AssertionError("Local reservation ignored relay outstanding");
                 } catch (IOException expected) {
                 }

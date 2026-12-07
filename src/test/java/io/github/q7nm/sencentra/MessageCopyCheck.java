@@ -87,7 +87,7 @@ public final class MessageCopyCheck {
                 String incoming = UUID.randomUUID().toString();
                 messaging.importOfflineMessage(encryptor.encrypt(incoming, local, System.currentTimeMillis(),
                         new MessageContent("incoming original", null).encode(), bundle), receiver);
-                String expired = messaging.enqueueMessage(peer, "retry original");
+                String expired = messaging.enqueueMessage(peer, "retry original", null, false);
                 expireQueuedText(db, expired);
                 byte[] original = storage.findMessageById(expired).orElseThrow().localPayload();
                 check(messaging.retryText(peer, expired).equals(expired), "Retry changed ID");
@@ -99,7 +99,7 @@ public final class MessageCopyCheck {
                     throw new AssertionError("Repeated retry accepted");
                 } catch (IllegalArgumentException expected) {
                 }
-                String edited = messaging.enqueueMessage(peer, "old text");
+                String edited = messaging.enqueueMessage(peer, "old text", null, false);
                 messaging.editMessage(peer, edited, "new text");
                 expireQueuedText(db, edited);
                 String replacement = messaging.retryText(peer, edited);
@@ -138,9 +138,10 @@ public final class MessageCopyCheck {
                         "Forward depended on original");
                 byte[] data = new byte[300000];
                 new Random(12).nextBytes(data);
-                var file = spool.prepareOutgoing(data, "image.png", peer, "image/png");
+                var file = spool.prepareOutgoing(data, "image.png", peer, "image/png", FileWorkProgress.NONE);
                 byte[] key = spool.copyFileKey(file.transferId());
-                messaging.queueFileOffer(file, key, "caption", null);
+                messaging.queueFileOffer(file, key, "caption", null, false,
+                        FileAttachmentMetadata.Presentation.DOCUMENT);
                 try (var transfers = new FileTransferService(local, spool, storage, contacts, messaging, () -> {
                 })) {
                     var forwardedFile = transfers.copyAttachment(peer, file.transferId(), other, false,
@@ -162,10 +163,10 @@ public final class MessageCopyCheck {
                     var raster = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
                     ImageIO.write(raster, "png", png.toFile());
                     raster.flush();
-                    var photo = transfers.offerImage(peer, png, ImageCompression.Mode.COMPRESSED, "photo caption",
-                            null);
+                    var photo = transfers.offerImage(peer, png, ImageCompression.Mode.COMPRESSED, "photo caption", null,
+                            FileWorkProgress.NONE);
                     var document = transfers.offerImage(peer, png, ImageCompression.Mode.ORIGINAL, "document caption",
-                            null);
+                            null, FileWorkProgress.NONE);
                     check(messaging.messageForCopy(peer, photo.transferId()).attachment().photo(),
                             "Photo presentation lost in history");
                     check(!messaging.messageForCopy(peer, document.transferId()).attachment().photo(),
@@ -191,7 +192,7 @@ public final class MessageCopyCheck {
                         check(!messaging.messageForCopy(peer, clipFile.transferId()).attachment().photo(),
                                 "Clipboard document mode");
                         Path exportedClipboard = root.resolve("clipboard-export.png");
-                        spool.export(clipFile.transferId(), exportedClipboard);
+                        spool.export(clipFile.transferId(), exportedClipboard, FileWorkProgress.NONE);
                         check(Arrays.equals(clipboard, Files.readAllBytes(exportedClipboard)),
                                 "Clipboard document bytes changed");
                         check(Arrays.equals(clipboard, Files.readAllBytes(png)), "Clipboard input mutated");
@@ -208,11 +209,11 @@ public final class MessageCopyCheck {
                             FileWorkProgress.NONE);
                     check(messaging.messageForCopy(other, photoCopy.transferId()).attachment().photo(),
                             "Forward photo presentation");
-                    var photoBytes = transfers.previewImage(other, photoCopy.transferId());
+                    var photoBytes = transfers.previewImage(other, photoCopy.transferId(), 768);
                     check(photoBytes.length > 0, "Verified photo preview");
                     Arrays.fill(photoBytes, (byte) 0);
                     Path output = root.resolve("forwarded.png");
-                    spool.export(forwardedFile.transferId(), output);
+                    spool.export(forwardedFile.transferId(), output, FileWorkProgress.NONE);
                     check(Arrays.equals(data, Files.readAllBytes(output)), "Forwarded bytes changed");
                     check(spool.snapshot(file.transferId()).orElseThrow().exportedAt() == 0,
                             "Original marked exported");

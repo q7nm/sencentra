@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.offline.FileShardHeader;
 import io.github.q7nm.sencentra.files.offline.FileShardImportStorage;
 import io.github.q7nm.sencentra.files.offline.FileShardImporter;
@@ -90,7 +91,8 @@ public final class FileShardImportCheck {
                         });
                         bPeers.registerAuthenticatedPeer(relay.nodeId(), b);
                         rPeers.registerAuthenticatedPeer(recipient.nodeId(), r);
-                        var manifest = aSpool.prepareOutgoing(source, recipient.nodeId(), "application/octet-stream");
+                        var manifest = aSpool.prepareOutgoing(source, recipient.nodeId(), "application/octet-stream",
+                                FileWorkProgress.NONE);
                         var tail = store(relayStore, sender, relay, manifest, aSpool, 2, 1, false);
                         var head = store(relayStore, sender, relay, manifest, aSpool, 0, 2, false);
                         var bad = store(relayStore, sender, relay, manifest, aSpool, 0, 1, true);
@@ -103,30 +105,30 @@ public final class FileShardImportCheck {
                         var partialBadObject = object(relayStore, recipient, partialBad);
                         var changes = new AtomicInteger();
                         long allocated = relayStore.capacity().allocated();
-                        require(importer.importObject(relay.nodeId(), tailObject) == FileShardImporter.Outcome.DEFERRED,
-                                "unknown offer imported");
+                        require(importer.importObject(relay.nodeId(), tailObject, () -> {
+                        }) == FileShardImporter.Outcome.DEFERRED, "unknown offer imported");
                         require(relayStore.capacity().allocated() == allocated, "unknown offer released data");
                         long now = System.currentTimeMillis();
                         messages.recordFileOffer(
                                 new Message(manifest.transferId(), sender.nodeId(), recipient.nodeId(),
                                         new byte[] { 1 }, new byte[] { 2 }, now, "RECEIVED", false, true),
-                                manifest.createdAt());
+                                manifest.createdAt(), null);
                         byte[] key = aSpool.copyFileKey(manifest.transferId());
                         try {
                             bSpool.acceptIncoming(manifest, key);
                         } finally {
                             Arrays.fill(key, (byte) 0);
                         }
-                        require(importer.importObject(relay.nodeId(), tailObject) == FileShardImporter.Outcome.DEFERRED,
-                                "pending offer imported");
+                        require(importer.importObject(relay.nodeId(), tailObject, () -> {
+                        }) == FileShardImporter.Outcome.DEFERRED, "pending offer imported");
                         require(bSpool.receivedChunks(manifest.transferId()).isEmpty(), "pending bytes stored");
                         messages.recordFileDecision(new Message(id(), recipient.nodeId(), sender.nodeId(), new byte[0],
                                 new byte[] { 2 }, now, "QUEUED", false, true), manifest.transferId(), true);
                         try (var connection = bDb.getConnection(); var statement = connection.createStatement()) {
                             statement.executeUpdate("UPDATE file_offers SET destination_paused=1");
                         }
-                        require(importer.importObject(relay.nodeId(), tailObject) == FileShardImporter.Outcome.DEFERRED,
-                                "paused import");
+                        require(importer.importObject(relay.nodeId(), tailObject, () -> {
+                        }) == FileShardImporter.Outcome.DEFERRED, "paused import");
                         try (var connection = bDb.getConnection(); var statement = connection.createStatement()) {
                             statement.executeUpdate("UPDATE file_offers SET destination_paused=0");
                         }
@@ -141,7 +143,9 @@ public final class FileShardImportCheck {
                                 .state() == FileSpool.State.RECEIVING, "partial marked complete");
                         var storedReceipt = importStorage.find(tail.reservationId(), System.currentTimeMillis())
                                 .orElseThrow();
-                        storedReceipt.verifyFor(tail);
+                        storedReceipt.verify();
+                        require(Arrays.equals(storedReceipt.header().encode(), tail.encode()),
+                                "Stored receipt header differs from the imported shard");
                         var restartedImports = new FileShardImportStorage(bDb);
                         var restarted = new FileShardImporter(recipient, bSpool, restartedImports, client);
                         require(restarted.importObject(relay.nodeId(), tailObject,
@@ -184,7 +188,7 @@ public final class FileShardImportCheck {
                         require(bSpool.cleanupExpired(System.currentTimeMillis() + 1000) == 0,
                                 "retention removed unconfirmed complete file");
                         var output = root.resolve("received.bin");
-                        bSpool.export(manifest.transferId(), output);
+                        bSpool.export(manifest.transferId(), output, FileWorkProgress.NONE);
                         require(Arrays.equals(original, Files.readAllBytes(output)), "export mismatch");
                         var finalControl = new Message(id(), recipient.nodeId(), sender.nodeId(), new byte[0],
                                 new byte[] { 2 }, System.currentTimeMillis(), "QUEUED", false, true);
@@ -223,7 +227,7 @@ public final class FileShardImportCheck {
         var digest = new FileShardHeader.Digest(range);
         byte[][] data = new byte[count][];
         for (int i = 0; i < count; i++) {
-            data[i] = spool.readCiphertext(manifest.transferId(), first + i);
+            data[i] = spool.readCiphertextBatch(manifest.transferId(), first + i, 1).getFirst();
             if (corrupt && i == count - 1)
                 data[i][data[i].length - 1] ^= 1;
             digest.add(first + i, data[i]);

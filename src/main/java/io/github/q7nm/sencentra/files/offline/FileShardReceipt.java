@@ -3,7 +3,6 @@ package io.github.q7nm.sencentra.files.offline;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.util.Objects;
 
 import io.github.q7nm.sencentra.identity.NodeIdentity;
@@ -47,13 +46,6 @@ public record FileShardReceipt(FileShardHeader header, byte[] recipientKey, byte
     public void verify() throws GeneralSecurityException {
         header.verify();
         FileShardHeader.verifySignature(header.destinationId(), recipientKey, signedData(), signature);
-    }
-
-    public void verifyFor(FileShardHeader expected) throws GeneralSecurityException {
-        verify();
-        if (!MessageDigest.isEqual(header.encode(), expected.encode())) {
-            throw new GeneralSecurityException("Receipt does not match expected shard");
-        }
     }
 
     private byte[] signedData() {

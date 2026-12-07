@@ -87,7 +87,6 @@ public final class FileShardProgressCheck {
             require(!store.acceptReceipt(a, relay.nodeId(), manifest, receipt, now + 1), "duplicate progress");
             require(progress.find(transfer).orElseThrow().nextChunk() == 0, "gap skipped");
             require(store.confirmed(manifest).cardinality() == 2, "selective count");
-            require(progress.confirmedBytes(manifest) == 2L * FileManifest.CHUNK_BYTES, "selective byte progress");
             require(messages.findAttachment(transfer).orElseThrow().confirmedBytes(manifest, true) == 2L
                     * FileManifest.CHUNK_BYTES, "attachment selective progress");
             require(!progress.find(transfer).orElseThrow().delivered(), "receipt completed file");
@@ -101,7 +100,6 @@ public final class FileShardProgressCheck {
                     "whole-file completion");
             require(progress.find(transfer).orElseThrow().delivered()
                     && progress.find(transfer).orElseThrow().nextChunk() == 4, "final proof did not complete");
-            require(progress.confirmedBytes(manifest) == manifest.size(), "final byte progress");
             require(messages.findAttachment(transfer).orElseThrow().confirmedBytes(manifest, true) == manifest.size(),
                     "attachment final progress");
             require(!messages.recordFileCompletion(finalMessage, transfer, manifest.chunkCount()), "completion replay");
@@ -138,7 +136,7 @@ public final class FileShardProgressCheck {
             require(removed.phase() == FileAttachment.Phase.DELIVERED && !removed.canCancel()
                     && !removed.localCopyAvailable() && !removed.canExport(), "retired file capabilities");
             String cancelled = id();
-            messages.recordFileOffer(message(cancelled, a, b, now, true), now);
+            messages.recordFileOffer(message(cancelled, a, b, now, true), now, null);
             messages.recordFileDecision(message(id(), b, a, now, false), cancelled, true);
             messages.recordFileLifecycle(message(id(), a, b, now, true), cancelled, FileControl.Type.CANCEL, 1);
             require(messages.recordFileCompletion(message(id(), b, a, now, false), cancelled, 1),
@@ -146,7 +144,7 @@ public final class FileShardProgressCheck {
             require(!messages.findFileOffer(cancelled).orElseThrow().delivered(), "terminal state revived");
 
             String incoming = id();
-            messages.recordFileOffer(message(incoming, b, a, now, false), now);
+            messages.recordFileOffer(message(incoming, b, a, now, false), now, null);
             messages.recordFileDecision(message(id(), a, b, now, true), incoming, true);
             var outgoing = message(id(), a, b, now, true);
             require(!messages.recordFileCompletion(outgoing, incoming, 0), "completion without spool");

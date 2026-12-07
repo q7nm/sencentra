@@ -44,7 +44,8 @@ public final class FileLiveCheck {
             db.initialize();
             var messages = new MessageStorage(db);
             var progress = new FileProgressStorage(db);
-            messages.recordFileOffer(new Message(id, a, b, new byte[0], new byte[] { 1 }, now, "QUEUED", false, true));
+            messages.recordFileOffer(new Message(id, a, b, new byte[0], new byte[] { 1 }, now, "QUEUED", false, true),
+                    now, null);
             check(progress.nextOutgoing(a, now).isEmpty(), "pending file eligible");
             messages.recordFileDecision(new Message(UUID.randomUUID().toString(), b, a, new byte[] { 1 },
                     new byte[] { 2 }, now, "RECEIVED", false, true), id, true);
@@ -72,7 +73,7 @@ public final class FileLiveCheck {
 
             String direct = UUID.randomUUID().toString();
             messages.recordFileOffer(
-                    new Message(direct, a, b, new byte[0], new byte[] { 1 }, now, "QUEUED", false, true));
+                    new Message(direct, a, b, new byte[0], new byte[] { 1 }, now, "QUEUED", false, true), now, null);
             messages.recordFileDecision(new Message(UUID.randomUUID().toString(), b, a, new byte[] { 1 },
                     new byte[] { 2 }, now, "RECEIVED", false, true), direct, true);
             var directRow = progress.nextOutgoing(a, now).orElseThrow();

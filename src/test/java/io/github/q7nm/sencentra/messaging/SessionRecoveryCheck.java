@@ -140,7 +140,7 @@ public final class SessionRecoveryCheck {
             var bm = new MessagingService(b,
                     peer -> recipientSession.get() ? Optional.of(new SessionKeys(newKey, newKey)) : Optional.empty(),
                     br, bp, bs, new EncryptionService(), bh, SIGNATURES, MAPPER);
-            String id = am.enqueueMessage(b.nodeId(), "session recovery");
+            String id = am.enqueueMessage(b.nodeId(), "session recovery", null, false);
             am.sendQueuedMessage(as.findMessageById(id).orElseThrow());
             Packet original = ar.take(PacketType.DATA);
             var originalData = JsonDecoding.tree(MAPPER, original.payload(), DataPayload.class);
@@ -218,7 +218,7 @@ public final class SessionRecoveryCheck {
             check(retryAt(adb, id) == 0, "Delivered message revived");
             check(!as.expediteTransmission(id, a.nodeId(), b.nodeId(), retryData.encryptedPayload(), freshDeadline,
                     System.currentTimeMillis()), "Terminal state expedited");
-            String next = am.enqueueMessage(b.nodeId(), "fallback");
+            String next = am.enqueueMessage(b.nodeId(), "fallback", null, false);
             am.sendQueuedMessage(as.findMessageById(next).orElseThrow());
             Packet dropped = ar.take(PacketType.DATA);
             bm.handleDelivered(dropped);

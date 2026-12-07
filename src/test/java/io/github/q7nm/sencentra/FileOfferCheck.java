@@ -81,8 +81,9 @@ public final class FileOfferCheck {
             var visible = messages.findMessageById(id).orElseThrow();
             check(visible.control() && visible.fileOffer() && visible.visible() && visible.unread(),
                     "attachment visibility");
-            check(messages.findConversations(b, 50, 0).getFirst().unreadCount() == 1, "attachment unread summary");
-            check(messages.markRead(b, a, List.of(id)) == 1, "attachment mark read");
+            check(messages.findConversations(b, 50, 0, false).getFirst().unreadCount() == 1,
+                    "attachment unread summary");
+            check(messages.markRead(b, a, List.of(id), true) == 1, "attachment mark read");
             check(messages.findPendingRead(b).orElseThrow().messageId().equals(id), "attachment read receipt pending");
             check(messages.queueReadReceipt(id, control(UUID.randomUUID().toString(), b, a, now, true)),
                     "attachment read receipt queue");
@@ -96,9 +97,9 @@ public final class FileOfferCheck {
             var reject = control(UUID.randomUUID().toString(), b, a, now, false);
             reject(SecurityException.class, () -> messages.recordFileDecision(reject, id, false));
             check(messages.findMessageById(reject.messageId()).isEmpty(), "contradicting decision retained");
-            var history = messages.findMessagesWithPeer(b, a, 50, 0);
-            check(history.size() == 1 && history.getFirst().fileOffer() && !history.getFirst().unread(),
-                    "file history includes hidden controls");
+            var history = messages.findHistoryRows(b, a, 50, 0);
+            check(history.size() == 1 && history.getFirst().message().fileOffer()
+                    && !history.getFirst().message().unread(), "file history includes hidden controls");
             check(messages.findAttachment(id).orElseThrow().state().equals("ACCEPTED"), "attachment state");
             check(messages.findFileOffers(b, true, 64, 0).isEmpty(), "accepted offer still pending");
             String outgoingId = UUID.randomUUID().toString();
@@ -115,7 +116,7 @@ public final class FileOfferCheck {
                 statement.executeUpdate();
             }
             check(messages.findAttachment(outgoingId).orElseThrow().state().equals("REJECTED"), "archived state lost");
-            check(messages.findMessagesWithPeer(b, a, 50, 0).size() == 2, "attachment lost after pruning");
+            check(messages.findHistoryRows(b, a, 50, 0).size() == 2, "attachment lost after pruning");
             var pruned = messages.findHistoryRows(b, a, 50, 0).stream()
                     .filter(row -> row.message().messageId().equals(outgoingId)).findFirst().orElseThrow();
             check(pruned.attachment().orElseThrow().state().equals("REJECTED"), "Joined pruned attachment state");

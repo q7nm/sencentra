@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.identity.IdentityManager;
 import io.github.q7nm.sencentra.identity.IdentityStorage;
@@ -70,27 +72,27 @@ public final class ConversationManagementCheck {
             insertConversationMessage(insert, "foreign", other, peer, 500, "RECEIVED", true, false, false,
                     new byte[] { 1 });
         }
-        var chats = storage.findConversations(local, 10, 0);
+        var chats = storage.findConversations(local, 10, 0, false);
         check(chats.size() == 3 && chats.getFirst().peerId().equals(other),
                 "Equal conversation timestamp must use rowid");
-        check(chats.getFirst().lastMessage().messageId().equals("visible-attachment")
+        check(chats.getFirst().lastHistory().message().messageId().equals("visible-attachment")
                 && chats.getFirst().lastHistory().attachment().isPresent(), "Visible attachment was excluded");
         var chat = chats.get(1);
-        check(chat.peerId().equals(peer) && chat.lastMessage().messageId().equals("a-latest")
+        check(chat.peerId().equals(peer) && chat.lastHistory().message().messageId().equals("a-latest")
                 && chat.unreadCount() == 2, "Latest row or total unread count changed");
         check(chats.getLast().peerId().equals(local) && chats.getLast().unreadCount() == 1,
                 "Self conversation duplicated");
         storage.setConversationState(local, peer, ConversationState.PINNED);
-        check(storage.findConversations(local, 1, 0).getFirst().peerId().equals(peer), "Pin ordering changed");
-        check(storage.findConversations(local, 1, 1).getFirst().peerId().equals(other), "Pagination changed");
+        check(storage.findConversations(local, 1, 0, false).getFirst().peerId().equals(peer), "Pin ordering changed");
+        check(storage.findConversations(local, 1, 1, false).getFirst().peerId().equals(other), "Pagination changed");
         check(storage.findConversationsPrefix(local, 2, false, Set.of(local)).get(1).peerId().equals(local),
                 "Priority ordering changed");
         storage.setConversationState(local, peer, ConversationState.ARCHIVED);
-        check(storage.findConversations(local, 10, 0).size() == 2
+        check(storage.findConversations(local, 10, 0, false).size() == 2
                 && storage.findConversations(local, 10, 0, true).getFirst().unreadCount() == 2,
                 "Archive filter changed");
-        check(storage.searchConversations(local, peer, 10, 0).getFirst().lastMessage().messageId().equals("a-latest"),
-                "Archived conversation search changed");
+        check(storage.searchConversations(local, peer, 10, 0).getFirst().lastHistory().message().messageId()
+                .equals("a-latest"), "Archived conversation search changed");
     }
 
     private static void insertConversationMessage(PreparedStatement insert, String id, String source,
@@ -147,15 +149,15 @@ public final class ConversationManagementCheck {
                 messaging.setConversationState(peer, ConversationState.PINNED);
                 check(messaging.archivedUnreadCount() == 0, "Pinned unread included in archive");
                 Thread.sleep(5);
-                String untouched = messaging.enqueueMessage(other, "other conversation");
-                var chats = messaging.getConversations(10, 0);
+                String untouched = messaging.enqueueMessage(other, "other conversation", null, false);
+                var chats = messaging.getConversations(10, 0, false);
                 check(chats.size() == 2 && chats.getFirst().peerId().equals(peer) && chats.getFirst().pinned(),
                         "Pinned ordering");
-                check(messaging.getConversations(1, 1).getFirst().peerId().equals(other), "Pinned pagination");
+                check(messaging.getConversations(1, 1, false).getFirst().peerId().equals(other), "Pinned pagination");
                 messaging.setConversationState(peer, ConversationState.ARCHIVED);
                 check(new MessageStorage(db).conversationState(peer) == ConversationState.ARCHIVED,
                         "Archive persistence");
-                check(messaging.getConversations(10, 0).size() == 1, "Archive still in main list");
+                check(messaging.getConversations(10, 0, false).size() == 1, "Archive still in main list");
                 var archived = messaging.getConversations(10, 0, true);
                 check(archived.size() == 1 && archived.getFirst().archived() && !archived.getFirst().pinned()
                         && archived.getFirst().unreadCount() == 1, "Archive state");
@@ -180,16 +182,17 @@ public final class ConversationManagementCheck {
                 check(!storage.findMessageById(incoming).orElseThrow().unread()
                         && !storage.findMessageById(fresh).orElseThrow().unread(),
                         "Reply did not clear previous unread");
-                check(messaging.getConversations(10, 0).stream().filter(chat -> chat.peerId().equals(peer)).findFirst()
-                        .orElseThrow().unreadCount() == 0, "Reply unread counter");
+                check(messaging.getConversations(10, 0, false).stream().filter(chat -> chat.peerId().equals(peer))
+                        .findFirst().orElseThrow().unreadCount() == 0, "Reply unread counter");
                 messaging.editMessage(peer, queued, "queued edited");
                 messaging.markRead(peer, List.of(incoming, fresh));
                 messaging.queuePendingReadReceipt();
                 var manifest = spool.prepareOutgoing(new byte[] { 1, 2, 3 }, "attachment.bin", peer,
-                        "application/octet-stream");
+                        "application/octet-stream", FileWorkProgress.NONE);
                 byte[] key = spool.copyFileKey(manifest.transferId());
                 try {
-                    messaging.queueFileOffer(manifest, key, "file caption", incoming);
+                    messaging.queueFileOffer(manifest, key, "file caption", incoming, false,
+                            FileAttachmentMetadata.Presentation.DOCUMENT);
                 } finally {
                     Arrays.fill(key, (byte) 0);
                 }
@@ -201,9 +204,9 @@ public final class ConversationManagementCheck {
                     throw new AssertionError("Unconfirmed clearance");
                 } catch (IllegalArgumentException expected) {
                 }
-                check(messaging.getConversationHistory(peer, 20).size() == 4, "Unconfirmed history changed");
+                check(messaging.getConversationHistory(peer, 20, 0).size() == 4, "Unconfirmed history changed");
                 check(messaging.clearHistory(peer, true) == 4, "Clear count");
-                check(messaging.getConversationHistory(peer, 20).isEmpty(), "History survived");
+                check(messaging.getConversationHistory(peer, 20, 0).isEmpty(), "History survived");
                 check(messaging.conversationState(peer) == ConversationState.NORMAL, "State survived");
                 check(messaging.searchHistory(peer, "incoming", 10, null).hits().isEmpty(),
                         "Search retained deleted history");
@@ -233,12 +236,12 @@ public final class ConversationManagementCheck {
                 }
                 messaging.importOfflineMessage(envelope, receiver);
                 messaging.importOfflineMessage(next, receiver);
-                check(messaging.getConversationHistory(peer, 20).isEmpty(), "Replay resurrected history");
-                check(messaging.getConversations(10, 0).size() == 1, "Cleared chat still listed");
+                check(messaging.getConversationHistory(peer, 20, 0).isEmpty(), "Replay resurrected history");
+                check(messaging.getConversations(10, 0, false).size() == 1, "Cleared chat still listed");
                 String after = UUID.randomUUID().toString();
                 messaging.importOfflineMessage(encryptor.encrypt(after, local, System.currentTimeMillis(),
                         new MessageContent("after clearance", null).encode(), bundle), receiver);
-                check(messaging.getConversationHistory(peer, 20).size() == 1, "New message rejected after clear");
+                check(messaging.getConversationHistory(peer, 20, 0).size() == 1, "New message rejected after clear");
                 check(storage.findMessageById(after).orElseThrow().unread(), "Later incoming message marked read");
             }
             System.out

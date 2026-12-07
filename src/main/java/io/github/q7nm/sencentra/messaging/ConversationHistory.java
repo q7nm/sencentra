@@ -49,10 +49,6 @@ final class ConversationHistory {
                 limit, before);
     }
 
-    List<ConversationMessage> getConversationHistory(String peerId, int limit) throws Exception {
-        return getConversationHistory(peerId, limit, 0);
-    }
-
     List<ConversationMessage> getConversationHistory(String peerId, int limit, int offset) throws Exception {
         return toHistory(peerId, messageStorage.findHistoryRows(identity.nodeId(), peerId, limit, offset));
     }
@@ -102,10 +98,6 @@ final class ConversationHistory {
 
     long archivedUnreadCount() throws SQLException {
         return messageStorage.archivedUnreadCount(identity.nodeId());
-    }
-
-    List<ConversationSummary> getConversations(int limit, int offset) throws Exception {
-        return getConversations(limit, offset, false);
     }
 
     List<ConversationSummary> getConversations(int limit, int offset, boolean archived) throws Exception {

@@ -49,10 +49,6 @@ import io.github.q7nm.sencentra.routing.Route;
 
 public final class LiveFileTransferService implements AutoCloseable {
 
-    public record Snapshot(String transferId, long totalBytes, long confirmedBytes, boolean outgoing, boolean delivered,
-            boolean localCopyAvailable, boolean paused) {
-    }
-
     private record Search(FileProgressStorage.Progress row, long retryAt, CompletableFuture<List<Route>> future) {
     }
 
@@ -684,21 +680,6 @@ public final class LiveFileTransferService implements AutoCloseable {
     private Packet packet(PacketType type, String destination, Object payload) {
         return new Packet(type, localId, destination, UUID.randomUUID().toString(), 0, List.of(), 0,
                 mapper.valueToTree(payload));
-    }
-
-    public Snapshot snapshot(String transferId) throws Exception {
-        var row = progress.find(transferId).orElseThrow(() -> new IllegalArgumentException("File not accepted"));
-        if (!localId.equals(row.sourceId()) && !localId.equals(row.destinationId()))
-            throw new SecurityException("Foreign file");
-        var manifest = messaging.readFileManifest(transferId);
-        long total = manifest.size();
-        var local = spool.snapshot(transferId);
-        boolean outgoing = localId.equals(row.sourceId());
-        long confirmed = outgoing ? progress.confirmedBytes(manifest)
-                : row.delivered() ? total
-                        : local.map(nonnullValue -> Objects.requireNonNull(nonnullValue).confirmedPlaintextBytes())
-                                .orElse(0L);
-        return new Snapshot(transferId, total, confirmed, outgoing, row.delivered(), local.isPresent(), row.paused());
     }
 
     public void export(String transferId, Path path, FileWorkProgress work) throws Exception {

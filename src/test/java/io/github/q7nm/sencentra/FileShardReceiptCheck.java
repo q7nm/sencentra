@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -106,7 +107,9 @@ public final class FileShardReceiptCheck {
                             "FILE leaked into MESSAGE list");
                     for (var item : page) {
                         var expected = item.header().reservationId().equals(h.reservationId()) ? h : second;
-                        item.verifyFor(expected);
+                        item.verify();
+                        require(Arrays.equals(item.header().encode(), expected.encode()),
+                                "Receipt header changed in relay storage");
                     }
                     require(errors.get() == null, "network error: " + errors.get());
                 }
@@ -121,10 +124,11 @@ public final class FileShardReceiptCheck {
                     h.reservationId()).isEmpty(), "receipt ID reused across kinds");
             require(reopened.listFileReceipts(foreign.nodeId(), null).isEmpty(), "foreign direct listing");
 
-            var messageReservation = reopened
-                    .reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 1, 120_000).orElseThrow();
+            var messageReservation = reopened.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 1,
+                    120_000, UUID.randomUUID().toString()).orElseThrow();
             require(reopened.append(sender.nodeId(), messageReservation.id(), 0, new byte[] { 1 })
-                    && reopened.commit(sender.nodeId(), messageReservation.id()), "message storage regression");
+                    && reopened.commit(sender.nodeId(), messageReservation.id(), relay.nodeId()),
+                    "message storage regression");
             var fakeHeader = FileShardHeader.create(sender, manifest, messageReservation.id(), relay.nodeId(),
                     h.range(), h.createdAt(), h.expiresAt(), h.ciphertextHash());
             require(!reopened.acceptFileReceipt(relay.nodeId(), recipient.nodeId(),
@@ -148,10 +152,10 @@ public final class FileShardReceiptCheck {
                 insert.executeBatch();
             }
             require(reopened.capacityFor(sender.nodeId()).availableSlots() == 0, "combined receipt owner cap bypass");
-            require(reopened.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 1, 120_000)
-                    .isEmpty(), "message reserve bypassed shared cap");
-            require(reopened.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.FILE, 1, 120_000).isEmpty(),
-                    "file reserve bypassed shared cap");
+            require(reopened.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.MESSAGE, 1, 120_000,
+                    UUID.randomUUID().toString()).isEmpty(), "message reserve bypassed shared cap");
+            require(reopened.reserve(sender.nodeId(), recipient.nodeId(), RelayStorage.Kind.FILE, 1, 120_000,
+                    UUID.randomUUID().toString()).isEmpty(), "file reserve bypassed shared cap");
             try (var connection = db.getConnection(); var statement = connection.createStatement()) {
                 statement.executeUpdate("UPDATE relay_file_receipts SET expires_at=1");
             }

@@ -114,15 +114,6 @@ public class RoutingTable {
         return true;
     }
 
-    public synchronized boolean removeRoute(String destinationId) {
-        List<Route> removed = routes.remove(destinationId);
-        if (removed == null)
-            return false;
-        routeCount -= removed.size();
-        changeHandler.run();
-        return true;
-    }
-
     public synchronized void removeRoutesThrough(String peerId) {
         if (peerId == null || peerId.isBlank())
             return;
@@ -216,13 +207,5 @@ public class RoutingTable {
     public synchronized int getRouteCount() {
         removeExpiredRoutes();
         return routeCount;
-    }
-
-    public synchronized void clear() {
-        if (routes.isEmpty())
-            return;
-        routes.clear();
-        routeCount = 0;
-        changeHandler.run();
     }
 }

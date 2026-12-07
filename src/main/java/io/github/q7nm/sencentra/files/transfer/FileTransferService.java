@@ -80,11 +80,6 @@ public final class FileTransferService implements AutoCloseable {
         }
     }
 
-    public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId)
-            throws Exception {
-        return offer(peerId, source, caption, replyToMessageId, FileWorkProgress.NONE);
-    }
-
     public synchronized FileManifest offer(String peerId, Path source, String caption, String replyToMessageId,
             FileWorkProgress progress) throws Exception {
         validateRecipient(peerId);
@@ -94,11 +89,6 @@ public final class FileTransferService implements AutoCloseable {
             mediaType = "application/octet-stream";
         }
         return publish(spool.prepareOutgoing(source, peerId, mediaType, progress), caption, replyToMessageId, progress);
-    }
-
-    public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode, String caption,
-            String replyToMessageId) throws Exception {
-        return offerImage(peerId, source, mode, caption, replyToMessageId, FileWorkProgress.NONE);
     }
 
     public synchronized FileManifest offerImage(String peerId, Path source, ImageCompression.Mode mode, String caption,
@@ -189,10 +179,6 @@ public final class FileTransferService implements AutoCloseable {
             if (key != null)
                 Arrays.fill(key, (byte) 0);
         }
-    }
-
-    public synchronized byte[] previewImage(String peer, String transferId) throws Exception {
-        return previewImage(peer, transferId, 768);
     }
 
     public synchronized byte[] previewImage(String peer, String transferId, int maxEdge) throws Exception {

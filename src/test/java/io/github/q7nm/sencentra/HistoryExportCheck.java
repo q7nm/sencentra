@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.UUID;
 
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
+import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.messaging.HistoryExport;
 import io.github.q7nm.sencentra.messaging.model.Message;
@@ -65,7 +66,8 @@ public final class HistoryExportCheck {
                         "DELETED", false, false));
                 String edited = "новый текст \"quoted\"";
                 edit(database, crypto, reply, LOCAL, PEER, 2, edited);
-                var manifest = spool.prepareOutgoing(new byte[] { 1, 2, 3 }, "Holiday.JPG", PEER, "image/jpeg");
+                var manifest = spool.prepareOutgoing(new byte[] { 1, 2, 3 }, "Holiday.JPG", PEER, "image/jpeg",
+                        FileWorkProgress.NONE);
                 String transfer = manifest.transferId();
                 try (var c = database.getConnection(); var p = c.prepareStatement("""
                                         INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,created_at,status,control,file_offer_record,attachment_metadata)

@@ -113,14 +113,16 @@ public final class FileShardCheck {
 
         var receipt = FileShardReceipt.create(recipient, decoded);
         var roundTrip = FileShardReceipt.decode(receipt.encode());
-        roundTrip.verifyFor(header);
+        roundTrip.verify();
+        require(Arrays.equals(roundTrip.header().encode(), header.encode()), "Receipt changed the signed header");
         require(receipt.encode().length == 416, "receipt length");
         roundTrip.signature()[0] ^= 1;
         roundTrip.recipientKey()[0] ^= 1;
         roundTrip.verify();
         var replica = FileShardHeader.create(sender, manifest, id(), otherRelay.nodeId(), range, now, expiry,
                 header.ciphertextHash());
-        reject(GeneralSecurityException.class, () -> roundTrip.verifyFor(replica));
+        var wrongShard = new FileShardReceipt(replica, roundTrip.recipientKey(), roundTrip.signature());
+        reject(GeneralSecurityException.class, wrongShard::verify);
         reject(GeneralSecurityException.class, () -> FileShardReceipt.create(sender, decoded));
         var forged = new FileShardReceipt(decoded, relay.keyPair().getPublic().getEncoded(), receipt.signature());
         reject(GeneralSecurityException.class, forged::verify);

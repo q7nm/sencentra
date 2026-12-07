@@ -8,7 +8,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -215,16 +214,6 @@ final class HistoryStorage {
             }
         }
         return rows;
-    }
-
-    List<Message> findMessagesWithPeer(String localId, String peerId, int limit, int offset) throws SQLException {
-        return new ArrayList<>(findHistoryRows(localId, peerId, limit, offset).stream()
-                .map(row -> Objects.requireNonNull(row).message()).toList());
-    }
-
-    List<Message> findMessagesWithPeerPrefix(String localId, String peerId, int limit) throws SQLException {
-        return new ArrayList<>(findHistoryRowsPrefix(localId, peerId, limit).stream()
-                .map(row -> Objects.requireNonNull(row).message()).toList());
     }
 
     List<HistoryRow> findHistoryRows(String localId, String peerId, int limit, int offset) throws SQLException {

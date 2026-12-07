@@ -73,7 +73,7 @@ public final class FileShardPlacementCheck {
             db.initialize();
             var messages = new MessageStorage(db);
             messages.recordFileOffer(new Message(manifest.transferId(), sender.nodeId(), recipient.nodeId(),
-                    new byte[0], new byte[] { 1 }, NOW, "QUEUED", false, true), NOW);
+                    new byte[0], new byte[] { 1 }, NOW, "QUEUED", false, true), NOW, null);
             var store = new FileShardPlacementStorage(db);
             var first = FileShardPlanner.choose(manifest, empty, List.of(), candidates, NOW).orElseThrow();
             var h1 = header(sender, manifest, first.relayId(), first.range(), NOW);
