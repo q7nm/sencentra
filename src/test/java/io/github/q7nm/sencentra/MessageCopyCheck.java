@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Optional;
@@ -45,6 +46,16 @@ public final class MessageCopyCheck {
             throw new AssertionError(message);
     }
 
+    private static void expireQueuedText(DatabaseManager database, String messageId) throws SQLException {
+        try (var connection = database.getConnection(); var statement = connection.prepareStatement("""
+                        UPDATE messages SET status = 'EXPIRED'
+                        WHERE message_id = ? AND status = 'QUEUED' AND control = 0 AND file_offer_record = 0
+                        """)) {
+            statement.setString(1, messageId);
+            check(statement.executeUpdate() == 1, "Expired text fixture not prepared");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("sencentra-message-copy-");
         char[] password = "message-copy-password".toCharArray();
@@ -77,7 +88,7 @@ public final class MessageCopyCheck {
                 messaging.importOfflineMessage(encryptor.encrypt(incoming, local, System.currentTimeMillis(),
                         new MessageContent("incoming original", null).encode(), bundle), receiver);
                 String expired = messaging.enqueueMessage(peer, "retry original");
-                storage.updateStatus(expired, "EXPIRED");
+                expireQueuedText(db, expired);
                 byte[] original = storage.findMessageById(expired).orElseThrow().localPayload();
                 check(messaging.retryText(peer, expired).equals(expired), "Retry changed ID");
                 var retried = storage.findMessageById(expired).orElseThrow();
@@ -90,7 +101,7 @@ public final class MessageCopyCheck {
                 }
                 String edited = messaging.enqueueMessage(peer, "old text");
                 messaging.editMessage(peer, edited, "new text");
-                storage.updateStatus(edited, "EXPIRED");
+                expireQueuedText(db, edited);
                 String replacement = messaging.retryText(peer, edited);
                 check(!replacement.equals(edited)
                         && messaging.messageForCopy(peer, replacement).text().equals("new text")

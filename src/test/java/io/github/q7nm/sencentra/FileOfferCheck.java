@@ -177,7 +177,9 @@ public final class FileOfferCheck {
                     FileControl.Type.CANCEL, 1), "outgoing cancel");
             check(messages.findMessageById(outgoingCancel).orElseThrow().localPayload() != null,
                     "pending offer key retired early");
-            messages.updateStatus(outgoingCancel, "DELIVERED");
+            check(messages.recordTransmission(outgoingCancel, new byte[] { 1 }, now + 60000),
+                    "outgoing offer transmission not recorded");
+            check(messages.markDelivered(outgoingCancel), "outgoing offer delivery not recorded");
             check(messages.retireTerminalAttachmentKeys(b, now) > 0, "terminal key retirement missing");
             check(messages.findMessageById(outgoingCancel).orElseThrow().localPayload() == null
                     && messages.findAttachment(outgoingCancel).isPresent(),

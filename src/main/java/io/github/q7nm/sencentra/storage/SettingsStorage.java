@@ -67,27 +67,6 @@ public class SettingsStorage {
         }
     }
 
-    public boolean containsSetting(String key) throws SQLException {
-
-        validateKey(key);
-
-        String sql = """
-                SELECT 1
-                FROM settings
-                WHERE setting_key = ?
-                """;
-
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, key);
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next();
-            }
-        }
-    }
-
     public Map<String, String> findAllSettings() throws SQLException {
 
         String sql = """

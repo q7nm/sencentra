@@ -216,7 +216,9 @@ public final class PreGuiCheck {
             check(messages.reserveAttempt(controlId, now + 10, now + 60000), "cannot defer earlier control");
             check(messages.reserveAttempt(pendingOriginal, now + 10, now + 60000), "cannot defer original");
             check(messages.findNextPending(sender.nodeId(), now + 10).isEmpty(), "edit sent before original delivery");
-            messages.updateStatus(pendingOriginal, "DELIVERED");
+            check(messages.recordTransmission(pendingOriginal, new byte[] { 1 }, now + 60000),
+                    "original transmission not recorded");
+            check(messages.markDelivered(pendingOriginal), "original delivery not recorded");
             check(messages.findNextPending(sender.nodeId(), now + 10).orElseThrow().messageId().equals(pendingEdit),
                     "edit not released after delivery");
             var newerEdit = new Message(UUID.randomUUID().toString(), recipient.nodeId(), sender.nodeId(),

@@ -135,8 +135,8 @@ public final class FileShardProgressCheck {
                     "zero-byte file not yet delivered");
             var removed = new FileAttachment(id(), "removed.bin", "application/octet-stream", 1, "ACCEPTED", true,
                     false, false, false, null, 1, false);
-            require(removed.phase() == FileAttachment.Phase.DELIVERED && !removed.canRemove() && !removed.canExport(),
-                    "retired file capabilities");
+            require(removed.phase() == FileAttachment.Phase.DELIVERED && !removed.canCancel()
+                    && !removed.localCopyAvailable() && !removed.canExport(), "retired file capabilities");
             String cancelled = id();
             messages.recordFileOffer(message(cancelled, a, b, now, true), now);
             messages.recordFileDecision(message(id(), b, a, now, false), cancelled, true);

@@ -485,32 +485,6 @@ public class MessageStorage {
         return outboxStorage.markOfflineDelivered(messageId, senderId, recipientId, relayId, reservationId);
     }
 
-    public void updateStatus(String messageId, String status) throws SQLException {
-
-        if (messageId == null || messageId.isBlank()) {
-            throw new IllegalArgumentException("Message ID must not be empty");
-        }
-
-        if (status == null || status.isBlank()) {
-            throw new IllegalArgumentException("Status must not be empty");
-        }
-
-        String sql = """
-                UPDATE messages
-                SET status = ?
-                WHERE message_id = ?
-                """;
-
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, status);
-            statement.setString(2, messageId);
-
-            statement.executeUpdate();
-        }
-    }
-
     public boolean removeDeliveredFileCopy(String localId, String transferId) throws SQLException {
         return fileOfferStorage.removeDeliveredFileCopy(localId, transferId);
     }

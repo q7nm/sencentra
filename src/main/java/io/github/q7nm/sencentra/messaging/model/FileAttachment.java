@@ -67,8 +67,4 @@ public record FileAttachment(String transferId, String fileName, String mediaTyp
     public boolean canExport() {
         return !outgoing && delivered && localCopyAvailable();
     }
-
-    public boolean canRemove() {
-        return canCancel() || delivered && localCopyAvailable();
-    }
 }
