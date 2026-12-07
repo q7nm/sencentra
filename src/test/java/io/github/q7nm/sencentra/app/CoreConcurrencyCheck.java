@@ -39,7 +39,8 @@ public final class CoreConcurrencyCheck {
                     new Message("fast-2", source, fast, new byte[0], new byte[] { 1 }, now - 1, "QUEUED", false))) {
                 storage.saveMessage(message);
             }
-            check(storage.findNextPending(source, now).orElseThrow().messageId().equals("slow-1"), "Pending order");
+            check(storage.findNextPending(source, now, Set.of()).orElseThrow().messageId().equals("slow-1"),
+                    "Pending order");
             check(storage.findNextPending(source, now, Set.of(slow)).orElseThrow().messageId().equals("fast-1"),
                     "Recipient exclusion");
             check(storage.findNextPending(source, now, Set.of(slow, fast)).isEmpty(), "Excluded recipient selected");
@@ -162,24 +163,24 @@ public final class CoreConcurrencyCheck {
             try (var queue = new RecipientOutbox(1)) {
                 RecipientOutbox.Wake reset = recipients -> storage.wakePendingRecipients(source, recipients, now);
                 queue.refreshReachability(Set.of(), Set.of(), reset);
-                check(storage.findNextPending(source, now).isEmpty(), "Offline retry was reset");
+                check(storage.findNextPending(source, now, Set.of()).isEmpty(), "Offline retry was reset");
                 queue.refreshReachability(Set.of(), Set.of(peer), reset);
-                check(storage.findNextPending(source, now).orElseThrow().messageId().equals("queued"),
+                check(storage.findNextPending(source, now, Set.of()).orElseThrow().messageId().equals("queued"),
                         "Route did not wake queue");
                 check(storage.reserveAttempt("queued", now, now + 120000), "Cannot reserve woken message");
-                check(storage.findNextPending(source, now).orElseThrow().messageId().equals("sent"),
+                check(storage.findNextPending(source, now, Set.of()).orElseThrow().messageId().equals("sent"),
                         "SENT retry not woken");
                 check(storage.reserveAttempt("sent", now, now + 120000), "Cannot reserve sent");
                 queue.refreshReachability(Set.of(), Set.of(peer), reset);
-                check(storage.findNextPending(source, now).isEmpty(), "Stable route reset cooldown");
+                check(storage.findNextPending(source, now, Set.of()).isEmpty(), "Stable route reset cooldown");
                 queue.refreshReachability(Set.of(peer), Set.of(peer), reset);
-                check(storage.findNextPending(source, now).orElseThrow().destinationId().equals(peer),
+                check(storage.findNextPending(source, now, Set.of()).orElseThrow().destinationId().equals(peer),
                         "Direct connection did not wake");
                 for (String id : List.of("queued", "sent"))
                     check(storage.reserveAttempt(id, now, now + 120000), "Cannot reserve direct");
                 queue.refreshReachability(Set.of(), Set.of(), reset);
                 queue.refreshReachability(Set.of(peer), Set.of(), reset);
-                check(storage.findNextPending(source, now).orElseThrow().destinationId().equals(peer),
+                check(storage.findNextPending(source, now, Set.of()).orElseThrow().destinationId().equals(peer),
                         "Reconnect did not wake");
                 check(storage.findNextPending(source, now, Set.of(peer)).isEmpty(), "Other recipient cooldown reset");
                 var started = new CountDownLatch(1);

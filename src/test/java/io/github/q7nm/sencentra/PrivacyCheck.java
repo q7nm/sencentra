@@ -79,7 +79,7 @@ public final class PrivacyCheck {
                 } catch (SecurityException expected) {
                 }
                 check(storage.findMessageById(first).isEmpty(), "Rejected history stored");
-                contacts.add(peer, null);
+                contacts.add(peer, null, null, null);
                 messaging.importOfflineMessage(envelope, receiver);
                 check(storage.findMessageById(first).orElseThrow().unread(), "Contact import failed");
                 messaging.markRead(peer, List.of(first));

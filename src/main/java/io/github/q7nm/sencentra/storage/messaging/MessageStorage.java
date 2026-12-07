@@ -257,10 +257,6 @@ public class MessageStorage {
         return historyStorage.findMessageById(messageId);
     }
 
-    public List<Message> findAllMessages(int limit) throws SQLException {
-        return historyStorage.findAllMessages(limit);
-    }
-
     public record SearchRow(String messageId, String sourceId, String destinationId, long createdAt, String status,
             byte[] payload, byte[] attachment, long revision, byte[] edit) {
     }
@@ -435,10 +431,6 @@ public class MessageStorage {
 
     public boolean retryExpiredText(String local, String peer, String id) throws SQLException {
         return outboxStorage.retryExpiredText(local, peer, id);
-    }
-
-    public Optional<Message> findNextPending(String sourceId, long now) throws SQLException {
-        return outboxStorage.findNextPending(sourceId, now);
     }
 
     public Optional<Message> findNextPending(String sourceId, long now, Set<String> excludedRecipients)

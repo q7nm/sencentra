@@ -45,10 +45,6 @@ final class OutboxStorage {
         }
     }
 
-    Optional<Message> findNextPending(String sourceId, long now) throws SQLException {
-        return findNextPending(sourceId, now, Set.of());
-    }
-
     Optional<Message> findNextPending(String sourceId, long now, Set<String> excludedRecipients) throws SQLException {
         var excluded = List.copyOf(excludedRecipients);
         String exclusion = excluded.isEmpty() ? ""

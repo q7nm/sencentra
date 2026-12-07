@@ -39,8 +39,8 @@ public final class DirectoryCheck {
                 peers.savePeer(new PeerInfo(id(i), new byte[] { 1 },
                         "Участник " + String.format(Locale.ROOT, "%03d", i), 1, 1));
             peers.savePeer(new PeerInfo(id(241), new byte[] { 1 }, "100%_literal", 1, 1));
-            contacts.add(id(2), "Alias");
-            contacts.add(id(500), "Offline");
+            contacts.add(id(2), "Alias", null, null);
+            contacts.add(id(500), "Offline", null, null);
             contacts.setAddress(id(500), "::1", 5000);
             var directlyConnected = new AtomicBoolean(true);
             var service = new ContactService(id(1), contacts, peers, p -> p.equals(id(3)) && directlyConnected.get(),
@@ -112,7 +112,7 @@ public final class DirectoryCheck {
                     && refreshed.getLast().nodeId().equals(id(661)), "Scroll prefix refresh after removal");
             check(service.discoveredPrefix(id(900), 31).size() == 1, "Scroll prefix search by Node ID");
             for (int i = 601; i < 1150; i++)
-                contacts.add(id(i), null);
+                contacts.add(id(i), null, null, null);
             var savedPrefix = service.contactsPrefix("SCROLL", 51);
             var savedAll = service.contactsPrefix("scroll", 601);
             check(savedAll.size() == 550 && savedAll.stream().map(e -> e.nodeId()).distinct().count() == 550,

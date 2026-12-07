@@ -18,10 +18,6 @@ public final class ContactStorage {
         this.databaseManager = databaseManager;
     }
 
-    public void add(String nodeId, String nickname) throws SQLException {
-        add(nodeId, nickname, null, null);
-    }
-
     public void add(String nodeId, String nickname, String host, Integer port) throws SQLException {
         try (var connection = databaseManager.getConnection(); var statement = connection.prepareStatement("""
                         INSERT INTO contacts (node_id, nickname, created_at, manual_host, manual_port)

@@ -78,15 +78,6 @@ public class PeerManager {
         return Optional.ofNullable(connections.get(peerId)).filter(connection -> !connection.isClosed());
     }
 
-    public Optional<String> findPeerId(PeerConnection connection) {
-        if (connection == null) {
-            return Optional.empty();
-        }
-
-        return connections.entrySet().stream().filter(entry -> entry.getValue() == connection)
-                .map(nonnullValue -> Objects.requireNonNull(nonnullValue).getKey()).findFirst();
-    }
-
     public boolean unregisterConnection(String peerId, PeerConnection connection) {
         connectionManager.removeConnection(connection);
         return connections.remove(peerId, connection);

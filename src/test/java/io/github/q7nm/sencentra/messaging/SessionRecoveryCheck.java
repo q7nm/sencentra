@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -190,7 +191,7 @@ public final class SessionRecoveryCheck {
             am.handleDelivered(wire);
             long now = System.currentTimeMillis();
             check(retryAt(adb, id) <= now, "Valid notice did not expedite");
-            var pending = as.findNextPending(a.nodeId(), now).orElseThrow();
+            var pending = as.findNextPending(a.nodeId(), now, Set.of()).orElseThrow();
             check(pending.messageId().equals(id), "Wrong pending message");
             check(as.reserveAttempt(id, now, now + 60_000), "Cannot reserve retry");
             am.handleDelivered(wire);

@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 import io.github.q7nm.sencentra.app.profile.ProfileDetails;
@@ -228,7 +229,7 @@ public final class BackupRestoreCheck {
                     "Restored incoming record invalid");
             check(expired.status().equals("EXPIRED") && expired.encryptedPayload().length == 0,
                     "Restored pending record invalid");
-            check(storage.findNextPending(local, Long.MAX_VALUE).isEmpty(), "Restored outbox reactivated");
+            check(storage.findNextPending(local, Long.MAX_VALUE, Set.of()).isEmpty(), "Restored outbox reactivated");
             try {
                 storage.importVisibleMessage(received);
                 throw new AssertionError("Incoming import accepted absent wire ciphertext");

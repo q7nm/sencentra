@@ -120,38 +120,6 @@ final class HistoryStorage {
         }
     }
 
-    List<Message> findAllMessages(int limit) throws SQLException {
-
-        if (limit < 1) {
-            throw new IllegalArgumentException("Limit must be positive");
-        }
-
-        String sql = """
-                SELECT message_id, source_id, destination_id,
-                       encrypted_payload, local_payload, created_at, status, unread, control, (attachment_metadata IS NOT NULL) AS file_visible
-                FROM messages WHERE (control=0 OR attachment_metadata IS NOT NULL) AND status<>'DELETED'
-                ORDER BY created_at DESC
-                LIMIT ?
-                """;
-
-        List<Message> messages = new ArrayList<>();
-
-        try (Connection connection = databaseManager.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setInt(1, limit);
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-
-                while (resultSet.next()) {
-                    messages.add(MessageStorage.mapMessage(resultSet));
-                }
-            }
-        }
-
-        return messages;
-    }
-
     void visitExportRows(String localId, String peerId, ExportVisitor visitor) throws Exception {
         String sql = """
                 SELECT m.message_id,m.source_id,m.destination_id,m.created_at,m.status,

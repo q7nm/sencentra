@@ -127,7 +127,7 @@ public final class ConversationManagementCheck {
             db.initialize();
             var storage = new MessageStorage(db);
             var contacts = new ContactStorage(db);
-            contacts.add(peer, "Contact");
+            contacts.add(peer, "Contact", null, null);
             var stats = new NetworkStatistics();
             var routing = new DataRoutingService(local, new PeerManager(new ConnectionManager(), local),
                     new RoutingTable(local, stats), p -> {
