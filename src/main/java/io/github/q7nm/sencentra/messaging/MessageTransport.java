@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+import org.jspecify.annotations.Nullable;
+
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
@@ -30,6 +32,7 @@ import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
 import io.github.q7nm.sencentra.protocol.payload.messaging.DeliveryAckPayload;
 import io.github.q7nm.sencentra.protocol.payload.messaging.SessionMissingPayload;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.routing.Route;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
 import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
@@ -61,11 +64,11 @@ final class MessageTransport {
     private volatile Consumer<String> deliveryHandler = messageId -> {
     };
 
-    MessageTransport(NodeIdentity identity, E2ESessionAccess sessionAccess,
-            DataRoutingService dataRoutingService, PeerStorage peerStorage, MessageStorage messageStorage,
-            EncryptionService encryptionService, HistoryEncryptionService historyEncryptionService,
-            MessageSignatureService signatureService, ObjectMapper objectMapper, FileMessaging fileMessaging,
-            PendingSendCheck pendingSendCheck, ContentImporter contentImporter, Runnable conversationsChanged) {
+    MessageTransport(NodeIdentity identity, E2ESessionAccess sessionAccess, DataRoutingService dataRoutingService,
+            PeerStorage peerStorage, MessageStorage messageStorage, EncryptionService encryptionService,
+            HistoryEncryptionService historyEncryptionService, MessageSignatureService signatureService,
+            ObjectMapper objectMapper, FileMessaging fileMessaging, PendingSendCheck pendingSendCheck,
+            ContentImporter contentImporter, Runnable conversationsChanged) {
         this.identity = identity;
         this.sessionAccess = sessionAccess;
         this.dataRoutingService = dataRoutingService;
@@ -98,6 +101,10 @@ final class MessageTransport {
     }
 
     void sendQueuedMessage(Message message) throws Exception {
+        sendQueuedMessage(message, null);
+    }
+
+    void sendQueuedMessage(Message message, @Nullable Route preferred) throws Exception {
         if (!pendingSendCheck.allow(message))
             return;
         if (!identity.nodeId().equals(message.sourceId())
@@ -137,7 +144,10 @@ final class MessageTransport {
                 && messageStorage.recordTransmission(message.messageId(), encryptedPayload, retryAt)) {
             recovery.remember(message.messageId(), message.destinationId(), SessionRecovery.hash(encryptedPayload),
                     retryAt);
-            dataRoutingService.sendRoutedPacket(packet);
+            if (preferred == null)
+                dataRoutingService.sendRoutedPacket(packet);
+            else
+                dataRoutingService.sendRoutedPacket(packet, preferred);
             if (messageStorage.markSent(message.messageId())) {
                 conversationsChanged.run();
             }

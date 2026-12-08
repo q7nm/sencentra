@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.routing;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -8,6 +9,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+
+import org.jspecify.annotations.Nullable;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -86,14 +89,30 @@ public class DataRoutingService {
     }
 
     public void sendRoutedPacket(Packet packet) throws IOException {
+        sendRoutedPacket(packet, null);
+    }
+
+    public void sendRoutedPacket(Packet packet, @Nullable Route preferred) throws IOException {
         validateRoutablePacket(packet);
 
         if (!localNodeId.equals(packet.sourceId())) {
             throw new SecurityException("Invalid packet source");
         }
 
+        List<Route> candidates = routingTable.findRoutes(packet.destinationId());
+        if (preferred != null && preferred.destinationId().equals(packet.destinationId())) {
+            for (int i = 1; i < candidates.size(); i++) {
+                if (preferred.path().equals(candidates.get(i).path())) {
+                    var ordered = new ArrayList<>(candidates);
+                    ordered.addFirst(ordered.remove(i));
+                    candidates = ordered;
+                    break;
+                }
+            }
+        }
+
         IOException failure = new IOException("No available route");
-        for (Route route : routingTable.findRoutes(packet.destinationId())) {
+        for (Route route : candidates) {
             if (!peerManager.isConnected(route.nextHopId())) {
                 routingTable.removeRoutesThrough(route.nextHopId());
                 continue;

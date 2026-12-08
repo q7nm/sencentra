@@ -28,6 +28,7 @@ import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.routing.Route;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
 import io.github.q7nm.sencentra.security.offline.OfflineEncryptionService;
 import io.github.q7nm.sencentra.security.offline.OfflineReceipt;
@@ -90,10 +91,9 @@ public class MessagingService {
         this.messageOperations = new MessageOperations(identity, messageStorage, historyEncryptionService,
                 conversationHistory, fileMessaging, messagingPrivacy, this::notifyConversationsChanged,
                 this::notifyFileOffersChanged);
-        this.messageTransport = new MessageTransport(identity, sessionAccess, dataRoutingService,
-                peerStorage, messageStorage, encryptionService, historyEncryptionService, signatureService,
-                objectMapper, fileMessaging, this::allowPendingSend, this::importContent,
-                this::notifyConversationsChanged);
+        this.messageTransport = new MessageTransport(identity, sessionAccess, dataRoutingService, peerStorage,
+                messageStorage, encryptionService, historyEncryptionService, signatureService, objectMapper,
+                fileMessaging, this::allowPendingSend, this::importContent, this::notifyConversationsChanged);
     }
 
     public Runnable subscribeConversations(Runnable listener) {
@@ -227,6 +227,10 @@ public class MessagingService {
 
     public void sendQueuedMessage(Message message) throws Exception {
         messageTransport.sendQueuedMessage(message);
+    }
+
+    public void sendQueuedMessage(Message message, Route preferred) throws Exception {
+        messageTransport.sendQueuedMessage(message, preferred);
     }
 
     public void handleDelivered(Packet packet) {
