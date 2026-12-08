@@ -2,13 +2,25 @@
 
 This is a development prototype, not a release approval, security certification or compatibility guarantee.
 
-The last code revision reviewed here is [93e61fe5](https://github.com/q7nm/sencentra/commit/93e61fe5e5edf5333aa89e989dc606a096536201); earlier observations are identified below. Results were obtained in bounded local tests on Linux with isolated synthetic profiles, Java 25.0.5.1+2 and Maven 3.9.11. The audit did not execute the full regression suite or certify every supported platform.
+The architecture review started from [e7a85489](https://github.com/q7nm/sencentra/commit/e7a854893d7bbc686142a81ddd6fcf9306c7d8a5) and verified the Java source tree at [2ca5314b](https://github.com/q7nm/sencentra/commit/2ca5314b8dfc85a58f80787d6ee36e38ceb62591) on Linux with Java 25.0.5.1+2 and Maven 3.9.11. The tree contains 285 production and 63 test Java files. Earlier results below identify their own revisions and fixtures.
+
+| Stage | Focused checks |
+| --- | --- |
+| Message storage | FileOfferCheck, ReplayStorageCheck and ConversationManagementCheck passed. All 73 SQL text blocks in the messaging storage package match the baseline after removing source indentation. |
+| File transfer boundary | MessageCopyCheck and FileLiveCheck passed. |
+| Peer connections | ConnectionAdmissionCheck, CoreConcurrencyCheck, ShutdownWaitCheck and loopback session recovery passed. |
+| Console commands | The manual backup, offline restore and live profile exchange scenarios passed. All 95 command names and aliases retained the same handler arguments. |
+| Package structure | ProfileTrafficCheck, PrivacyCheck, StorageMaintenanceCheck, FileShardCheck, PeerExchangeSnapshotCheck and NettyFrameCheck passed. |
+| Reachability | Java compiler analysis covered all 348 files with zero unresolved calls. The review included 52 dynamic call sites, packaging entry points and GTK callbacks. SessionRecoveryCheck passed using the production send signature. |
+
+The full Maven `clean verify` lifecycle passed and produced the executable JAR. Eclipse JDT with JSpecify reported zero errors, warnings and informational diagnostics across 348 files. The agreed Eclipse JDT formatter was checked against the Java tree. The packaged console printed its help successfully. The package check reached GTK loading and stopped because the host lacks `libgtk-4.so.1`. The test run used focused suites with CI disabled.
+
+The compiled package graph lost the 33-package strongly connected component that crossed messaging, storage, protocol and networking. A nine-package component remains within GTK. Its dependencies run through window state, settings and widget ownership and were left for a separate UI refactor.
 
 ## Verified scope
 
 | Area | Observed result and limits |
 | --- | --- |
-| Compilation and diagnostics | 269 production and 59 test Java files compiled on the reviewed revision; Red Hat JDT reported zero diagnostics across 328 files, and no formatting edits for the two changed history files. |
 | Dependency review | An owner-supplied OSV batch response contained no matches for 40 exact resolved Maven runtime coordinates at the earlier dependency audit. It was not independently retrieved from OSV in the container; absence of matches is not proof of security. Native components and build-tool dependencies are not covered. |
 | Transport and security | Targeted framing, admission, session lifecycle, cryptographic tampering, malformed input, replay and authenticated delivery tests passed on 708446d1. Tests were finite and do not establish resistance to distributed resource exhaustion. |
 | History | On 93e61fe5, targeted search/export/conversation tests and 32 ordered SQL result comparisons passed. In a 100,000-message synthetic WAL fixture, median per-conversation search scanning/decrypting 128 records changed from 698.21 ms to 16.03 ms on separately generated comparable fixtures. Sparse searches may incur extra fallback overhead; these are not GUI timings. |

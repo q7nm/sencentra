@@ -5,12 +5,13 @@ Sencentra is a Java 25 peer-to-peer messaging prototype. The console and GTK des
 | Layer | Implementation |
 | --- | --- |
 | Entry points | SencentraApplication; DistributionLauncher for the executable JAR |
-| Application | NodeRuntime composes services; ChatService and ContactService expose operations; AppEventBus carries typed invalidation events |
+| Application | NodeRuntime composes services and owns their lifecycle. PeerConnections selects endpoints, coordinates connection attempts and restores saved neighbors. ChatService and ContactService expose operations. AppEventBus carries typed events |
+| Console | ConsoleApplication handles input, routing and asynchronous output. ChatCommands, FileCommands, NetworkCommands, ProfileCommands, StorageCommands and BackupCommands implement the command handlers |
 | Desktop | GTK 4 and Libadwaita via Java-GI; GuiWorkers isolates background operations from GTK widgets |
 | Transport | Netty TCP connections, framing, admission, deadlines and bounded queues; separate UDP LAN discovery |
-| Protocol and routes | PacketDispatcher, typed payloads, authenticated peer exchange, route discovery/probing, forwarding and relay policy |
+| Protocol and routes | The protocol packages hold packet models, payloads and the frame codec. PacketDispatcher lives in network.dispatch and coordinates authenticated peer exchange, route discovery, probing and forwarding |
 | Messaging | Encrypted local outbox, live sessions, message/receipt validation, offline delivery and history |
-| Files | Authenticated manifests, encrypted chunks, SQLite spool, direct and relay transfer, pause/resume and durable progress |
+| Files | Authenticated manifests, encrypted chunks, SQLite spool, direct and relay transfer, pause/resume and durable progress. Services depend on FileMessages contracts for file-specific messaging operations |
 | Storage | SQLite JDBC, vault-protected content, directory, messages, file/relay records, placement history and settings |
 | Backup | Encrypted snapshots and explicit profile restoration; no automatic merge |
 
@@ -22,11 +23,13 @@ The reviewed Maven dependency families are Netty 4.2.21.Final, Java-GI GTK/Adw 1
 2. ChatService prepares a verified route and an end-to-end session. Netty carries framed packets; relays forward toward the destination according to routing and admission policy.
 3. The recipient validates identity, signature and ciphertext, imports the message durably and sends an authenticated acknowledgement. Duplicate imports do not display a second message.
 4. When live delivery is unavailable, an eligible relay can retain a signed HPKE-encrypted envelope. The sender retains its own copy; relay storage is not recipient delivery. Authenticated receipts reconcile actual prior placement attempts.
-5. The outbox retries missing acknowledgements and can refresh a stale session. A receiver with no session may return a rate-limited Ed25519-signed SESSION_MISSING on the reverse route, bound to the DATA ciphertext hash and message ID. A matching outstanding attempt can be expedited atomically; the usual 30-second retry and authenticated key exchange remain. Up to eight recipients are processed concurrently, with ordered processing within each recipient.
+5. The outbox retries missing acknowledgements and can refresh a stale session. A receiver with no session may return a rate-limited Ed25519-signed SESSION_MISSING on the reverse route, bound to the DATA ciphertext hash and message ID. A matching outstanding attempt can be expedited atomically; the usual 30-second retry and authenticated key exchange remain. The outbox admits up to 32 active recipients and preserves order within each recipient. Route and session preparation release the send workers while waiting. Sending and offline placement use separate eight-worker pools.
 
 Node identities use Ed25519; live key agreement uses X25519 and direction-specific session keys with AES-GCM protection. Offline HPKE uses a persistent recipient key derived from the unlocked vault, not one-time recipient keys. Payload encryption is not full-channel encryption.
 
 ## Persistence and history
+
+MessageStorage delegates to SQL repositories. MessageRows contains shared result types. The package-private MessageSql helper uses its caller’s connection so message and file-offer operations keep their existing transaction boundaries.
 
 The profile directory is lowercase `sencentra` under the platform data directory. SQLite schema version 1 and application ID SNDB (0x534E4442) identify the current format. The runtime initializes WAL, foreign keys, synchronous FULL and a 5000 ms busy timeout. Old incompatible formats are rejected rather than silently migrated; retain the old profile and matching build separately. Vault keys, identity and encrypted local content are distinct from public routing/identity and database metadata.
 
