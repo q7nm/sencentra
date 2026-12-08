@@ -49,7 +49,7 @@ public class MessageStorage {
             try {
                 MessageSql.saveMessage(connection, message);
                 if (!message.control() && !message.deleted())
-                    ConversationStorage.unarchiveOnMessage(connection, message);
+                    ConversationSql.unarchiveOnMessage(connection, message);
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
@@ -66,7 +66,7 @@ public class MessageStorage {
             connection.setAutoCommit(false);
             try {
                 MessageSql.saveMessage(connection, message);
-                ConversationStorage.unarchiveOnMessage(connection, message);
+                ConversationSql.unarchiveOnMessage(connection, message);
                 try (var statement = connection.prepareStatement("""
                         UPDATE messages SET unread=0,read_receipt_pending=?
                         WHERE source_id=? AND destination_id=? AND status='RECEIVED'
@@ -341,7 +341,7 @@ public class MessageStorage {
                     }
                 }
                 if (inserted && !deleted)
-                    ConversationStorage.unarchiveOnMessage(connection, incoming);
+                    ConversationSql.unarchiveOnMessage(connection, incoming);
                 transaction.execute("COMMIT");
                 return inserted && !deleted;
             } catch (SQLException | RuntimeException exception) {

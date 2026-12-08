@@ -59,13 +59,6 @@ final class MessageSql {
         }
     }
 
-    static void bindConversation(PreparedStatement q, String local, String peer) throws SQLException {
-        q.setString(1, local);
-        q.setString(2, peer);
-        q.setString(3, peer);
-        q.setString(4, local);
-    }
-
     static Message mapMessage(ResultSet resultSet) throws SQLException {
 
         return new Message(resultSet.getString("message_id"), resultSet.getString("source_id"),

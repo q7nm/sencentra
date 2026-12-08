@@ -13,7 +13,6 @@ import java.util.Set;
 
 import org.sqlite.Function;
 
-import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
 import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationRow;
@@ -27,23 +26,10 @@ final class ConversationStorage {
         this.databaseManager = databaseManager;
     }
 
-    static String conversationKey(String peer) {
-        return "conversation_state_" + peer;
-    }
-
-    static void unarchiveOnMessage(Connection connection, Message message) throws SQLException {
-        String peer = "RECEIVED".equals(message.status()) ? message.sourceId() : message.destinationId();
-        try (var q = connection
-                .prepareStatement("DELETE FROM settings WHERE setting_key=? AND setting_value='ARCHIVED'")) {
-            q.setString(1, conversationKey(peer));
-            q.executeUpdate();
-        }
-    }
-
     ConversationState conversationState(String peer) throws SQLException {
         try (var connection = databaseManager.getConnection();
                 var q = connection.prepareStatement("SELECT setting_value FROM settings WHERE setting_key=?")) {
-            q.setString(1, conversationKey(peer));
+            q.setString(1, ConversationSql.conversationKey(peer));
             try (var rows = q.executeQuery()) {
                 if (rows.next()) {
                     String value = rows.getString(1);
@@ -62,7 +48,7 @@ final class ConversationStorage {
         try (var connection = databaseManager.getConnection()) {
             if (state == ConversationState.NORMAL) {
                 try (var q = connection.prepareStatement("DELETE FROM settings WHERE setting_key=?")) {
-                    q.setString(1, conversationKey(peer));
+                    q.setString(1, ConversationSql.conversationKey(peer));
                     q.executeUpdate();
                 }
                 return;
@@ -77,7 +63,7 @@ final class ConversationStorage {
                     )
                     ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value
                     """)) {
-                q.setString(1, conversationKey(peer));
+                q.setString(1, ConversationSql.conversationKey(peer));
                 q.setString(2, state.name());
                 q.setString(3, localId);
                 q.setString(4, peer);

@@ -64,9 +64,9 @@ final class FileOfferStorage {
             insert.setString(2, message.sourceId());
             insert.setString(3, message.destinationId());
             insert.setLong(4, now + FILE_OFFER_TTL + TimeUnit.DAYS.toMillis(1));
-            insert.setInt(5, MessageDeletionStorage.MAX_PENDING_DELETIONS);
+            insert.setInt(5, MessageStorageLimits.MAX_PENDING_DELETIONS);
             insert.setString(6, message.sourceId());
-            insert.setInt(7, MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER);
+            insert.setInt(7, MessageStorageLimits.MAX_PENDING_DELETIONS_PER_PEER);
             if (insert.executeUpdate() != 1)
                 throw new SQLException("Pending file cancellation limit reached");
         }
@@ -130,7 +130,7 @@ final class FileOfferStorage {
                     mark.executeUpdate();
                 }
                 if (attachmentMetadata != null)
-                    ConversationStorage.unarchiveOnMessage(connection, message);
+                    ConversationSql.unarchiveOnMessage(connection, message);
                 if ((expired || cancelled) && attachmentMetadata != null) {
                     try (var retire = connection.prepareStatement("""
                                     UPDATE messages SET local_payload=NULL,encrypted_payload=X'',next_attempt_at=0 WHERE message_id=?
@@ -627,7 +627,7 @@ final class FileOfferStorage {
                     AND ((f.source_id=? AND f.destination_id=?) OR (f.source_id=? AND f.destination_id=?))
                 ORDER BY f.created_at,f.transfer_id
                 """)) {
-            MessageSql.bindConversation(q, localId, peer);
+            ConversationSql.bindConversation(q, localId, peer);
             try (var rows = q.executeQuery()) {
                 while (rows.next())
                     ids.add(rows.getString(1));
