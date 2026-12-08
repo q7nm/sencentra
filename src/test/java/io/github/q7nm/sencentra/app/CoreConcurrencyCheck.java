@@ -1,9 +1,12 @@
 package io.github.q7nm.sencentra.app;
 
 import java.nio.file.Files;
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -22,6 +25,40 @@ public final class CoreConcurrencyCheck {
     private static void check(boolean value, String message) {
         if (!value)
             throw new AssertionError(message);
+    }
+
+    private static void dispatch(RecipientOutbox queue, RecipientOutbox.Pending pending, Consumer<Message> delivery)
+            throws SQLException {
+        queue.dispatch(pending, (message, send, fallback) -> {
+            delivery.accept(message);
+            return CompletableFuture.completedFuture(null);
+        });
+    }
+
+    private static void checkPendingPreparationDoesNotOccupySendWorkers() throws Exception {
+        var waiting = new CompletableFuture<Void>();
+        var preparing = new CountDownLatch(8);
+        var sent = new CountDownLatch(1);
+        var phases = new AtomicInteger();
+        var now = System.currentTimeMillis();
+        var messages = new ArrayList<Message>();
+        for (int i = 0; i < 9; i++)
+            messages.add(new Message("message-" + i, "source", "recipient-" + i, new byte[0], new byte[] { 1 }, now,
+                    "QUEUED"));
+        try (var queue = new RecipientOutbox(8, 32)) {
+            queue.dispatch(excluded -> messages.stream().filter(message -> !excluded.contains(message.destinationId()))
+                    .findFirst(), (message, send, fallback) -> {
+                        if ("message-8".equals(message.messageId()))
+                            return CompletableFuture.runAsync(sent::countDown, send);
+                        preparing.countDown();
+                        return waiting.thenRunAsync(phases::incrementAndGet, send);
+                    });
+            check(preparing.await(5, TimeUnit.SECONDS), "Slow route preparations not started");
+            check(sent.await(5, TimeUnit.SECONDS), "Ready recipient blocked by route preparation");
+            check(phases.get() == 0, "Slow recipients unexpectedly completed preparation");
+        } finally {
+            waiting.cancel(false);
+        }
     }
 
     private static void checkRecipientIsolation() throws Exception {
@@ -52,7 +89,7 @@ public final class CoreConcurrencyCheck {
             var slowSecond = new CountDownLatch(1);
             var failure = new AtomicReference<Throwable>();
             var seen = new ConcurrentLinkedQueue<String>();
-            try (var queue = new RecipientOutbox(2)) {
+            try (var queue = new RecipientOutbox(2, 2)) {
                 RecipientOutbox.Pending pending = excluded -> storage.findNextPending(source,
                         System.currentTimeMillis(), excluded);
                 Consumer<Message> deliver = message -> {
@@ -78,15 +115,15 @@ public final class CoreConcurrencyCheck {
                     }
                 };
                 try {
-                    queue.dispatch(pending, deliver);
+                    dispatch(queue, pending, deliver);
                     check(slowStarted.await(5, TimeUnit.SECONDS), "Slow recipient never started");
                     check(fastStarted.await(5, TimeUnit.SECONDS), "Fast recipient blocked by slow recipient");
-                    queue.dispatch(pending, deliver);
+                    dispatch(queue, pending, deliver);
                     check(seen.size() == 2, "Concurrent attempts for a single recipient");
                     releaseFast.countDown();
                     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                     while (fastSecond.getCount() != 0 && System.nanoTime() < deadline) {
-                        queue.dispatch(pending, deliver);
+                        dispatch(queue, pending, deliver);
                         fastSecond.await(20, TimeUnit.MILLISECONDS);
                     }
                     check(fastSecond.getCount() == 0, "Second fast message blocked by slow recipient");
@@ -94,7 +131,7 @@ public final class CoreConcurrencyCheck {
                     releaseSlow.countDown();
                     deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                     while (slowSecond.getCount() != 0 && System.nanoTime() < deadline) {
-                        queue.dispatch(pending, deliver);
+                        dispatch(queue, pending, deliver);
                         slowSecond.await(20, TimeUnit.MILLISECONDS);
                     }
                     check(slowSecond.getCount() == 0, "Slow recipient did not resume");
@@ -160,7 +197,7 @@ public final class CoreConcurrencyCheck {
             }
             for (String id : List.of("queued", "sent", "other"))
                 check(storage.reserveAttempt(id, now, now + 120000), "Cannot reserve " + id);
-            try (var queue = new RecipientOutbox(1)) {
+            try (var queue = new RecipientOutbox(1, 1)) {
                 RecipientOutbox.Wake reset = recipients -> storage.wakePendingRecipients(source, recipients, now);
                 queue.refreshReachability(Set.of(), Set.of(), reset);
                 check(storage.findNextPending(source, now, Set.of()).isEmpty(), "Offline retry was reset");
@@ -188,7 +225,7 @@ public final class CoreConcurrencyCheck {
                 var done = new CountDownLatch(1);
                 var failure = new AtomicReference<Throwable>();
                 try {
-                    queue.dispatch(excluded -> storage.findNextPending(source, now, excluded), message -> {
+                    dispatch(queue, excluded -> storage.findNextPending(source, now, excluded), message -> {
                         try {
                             check(storage.reserveAttempt(message.messageId(), now, now + 120000),
                                     "Active reservation failed");
@@ -343,6 +380,7 @@ public final class CoreConcurrencyCheck {
         checkEventShutdown();
         checkReachabilityWake();
         checkEndpointRetries();
+        checkPendingPreparationDoesNotOccupySendWorkers();
         checkRecipientIsolation();
         try (var tasks = new BoundedTasks("sencentra-test-queue", 1, 2)) {
             var entered = new CountDownLatch(1);

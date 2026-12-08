@@ -4,12 +4,12 @@ import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.messaging.model.Message;
@@ -22,8 +22,14 @@ final class RecipientOutbox implements AutoCloseable {
         Optional<Message> next(Set<String> excludedRecipients) throws SQLException;
     }
 
+    @FunctionalInterface
+    interface Delivery {
+
+        CompletionStage<Void> start(Message message, Executor send, Executor fallback);
+    }
+
     private final int limit;
-    private final ExecutorService workers;
+    private final ExecutorService workers, fallbackWorkers;
     private final Set<String> active = ConcurrentHashMap.newKeySet();
     private boolean closed;
     private Set<String> direct = Set.of(), reachable = Set.of();
@@ -57,15 +63,17 @@ final class RecipientOutbox implements AutoCloseable {
         }
     }
 
-    RecipientOutbox(int limit) {
-        if (limit < 1)
+    RecipientOutbox(int workerCount, int limit) {
+        if (workerCount < 1 || limit < workerCount)
             throw new IllegalArgumentException("Invalid outbox limit");
         this.limit = limit;
-        workers = Executors.newFixedThreadPool(limit,
+        workers = Executors.newFixedThreadPool(workerCount,
                 task -> ShutdownWait.newWorker(task, "sencentra-outbox-delivery"));
+        fallbackWorkers = Executors.newFixedThreadPool(workerCount,
+                task -> ShutdownWait.newWorker(task, "sencentra-outbox-fallback"));
     }
 
-    synchronized void dispatch(Pending pending, Consumer<Message> delivery) throws SQLException {
+    synchronized void dispatch(Pending pending, Delivery delivery) throws SQLException {
         if (closed)
             return;
         int available = limit - active.size();
@@ -79,9 +87,11 @@ final class RecipientOutbox implements AutoCloseable {
             try {
                 workers.execute(() -> {
                     try {
-                        delivery.accept(message);
-                    } finally {
+                        delivery.start(message, workers, fallbackWorkers)
+                                .whenComplete((_, error) -> active.remove(recipient));
+                    } catch (RuntimeException | Error failure) {
                         active.remove(recipient);
+                        throw failure;
                     }
                 });
             } catch (RejectedExecutionException e) {
@@ -99,9 +109,11 @@ final class RecipientOutbox implements AutoCloseable {
             return;
         closed = true;
         workers.shutdownNow();
+        fallbackWorkers.shutdownNow();
+        active.clear();
     }
 
     boolean awaitTermination(long millis) throws InterruptedException {
-        return workers.awaitTermination(millis, TimeUnit.MILLISECONDS);
+        return ShutdownWait.awaitAll(millis, ShutdownWait.executor(workers), ShutdownWait.executor(fallbackWorkers));
     }
 }

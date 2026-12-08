@@ -14,6 +14,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -54,7 +55,7 @@ public final class ChatService implements AutoCloseable {
 
     private final ScheduledExecutorService outbox = Executors
             .newSingleThreadScheduledExecutor(task -> ShutdownWait.newWorker(task, "sencentra-outbox"));
-    private final RecipientOutbox outboxDeliveries = new RecipientOutbox(8);
+    private final RecipientOutbox outboxDeliveries = new RecipientOutbox(8, 32);
     private final AtomicBoolean started = new AtomicBoolean();
     private final BoundedTasks mutations = new BoundedTasks("sencentra-chat-mutations", 1, 32);
     private volatile boolean closed;
@@ -273,56 +274,68 @@ public final class ChatService implements AutoCloseable {
         }
     }
 
-    private void deliverPending(Message message) {
+    private CompletionStage<Void> deliverPending(Message message, Executor send, Executor fallback) {
         if (closed || Thread.currentThread().isInterrupted())
-            return;
+            return CompletableFuture.completedFuture(null);
+        long now = System.currentTimeMillis();
         try {
-            long now = System.currentTimeMillis();
-            if (!messagingService.reserveAttempt(message.messageId(), now, now + 60_000)) {
-                return;
-            }
+            if (!messagingService.reserveAttempt(message.messageId(), now, now + 60_000)
+                    || !messagingService.allowPendingSend(message))
+                return CompletableFuture.completedFuture(null);
+        } catch (Exception exception) {
+            deferPending(message);
+            return CompletableFuture.completedFuture(null);
+        }
 
-            if (!messagingService.allowPendingSend(message))
-                return;
-            try {
-                Route route = prepareConversation(message.destinationId(), message.encryptedPayload().length > 0)
-                        .get(45, TimeUnit.SECONDS);
+        return prepareConversation(message.destinationId(), message.encryptedPayload().length > 0)
+                .thenAcceptAsync(route -> sendPending(message, route), send).exceptionallyAsync(error -> {
+                    placePendingOffline(message, unwrap(error));
+                    return null;
+                }, fallback);
+    }
 
-                if (!closed && !Thread.currentThread().isInterrupted() && messagingService.allowPendingSend(message)) {
-                    messagingService.sendQueuedMessage(message, route);
-                }
-            } catch (InterruptedException exception) {
-                throw exception;
-            } catch (Exception directFailure) {
-                if (closed || Thread.currentThread().isInterrupted() || !messagingService.allowPendingSend(message))
-                    return;
-                Throwable cause = directFailure;
-                for (int depth = 0; depth < 8 && cause.getCause() != null && cause.getCause() != cause; depth++) {
-                    cause = cause.getCause();
-                }
-                System.err.println("[sencentra] Outbox direct attempt failed for " + message.destinationId() + ": "
-                        + cause.getClass().getSimpleName()
-                        + (cause.getMessage() == null ? "" : ": " + cause.getMessage()));
-                Message pending = message;
-                var placement = offlineDelivery.place(message, () -> !closed && !Thread.currentThread().isInterrupted()
-                        && messagingService.allowPendingSend(pending));
-                long retryDelay = placement.isPresent() ? 120_000L : 15_000L;
-                messagingService.deferAttempt(message.messageId(), System.currentTimeMillis() + retryDelay);
-                if (placement.isPresent())
-                    messagingService.notifyConversationsChanged();
-            }
+    private void sendPending(Message message, Route route) {
+        try {
+            if (!closed && !Thread.currentThread().isInterrupted() && messagingService.allowPendingSend(message))
+                messagingService.sendQueuedMessage(message, route);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (Exception exception) {
-            if (!closed && !Thread.currentThread().isInterrupted()) {
-                try {
-                    messagingService.deferAttempt(message.messageId(), System.currentTimeMillis() + 15_000);
-                } catch (Exception storageError) {
-                    System.err.println("[sencentra] Outbox storage error: " + storageError.getMessage());
-                }
-            } else if (!closed) {
-                System.err.println("[sencentra] Outbox error: " + exception.getMessage());
-            }
+            throw new CompletionException(exception);
+        }
+    }
+
+    private void placePendingOffline(Message message, Throwable failure) {
+        if (failure instanceof Error error)
+            throw error;
+        if (closed || Thread.currentThread().isInterrupted())
+            return;
+        try {
+            if (!messagingService.allowPendingSend(message))
+                return;
+            System.err.println("[sencentra] Outbox direct attempt failed for " + message.destinationId() + ": "
+                    + failure.getClass().getSimpleName()
+                    + (failure.getMessage() == null ? "" : ": " + failure.getMessage()));
+            var placement = offlineDelivery.place(message, () -> !closed && !Thread.currentThread().isInterrupted()
+                    && messagingService.allowPendingSend(message));
+            long retryDelay = placement.isPresent() ? 120_000L : 15_000L;
+            messagingService.deferAttempt(message.messageId(), System.currentTimeMillis() + retryDelay);
+            if (placement.isPresent())
+                messagingService.notifyConversationsChanged();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        } catch (Exception exception) {
+            deferPending(message);
+        }
+    }
+
+    private void deferPending(Message message) {
+        if (closed || Thread.currentThread().isInterrupted())
+            return;
+        try {
+            messagingService.deferAttempt(message.messageId(), System.currentTimeMillis() + 15_000);
+        } catch (Exception storageError) {
+            System.err.println("[sencentra] Outbox storage error: " + storageError.getMessage());
         }
     }
 
