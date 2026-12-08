@@ -1,4 +1,4 @@
-package io.github.q7nm.sencentra.files.offline;
+package io.github.q7nm.sencentra.files.shard;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

@@ -29,7 +29,7 @@ import org.gnome.gtk.Window;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.ProfileAccess;
 import io.github.q7nm.sencentra.backup.BackupRestore;
-import io.github.q7nm.sencentra.config.AppearanceTheme;
+import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
 import io.github.q7nm.sencentra.gui.chat.GtkMainWindow;
 import io.github.q7nm.sencentra.gui.settings.ThemeStyle;
 import io.github.q7nm.sencentra.gui.startup.GtkRestoreWindow;

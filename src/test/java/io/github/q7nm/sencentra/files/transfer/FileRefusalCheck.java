@@ -22,7 +22,7 @@ import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.network.transport.netty.NettyTestLinks;
 import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;

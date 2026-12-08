@@ -17,7 +17,7 @@ import java.util.UUID;
 
 import tools.jackson.databind.node.ObjectNode;
 
-import io.github.q7nm.sencentra.config.NetworkPreferences;
+import io.github.q7nm.sencentra.config.preferences.NetworkPreferences;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;

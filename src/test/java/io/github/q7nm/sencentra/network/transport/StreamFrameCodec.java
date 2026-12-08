@@ -9,7 +9,7 @@ import java.nio.ByteBuffer;
 import java.util.function.IntPredicate;
 
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 import io.github.q7nm.sencentra.protocol.Packet;
 
 public final class StreamFrameCodec extends FrameCodec {

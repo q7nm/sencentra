@@ -1974,7 +1974,7 @@ def run_suites(suites, classpath):
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.DirectoryCheck"],cwd=ROOT,check=True)
     if "profile-network" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.ProfileWireCheck"],cwd=ROOT,check=True)
-        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.protocol.ProfileTrafficCheck"],cwd=ROOT,check=True)
+        subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.network.dispatch.ProfileTrafficCheck"],cwd=ROOT,check=True)
         run_profile_network(classpath)
     if "profile" in suites:
         subprocess.run([*JAVA,"-cp",classpath,"io.github.q7nm.sencentra.ProfileCheck"],cwd=ROOT,check=True)

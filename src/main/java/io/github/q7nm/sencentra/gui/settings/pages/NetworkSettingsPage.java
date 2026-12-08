@@ -13,7 +13,7 @@ import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.config.NetworkPreferences;
+import io.github.q7nm.sencentra.config.preferences.NetworkPreferences;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsMetrics;

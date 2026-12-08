@@ -16,7 +16,7 @@ import io.github.q7nm.sencentra.network.discovery.LanDiscoveryService;
 import io.github.q7nm.sencentra.network.discovery.LanPeer;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.network.transport.ReconnectService;
+import io.github.q7nm.sencentra.peer.reconnect.ReconnectService;
 import io.github.q7nm.sencentra.peer.Neighbor;
 import io.github.q7nm.sencentra.peer.PeerAddress;
 import io.github.q7nm.sencentra.peer.PeerManager;

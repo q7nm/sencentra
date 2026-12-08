@@ -12,9 +12,9 @@ import java.util.concurrent.TimeUnit;
 
 import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.offline.FileShardHeader;
-import io.github.q7nm.sencentra.files.offline.FileShardHeader.Range;
-import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
+import io.github.q7nm.sencentra.files.shard.FileShardHeader;
+import io.github.q7nm.sencentra.files.shard.FileShardHeader.Range;
+import io.github.q7nm.sencentra.files.shard.FileShardReceipt;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 public final class FileShardCheck {

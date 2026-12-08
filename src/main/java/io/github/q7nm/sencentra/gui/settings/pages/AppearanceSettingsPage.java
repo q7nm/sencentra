@@ -2,7 +2,7 @@ package io.github.q7nm.sencentra.gui.settings.pages;
 
 import java.sql.SQLException;
 
-import io.github.q7nm.sencentra.config.AppearanceTheme;
+import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
 import io.github.q7nm.sencentra.gui.settings.ThemeStyle;
 import io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm;
 

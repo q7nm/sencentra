@@ -13,7 +13,7 @@ import java.util.concurrent.CompletionException;
 
 import tools.jackson.databind.ObjectMapper;
 
-import io.github.q7nm.sencentra.files.offline.FileShardReceipt;
+import io.github.q7nm.sencentra.files.shard.FileShardReceipt;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.peer.PeerManager;

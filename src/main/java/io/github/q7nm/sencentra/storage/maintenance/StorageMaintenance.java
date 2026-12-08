@@ -1,4 +1,6 @@
-package io.github.q7nm.sencentra.storage;
+package io.github.q7nm.sencentra.storage.maintenance;
+
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 import java.io.IOException;
 import java.nio.file.Files;

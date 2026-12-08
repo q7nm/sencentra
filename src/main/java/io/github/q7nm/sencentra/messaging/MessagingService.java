@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.identity.NodeIdentity;

@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.offline.FileShardHeader;
+import io.github.q7nm.sencentra.files.shard.FileShardHeader;
 import io.github.q7nm.sencentra.files.offline.FileShardPlacementStorage;
 import io.github.q7nm.sencentra.files.offline.FileShardPlanner;
 import io.github.q7nm.sencentra.identity.NodeIdentity;

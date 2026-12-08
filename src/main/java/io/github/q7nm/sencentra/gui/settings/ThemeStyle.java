@@ -3,7 +3,7 @@ package io.github.q7nm.sencentra.gui.settings;
 import org.gnome.adw.ColorScheme;
 import org.gnome.adw.StyleManager;
 
-import io.github.q7nm.sencentra.config.AppearanceTheme;
+import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
 
 public final class ThemeStyle {
 

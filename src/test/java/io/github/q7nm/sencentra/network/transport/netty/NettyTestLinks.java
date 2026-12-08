@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 
 public final class NettyTestLinks implements AutoCloseable {
 

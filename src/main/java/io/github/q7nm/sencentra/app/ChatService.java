@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import io.github.q7nm.sencentra.app.offline.OfflineDeliveryService;
-import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.HistoryExport;

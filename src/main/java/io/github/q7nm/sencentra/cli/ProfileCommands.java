@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
-import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.app.profile.ProfileDetails;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
 

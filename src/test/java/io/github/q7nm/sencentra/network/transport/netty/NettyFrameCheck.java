@@ -17,7 +17,7 @@ import io.netty.handler.codec.LengthFieldPrepender;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.StreamFrameCodec;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;

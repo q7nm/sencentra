@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.identity.IdentityManager;
 import io.github.q7nm.sencentra.identity.IdentityStorage;
 import io.github.q7nm.sencentra.messaging.MessagingService;

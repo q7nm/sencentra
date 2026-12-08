@@ -1,4 +1,4 @@
-package io.github.q7nm.sencentra.app.privacy;
+package io.github.q7nm.sencentra.privacy;
 
 import java.sql.SQLException;
 import java.util.HashSet;

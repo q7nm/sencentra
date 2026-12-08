@@ -16,7 +16,7 @@ import io.github.q7nm.sencentra.files.transfer.FileTransferService;
 import io.github.q7nm.sencentra.files.transfer.LiveFileTransferService;
 import io.github.q7nm.sencentra.messaging.model.FileAttachment;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
-import io.github.q7nm.sencentra.storage.StorageMaintenance;
+import io.github.q7nm.sencentra.storage.maintenance.StorageMaintenance;
 
 public final class FileOperations implements AutoCloseable {
 

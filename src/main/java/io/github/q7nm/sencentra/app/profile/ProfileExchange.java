@@ -28,7 +28,7 @@ import java.util.function.Supplier;
 
 import tools.jackson.databind.ObjectMapper;
 
-import io.github.q7nm.sencentra.app.privacy.PrivacyService;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.MessagingService.E2ESessionAccess;

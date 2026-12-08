@@ -1,4 +1,8 @@
-package io.github.q7nm.sencentra.protocol;
+package io.github.q7nm.sencentra.network.dispatch;
+
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -18,8 +22,8 @@ import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.peer.PeerExchangeService;
-import io.github.q7nm.sencentra.peer.PeerExchangeService.PeerListSnapshot;
+import io.github.q7nm.sencentra.peer.exchange.PeerExchangeService;
+import io.github.q7nm.sencentra.peer.exchange.PeerExchangeService.PeerListSnapshot;
 import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
 import io.github.q7nm.sencentra.protocol.payload.handshake.AuthPayload;

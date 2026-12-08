@@ -13,8 +13,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.peer.PeerAnnouncementService;
-import io.github.q7nm.sencentra.peer.PeerExchangeService;
+import io.github.q7nm.sencentra.peer.exchange.PeerAnnouncementService;
+import io.github.q7nm.sencentra.peer.exchange.PeerExchangeService;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;

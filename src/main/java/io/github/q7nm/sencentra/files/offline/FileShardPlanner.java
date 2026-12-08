@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.files.offline;
 
+import io.github.q7nm.sencentra.files.shard.FileShardHeader;
+
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;

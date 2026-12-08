@@ -1,4 +1,7 @@
-package io.github.q7nm.sencentra.peer;
+package io.github.q7nm.sencentra.peer.exchange;
+
+import io.github.q7nm.sencentra.peer.PeerAddress;
+import io.github.q7nm.sencentra.peer.PeerInfo;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;

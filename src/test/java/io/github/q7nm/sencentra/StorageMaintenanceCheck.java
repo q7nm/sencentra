@@ -22,7 +22,7 @@ import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
-import io.github.q7nm.sencentra.storage.StorageMaintenance;
+import io.github.q7nm.sencentra.storage.maintenance.StorageMaintenance;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 import io.github.q7nm.sencentra.storage.relay.RelayStorage;
 

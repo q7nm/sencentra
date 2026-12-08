@@ -1,4 +1,4 @@
-package io.github.q7nm.sencentra.peer;
+package io.github.q7nm.sencentra.peer.exchange;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;

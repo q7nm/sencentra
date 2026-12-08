@@ -1,4 +1,6 @@
-package io.github.q7nm.sencentra.config;
+package io.github.q7nm.sencentra.config.preferences;
+
+import io.github.q7nm.sencentra.config.AppPaths;
 
 import java.nio.file.Files;
 import java.sql.SQLException;

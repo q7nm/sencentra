@@ -11,7 +11,7 @@ import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
 import io.github.q7nm.sencentra.backup.BackupRestore;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.config.AppPaths;
-import io.github.q7nm.sencentra.config.NetworkPreferences;
+import io.github.q7nm.sencentra.config.preferences.NetworkPreferences;
 import io.github.q7nm.sencentra.config.ProfileLock;
 import io.github.q7nm.sencentra.identity.IdentityManager;
 import io.github.q7nm.sencentra.identity.IdentityStorage;

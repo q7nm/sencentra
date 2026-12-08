@@ -13,7 +13,7 @@ import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.util.concurrent.ScheduledFuture;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 
 final class NettyFrameDecoder extends LengthFieldBasedFrameDecoder {
 

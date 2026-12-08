@@ -1,4 +1,8 @@
-package io.github.q7nm.sencentra.protocol;
+package io.github.q7nm.sencentra.protocol.codec;
+
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
 
 import java.io.IOException;
 import java.util.Objects;

@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileWorkProgress;
-import io.github.q7nm.sencentra.files.offline.FileShardHeader;
+import io.github.q7nm.sencentra.files.shard.FileShardHeader;
 import io.github.q7nm.sencentra.files.offline.FileShardImportStorage;
 import io.github.q7nm.sencentra.files.offline.FileShardImporter;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
@@ -26,7 +26,7 @@ import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.network.transport.netty.NettyTestLinks;
 import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.protocol.FrameCodec;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;

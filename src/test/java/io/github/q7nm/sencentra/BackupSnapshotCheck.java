@@ -11,7 +11,7 @@ import java.util.Comparator;
 import io.github.q7nm.sencentra.backup.BackupArchive;
 import io.github.q7nm.sencentra.backup.BackupSelection;
 import io.github.q7nm.sencentra.backup.BackupSnapshot;
-import io.github.q7nm.sencentra.config.AppearanceTheme;
+import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
 import io.github.q7nm.sencentra.identity.IdentityManager;
 import io.github.q7nm.sencentra.identity.IdentityStorage;
 import io.github.q7nm.sencentra.security.vault.VaultManager;

@@ -1,4 +1,4 @@
-package io.github.q7nm.sencentra.protocol;
+package io.github.q7nm.sencentra.network.dispatch;
 
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 

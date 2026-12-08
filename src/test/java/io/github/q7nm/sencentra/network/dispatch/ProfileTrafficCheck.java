@@ -1,4 +1,9 @@
-package io.github.q7nm.sencentra.protocol;
+package io.github.q7nm.sencentra.network.dispatch;
+
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
