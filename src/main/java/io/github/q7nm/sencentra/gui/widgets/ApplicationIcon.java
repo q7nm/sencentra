@@ -6,15 +6,15 @@ import java.nio.file.Files;
 import org.gnome.gtk.IconTheme;
 import org.gnome.gtk.Window;
 
-import io.github.q7nm.sencentra.gui.GtkApplication;
-
 public final class ApplicationIcon {
+
+    public static final String APPLICATION_ID = "io.github.q7nm.sencentra";
 
     private ApplicationIcon() {
     }
 
     public static String resolve(Window window) {
-        String id = GtkApplication.APPLICATION_ID;
+        String id = APPLICATION_ID;
         var theme = IconTheme.getForDisplay(window.getDisplay());
         if (theme.hasIcon(id))
             return id;

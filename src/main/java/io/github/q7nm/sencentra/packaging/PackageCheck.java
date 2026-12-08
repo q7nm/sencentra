@@ -38,8 +38,8 @@ import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
 
-import io.github.q7nm.sencentra.gui.GtkApplication;
 import io.github.q7nm.sencentra.gui.MacWindowActivation;
+import io.github.q7nm.sencentra.gui.startup.GtkApplication;
 
 public final class PackageCheck {
 

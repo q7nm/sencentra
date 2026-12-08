@@ -6,7 +6,7 @@ import io.github.q7nm.sencentra.app.ProfileAccess;
 import io.github.q7nm.sencentra.cli.ConsoleColors;
 import io.github.q7nm.sencentra.cli.ConsoleLauncher;
 import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.gui.GtkApplication;
+import io.github.q7nm.sencentra.gui.startup.GtkApplication;
 
 public final class SencentraApplication {
 

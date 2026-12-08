@@ -1,4 +1,4 @@
-package io.github.q7nm.sencentra.gui.settings.widgets;
+package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
@@ -17,14 +17,14 @@ import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Spinner;
 
-public final class SettingsLayout {
+final class SettingsLayout {
 
     private static CssProvider styles;
 
     private SettingsLayout() {
     }
 
-    public static NavigationSplitView create(Dialog dialog, Box navigation, Box body, Box outer,
+    static NavigationSplitView create(Dialog dialog, Box navigation, Box body, Box outer,
             ScrolledWindow contentScroll) {
         installStyle(dialog);
         var split = new NavigationSplitView();
@@ -68,7 +68,7 @@ public final class SettingsLayout {
         return split;
     }
 
-    public static void configurePage(Box body, ScrolledWindow contentScroll) {
+    static void configurePage(Box body, ScrolledWindow contentScroll) {
         contentScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
         contentScroll.setMinContentWidth(480);
         contentScroll.setHexpand(true);

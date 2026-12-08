@@ -36,8 +36,6 @@ import org.jspecify.annotations.Nullable;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
-import io.github.q7nm.sencentra.gui.settings.GtkSettings;
-import io.github.q7nm.sencentra.gui.settings.widgets.SettingsLayout;
 import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.messaging.model.FileAttachment;
@@ -565,10 +563,8 @@ public final class GtkPanels {
         new AddContactDialog(panel, runtime, reads, saved).show();
     }
 
-    public void settings() {
-        Panel panel = open("Settings", true, false, false, true);
-        if (panel != null)
-            new GtkSettings(panel, runtime, changed).show();
+    public @Nullable Panel openSettings() {
+        return open("Settings", true, false, false, true);
     }
 
     public void profile() {

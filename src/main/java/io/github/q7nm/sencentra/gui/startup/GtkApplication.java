@@ -1,4 +1,4 @@
-package io.github.q7nm.sencentra.gui;
+package io.github.q7nm.sencentra.gui.startup;
 
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -30,10 +30,11 @@ import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.ProfileAccess;
 import io.github.q7nm.sencentra.backup.BackupRestore;
 import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
+import io.github.q7nm.sencentra.gui.GuiWorkers;
+import io.github.q7nm.sencentra.gui.MacWindowActivation;
+import io.github.q7nm.sencentra.gui.ThemeStyle;
 import io.github.q7nm.sencentra.gui.chat.GtkMainWindow;
-import io.github.q7nm.sencentra.gui.settings.ThemeStyle;
-import io.github.q7nm.sencentra.gui.startup.GtkRestoreWindow;
-import io.github.q7nm.sencentra.gui.startup.StartupStyle;
+import io.github.q7nm.sencentra.gui.chat.GtkMainWindow.Session;
 import io.github.q7nm.sencentra.gui.widgets.ApplicationIcon;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
@@ -41,7 +42,7 @@ import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 
 public final class GtkApplication {
 
-    public static final String APPLICATION_ID = "io.github.q7nm.sencentra";
+    public static final String APPLICATION_ID = ApplicationIcon.APPLICATION_ID;
 
     private GtkApplication() {
     }
@@ -53,13 +54,10 @@ public final class GtkApplication {
     }
 
     @FunctionalInterface
-    public interface Restore {
+    interface Restore {
 
         BackupRestore.Result restore(Path archive, char[] password, Path recovery, char[] newPassword, boolean replace)
                 throws Exception;
-    }
-
-    public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme) {
     }
 
     public static void run(ProfileAccess profile, boolean networkDefaults, Integer port, String bindHost,

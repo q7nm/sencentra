@@ -29,7 +29,6 @@ import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.Window;
 
 import io.github.q7nm.sencentra.backup.BackupRestore;
-import io.github.q7nm.sencentra.gui.GtkApplication;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import io.github.q7nm.sencentra.gui.widgets.GtkFileChoice;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;

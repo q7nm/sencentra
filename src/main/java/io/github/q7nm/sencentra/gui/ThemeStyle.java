@@ -1,4 +1,4 @@
-package io.github.q7nm.sencentra.gui.settings;
+package io.github.q7nm.sencentra.gui;
 
 import org.gnome.adw.ColorScheme;
 import org.gnome.adw.StyleManager;

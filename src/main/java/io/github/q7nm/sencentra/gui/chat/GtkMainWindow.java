@@ -44,7 +44,7 @@ import org.gnome.gtk.TextView;
 import io.github.q7nm.sencentra.app.AppEvent;
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.app.NodeRuntime;
-import io.github.q7nm.sencentra.gui.GtkApplication;
+import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
 import io.github.q7nm.sencentra.gui.GuiWorkers;
 import io.github.q7nm.sencentra.gui.chat.ChatDrafts.Draft;
 import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
@@ -58,6 +58,7 @@ import io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.Snapshot;
 import io.github.q7nm.sencentra.gui.dialogs.ApplicationMenu;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.notifications.DesktopNotifications;
+import io.github.q7nm.sencentra.gui.settings.GtkSettings;
 import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
 import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
@@ -67,13 +68,16 @@ import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
 
 public final class GtkMainWindow {
 
+    public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme) {
+    }
+
     private static final int PAGE_SIZE = 50;
     private static final int HISTORY_STEP = 50;
 
     private final ApplicationWindow window;
     private final ToolbarView toolbar;
     private final HeaderBar header;
-    private final GtkApplication.Session session;
+    private final Session session;
     private final NodeRuntime runtime;
     private final ExecutorService commands, queries;
     private final GtkPanels panels;
@@ -183,8 +187,8 @@ public final class GtkMainWindow {
     private HistoryRequest lastHistoryRequest;
     private List<FileOperations.Snapshot> lastOperations = List.of();
 
-    public GtkMainWindow(ApplicationWindow window, ToolbarView toolbar, HeaderBar header,
-            GtkApplication.Session session, GuiWorkers workers) {
+    public GtkMainWindow(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, Session session,
+            GuiWorkers workers) {
         this.window = window;
         this.toolbar = toolbar;
         this.header = header;
@@ -267,8 +271,11 @@ public final class GtkMainWindow {
         window.setDefaultSize(1080, 720);
         Paned root = new Paned(Orientation.HORIZONTAL);
 
-        var menu = ApplicationMenu.install(window, header, panels::settings,
-                () -> !closed.get() && !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen());
+        var menu = ApplicationMenu.install(window, header, () -> {
+            var panel = panels.openSettings();
+            if (panel != null)
+                new GtkSettings(panel, runtime, this::refresh).show();
+        }, () -> !closed.get() && !actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen());
         sidebar.build(window, session.profileName(), () -> {
             if (!actionPending && !attachments.busy() && !confirmationOpen)
                 panels.profile();
