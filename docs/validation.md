@@ -15,7 +15,15 @@ The architecture review started from [e7a85489](https://github.com/q7nm/sencentr
 
 The full Maven `clean verify` lifecycle passed and produced the executable JAR. Eclipse JDT with JSpecify reported zero errors, warnings and informational diagnostics across 348 files. The agreed Eclipse JDT formatter was checked against the Java tree. The packaged console printed its help successfully. The package check reached GTK loading and stopped because the host lacks `libgtk-4.so.1`. The test run used focused suites with CI disabled.
 
-The compiled package graph lost the 33-package strongly connected component that crossed messaging, storage, protocol and networking. A nine-package component remains within GTK. Its dependencies run through window state, settings and widget ownership and were left for a separate UI refactor.
+The compiled package graph lost the 33-package strongly connected component that crossed messaging, storage, protocol and networking. The GTK refactor below resolved the remaining nine-package component.
+
+## GTK dependency refactor
+
+The Java changes at `e3e0932a182d745f8ccc8cc33451236cc9a3c604` were tested against baseline `d65b023`.
+
+- Offline Maven `clean test-compile` passed (285 production and 63 test files). Eclipse JDT with Java 25 and JSpecify reported no diagnostics across all 348 files. The agreed formatter was idempotent on all ten changed files. JDT Organize Imports was checked on the same files, and `git diff --check` passed.
+- HistoryLayoutCheck passed 74 layout assertions. MessageTextCheck, NotificationCheck and ShutdownWaitCheck passed. Compiled dependencies show 26 to 21 GTK package edges and no remaining multi-package GTK cycle. See the [dependency map](gtk-dependencies.md).
+- On Linux X11/Xvfb with GTK 4.18 and Libadwaita 1.7, the native PackageCheck passed. The desktop test used isolated synthetic profiles. The wide and narrow Settings content matched baseline screenshots, with differences confined to the chat scrollbar behind the dialog. The test exercised dialog opening and closing, the collapsed settings back transition, page navigation, chat history and scrolling, sidebar interaction, dark mode and a Libadwaita high-contrast run. A screen recording shows intermediate frames during the settings transition. Physical-display smoothness, full accessibility coverage and other platforms remain unverified.
 
 ## Verified scope
 

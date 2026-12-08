@@ -17,6 +17,10 @@ Sencentra is a Java 25 peer-to-peer messaging prototype. The console and GTK des
 
 The reviewed Maven dependency families are Netty 4.2.21.Final, Java-GI GTK/Adw 1.0.0-RC3, Batik 1.20, Jackson Databind 3.3.0, Bouncy Castle 1.87 and SQLite JDBC 3.54.1.0. The POM is authoritative for versions. Transitive versions follow upstream POMs/BOMs; the Netty BOM aligns its modules. The executable JAR preserves original dependency JARs, including signed provider and native SQLite resources. Native GTK versions depend on the actual operating system or distribution bundle.
 
+## GTK desktop boundaries
+
+Startup creates the main window, which routes menu actions and owns the chat session view. Dialogs own native presentation and closing. Settings supplies pages and form behavior. Shared styling and workers are leaves of the package graph. See the [GTK package map](gtk-dependencies.md).
+
 ## Message flow
 
 1. A local send encrypts and persists a message with a stable UUID before attempting the network.
