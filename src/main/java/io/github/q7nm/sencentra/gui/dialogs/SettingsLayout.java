@@ -64,19 +64,17 @@ final class SettingsLayout {
         narrow.onApply(() -> split.setCollapsed(true));
         narrow.onUnapply(() -> split.setCollapsed(false));
         dialog.addBreakpoint(narrow);
-        dialog.setSizeRequest(480, 440);
+        dialog.setSizeRequest(300, 240);
         return split;
     }
 
     static void configurePage(Box body, ScrolledWindow contentScroll) {
         contentScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        contentScroll.setMinContentWidth(480);
         contentScroll.setHexpand(true);
         body.setMarginTop(24);
         body.setMarginBottom(24);
         body.setMarginStart(24);
         body.setMarginEnd(30);
-        body.setSizeRequest(420, -1);
         body.setHalign(Align.FILL);
         body.setHexpand(true);
         contentScroll.setPropagateNaturalWidth(false);
@@ -90,6 +88,9 @@ final class SettingsLayout {
                 .sencentra-settings .sencentra-settings-nav {
                     padding: 9px 12px;
                     min-height: 24px;
+                }
+                .sencentra-compact .sencentra-settings .sencentra-settings-nav {
+                    min-height: 26px;
                 }
                 .sencentra-settings .sencentra-settings-nav.sencentra-selected {
                     background-color: alpha(currentColor, 0.13);

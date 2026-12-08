@@ -122,7 +122,9 @@ final class AttachmentDialog {
             picture.setCanShrink(true);
             try {
                 var texture = Texture.fromBytes(preview.image());
-                double scale = Math.min(340.0 / texture.getWidth(), 300.0 / texture.getHeight());
+                double width = Math.min(340, Math.max(1, parent.getWidth() - 52));
+                double height = Math.min(300, Math.max(120, parent.getHeight() / 2));
+                double scale = Math.min(width / texture.getWidth(), height / texture.getHeight());
                 picture.setSizeRequest(Math.max(1, (int) Math.round(texture.getWidth() * scale)),
                         Math.max(1, (int) Math.round(texture.getHeight() * scale)));
                 picture.setPaintable(texture);

@@ -68,7 +68,7 @@ final class ForwardDialog {
         panel.body.append(intro);
         panel.body.append(query);
         scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
-        scroll.setMinContentHeight(300);
+        scroll.setMinContentHeight(panel.dialog == null ? 300 : 180);
         scroll.setVexpand(true);
         panel.body.append(scroll);
         status.addCssClass("dim-label");
@@ -79,7 +79,8 @@ final class ForwardDialog {
         adjustment.onNotify("page-size", _ -> schedule());
         query.onChanged(this::restart);
         restart();
-        query.grabFocus();
+        if (panel.dialog == null)
+            query.grabFocus();
     }
 
     private void restart() {

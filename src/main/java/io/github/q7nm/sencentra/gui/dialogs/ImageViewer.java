@@ -2,6 +2,8 @@ package io.github.q7nm.sencentra.gui.dialogs;
 
 import java.util.Arrays;
 
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.ToolbarView;
 import org.gnome.gdk.Texture;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
@@ -37,7 +39,7 @@ final class ImageViewer {
     private final Label feedback = new Label("Loading photo…");
     private final Button fit = Button.withLabel("Fit"), actual = Button.withLabel("100%");
     private Texture texture;
-    private boolean originalSize;
+    private boolean originalSize, exportOnClose;
 
     ImageViewer(GtkPanels.Panel panel, FileOperations files, ConversationMessage message, Runnable export) {
         this.panel = panel;
@@ -48,8 +50,11 @@ final class ImageViewer {
 
     void show() {
         var window = panel.window;
-        window.setTitle("Image preview");
-        window.setDefaultSize(820, 640);
+        var dialog = panel.dialog;
+        if (dialog == null) {
+            window.setTitle("Image preview");
+            window.setDefaultSize(820, 640);
+        }
         Box header = new Box(Orientation.HORIZONTAL, 10);
         header.addCssClass("sencentra-viewer-header");
         Box symbol = new Box(Orientation.VERTICAL, 0);
@@ -79,9 +84,15 @@ final class ImageViewer {
         if (message.attachment().canExport()) {
             Button save = icon(SencentraIcons.Kind.DOWNLOAD, "Save as…");
             save.onClicked(() -> {
-                panel.close();
-                if (panel.closed)
-                    export.run();
+                if (dialog == null) {
+                    panel.close();
+                    if (panel.closed)
+                        export.run();
+                } else {
+                    exportOnClose = true;
+                    if (!dialog.close())
+                        exportOnClose = false;
+                }
             });
             header.append(save);
         }
@@ -139,9 +150,18 @@ final class ImageViewer {
         panel.onDismiss = () -> {
             picture.setPaintable(null);
             texture = null;
+            if (exportOnClose)
+                export.run();
         };
-        window.setChild(root);
-        window.present();
+        if (dialog == null) {
+            window.setChild(root);
+        } else {
+            var toolbar = new ToolbarView();
+            toolbar.addTopBar(new HeaderBar());
+            toolbar.setContent(root);
+            dialog.setChild(toolbar);
+        }
+        panel.present();
         try {
             files.viewerImage(message.peerId(), message.messageId())
                     .whenComplete((bytes, error) -> GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
@@ -175,7 +195,7 @@ final class ImageViewer {
     }
 
     private void fitInitialWindow() {
-        if (panel.window.isMaximized() || panel.window.isFullscreen())
+        if (panel.dialog != null || panel.window.isMaximized() || panel.window.isFullscreen())
             return;
         if (Math.abs(panel.window.getWidth() - 820) > 32 || Math.abs(panel.window.getHeight() - 640) > 32)
             return;

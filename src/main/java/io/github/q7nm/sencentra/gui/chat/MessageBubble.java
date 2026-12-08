@@ -159,6 +159,16 @@ final class MessageBubble {
                 attachment.populateMenu(items);
             items.add(TRASH, "Delete…", () -> actions.delete(this.message));
         });
+        Button actionsButton = new Button();
+        actionsButton.setIconName("view-more-symbolic");
+        actionsButton.setTooltipText("Message actions");
+        actionsButton.addCssClass("flat");
+        actionsButton.addCssClass("sencentra-touch-target");
+        actionsButton.setVisible(false);
+        actionsButton.onClicked(menu::open);
+        meta.append(actionsButton);
+        line.onMap(() -> actionsButton
+                .setVisible(line.getRoot() instanceof Widget root && root.hasCssClass("sencentra-compact")));
         if (attachment != null)
             attachment.onMenu(menu::open);
     }

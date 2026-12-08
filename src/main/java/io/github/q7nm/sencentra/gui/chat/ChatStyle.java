@@ -16,6 +16,13 @@ final class ChatStyle {
             return;
         styles = new CssProvider();
         styles.loadFromString("""
+                        .sencentra-compact .sencentra-touch-target,
+                        .sencentra-compact .sencentra-chat-header button,
+                        .sencentra-compact .sencentra-chat-sidebar button.flat,
+                        .sencentra-compact .sencentra-composer button {
+                            min-height: 44px;
+                            min-width: 36px;
+                        }
                         .sencentra-chat-header {
                             padding: 8px 10px;
                         }

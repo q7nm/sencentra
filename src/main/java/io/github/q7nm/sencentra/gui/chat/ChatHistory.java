@@ -130,6 +130,13 @@ final class ChatHistory {
         operationCards.setMarginEnd(24);
         operationCards.setMarginTop(8);
         historyScroll.setChild(messages);
+        var adjustment = historyScroll.getVadjustment();
+        adjustment.onNotify("page-size", _ -> {
+            if (initialized && !historyNavigation && pendingRestore == null && messages.getMapped()
+                    && adjustment.getUpper() > adjustment.getPageSize()
+                    && adjustment.getUpper() - adjustment.getPageSize() - adjustment.getValue() > 1)
+                restoreScroll(new ScrollRestore(null, 0, false, true, adjustment.getValue()));
+        });
         EventControllerKey arrows = new EventControllerKey();
         arrows.setPropagationPhase(PropagationPhase.CAPTURE);
         arrows.onKeyPressed((key, code, modifiers) -> {

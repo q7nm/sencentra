@@ -69,10 +69,6 @@ public final class GtkPanels {
         return active != null;
     }
 
-    private Panel open(String title, boolean settings, boolean compact) {
-        return open(title, settings, compact, false, false);
-    }
-
     private Panel open(String title, boolean settings, boolean compact, boolean chatNavigation, boolean adaptive) {
         if (active != null) {
             active.present();
@@ -87,7 +83,7 @@ public final class GtkPanels {
     public final class Panel {
 
         public final Window window;
-        private final Dialog dialog;
+        final @Nullable Dialog dialog;
         public Box body = new Box(Orientation.VERTICAL, 8);
         private NavigationSplitView settingsSplit;
         private ToastFeedback settingsToasts;
@@ -105,20 +101,17 @@ public final class GtkPanels {
         };
         BooleanSupplier mouseNavigateBack = () -> false;
 
-        Panel(String title, boolean settings, boolean compact) {
-            this(title, settings, compact, false, false);
-        }
-
         Panel(String title, boolean settings, boolean compact, boolean chatNavigation, boolean adaptive) {
             chatPages = chatNavigation ? new Stack() : null;
-            dialog = adaptive ? new Dialog() : null;
+            var nativePanel = adaptive ? new Dialog() : null;
+            dialog = nativePanel;
             window = adaptive ? parent : new Window();
 
-            if (dialog != null) {
-                dialog.setTitle(title);
-                dialog.setContentWidth(settings ? 920 : 480);
+            if (nativePanel != null) {
+                nativePanel.setTitle(title);
+                nativePanel.setContentWidth(settings ? 920 : 480);
                 if (settings)
-                    dialog.setContentHeight(680);
+                    nativePanel.setContentHeight(680);
             } else {
                 window.setTitle(title);
                 window.setTransientFor(parent);
@@ -158,11 +151,11 @@ public final class GtkPanels {
                 body.setMarginEnd(20);
                 outer.append(body);
                 outer.append(status);
-                if (dialog != null) {
+                if (nativePanel != null) {
                     var toolbar = new ToolbarView();
                     toolbar.addTopBar(new HeaderBar());
                     toolbar.setContent(outer);
-                    dialog.setChild(toolbar);
+                    nativePanel.setChild(toolbar);
                 } else
                     window.setChild(outer);
             } else {
@@ -195,12 +188,14 @@ public final class GtkPanels {
                         toolbar.addTopBar(new HeaderBar());
                         toolbar.setContent(chatPages);
                         nativeDialog().setChild(toolbar);
-                    } else
+                    } else if (nativePanel != null)
+                        nativePanel.setChild(outer);
+                    else
                         window.setChild(outer);
                 }
             }
-            if (dialog != null)
-                dialog.onClosed(this::finishClose);
+            if (nativePanel != null)
+                nativePanel.onClosed(this::finishClose);
             else {
                 window.onCloseRequest(() -> {
                     if (busy)
@@ -233,10 +228,11 @@ public final class GtkPanels {
         void present() {
             if (closed)
                 return;
-            if (dialog == null)
+            var nativePanel = dialog;
+            if (nativePanel == null)
                 window.present();
-            else if (!dialog.getMapped())
-                dialog.present(parent);
+            else if (!nativePanel.getMapped())
+                nativePanel.present(parent);
         }
 
         public void setBusy(boolean value) {
@@ -274,7 +270,8 @@ public final class GtkPanels {
                 var content = settingsSplit.getContent();
                 if (content != null)
                     content.setTitle(title);
-                settingsSplit.setShowContent(true);
+                if (settingsTitle != null || !parent.hasCssClass("sencentra-compact"))
+                    settingsSplit.setShowContent(true);
             }
             if (settingsPages == null || settingsTitle == null || Objects.equals(settingsTitle, title)) {
                 clear(body);
@@ -580,12 +577,15 @@ public final class GtkPanels {
     }
 
     public void forward(ConversationMessage message) {
-        Panel panel = open("Forward message", false, true);
+        boolean adaptive = parent.hasCssClass("sencentra-compact");
+        Panel panel = open("Forward message", false, true, false, adaptive);
         if (panel != null) {
-            panel.window.setResizable(true);
-            panel.window.setDefaultSize(480, 560);
+            if (!adaptive) {
+                panel.window.setResizable(true);
+                panel.window.setDefaultSize(480, 560);
+            }
             new ForwardDialog(panel, runtime, reads, message, changed).show();
-            panel.window.present();
+            panel.present();
         }
     }
 
@@ -602,7 +602,7 @@ public final class GtkPanels {
             active.present();
             return;
         }
-        Panel panel = new Panel("Image preview", false, false);
+        Panel panel = new Panel("Image preview", false, false, false, parent.hasCssClass("sencentra-compact"));
         active = panel;
         new ImageViewer(panel, runtime.getFileOperations(), message, export).show();
     }
