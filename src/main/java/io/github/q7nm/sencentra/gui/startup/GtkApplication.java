@@ -22,8 +22,10 @@ import org.gnome.gtk.Justification;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.PasswordEntry;
+import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
+import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Window;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
@@ -186,7 +188,11 @@ public final class GtkApplication {
         content.append(submit);
         Box actions = new Box(Orientation.HORIZONTAL, 8);
         actions.setHomogeneous(true);
-        Button restoreButton = Button.withLabel("Restore from backup…");
+        Button restoreButton = new Button();
+        var restoreLabel = new Label("Restore from backup…");
+        restoreLabel.setWrap(true);
+        restoreLabel.setJustify(Justification.CENTER);
+        restoreButton.setChild(restoreLabel);
         restoreButton.addCssClass("flat");
         Button quit = Button.withLabel("Quit");
         quit.addCssClass("flat");
@@ -316,7 +322,10 @@ public final class GtkApplication {
                 unlock.run();
         });
         confirmation.onActivate(unlock::run);
-        toolbar.setContent(content);
+        var scroll = new ScrolledWindow();
+        scroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        scroll.setChild(content);
+        toolbar.setContent(scroll);
         password.grabFocus();
     }
 

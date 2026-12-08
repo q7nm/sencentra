@@ -22,7 +22,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import org.gnome.adw.ApplicationWindow;
+import org.gnome.adw.Breakpoint;
+import org.gnome.adw.BreakpointCondition;
 import org.gnome.adw.HeaderBar;
+import org.gnome.adw.NavigationPage;
+import org.gnome.adw.NavigationSplitView;
 import org.gnome.adw.ToolbarView;
 import org.gnome.gdk.ModifierType;
 import org.gnome.glib.GLib;
@@ -32,6 +36,7 @@ import org.gnome.gtk.Button;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.EventControllerKey;
 import org.gnome.gtk.Label;
+import org.gnome.gtk.MenuButton;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Paned;
 import org.gnome.gtk.PropagationPhase;
@@ -61,6 +66,7 @@ import io.github.q7nm.sencentra.gui.notifications.DesktopNotifications;
 import io.github.q7nm.sencentra.gui.settings.GtkSettings;
 import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
 import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
@@ -87,6 +93,9 @@ public final class GtkMainWindow {
     private final ChatRefresh refreshCoordinator;
     private final GlobalSearchPage globalSearch, localSearch;
     private final Stack chatHeaders = new Stack(), chatPages = new Stack();
+    private final NavigationSplitView compactNavigation = new NavigationSplitView();
+    private final Button backToChats = new Button();
+    private boolean compact;
     private final Stack chatSurface = new Stack();
     private final Spinner chatLoading = new Spinner();
     private final ChatHeader chatHeader = new ChatHeader();
@@ -268,7 +277,8 @@ public final class GtkMainWindow {
     }
 
     public void show() {
-        window.setDefaultSize(1080, 720);
+        if (window.getWidth() >= 440)
+            window.setDefaultSize(1080, 720);
         Paned root = new Paned(Orientation.HORIZONTAL);
 
         var menu = ApplicationMenu.install(window, header, () -> {
@@ -361,7 +371,7 @@ public final class GtkMainWindow {
                     && !modifiers.contains(ModifierType.CONTROL_MASK) && !modifiers.contains(ModifierType.ALT_MASK)
                     && !modifiers.contains(ModifierType.SUPER_MASK) && editLatest())
                 return true;
-            if ((key == 0xff0d || key == 0xff8d) && !modifiers.contains(ModifierType.SHIFT_MASK)
+            if (!compact && (key == 0xff0d || key == 0xff8d) && !modifiers.contains(ModifierType.SHIFT_MASK)
                     && !modifiers.contains(ModifierType.CONTROL_MASK) && !modifiers.contains(ModifierType.ALT_MASK)) {
                 submit();
                 return true;
@@ -405,6 +415,7 @@ public final class GtkMainWindow {
         root.setWideHandle(true);
         root.setPosition(320);
         toolbar.setContent(root);
+        installCompactNavigation(root, chat, menu);
         EventControllerKey searchKeys = new EventControllerKey();
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key, code, modifiers) -> {
@@ -425,6 +436,8 @@ public final class GtkMainWindow {
                 closeGlobalSearch();
                 return true;
             }
+            if (key == 0xff1b && compact && compactNavigation.getShowContent() && navigateBack())
+                return true;
             if (key == 0xff1b && sidebar.canReturnFromArchive() && !actionPending && !attachments.busy()
                     && !confirmationOpen && !panels.isOpen()) {
                 switchMode(Mode.CHATS);
@@ -499,6 +512,61 @@ public final class GtkMainWindow {
         switchMode(Mode.CHATS);
     }
 
+    private void installCompactNavigation(Paned wide, Box chat, MenuButton menu) {
+        var listPage = new NavigationPage();
+        listPage.setTitle("Chats");
+        var chatPage = new NavigationPage();
+        chatPage.setTitle("Conversation");
+        compactNavigation.setSidebar(listPage);
+        compactNavigation.setContent(chatPage);
+        compactNavigation.setCollapsed(true);
+        backToChats.setChild(SencentraIcons.create(SencentraIcons.Kind.LEFT));
+        backToChats.setTooltipText("Back to chats");
+        backToChats.addCssClass("flat");
+        backToChats.addCssClass("sencentra-touch-target");
+        menu.addCssClass("sencentra-touch-target");
+        backToChats.setVisible(false);
+        backToChats.onClicked(this::navigateBack);
+        header.packStart(backToChats);
+        compactNavigation.onNotify("show-content", _ -> {
+            boolean showing = compact && compactNavigation.getShowContent();
+            backToChats.setVisible(showing);
+            if (compact && !showing) {
+                closeLocalSearch();
+                stopTyping();
+                window.setFocus(null);
+            }
+        });
+
+        int[] dividerPosition = { wide.getPosition() };
+        var narrow = new Breakpoint(BreakpointCondition.parse("max-width: 720sp"));
+        narrow.onApply(() -> {
+            compact = true;
+            window.addCssClass("sencentra-compact");
+            dividerPosition[0] = wide.getPosition();
+            wide.setStartChild(null);
+            wide.setEndChild(null);
+            listPage.setChild(sidebar.widget());
+            chatPage.setChild(chat);
+            compactNavigation.setShowContent(selected != null && !globalSearch.isOpen());
+            toolbar.setContent(compactNavigation);
+            backToChats.setVisible(compactNavigation.getShowContent());
+        });
+        narrow.onUnapply(() -> {
+            compact = false;
+            backToChats.setVisible(false);
+            window.removeCssClass("sencentra-compact");
+            listPage.setChild(null);
+            chatPage.setChild(null);
+            wide.setStartChild(sidebar.widget());
+            wide.setEndChild(chat);
+            wide.setPosition(dividerPosition[0]);
+            toolbar.setContent(wide);
+        });
+        window.setSizeRequest(320, 300);
+        window.addBreakpoint(narrow);
+    }
+
     private boolean navigateBack() {
         if (closed.get() || actionPending || attachments.busy() || confirmationOpen || panels.isOpen()
                 || window.getVisibleDialog() != null || historyView.menuOpen())
@@ -509,6 +577,10 @@ public final class GtkMainWindow {
         }
         if (globalSearch.isOpen()) {
             closeGlobalSearch();
+            return true;
+        }
+        if (compact && compactNavigation.getShowContent()) {
+            compactNavigation.setShowContent(false);
             return true;
         }
         if (sidebar.canReturnFromArchive()) {
@@ -523,6 +595,8 @@ public final class GtkMainWindow {
             return;
         if (localSearch.isOpen())
             closeLocalSearch();
+        if (compact)
+            compactNavigation.setShowContent(false);
         sidebar.showSearch(true);
         globalSearch.open();
     }
@@ -615,7 +689,7 @@ public final class GtkMainWindow {
             return;
         closeLocalSearch();
         if (Objects.equals(selected, row.peerId())) {
-            focusComposer();
+            showConversation();
             return;
         }
         var previousDrafts = drafts.previews();
@@ -635,6 +709,8 @@ public final class GtkMainWindow {
         }
         highlightedMessage = null;
         selected = row.peerId();
+        if (compact)
+            compactNavigation.setShowContent(true);
         selectionGeneration++;
         chatRoute.select(selected);
         sidebar.select(selected);
@@ -654,6 +730,13 @@ public final class GtkMainWindow {
         historyView.reset();
         historyView.renderOperations(selected, List.of(), List.of());
         refresh(HISTORY | PROFILE | OPERATIONS | (previousDrafts.equals(drafts.previews()) ? 0 : SIDEBAR));
+    }
+
+    private void showConversation() {
+        if (compact)
+            compactNavigation.setShowContent(true);
+        else
+            focusComposer();
     }
 
     private void showLoadedChat() {
@@ -918,6 +1001,9 @@ public final class GtkMainWindow {
         syncLocalSearchView();
         boolean available = (!actionPending || textSubmissionPending) && !attachments.busy() && !confirmationOpen;
         boolean enabled = selected != null && available;
+        var page = compactNavigation.getContent();
+        if (page != null)
+            page.setCanPop(!actionPending && !attachments.busy() && !confirmationOpen);
         UiUpdates.sensitive(peerDetails, enabled);
         UiUpdates.sensitive(searchChat, enabled);
         sidebar.setActionsEnabled(available, mode.name());
@@ -936,7 +1022,7 @@ public final class GtkMainWindow {
 
     private void restoreComposerFocus() {
         var focus = window.getFocus();
-        if (globalSearch.isOpen() || localSearch.isOpen()
+        if (compact || globalSearch.isOpen() || localSearch.isOpen()
                 || focus != null && (focus.equals(search) || focus.isAncestor(search)))
             return;
         focusComposer();
