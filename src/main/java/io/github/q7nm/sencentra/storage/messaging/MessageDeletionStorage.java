@@ -22,7 +22,7 @@ final class MessageDeletionStorage {
             try {
                 try (var q = c.prepareStatement("SELECT 1 FROM file_offers WHERE " + pair
                         + " AND delivered=0 AND state IN ('PENDING','ACCEPTED') LIMIT 1")) {
-                    MessageStorage.bindConversation(q, localId, peer);
+                    ConversationSql.bindConversation(q, localId, peer);
                     try (var rows = q.executeQuery()) {
                         if (rows.next())
                             throw new SQLException("Cancel active file transfers before clearing history");
@@ -33,33 +33,33 @@ final class MessageDeletionStorage {
                         "UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL,"
                                 + "next_attempt_at=0,unread=0,read_receipt_pending=0 WHERE " + pair
                                 + " AND status<>'DELETED' AND (control=0 OR file_offer_record=1)")) {
-                    MessageStorage.bindConversation(q, localId, peer);
+                    ConversationSql.bindConversation(q, localId, peer);
                     visible = q.executeUpdate();
                 }
                 for (String table : List.of("file_spools", "file_offers")) {
                     try (var q = c.prepareStatement("DELETE FROM " + table + " WHERE " + pair
                             + " AND transfer_id IN (SELECT message_id FROM messages WHERE status='DELETED' AND file_offer_record=1)")) {
-                        MessageStorage.bindConversation(q, localId, peer);
+                        ConversationSql.bindConversation(q, localId, peer);
                         q.executeUpdate();
                     }
                 }
                 try (var q = c.prepareStatement(
                         "DELETE FROM message_edits WHERE message_id IN (SELECT message_id FROM messages WHERE " + pair
                                 + " AND status='DELETED')")) {
-                    MessageStorage.bindConversation(q, localId, peer);
+                    ConversationSql.bindConversation(q, localId, peer);
                     q.executeUpdate();
                 }
                 try (var q = c
                         .prepareStatement("UPDATE messages SET attachment_metadata=NULL,attachment_terminal=NULL WHERE "
                                 + pair + " AND status='DELETED'")) {
-                    MessageStorage.bindConversation(q, localId, peer);
+                    ConversationSql.bindConversation(q, localId, peer);
                     q.executeUpdate();
                 }
                 try (var q = c.prepareStatement(
                         "UPDATE messages SET status='DELETED',encrypted_payload=X'',local_payload=NULL,"
                                 + "next_attempt_at=0,unread=0,read_receipt_pending=0 WHERE " + pair
                                 + " AND control=1 AND file_offer_record=0 AND status NOT IN ('QUEUED','SENT','DELETED')")) {
-                    MessageStorage.bindConversation(q, localId, peer);
+                    ConversationSql.bindConversation(q, localId, peer);
                     q.executeUpdate();
                 }
                 try (var q = c.prepareStatement("""
@@ -128,7 +128,7 @@ final class MessageDeletionStorage {
                 FileOfferStorage.eraseAttachment(connection, messageId);
                 MessageEditStorage.eraseRelatedEdits(connection, messageId);
                 if (deletion != null)
-                    MessageStorage.saveMessage(connection, deletion);
+                    MessageRowStorage.saveMessage(connection, deletion);
                 connection.commit();
                 return true;
             } catch (SQLException | RuntimeException exception) {
@@ -160,7 +160,7 @@ final class MessageDeletionStorage {
         try (var connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                if (!MessageStorage.saveMessageIfAbsent(connection, deletion)) {
+                if (!MessageRowStorage.saveMessageIfAbsent(connection, deletion)) {
                     connection.rollback();
                     return false;
                 }
@@ -203,9 +203,9 @@ final class MessageDeletionStorage {
                         insert.setString(1, originalId);
                         insert.setString(2, deletion.sourceId());
                         insert.setString(3, deletion.destinationId());
-                        insert.setInt(4, MessageStorage.MAX_PENDING_DELETIONS);
+                        insert.setInt(4, MessageStorageLimits.MAX_PENDING_DELETIONS);
                         insert.setString(5, deletion.sourceId());
-                        insert.setInt(6, MessageStorage.MAX_PENDING_DELETIONS_PER_PEER);
+                        insert.setInt(6, MessageStorageLimits.MAX_PENDING_DELETIONS_PER_PEER);
                         if (insert.executeUpdate() != 1)
                             throw new SQLException("Pending deletion limit reached");
                     }

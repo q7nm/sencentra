@@ -28,16 +28,11 @@ final class ConversationStorage {
     }
 
     static String conversationKey(String peer) {
-        return "conversation_state_" + peer;
+        return ConversationSql.conversationKey(peer);
     }
 
     static void unarchiveOnMessage(Connection connection, Message message) throws SQLException {
-        String peer = "RECEIVED".equals(message.status()) ? message.sourceId() : message.destinationId();
-        try (var q = connection
-                .prepareStatement("DELETE FROM settings WHERE setting_key=? AND setting_value='ARCHIVED'")) {
-            q.setString(1, conversationKey(peer));
-            q.executeUpdate();
-        }
+        ConversationSql.unarchiveOnMessage(connection, message);
     }
 
     ConversationState conversationState(String peer) throws SQLException {

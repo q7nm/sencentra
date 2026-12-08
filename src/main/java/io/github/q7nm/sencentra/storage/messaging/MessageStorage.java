@@ -7,9 +7,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
-import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
@@ -19,8 +17,8 @@ import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public class MessageStorage {
 
-    static final int MAX_PENDING_DELETIONS = 4096;
-    static final int MAX_PENDING_DELETIONS_PER_PEER = 256;
+    static final int MAX_PENDING_DELETIONS = MessageStorageLimits.MAX_PENDING_DELETIONS;
+    static final int MAX_PENDING_DELETIONS_PER_PEER = MessageStorageLimits.MAX_PENDING_DELETIONS_PER_PEER;
     private final DatabaseManager databaseManager;
     private final OutboxStorage outboxStorage;
     private final ConversationStorage conversationStorage;
@@ -84,49 +82,11 @@ public class MessageStorage {
     }
 
     static void saveMessage(Connection connection, Message message) throws SQLException {
-        saveMessage(connection, message, null);
+        MessageRowStorage.saveMessage(connection, message);
     }
 
     static void saveMessage(Connection connection, Message message, String dependsOn) throws SQLException {
-        String sql = """
-                INSERT INTO messages (
-                    message_id,
-                    source_id,
-                    destination_id,
-                    encrypted_payload,
-                    local_payload,
-                    created_at,
-                    status,
-                    unread,
-                    control,
-                    depends_on
-                )
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-                WHERE ? = 0 OR (
-                    SELECT COUNT(*) < ?
-                       AND COALESCE(SUM(length(local_payload)), 0) + ? <= ?
-                    FROM messages
-                    WHERE source_id = ?
-                      AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
-                )
-                """;
-
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            bindMessageColumns(statement, message);
-            statement.setString(10, dependsOn);
-            statement.setInt(11, "QUEUED".equals(message.status()) ? 1 : 0);
-            statement.setInt(12, NetworkLimits.MAX_QUEUED_MESSAGES);
-            byte[] localPayload = message.localPayload();
-            long localBytes = localPayload == null ? 0 : localPayload.length;
-            statement.setLong(13, localBytes);
-            statement.setLong(14, NetworkLimits.MAX_QUEUED_BYTES);
-            statement.setString(15, message.sourceId());
-
-            if (statement.executeUpdate() == 0) {
-                throw new SQLException("Outgoing message queue is full");
-            }
-        }
+        MessageRowStorage.saveMessage(connection, message, dependsOn);
     }
 
     public record FileOfferRow(String transferId, String sourceId, String destinationId, FileOffer.State state,
@@ -138,9 +98,9 @@ public class MessageStorage {
         }
     }
 
-    public static final long FILE_OFFER_TTL = TimeUnit.DAYS.toMillis(7);
-    public static final long FILE_IDLE_TTL = TimeUnit.DAYS.toMillis(30);
-    public static final long FILE_TERMINAL_TTL = TimeUnit.DAYS.toMillis(30);
+    public static final long FILE_OFFER_TTL = FileOfferStorage.FILE_OFFER_TTL;
+    public static final long FILE_IDLE_TTL = FileOfferStorage.FILE_IDLE_TTL;
+    public static final long FILE_TERMINAL_TTL = FileOfferStorage.FILE_TERMINAL_TTL;
 
     public boolean recordFileOffer(Message message, long manifestCreatedAt, byte[] attachmentMetadata)
             throws SQLException {
@@ -178,12 +138,19 @@ public class MessageStorage {
     }
 
     public Optional<FileOfferRow> findFileOffer(String transferId) throws SQLException {
-        return fileOfferStorage.findFileOffer(transferId);
+        return fileOfferStorage.findFileOffer(transferId).map(MessageStorage::toFileOfferRow);
     }
 
     public List<FileOfferRow> findFileOffers(String localId, boolean pendingIncoming, int limit, int offset)
             throws SQLException {
-        return fileOfferStorage.findFileOffers(localId, pendingIncoming, limit, offset);
+        return fileOfferStorage.findFileOffers(localId, pendingIncoming, limit, offset).stream()
+                .map(MessageStorage::toFileOfferRow).toList();
+    }
+
+    private static FileOfferRow toFileOfferRow(FileOfferStorage.Row row) {
+        return new FileOfferRow(row.transferId(), row.sourceId(), row.destinationId(), row.state(),
+                row.sourceRevision(), row.destinationRevision(), row.sourcePaused(), row.destinationPaused(),
+                row.delivered());
     }
 
     public record AttachmentRow(byte[] metadata, String sourceId, String destinationId, String state, boolean delivered,
@@ -445,11 +412,8 @@ public class MessageStorage {
         return fileOfferStorage.activeConversationFiles(localId, peer);
     }
 
-    static void bindConversation(PreparedStatement q, String local, String peer) throws SQLException {
-        q.setString(1, local);
-        q.setString(2, peer);
-        q.setString(3, peer);
-        q.setString(4, local);
+    static void bindConversation(PreparedStatement statement, String local, String peer) throws SQLException {
+        ConversationSql.bindConversation(statement, local, peer);
     }
 
     public int clearConversation(String localId, String peer, List<String> discardControls) throws SQLException {
@@ -514,37 +478,6 @@ public class MessageStorage {
     }
 
     static boolean saveMessageIfAbsent(Connection connection, Message message) throws SQLException {
-        String sql = """
-                INSERT OR IGNORE INTO messages (
-                    message_id,
-                    source_id,
-                    destination_id,
-                    encrypted_payload,
-                    local_payload,
-                    created_at,
-                    status,
-                    unread,
-                    control
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            bindMessageColumns(statement, message);
-
-            return statement.executeUpdate() == 1;
-        }
-    }
-
-    private static void bindMessageColumns(PreparedStatement statement, Message message) throws SQLException {
-        statement.setString(1, message.messageId());
-        statement.setString(2, message.sourceId());
-        statement.setString(3, message.destinationId());
-        statement.setBytes(4, message.encryptedPayload());
-        statement.setBytes(5, message.localPayload());
-        statement.setLong(6, message.createdAt());
-        statement.setString(7, message.status());
-        statement.setInt(8, message.unread() ? 1 : 0);
-        statement.setInt(9, message.control() ? 1 : 0);
+        return MessageRowStorage.saveMessageIfAbsent(connection, message);
     }
 }
