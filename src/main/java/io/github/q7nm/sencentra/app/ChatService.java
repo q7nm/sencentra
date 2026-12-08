@@ -481,10 +481,20 @@ public final class ChatService implements AutoCloseable {
     }
 
     private CompletableFuture<Route> ensureRoute(String destinationId) {
-        return directConnectionAttempt.apply(destinationId).handle((connected, error) -> {
-            routeDiscoveryService.findDirectRoute(destinationId);
-            return destinationId;
-        }).thenCompose(this::ensureRoutedRoute);
+        var direct = routeDiscoveryService.findDirectRoute(destinationId);
+        if (direct.isPresent())
+            return verifyDirectOrFallback(destinationId, direct.get());
+
+        return directConnectionAttempt.apply(destinationId).handle((connected, error) -> destinationId)
+                .thenCompose(peer -> {
+                    var route = routeDiscoveryService.findDirectRoute(peer);
+                    return route.isPresent() ? verifyDirectOrFallback(peer, route.get()) : ensureRoutedRoute(peer);
+                });
+    }
+
+    private CompletableFuture<Route> verifyDirectOrFallback(String destinationId, Route direct) {
+        return checkCandidate(direct).thenCompose(
+                reachable -> reachable ? CompletableFuture.completedFuture(direct) : ensureRoutedRoute(destinationId));
     }
 
     private CompletableFuture<Route> ensureRoutedRoute(String destinationId) {

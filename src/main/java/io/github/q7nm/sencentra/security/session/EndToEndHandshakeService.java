@@ -289,7 +289,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
                     && now - Objects.requireNonNull(handshakeDeadlines.get(entry.getKey())) < 0)
                 keys.add(pending.keys().receiveKey());
         }
-        return keys.isEmpty() ? Optional.empty() : Optional.of(new ReceiveKeys(keys));
+        return keys.isEmpty() ? Optional.empty() : Optional.<ReceiveKeys>of(new ReceiveKeys(keys));
     }
 
     public synchronized boolean hasSession(String remoteNodeId) {
@@ -310,7 +310,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
     private List<String> supersedeInitiators(String peer) {
         var ids = handshakes.values().stream()
                 .filter(state -> state.role() == E2EHandshakeState.Role.INITIATOR && state.responderId().equals(peer))
-                .map(E2EHandshakeState::handshakeId).toList();
+                .map(state -> Objects.requireNonNull(state).handshakeId()).toList();
         for (String id : ids) {
             PendingSession pending = pendingSessions.get(id);
             if (pending != null)
@@ -327,7 +327,7 @@ public class EndToEndHandshakeService implements AutoCloseable {
                         && !state.handshakeId().equals(winner)
                         && (winner.isEmpty()
                                 || deadline - Objects.requireNonNull(handshakeDeadlines.get(state.handshakeId())) > 0))
-                .map(E2EHandshakeState::handshakeId).toList();
+                .map(state -> Objects.requireNonNull(state).handshakeId()).toList();
         ids.forEach(this::supersedeHandshake);
     }
 

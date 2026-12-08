@@ -2,6 +2,7 @@ package io.github.q7nm.sencentra.security.session;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 public final class ReceiveKeys implements AutoCloseable {
 
@@ -17,7 +18,7 @@ public final class ReceiveKeys implements AutoCloseable {
     synchronized List<byte[]> copy() {
         if (closed)
             throw new IllegalStateException("Receive keys are closed");
-        return keys.stream().map(byte[]::clone).toList();
+        return keys.stream().map(key -> Objects.requireNonNull(key).clone()).toList();
     }
 
     @Override

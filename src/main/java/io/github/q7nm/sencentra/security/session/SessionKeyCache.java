@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -73,7 +74,7 @@ final class SessionKeyCache {
     }
 
     synchronized void clear() {
-        sessions.values().forEach(Entry::close);
+        sessions.values().forEach(entry -> Objects.requireNonNull(entry).close());
         sessions.clear();
     }
 
@@ -101,7 +102,7 @@ final class SessionKeyCache {
         @Override
         public void close() {
             current.close();
-            retired.forEach(RetiredKey::close);
+            retired.forEach(key -> Objects.requireNonNull(key).close());
             retired.clear();
         }
     }

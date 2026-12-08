@@ -316,6 +316,8 @@ final class ChatHistory {
         cancelRestore();
         clearPhotos();
         clearMessages();
+        var adjustment = historyScroll.getVadjustment();
+        adjustment.setValue(adjustment.getLower());
         initialized = false;
         historyNavigation = false;
         lastHistory = List.of();
@@ -656,27 +658,31 @@ final class ChatHistory {
         spacer.setSizeRequest(-1, height);
     }
 
-    private void alignShortHistory() {
+    private boolean alignShortHistory() {
         if (modelKeys.size() <= 2) {
             setTopPadding(BASE_PADDING);
-            return;
+            return true;
         }
         int height = messages.getHeight(), width = messages.getWidth();
-        if (height <= 0 || width <= 0)
-            return;
-        if (rows.size() != modelKeys.size() - 2 || spacer.getParent() == null || operationCards.getParent() == null) {
-            var value = historyScroll.getVadjustment();
-            if (retiring.isEmpty() && value.getPageSize() > 0
-                    && value.getUpper() - value.getPageSize() > topPadding - BASE_PADDING + 0.5)
+        var value = historyScroll.getVadjustment();
+        if (!messages.getMapped() || height <= 0 || width <= 0 || value.getPageSize() <= 0)
+            return false;
+        if (rows.size() != modelKeys.size() - 2 || !spacer.getMapped()
+                || operationCards.getVisible() && !operationCards.getMapped()) {
+            if (retiring.isEmpty() && value.getUpper() - value.getPageSize() > topPadding - BASE_PADDING + 0.5) {
                 setTopPadding(BASE_PADDING);
-            return;
+                return true;
+            }
+            return false;
         }
         var minimum = new Out<Integer>();
         var natural = new Out<Integer>();
         messages.measure(Orientation.VERTICAL, width, minimum, natural, null, null);
         Integer measured = messages.getVscrollPolicy() == ScrollablePolicy.NATURAL ? natural.get() : minimum.get();
-        if (measured != null && measured >= topPadding)
-            setTopPadding(paddingForHistory(height, measured, topPadding));
+        if (measured == null || measured < topPadding)
+            return false;
+        setTopPadding(paddingForHistory(height, measured, topPadding));
+        return true;
     }
 
     static int paddingForHistory(int viewport, int measured, int currentPadding) {
@@ -766,7 +772,7 @@ final class ChatHistory {
                 restoreTick = 0;
                 return false;
             }
-            if (messages.getHeight() <= 0)
+            if (messages.getHeight() <= 0 || historyScroll.getVadjustment().getPageSize() <= 0)
                 return true;
             if (!request.requested) {
                 request.requested = true;
@@ -783,8 +789,7 @@ final class ChatHistory {
                 return true;
             }
             int padding = topPadding;
-            alignShortHistory();
-            if (topPadding != padding) {
+            if (!alignShortHistory() || topPadding != padding) {
                 request.previous = null;
                 request.stable = 0;
                 return true;
