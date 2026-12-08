@@ -15,8 +15,10 @@ import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
+
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.json.JsonMapper;
+
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;

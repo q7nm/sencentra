@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.files.shard.FileShardHeader;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -16,6 +14,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.shard.FileShardHeader;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.identity.NodeIdentity;

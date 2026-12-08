@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+
 import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;

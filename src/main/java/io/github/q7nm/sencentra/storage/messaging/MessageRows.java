@@ -2,6 +2,7 @@ package io.github.q7nm.sencentra.storage.messaging;
 
 import java.util.List;
 import java.util.Optional;
+
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.messaging.model.Message;

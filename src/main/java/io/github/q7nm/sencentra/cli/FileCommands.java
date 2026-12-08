@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.files.image.ImageCompression;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;

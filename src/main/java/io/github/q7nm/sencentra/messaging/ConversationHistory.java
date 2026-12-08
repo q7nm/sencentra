@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
@@ -118,8 +119,7 @@ final class ConversationHistory {
         return conversationSummaries(messageStorage.searchConversations(identity.nodeId(), query, limit, offset));
     }
 
-    private List<ConversationSummary> conversationSummaries(List<MessageRows.ConversationRow> rows)
-            throws Exception {
+    private List<ConversationSummary> conversationSummaries(List<MessageRows.ConversationRow> rows) throws Exception {
         List<ConversationSummary> conversations = new ArrayList<>();
         for (var row : rows) {
             conversations.add(new ConversationSummary(row.peerId(), row.label(),
@@ -141,8 +141,7 @@ final class ConversationHistory {
                 peerId);
     }
 
-    private ConversationMessage toConversationMessage(MessageRows.HistoryRow stored, String peerId)
-            throws Exception {
+    private ConversationMessage toConversationMessage(MessageRows.HistoryRow stored, String peerId) throws Exception {
         Message message = stored.message();
         if (message.fileOffer())
             return toAttachmentMessage(stored, peerId);

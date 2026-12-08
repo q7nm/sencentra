@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.storage.messaging;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
+
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.messaging.MessageRows.Edit;

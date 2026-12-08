@@ -3,9 +3,7 @@ package io.github.q7nm.sencentra.cli;
 import java.io.BufferedReader;
 import java.io.Console;
 import java.io.IOException;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import io.github.q7nm.sencentra.app.AppEvent;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
@@ -319,5 +317,4 @@ public final class ConsoleApplication implements AutoCloseable {
     private void printCommand(String command, String description) {
         System.out.printf("  %-36s %s%n", ConsoleColors.yellow(command), ConsoleColors.gray(description));
     }
-
 }

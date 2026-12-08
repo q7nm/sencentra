@@ -40,8 +40,8 @@ import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
 import io.github.q7nm.sencentra.network.transport.TransportDialer;
 import io.github.q7nm.sencentra.network.transport.TransportListener;
-import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 
 public final class NettyTransport implements TransportListener, TransportDialer {
 

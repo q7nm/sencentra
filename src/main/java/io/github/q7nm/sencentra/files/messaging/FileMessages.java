@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.files.messaging;
 
 import java.util.Optional;
+
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
@@ -9,13 +10,12 @@ import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 
 public interface FileMessages {
 
-    void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId,
-            boolean forwarded, FileAttachmentMetadata.Presentation presentation) throws Exception;
+    void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId, boolean forwarded,
+            FileAttachmentMetadata.Presentation presentation) throws Exception;
 
     void queueFileDecision(String peerId, String transferId, boolean accepted) throws Exception;
 
-    void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision)
-            throws Exception;
+    void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision) throws Exception;
 
     ConversationMessage messageForCopy(String peer, String id) throws Exception;
 

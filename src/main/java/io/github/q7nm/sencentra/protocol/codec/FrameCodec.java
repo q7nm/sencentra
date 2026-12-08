@@ -1,9 +1,5 @@
 package io.github.q7nm.sencentra.protocol.codec;
 
-import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.protocol.Packet;
-import io.github.q7nm.sencentra.protocol.PacketType;
-
 import java.io.IOException;
 import java.util.Objects;
 import java.util.function.IntPredicate;
@@ -19,6 +15,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
+import io.github.q7nm.sencentra.protocol.JsonDecoding;
+import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.payload.ProfilePayload;
 import io.github.q7nm.sencentra.protocol.payload.messaging.SessionMissingPayload;
 

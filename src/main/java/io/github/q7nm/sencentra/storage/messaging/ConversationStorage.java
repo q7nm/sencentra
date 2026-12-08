@@ -10,7 +10,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+
 import org.sqlite.Function;
+
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;

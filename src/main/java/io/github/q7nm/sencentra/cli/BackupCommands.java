@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.backup.BackupPolicy;
 import io.github.q7nm.sencentra.backup.BackupRecoveryKeyFile;
@@ -20,7 +21,8 @@ final class BackupCommands {
 
     void createBackup(String line) throws Exception {
         var service = runtime.getBackupService();
-        var result = service.createManual(Path.of(CommandText.commandTail(line)), service.policy().selection(), true, null)
+        var result = service
+                .createManual(Path.of(CommandText.commandTail(line)), service.policy().selection(), true, null)
                 .toCompletableFuture().get();
         System.out.println("Backup created: " + result);
     }

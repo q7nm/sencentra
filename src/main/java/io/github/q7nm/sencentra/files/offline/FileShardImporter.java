@@ -1,8 +1,5 @@
 package io.github.q7nm.sencentra.files.offline;
 
-import io.github.q7nm.sencentra.files.shard.FileShardHeader;
-import io.github.q7nm.sencentra.files.shard.FileShardReceipt;
-
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Objects;
@@ -11,6 +8,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.shard.FileShardHeader;
+import io.github.q7nm.sencentra.files.shard.FileShardReceipt;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.network.relay.RelayDownloadService;

@@ -1,9 +1,8 @@
 package io.github.q7nm.sencentra.config.preferences;
 
-import io.github.q7nm.sencentra.config.NetworkLimits;
-
 import java.sql.SQLException;
 
+import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public record NetworkPreferences(int port, String bindHost, String advertisedHost) {

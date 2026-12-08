@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+
 import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
@@ -61,7 +62,8 @@ public final class ReplayStorageCheck {
         for (int i = 1; i < MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER; i++)
             check(storage.importDeletion(incoming(id(), PEER, now, true), id()),
                     "Early deletion rejected before limit");
-        check(pendingCount(database) == MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER, "Peer quota count changed");
+        check(pendingCount(database) == MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER,
+                "Peer quota count changed");
         String overflowTarget = id();
         Message overflow = incoming(id(), PEER, now, true);
         rejectDeletion(storage, overflow, overflowTarget);
@@ -106,7 +108,8 @@ public final class ReplayStorageCheck {
         }
         check(pendingCount(reopened) == MessageDeletionStorage.MAX_PENDING_DELETIONS, "Global quota fixture changed");
         rejectDeletion(restored, incoming(id(), OTHER, now, true), id());
-        check(pendingCount(reopened) == MessageDeletionStorage.MAX_PENDING_DELETIONS, "Global rejection removed a marker");
+        check(pendingCount(reopened) == MessageDeletionStorage.MAX_PENDING_DELETIONS,
+                "Global rejection removed a marker");
     }
 
     private static void checkOutgoingReceipts(Path path, long now) throws Exception {

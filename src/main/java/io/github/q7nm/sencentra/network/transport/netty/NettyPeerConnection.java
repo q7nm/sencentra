@@ -27,8 +27,8 @@ import io.netty.util.concurrent.Future;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 import io.github.q7nm.sencentra.protocol.Packet;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 
 public final class NettyPeerConnection implements PeerConnection {
 

@@ -1,8 +1,5 @@
 package io.github.q7nm.sencentra.peer.exchange;
 
-import io.github.q7nm.sencentra.peer.PeerAddress;
-import io.github.q7nm.sencentra.peer.PeerInfo;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -20,6 +17,8 @@ import java.util.function.Supplier;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.peer.PeerAddress;
+import io.github.q7nm.sencentra.peer.PeerInfo;
 import io.github.q7nm.sencentra.protocol.payload.peer.PeerAnnouncePayload;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 

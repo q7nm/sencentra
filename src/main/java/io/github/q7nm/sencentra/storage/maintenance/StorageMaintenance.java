@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.storage.maintenance;
 
-import io.github.q7nm.sencentra.storage.DatabaseManager;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -14,6 +12,7 @@ import java.util.Objects;
 import io.github.q7nm.sencentra.backup.BackupService;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public final class StorageMaintenance {
 

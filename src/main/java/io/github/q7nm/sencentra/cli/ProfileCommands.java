@@ -7,11 +7,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
-import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.app.profile.ProfileDetails;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 
 final class ProfileCommands {
 
@@ -271,7 +272,8 @@ final class ProfileCommands {
             Thread.currentThread().interrupt();
             throw exception;
         } catch (Exception exception) {
-            System.out.println(ConsoleColors.yellow("Contact saved, but resolution failed: ") + CommandText.rootMessage(exception));
+            System.out.println(ConsoleColors.yellow("Contact saved, but resolution failed: ")
+                    + CommandText.rootMessage(exception));
             System.out.println("Retry with session <nodeId> or set a manual address.");
         }
     }

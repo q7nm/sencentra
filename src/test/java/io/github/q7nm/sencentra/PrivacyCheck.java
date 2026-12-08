@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.identity.IdentityManager;
 import io.github.q7nm.sencentra.identity.IdentityStorage;
 import io.github.q7nm.sencentra.messaging.MessagingService;
@@ -16,6 +15,7 @@ import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
 import io.github.q7nm.sencentra.routing.RoutingTable;

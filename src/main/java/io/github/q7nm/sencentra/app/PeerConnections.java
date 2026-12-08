@@ -12,14 +12,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+
 import io.github.q7nm.sencentra.network.discovery.LanDiscoveryService;
 import io.github.q7nm.sencentra.network.discovery.LanPeer;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.peer.reconnect.ReconnectService;
 import io.github.q7nm.sencentra.peer.Neighbor;
 import io.github.q7nm.sencentra.peer.PeerAddress;
 import io.github.q7nm.sencentra.peer.PeerManager;
+import io.github.q7nm.sencentra.peer.reconnect.ReconnectService;
 import io.github.q7nm.sencentra.storage.directory.ContactStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 
@@ -28,7 +29,8 @@ final class PeerConnections {
     @FunctionalInterface
     interface Dialer {
 
-        PeerConnection connect(PeerAddress address, BooleanSupplier allowed, Consumer<String> authenticated, int timeout) throws IOException;
+        PeerConnection connect(PeerAddress address, BooleanSupplier allowed, Consumer<String> authenticated,
+                int timeout) throws IOException;
     }
 
     private final ContactStorage contactStorage;
@@ -42,7 +44,9 @@ final class PeerConnections {
     private final Set<String> connecting = ConcurrentHashMap.newKeySet();
     private final EndpointRetryCache addressRetries = new EndpointRetryCache();
 
-    PeerConnections(ContactStorage contactStorage, PeerStorage peerStorage, PeerManager peerManager, LanDiscoveryService lanDiscovery, ReconnectService reconnectService, BooleanSupplier open, Dialer dialer, Runnable changed) {
+    PeerConnections(ContactStorage contactStorage, PeerStorage peerStorage, PeerManager peerManager,
+            LanDiscoveryService lanDiscovery, ReconnectService reconnectService, BooleanSupplier open, Dialer dialer,
+            Runnable changed) {
         this.contactStorage = contactStorage;
         this.peerStorage = peerStorage;
         this.peerManager = peerManager;
@@ -80,7 +84,8 @@ final class PeerConnections {
     }
 
     boolean connectPeer(String destinationId, Neighbor restoring) {
-        BooleanSupplier allowed = () -> open.getAsBoolean() && (restoring == null || reconnectService.isEnabled(restoring));
+        BooleanSupplier allowed = () -> open.getAsBoolean()
+                && (restoring == null || reconnectService.isEnabled(restoring));
 
         if (!allowed.getAsBoolean()) {
             return false;

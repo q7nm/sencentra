@@ -14,6 +14,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.jspecify.annotations.Nullable;
+
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.q7nm.sencentra.identity.NodeIdentity;
@@ -27,6 +29,7 @@ import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
 import io.github.q7nm.sencentra.protocol.payload.messaging.SessionMissingPayload;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
+import io.github.q7nm.sencentra.routing.Route;
 import io.github.q7nm.sencentra.routing.RoutingTable;
 import io.github.q7nm.sencentra.security.MessageSignatureService;
 import io.github.q7nm.sencentra.security.session.EncryptionService;
@@ -75,6 +78,14 @@ public final class SessionRecoveryCheck {
         @Override
         public void sendRoutedPacket(Packet packet) {
             sendAlongPath(packet, List.of(packet.sourceId(), relay, packet.destinationId()));
+        }
+
+        @Override
+        public void sendRoutedPacket(Packet packet, @Nullable Route preferred) {
+            if (preferred == null)
+                sendRoutedPacket(packet);
+            else
+                sendAlongPath(packet, preferred.path());
         }
 
         @Override
@@ -127,6 +138,8 @@ public final class SessionRecoveryCheck {
         bp.rememberAuthenticatedPeer(a.nodeId(), a.keyPair().getPublic().getEncoded());
         var ar = new CaptureRouting(a.nodeId(), relay.nodeId(), new NetworkStatistics());
         var br = new CaptureRouting(b.nodeId(), relay.nodeId(), new NetworkStatistics());
+        var route = new Route(b.nodeId(), relay.nodeId(), List.of(a.nodeId(), relay.nodeId(), b.nodeId()), 2, 0,
+                Long.MAX_VALUE);
         byte[] oldKey = new byte[32], newKey = new byte[32];
         Arrays.fill(oldKey, (byte) 1);
         Arrays.fill(newKey, (byte) 2);
@@ -141,7 +154,7 @@ public final class SessionRecoveryCheck {
                     peer -> recipientSession.get() ? Optional.of(new SessionKeys(newKey, newKey)) : Optional.empty(),
                     br, bp, bs, new EncryptionService(), bh, SIGNATURES, MAPPER);
             String id = am.enqueueMessage(b.nodeId(), "session recovery", null, false);
-            am.sendQueuedMessage(as.findMessageById(id).orElseThrow());
+            am.sendQueuedMessage(as.findMessageById(id).orElseThrow(), route);
             Packet original = ar.take(PacketType.DATA);
             var originalData = JsonDecoding.tree(MAPPER, original.payload(), DataPayload.class);
             long deadline = retryAt(adb, id);
@@ -198,7 +211,7 @@ public final class SessionRecoveryCheck {
             check(retryAt(adb, id) == now + 60_000, "Replay changed active retry reservation");
             refreshed.set(true);
             recipientSession.set(true);
-            am.sendQueuedMessage(pending);
+            am.sendQueuedMessage(pending, route);
             Packet retried = ar.take(PacketType.DATA);
             var retryData = JsonDecoding.tree(MAPPER, retried.payload(), DataPayload.class);
             check(!Arrays.equals(originalData.encryptedPayload(), retryData.encryptedPayload()),
@@ -219,7 +232,7 @@ public final class SessionRecoveryCheck {
             check(!as.expediteTransmission(id, a.nodeId(), b.nodeId(), retryData.encryptedPayload(), freshDeadline,
                     System.currentTimeMillis()), "Terminal state expedited");
             String next = am.enqueueMessage(b.nodeId(), "fallback", null, false);
-            am.sendQueuedMessage(as.findMessageById(next).orElseThrow());
+            am.sendQueuedMessage(as.findMessageById(next).orElseThrow(), route);
             Packet dropped = ar.take(PacketType.DATA);
             bm.handleDelivered(dropped);
             check(retryAt(adb, next) > System.currentTimeMillis() + 20_000, "Fallback timer lost");

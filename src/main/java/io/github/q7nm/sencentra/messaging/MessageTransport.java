@@ -100,10 +100,6 @@ final class MessageTransport {
         this.deliveryHandler = handler;
     }
 
-    void sendQueuedMessage(Message message) throws Exception {
-        sendQueuedMessage(message, null);
-    }
-
     void sendQueuedMessage(Message message, @Nullable Route preferred) throws Exception {
         if (!pendingSendCheck.allow(message))
             return;
@@ -144,10 +140,7 @@ final class MessageTransport {
                 && messageStorage.recordTransmission(message.messageId(), encryptedPayload, retryAt)) {
             recovery.remember(message.messageId(), message.destinationId(), SessionRecovery.hash(encryptedPayload),
                     retryAt);
-            if (preferred == null)
-                dataRoutingService.sendRoutedPacket(packet);
-            else
-                dataRoutingService.sendRoutedPacket(packet, preferred);
+            dataRoutingService.sendRoutedPacket(packet, preferred);
             if (messageStorage.markSent(message.messageId())) {
                 conversationsChanged.run();
             }

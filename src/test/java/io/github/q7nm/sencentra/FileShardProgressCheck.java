@@ -13,8 +13,8 @@ import java.util.UUID;
 
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.crypto.FileProof;
-import io.github.q7nm.sencentra.files.shard.FileShardHeader;
 import io.github.q7nm.sencentra.files.offline.FileShardPlacementStorage;
+import io.github.q7nm.sencentra.files.shard.FileShardHeader;
 import io.github.q7nm.sencentra.files.shard.FileShardReceipt;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
 import io.github.q7nm.sencentra.identity.NodeIdentity;

@@ -5,20 +5,21 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.messaging.MessageRows.FileOfferRow;
 import io.github.q7nm.sencentra.storage.messaging.MessageRows.AttachmentRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageRows.HistoryRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageRows.SearchRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageRows.ExportVisitor;
-import io.github.q7nm.sencentra.storage.messaging.MessageRows.HistorySlice;
-import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationState;
-import io.github.q7nm.sencentra.storage.messaging.MessageRows.PendingRead;
-import io.github.q7nm.sencentra.storage.messaging.MessageRows.Edit;
 import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationState;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.Edit;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ExportVisitor;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.FileOfferRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.HistoryRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.HistorySlice;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.PendingRead;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.SearchRow;
 
 public class MessageStorage {
 
@@ -84,9 +85,6 @@ public class MessageStorage {
         }
     }
 
-
-
-
     public static final long FILE_OFFER_TTL = FileOfferStorage.FILE_OFFER_TTL;
     public static final long FILE_IDLE_TTL = FileOfferStorage.FILE_IDLE_TTL;
     public static final long FILE_TERMINAL_TTL = FileOfferStorage.FILE_TERMINAL_TTL;
@@ -135,8 +133,6 @@ public class MessageStorage {
         return fileOfferStorage.findFileOffers(localId, pendingIncoming, limit, offset);
     }
 
-
-
     public Optional<AttachmentRow> findAttachment(String messageId) throws SQLException {
         return historyStorage.findAttachment(messageId);
     }
@@ -144,8 +140,6 @@ public class MessageStorage {
     public Optional<Message> findMessageById(String messageId) throws SQLException {
         return historyStorage.findMessageById(messageId);
     }
-
-
 
     public void visitExportRows(String localId, String peerId, ExportVisitor visitor) throws Exception {
         historyStorage.visitExportRows(localId, peerId, visitor);
@@ -164,7 +158,6 @@ public class MessageStorage {
         return historyStorage.findHistoryRowsPrefix(localId, peerId, limit);
     }
 
-
     public HistorySlice findHistoryWindow(String localId, String peerId, int limit, String anchor, String fallback,
             int newerCount) throws SQLException {
         return historyStorage.findHistoryWindow(localId, peerId, limit, anchor, fallback, newerCount);
@@ -181,7 +174,6 @@ public class MessageStorage {
     public boolean hasHistoryMessage(String localId, String peerId, String messageId) throws SQLException {
         return historyStorage.hasHistoryMessage(localId, peerId, messageId);
     }
-
 
     public ConversationState conversationState(String peer) throws SQLException {
         return conversationStorage.conversationState(peer);
@@ -231,7 +223,6 @@ public class MessageStorage {
         readReceiptStorage.discardPendingReads(localId, peerId, controls);
     }
 
-
     public Optional<PendingRead> findPendingRead(String localId) throws SQLException {
         return readReceiptStorage.findPendingRead(localId);
     }
@@ -243,7 +234,6 @@ public class MessageStorage {
     public boolean importReadReceipt(Message receipt, String originalId) throws SQLException {
         return readReceiptStorage.importReadReceipt(receipt, originalId);
     }
-
 
     public long findEditRevision(String messageId) throws SQLException {
         return messageEditStorage.findEditRevision(messageId);
@@ -260,7 +250,6 @@ public class MessageStorage {
     public boolean importEdit(Message control, String originalId, long revision, byte[] localEdit) throws SQLException {
         return messageEditStorage.importEdit(control, originalId, revision, localEdit);
     }
-
 
     public boolean retryExpiredText(String local, String peer, String id) throws SQLException {
         return outboxStorage.retryExpiredText(local, peer, id);
@@ -318,7 +307,6 @@ public class MessageStorage {
         return fileOfferStorage.activeConversationFiles(localId, peer);
     }
 
-
     public int clearConversation(String localId, String peer, List<String> discardControls) throws SQLException {
         return messageDeletionStorage.clearConversation(localId, peer, discardControls);
     }
@@ -370,7 +358,4 @@ public class MessageStorage {
     public boolean importDeletion(Message deletion, String originalId) throws SQLException {
         return messageDeletionStorage.importDeletion(deletion, originalId);
     }
-
-
-
 }

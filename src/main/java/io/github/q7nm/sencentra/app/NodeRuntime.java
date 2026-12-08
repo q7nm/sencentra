@@ -24,11 +24,12 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+
 import tools.jackson.databind.ObjectMapper;
+
 import io.github.q7nm.sencentra.app.notifications.NotificationService;
 import io.github.q7nm.sencentra.app.offline.OfflineDeliveryService;
 import io.github.q7nm.sencentra.app.offline.OfflineInboxService;
-import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.app.profile.ProfileCache;
 import io.github.q7nm.sencentra.app.profile.ProfileCacheStorage;
 import io.github.q7nm.sencentra.app.profile.ProfileDetails;
@@ -38,8 +39,8 @@ import io.github.q7nm.sencentra.app.profile.ProfileService;
 import io.github.q7nm.sencentra.backup.BackupService;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.config.AppPaths;
-import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
 import io.github.q7nm.sencentra.config.NetworkLimits;
+import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
 import io.github.q7nm.sencentra.config.preferences.NetworkPreferences;
 import io.github.q7nm.sencentra.files.offline.OfflineFileService;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
@@ -53,25 +54,26 @@ import io.github.q7nm.sencentra.messaging.typing.TypingService;
 import io.github.q7nm.sencentra.network.discovery.LanDiscoveryService;
 import io.github.q7nm.sencentra.network.discovery.LanPeer;
 import io.github.q7nm.sencentra.network.discovery.NetworkAddresses;
+import io.github.q7nm.sencentra.network.dispatch.PacketDispatcher;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
 import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
 import io.github.q7nm.sencentra.network.transport.ConnectionManager;
 import io.github.q7nm.sencentra.network.transport.PeerConnection;
-import io.github.q7nm.sencentra.peer.reconnect.ReconnectService;
 import io.github.q7nm.sencentra.network.transport.TransportDialer;
 import io.github.q7nm.sencentra.network.transport.TransportListener;
 import io.github.q7nm.sencentra.network.transport.netty.NettyTransport;
 import io.github.q7nm.sencentra.peer.Neighbor;
 import io.github.q7nm.sencentra.peer.PeerAddress;
-import io.github.q7nm.sencentra.peer.exchange.PeerAnnouncementService;
-import io.github.q7nm.sencentra.peer.exchange.PeerExchangeService;
 import io.github.q7nm.sencentra.peer.PeerInfo;
 import io.github.q7nm.sencentra.peer.PeerManager;
-import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
+import io.github.q7nm.sencentra.peer.exchange.PeerAnnouncementService;
+import io.github.q7nm.sencentra.peer.exchange.PeerExchangeService;
+import io.github.q7nm.sencentra.peer.reconnect.ReconnectService;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
-import io.github.q7nm.sencentra.network.dispatch.PacketDispatcher;
 import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.RouteRequirements;
+import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 import io.github.q7nm.sencentra.protocol.payload.messaging.DataPayload;
 import io.github.q7nm.sencentra.protocol.payload.storage.StorageCapacityPayload;
 import io.github.q7nm.sencentra.routing.FileRouteService;
@@ -95,10 +97,10 @@ import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SettingsStorage;
-import io.github.q7nm.sencentra.storage.maintenance.StorageMaintenance;
 import io.github.q7nm.sencentra.storage.directory.ContactStorage;
 import io.github.q7nm.sencentra.storage.directory.NeighborStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
+import io.github.q7nm.sencentra.storage.maintenance.StorageMaintenance;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 import io.github.q7nm.sencentra.storage.offline.OfflineImportStorage;
 import io.github.q7nm.sencentra.storage.offline.OfflineKeyStorage;
@@ -340,8 +342,8 @@ public final class NodeRuntime implements AutoCloseable {
                 () -> events.publish(new AppEvent.TypingChanged()));
 
         typingService.setPrivacy(privacy);
-        this.profileExchange = new ProfileExchange(identity, profileService, contactStorage, peerStorage,
-                sessionAccess, packetDispatcher.getDataRoutingService(), objectMapper,
+        this.profileExchange = new ProfileExchange(identity, profileService, contactStorage, peerStorage, sessionAccess,
+                packetDispatcher.getDataRoutingService(), objectMapper,
                 new ProfileCacheStorage(databaseManager, vaultManager, identity.nodeId()),
                 () -> events.publish(new AppEvent.ProfileChanged()));
 
@@ -398,9 +400,10 @@ public final class NodeRuntime implements AutoCloseable {
                 this::restoreNeighbor);
         this.lanDiscovery = new LanDiscoveryService(identity, port, bindAddress, peerManager::isConnected,
                 this::connectLanPeer, () -> events.publish(new AppEvent.NetworkChanged()));
-        this.peerConnections = new PeerConnections(contactStorage, peerStorage, peerManager, lanDiscovery, reconnectService,
-                () -> !closed, (address, allowed, authenticated, timeout) -> tcpClient.connect(address.host(),
-                        address.port(), candidate -> prepareConnection(candidate, address.nodeId(), allowed, authenticated), timeout),
+        this.peerConnections = new PeerConnections(contactStorage, peerStorage, peerManager, lanDiscovery,
+                reconnectService, () -> !closed,
+                (address, allowed, authenticated, timeout) -> tcpClient.connect(address.host(), address.port(),
+                        candidate -> prepareConnection(candidate, address.nodeId(), allowed, authenticated), timeout),
                 () -> events.publish(new AppEvent.NetworkChanged()));
         this.backupService = new BackupService(databaseManager, AppPaths.getKeysDirectory().resolve("identity.bin"),
                 AppPaths.getDataDirectory(), identity.nodeId(), vaultManager);

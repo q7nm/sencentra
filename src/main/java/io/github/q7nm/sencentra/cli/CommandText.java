@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.cli;
 
-
-
 final class CommandText {
 
     private CommandText() {

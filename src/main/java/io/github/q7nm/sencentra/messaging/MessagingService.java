@@ -1,8 +1,6 @@
 package io.github.q7nm.sencentra.messaging;
 
 import java.nio.file.Path;
-import io.github.q7nm.sencentra.files.messaging.FileMessages;
-
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,9 +9,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+
 import tools.jackson.databind.ObjectMapper;
-import io.github.q7nm.sencentra.privacy.PrivacyService;
+
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.messaging.FileMessages;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
@@ -25,6 +25,7 @@ import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.messaging.model.ReceivedFileOffer;
 import io.github.q7nm.sencentra.messaging.model.ReceivedMessage;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.routing.DataRoutingService;
@@ -232,10 +233,6 @@ public class MessagingService implements FileMessages, FileMessages.Delivery {
 
     public void deferAttempt(String messageId, long retryAt) throws SQLException {
         messageStorage.deferAttempt(messageId, retryAt);
-    }
-
-    public void sendQueuedMessage(Message message) throws Exception {
-        messageTransport.sendQueuedMessage(message);
     }
 
     public void sendQueuedMessage(Message message, Route preferred) throws Exception {

@@ -22,8 +22,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+
 import io.github.q7nm.sencentra.app.offline.OfflineDeliveryService;
-import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.HistoryExport;
@@ -34,6 +34,7 @@ import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.typing.TypingService;
+import io.github.q7nm.sencentra.privacy.PrivacyService;
 import io.github.q7nm.sencentra.routing.Route;
 import io.github.q7nm.sencentra.routing.RouteDiscoveryService;
 import io.github.q7nm.sencentra.routing.RouteProbeService;

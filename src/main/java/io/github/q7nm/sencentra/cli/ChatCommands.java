@@ -11,7 +11,6 @@ import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.messaging.HistoryExport;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
-import io.github.q7nm.sencentra.routing.Route;
 import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 
 final class ChatCommands {
@@ -241,8 +240,7 @@ final class ChatCommands {
             case "unpin" ->
                 current == MessageRows.ConversationState.PINNED ? MessageRows.ConversationState.NORMAL : current;
             case "unarchive" ->
-                current == MessageRows.ConversationState.ARCHIVED ? MessageRows.ConversationState.NORMAL
-                        : current;
+                current == MessageRows.ConversationState.ARCHIVED ? MessageRows.ConversationState.NORMAL : current;
             default -> throw new IllegalArgumentException("Invalid conversation action");
         };
         if (current != next)
