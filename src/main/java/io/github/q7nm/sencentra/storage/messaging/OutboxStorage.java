@@ -8,7 +8,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
@@ -71,7 +70,7 @@ final class OutboxStorage {
             for (int i = 0; i < excluded.size(); i++)
                 statement.setString(i + 3, excluded.get(i));
             try (ResultSet result = statement.executeQuery()) {
-                return result.next() ? Optional.of(MessageStorage.mapMessage(result)) : Optional.empty();
+                return result.next() ? Optional.of(MessageSql.mapMessage(result)) : Optional.empty();
             }
         }
     }

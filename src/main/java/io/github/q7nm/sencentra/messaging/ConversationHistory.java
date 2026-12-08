@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
@@ -22,6 +21,7 @@ import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
 final class ConversationHistory {
@@ -82,7 +82,7 @@ final class ConversationHistory {
         return new HistoryWindow(messages, references, slice.older(), slice.newer(), slice.anchorFound());
     }
 
-    private List<ConversationMessage> toHistory(String peerId, List<MessageStorage.HistoryRow> storedMessages)
+    private List<ConversationMessage> toHistory(String peerId, List<MessageRows.HistoryRow> storedMessages)
             throws Exception {
         List<ConversationMessage> history = new ArrayList<>();
         for (var row : storedMessages) {
@@ -118,7 +118,7 @@ final class ConversationHistory {
         return conversationSummaries(messageStorage.searchConversations(identity.nodeId(), query, limit, offset));
     }
 
-    private List<ConversationSummary> conversationSummaries(List<MessageStorage.ConversationRow> rows)
+    private List<ConversationSummary> conversationSummaries(List<MessageRows.ConversationRow> rows)
             throws Exception {
         List<ConversationSummary> conversations = new ArrayList<>();
         for (var row : rows) {
@@ -136,12 +136,12 @@ final class ConversationHistory {
 
     ConversationMessage toConversationMessage(Message message, String peerId) throws Exception {
         return toConversationMessage(
-                new MessageStorage.HistoryRow(message, messageStorage.findEdit(message.messageId()),
+                new MessageRows.HistoryRow(message, messageStorage.findEdit(message.messageId()),
                         message.fileOffer() ? messageStorage.findAttachment(message.messageId()) : Optional.empty()),
                 peerId);
     }
 
-    private ConversationMessage toConversationMessage(MessageStorage.HistoryRow stored, String peerId)
+    private ConversationMessage toConversationMessage(MessageRows.HistoryRow stored, String peerId)
             throws Exception {
         Message message = stored.message();
         if (message.fileOffer())
@@ -207,7 +207,7 @@ final class ConversationHistory {
         }
     }
 
-    private FileAttachment attachmentView(MessageStorage.AttachmentRow row, FileAttachmentMetadata metadata)
+    private FileAttachment attachmentView(MessageRows.AttachmentRow row, FileAttachmentMetadata metadata)
             throws GeneralSecurityException {
         var manifest = metadata.manifest();
         if (!manifest.sourceId().equals(row.sourceId()) || !manifest.destinationId().equals(row.destinationId()))
@@ -219,7 +219,7 @@ final class ConversationHistory {
                 row.confirmedBytes(manifest, outgoing), row.exported(), metadata.presentation());
     }
 
-    private ConversationMessage toAttachmentMessage(MessageStorage.HistoryRow stored, String peerId) throws Exception {
+    private ConversationMessage toAttachmentMessage(MessageRows.HistoryRow stored, String peerId) throws Exception {
         Message message = stored.message();
         var row = stored.attachment().orElseThrow();
         byte[] local = row.metadata();

@@ -7,15 +7,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-
 import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.FileOfferRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.FileOfferRow;
 
 final class FileOfferStorage {
 
+    static final long FILE_TERMINAL_TTL = TimeUnit.DAYS.toMillis(30);
+    static final long FILE_IDLE_TTL = TimeUnit.DAYS.toMillis(30);
+    static final long FILE_OFFER_TTL = TimeUnit.DAYS.toMillis(7);
     private final DatabaseManager databaseManager;
 
     FileOfferStorage(DatabaseManager databaseManager) {
@@ -60,10 +62,10 @@ final class FileOfferStorage {
             insert.setString(1, id);
             insert.setString(2, message.sourceId());
             insert.setString(3, message.destinationId());
-            insert.setLong(4, now + MessageStorage.FILE_OFFER_TTL + TimeUnit.DAYS.toMillis(1));
-            insert.setInt(5, MessageStorage.MAX_PENDING_DELETIONS);
+            insert.setLong(4, now + FILE_OFFER_TTL + TimeUnit.DAYS.toMillis(1));
+            insert.setInt(5, MessageDeletionStorage.MAX_PENDING_DELETIONS);
             insert.setString(6, message.sourceId());
-            insert.setInt(7, MessageStorage.MAX_PENDING_DELETIONS_PER_PEER);
+            insert.setInt(7, MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER);
             if (insert.executeUpdate() != 1)
                 throw new SQLException("Pending file cancellation limit reached");
         }
@@ -73,7 +75,7 @@ final class FileOfferStorage {
         if (attachmentMetadata != null && (attachmentMetadata.length == 0 || attachmentMetadata.length > 8192))
             throw new IllegalArgumentException("Invalid encrypted attachment metadata");
         long now = message.createdAt();
-        boolean expired = manifestCreatedAt <= now - MessageStorage.FILE_OFFER_TTL;
+        boolean expired = manifestCreatedAt <= now - FILE_OFFER_TTL;
         if (manifestCreatedAt <= 0 || manifestCreatedAt > now + TimeUnit.MINUTES.toMillis(5)
                 || (expired && "QUEUED".equals(message.status()))) {
             throw new IllegalArgumentException("Invalid file offer lifetime");
@@ -88,7 +90,7 @@ final class FileOfferStorage {
                         message.messageId(), message.sourceId(), message.destinationId())) {
                     var marker = new Message(message.messageId(), message.sourceId(), message.destinationId(),
                             new byte[0], null, now, "DELETED", false, true);
-                    if (!MessageStorage.saveMessageIfAbsent(connection, marker)) {
+                    if (!MessageSql.saveMessageIfAbsent(connection, marker)) {
                         transaction.execute("ROLLBACK");
                         return false;
                     }
@@ -109,8 +111,8 @@ final class FileOfferStorage {
                     return false;
                 }
                 if ("QUEUED".equals(message.status())) {
-                    MessageStorage.saveMessage(connection, message);
-                } else if (!MessageStorage.saveMessageIfAbsent(connection, message)) {
+                    MessageSql.saveMessage(connection, message);
+                } else if (!MessageSql.saveMessageIfAbsent(connection, message)) {
                     transaction.execute("ROLLBACK");
                     return false;
                 }
@@ -196,8 +198,8 @@ final class FileOfferStorage {
             connection.setAutoCommit(false);
             try {
                 if (outgoing) {
-                    MessageStorage.saveMessage(connection, decision);
-                } else if (!MessageStorage.saveMessageIfAbsent(connection, decision)) {
+                    MessageSql.saveMessage(connection, decision);
+                } else if (!MessageSql.saveMessageIfAbsent(connection, decision)) {
                     connection.rollback();
                     return false;
                 }
@@ -210,7 +212,7 @@ final class FileOfferStorage {
                     expire.setString(2, transferId);
                     expire.setString(3, decision.destinationId());
                     expire.setString(4, decision.sourceId());
-                    expire.setLong(5, decision.createdAt() - MessageStorage.FILE_OFFER_TTL);
+                    expire.setLong(5, decision.createdAt() - FILE_OFFER_TTL);
                     expire.executeUpdate();
                 }
                 try (var update = connection.prepareStatement("""
@@ -259,8 +261,8 @@ final class FileOfferStorage {
             connection.setAutoCommit(false);
             try {
                 if (outgoing)
-                    MessageStorage.saveMessage(connection, message);
-                else if (!MessageStorage.saveMessageIfAbsent(connection, message)) {
+                    MessageSql.saveMessage(connection, message);
+                else if (!MessageSql.saveMessageIfAbsent(connection, message)) {
                     connection.rollback();
                     return false;
                 }
@@ -418,7 +420,7 @@ final class FileOfferStorage {
                     transaction.execute("ROLLBACK");
                     return false;
                 }
-                boolean inserted = MessageStorage.saveMessageIfAbsent(connection, completion);
+                boolean inserted = MessageSql.saveMessageIfAbsent(connection, completion);
                 if (!inserted) {
                     transaction.execute("ROLLBACK");
                     return false;
@@ -467,8 +469,8 @@ final class FileOfferStorage {
                     update.setLong(1, now);
                     update.setString(2, localId);
                     update.setString(3, localId);
-                    update.setLong(4, now - MessageStorage.FILE_OFFER_TTL);
-                    update.setLong(5, now - MessageStorage.FILE_IDLE_TTL);
+                    update.setLong(4, now - FILE_OFFER_TTL);
+                    update.setLong(5, now - FILE_IDLE_TTL);
                     count = update.executeUpdate();
                 }
                 try (var update = connection.prepareStatement("""
@@ -478,7 +480,7 @@ final class FileOfferStorage {
                             AND (f.state='EXPIRED' OR (f.state IN ('REJECTED','CANCELLED') AND f.created_at<=?)))
                         """)) {
                     update.setString(1, localId);
-                    update.setLong(2, now - MessageStorage.FILE_OFFER_TTL);
+                    update.setLong(2, now - FILE_OFFER_TTL);
                     update.executeUpdate();
                 }
                 connection.commit();
@@ -525,7 +527,7 @@ final class FileOfferStorage {
                         """)) {
             delete.setString(1, localId);
             delete.setString(2, localId);
-            delete.setLong(3, now - MessageStorage.FILE_TERMINAL_TTL);
+            delete.setLong(3, now - FILE_TERMINAL_TTL);
             return delete.executeUpdate();
         }
     }
@@ -624,7 +626,7 @@ final class FileOfferStorage {
                     AND ((f.source_id=? AND f.destination_id=?) OR (f.source_id=? AND f.destination_id=?))
                 ORDER BY f.created_at,f.transfer_id
                 """)) {
-            MessageStorage.bindConversation(q, localId, peer);
+            MessageSql.bindConversation(q, localId, peer);
             try (var rows = q.executeQuery()) {
                 while (rows.next())
                     ids.add(rows.getString(1));

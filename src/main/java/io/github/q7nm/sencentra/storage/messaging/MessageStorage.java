@@ -1,26 +1,27 @@
 package io.github.q7nm.sencentra.storage.messaging;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
-
-import io.github.q7nm.sencentra.config.NetworkLimits;
-import io.github.q7nm.sencentra.files.crypto.FileManifest;
-import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.FileOfferRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.AttachmentRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.HistoryRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.SearchRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ExportVisitor;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.HistorySlice;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationState;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.PendingRead;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.Edit;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationRow;
 
 public class MessageStorage {
 
-    static final int MAX_PENDING_DELETIONS = 4096;
-    static final int MAX_PENDING_DELETIONS_PER_PEER = 256;
     private final DatabaseManager databaseManager;
     private final OutboxStorage outboxStorage;
     private final ConversationStorage conversationStorage;
@@ -45,7 +46,7 @@ public class MessageStorage {
         try (Connection connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                saveMessage(connection, message);
+                MessageSql.saveMessage(connection, message);
                 if (!message.control() && !message.deleted())
                     ConversationStorage.unarchiveOnMessage(connection, message);
                 connection.commit();
@@ -63,7 +64,7 @@ public class MessageStorage {
         try (Connection connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                saveMessage(connection, message);
+                MessageSql.saveMessage(connection, message);
                 ConversationStorage.unarchiveOnMessage(connection, message);
                 try (var statement = connection.prepareStatement("""
                         UPDATE messages SET unread=0,read_receipt_pending=?
@@ -83,64 +84,12 @@ public class MessageStorage {
         }
     }
 
-    static void saveMessage(Connection connection, Message message) throws SQLException {
-        saveMessage(connection, message, null);
-    }
 
-    static void saveMessage(Connection connection, Message message, String dependsOn) throws SQLException {
-        String sql = """
-                INSERT INTO messages (
-                    message_id,
-                    source_id,
-                    destination_id,
-                    encrypted_payload,
-                    local_payload,
-                    created_at,
-                    status,
-                    unread,
-                    control,
-                    depends_on
-                )
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-                WHERE ? = 0 OR (
-                    SELECT COUNT(*) < ?
-                       AND COALESCE(SUM(length(local_payload)), 0) + ? <= ?
-                    FROM messages
-                    WHERE source_id = ?
-                      AND (status = 'QUEUED' OR (status = 'SENT' AND next_attempt_at > 0))
-                )
-                """;
 
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
-            bindMessageColumns(statement, message);
-            statement.setString(10, dependsOn);
-            statement.setInt(11, "QUEUED".equals(message.status()) ? 1 : 0);
-            statement.setInt(12, NetworkLimits.MAX_QUEUED_MESSAGES);
-            byte[] localPayload = message.localPayload();
-            long localBytes = localPayload == null ? 0 : localPayload.length;
-            statement.setLong(13, localBytes);
-            statement.setLong(14, NetworkLimits.MAX_QUEUED_BYTES);
-            statement.setString(15, message.sourceId());
-
-            if (statement.executeUpdate() == 0) {
-                throw new SQLException("Outgoing message queue is full");
-            }
-        }
-    }
-
-    public record FileOfferRow(String transferId, String sourceId, String destinationId, FileOffer.State state,
-            long sourceRevision, long destinationRevision, boolean sourcePaused, boolean destinationPaused,
-            boolean delivered) {
-
-        public boolean paused() {
-            return sourcePaused || destinationPaused;
-        }
-    }
-
-    public static final long FILE_OFFER_TTL = TimeUnit.DAYS.toMillis(7);
-    public static final long FILE_IDLE_TTL = TimeUnit.DAYS.toMillis(30);
-    public static final long FILE_TERMINAL_TTL = TimeUnit.DAYS.toMillis(30);
+    public static final long FILE_OFFER_TTL = FileOfferStorage.FILE_OFFER_TTL;
+    public static final long FILE_IDLE_TTL = FileOfferStorage.FILE_IDLE_TTL;
+    public static final long FILE_TERMINAL_TTL = FileOfferStorage.FILE_TERMINAL_TTL;
 
     public boolean recordFileOffer(Message message, long manifestCreatedAt, byte[] attachmentMetadata)
             throws SQLException {
@@ -186,48 +135,7 @@ public class MessageStorage {
         return fileOfferStorage.findFileOffers(localId, pendingIncoming, limit, offset);
     }
 
-    public record AttachmentRow(byte[] metadata, String sourceId, String destinationId, String state, boolean delivered,
-            boolean sourcePaused, boolean destinationPaused, String spoolState, boolean exported, int prefix,
-            int selectiveCount, int selectiveLast, long receivedBytes) {
 
-        public AttachmentRow {
-            metadata = metadata.clone();
-        }
-
-        @Override
-        public byte[] metadata() {
-            return metadata.clone();
-        }
-
-        public long confirmedBytes(FileManifest manifest, boolean outgoing) {
-            if (!manifest.sourceId().equals(sourceId) || !manifest.destinationId().equals(destinationId))
-                throw new IllegalArgumentException("Invalid attachment participants");
-            if (delivered)
-                return manifest.size();
-            if (!"ACCEPTED".equals(state))
-                return 0;
-            if (!outgoing) {
-                if (receivedBytes < 0 || receivedBytes > manifest.size())
-                    throw new IllegalStateException("Invalid received byte count");
-                return receivedBytes;
-            }
-            int chunks = manifest.chunkCount();
-            int chunkBytes = FileManifest.CHUNK_BYTES;
-            if (prefix < 0 || prefix > chunks || selectiveCount < 0 || selectiveCount > chunks - prefix
-                    || (selectiveCount == 0 && selectiveLast != -1)
-                    || (selectiveCount > 0 && (selectiveLast < prefix || selectiveLast >= chunks)))
-                throw new IllegalStateException("Invalid selective file progress");
-            long bytes = Math.min(manifest.size(), (long) prefix * chunkBytes) + (long) selectiveCount * chunkBytes;
-            if (selectiveCount > 0 && selectiveLast == chunks - 1)
-                bytes -= chunkBytes - manifest.plaintextBytes(selectiveLast);
-            if (bytes > manifest.size())
-                throw new IllegalStateException("Invalid confirmed byte count");
-            return bytes;
-        }
-    }
-
-    public record HistoryRow(Message message, Optional<Edit> edit, Optional<AttachmentRow> attachment) {
-    }
 
     public Optional<AttachmentRow> findAttachment(String messageId) throws SQLException {
         return historyStorage.findAttachment(messageId);
@@ -237,15 +145,7 @@ public class MessageStorage {
         return historyStorage.findMessageById(messageId);
     }
 
-    public record SearchRow(String messageId, String sourceId, String destinationId, long createdAt, String status,
-            byte[] payload, byte[] attachment, long revision, byte[] edit) {
-    }
 
-    @FunctionalInterface
-    public interface ExportVisitor {
-
-        void accept(SearchRow row) throws Exception;
-    }
 
     public void visitExportRows(String localId, String peerId, ExportVisitor visitor) throws Exception {
         historyStorage.visitExportRows(localId, peerId, visitor);
@@ -264,12 +164,6 @@ public class MessageStorage {
         return historyStorage.findHistoryRowsPrefix(localId, peerId, limit);
     }
 
-    public record HistorySlice(List<HistoryRow> rows, boolean older, boolean newer, boolean anchorFound) {
-
-        public HistorySlice {
-            rows = List.copyOf(rows);
-        }
-    }
 
     public HistorySlice findHistoryWindow(String localId, String peerId, int limit, String anchor, String fallback,
             int newerCount) throws SQLException {
@@ -288,10 +182,6 @@ public class MessageStorage {
         return historyStorage.hasHistoryMessage(localId, peerId, messageId);
     }
 
-    public enum ConversationState {
-
-        NORMAL, PINNED, ARCHIVED
-    }
 
     public ConversationState conversationState(String peer) throws SQLException {
         return conversationStorage.conversationState(peer);
@@ -341,8 +231,6 @@ public class MessageStorage {
         readReceiptStorage.discardPendingReads(localId, peerId, controls);
     }
 
-    public record PendingRead(String messageId, String peerId) {
-    }
 
     public Optional<PendingRead> findPendingRead(String localId) throws SQLException {
         return readReceiptStorage.findPendingRead(localId);
@@ -356,17 +244,6 @@ public class MessageStorage {
         return readReceiptStorage.importReadReceipt(receipt, originalId);
     }
 
-    public record Edit(long revision, byte[] localPayload) {
-
-        public Edit {
-            localPayload = localPayload.clone();
-        }
-
-        @Override
-        public byte[] localPayload() {
-            return localPayload.clone();
-        }
-    }
 
     public long findEditRevision(String messageId) throws SQLException {
         return messageEditStorage.findEditRevision(messageId);
@@ -384,10 +261,6 @@ public class MessageStorage {
         return messageEditStorage.importEdit(control, originalId, revision, localEdit);
     }
 
-    public record ConversationRow(String peerId, String label, HistoryRow lastHistory, long unreadCount, boolean pinned,
-            boolean archived) {
-
-    }
 
     public boolean retryExpiredText(String local, String peer, String id) throws SQLException {
         return outboxStorage.retryExpiredText(local, peer, id);
@@ -445,12 +318,6 @@ public class MessageStorage {
         return fileOfferStorage.activeConversationFiles(localId, peer);
     }
 
-    static void bindConversation(PreparedStatement q, String local, String peer) throws SQLException {
-        q.setString(1, local);
-        q.setString(2, peer);
-        q.setString(3, peer);
-        q.setString(4, local);
-    }
 
     public int clearConversation(String localId, String peer, List<String> discardControls) throws SQLException {
         return messageDeletionStorage.clearConversation(localId, peer, discardControls);
@@ -473,7 +340,7 @@ public class MessageStorage {
                         ? new Message(incoming.messageId(), incoming.sourceId(), incoming.destinationId(), new byte[0],
                                 null, incoming.createdAt(), "DELETED", false, false)
                         : incoming;
-                boolean inserted = saveMessageIfAbsent(connection, stored);
+                boolean inserted = MessageSql.saveMessageIfAbsent(connection, stored);
                 if (deleted && inserted) {
                     try (var remove = connection.prepareStatement("""
                             DELETE FROM pending_message_deletions
@@ -504,47 +371,6 @@ public class MessageStorage {
         return messageDeletionStorage.importDeletion(deletion, originalId);
     }
 
-    static Message mapMessage(ResultSet resultSet) throws SQLException {
 
-        return new Message(resultSet.getString("message_id"), resultSet.getString("source_id"),
-                resultSet.getString("destination_id"), resultSet.getBytes("encrypted_payload"),
-                resultSet.getBytes("local_payload"), resultSet.getLong("created_at"), resultSet.getString("status"),
-                resultSet.getInt("unread") != 0, resultSet.getInt("control") != 0,
-                resultSet.getInt("file_visible") != 0);
-    }
 
-    static boolean saveMessageIfAbsent(Connection connection, Message message) throws SQLException {
-        String sql = """
-                INSERT OR IGNORE INTO messages (
-                    message_id,
-                    source_id,
-                    destination_id,
-                    encrypted_payload,
-                    local_payload,
-                    created_at,
-                    status,
-                    unread,
-                    control
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            bindMessageColumns(statement, message);
-
-            return statement.executeUpdate() == 1;
-        }
-    }
-
-    private static void bindMessageColumns(PreparedStatement statement, Message message) throws SQLException {
-        statement.setString(1, message.messageId());
-        statement.setString(2, message.sourceId());
-        statement.setString(3, message.destinationId());
-        statement.setBytes(4, message.encryptedPayload());
-        statement.setBytes(5, message.localPayload());
-        statement.setLong(6, message.createdAt());
-        statement.setString(7, message.status());
-        statement.setInt(8, message.unread() ? 1 : 0);
-        statement.setInt(9, message.control() ? 1 : 0);
-    }
 }

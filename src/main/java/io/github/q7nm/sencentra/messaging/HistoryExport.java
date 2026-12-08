@@ -15,14 +15,13 @@ import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
-
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.json.JsonMapper;
-
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
 public final class HistoryExport {
@@ -89,7 +88,7 @@ public final class HistoryExport {
         }
     }
 
-    private Entry decode(MessageStorage.SearchRow row) throws Exception {
+    private Entry decode(MessageRows.SearchRow row) throws Exception {
         byte[] plain = null;
         try {
             String text, reply;

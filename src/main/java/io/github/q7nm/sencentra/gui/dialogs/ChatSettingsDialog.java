@@ -2,9 +2,7 @@ package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
-
 import java.util.concurrent.ExecutorService;
-
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -12,13 +10,12 @@ import org.gnome.gtk.Button;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
-
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationState;
 
 final class ChatSettingsDialog {
 

@@ -3,10 +3,9 @@ package io.github.q7nm.sencentra.storage.messaging;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
-
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.Edit;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.Edit;
 
 final class MessageEditStorage {
 
@@ -66,7 +65,7 @@ final class MessageEditStorage {
                         return false;
                     }
                 }
-                MessageStorage.saveMessage(connection, control, originalId);
+                MessageSql.saveMessage(connection, control, originalId);
                 connection.commit();
                 return true;
             } catch (SQLException | RuntimeException exception) {
@@ -83,7 +82,7 @@ final class MessageEditStorage {
         try (var connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                if (!MessageStorage.saveMessageIfAbsent(connection, control)) {
+                if (!MessageSql.saveMessageIfAbsent(connection, control)) {
                     connection.rollback();
                     return false;
                 }

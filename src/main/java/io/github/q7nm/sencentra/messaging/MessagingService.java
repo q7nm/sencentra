@@ -9,9 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
-
 import tools.jackson.databind.ObjectMapper;
-
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
@@ -37,6 +35,7 @@ import io.github.q7nm.sencentra.security.session.ReceiveKeys;
 import io.github.q7nm.sencentra.security.session.SessionKeys;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
 public class MessagingService {
@@ -294,14 +293,14 @@ public class MessagingService {
         return conversationHistory.searchConversations(query, limit, offset);
     }
 
-    public synchronized void setConversationState(String peerId, MessageStorage.ConversationState state)
+    public synchronized void setConversationState(String peerId, MessageRows.ConversationState state)
             throws SQLException {
         conversationHistory.validateConversationPeer(peerId);
         messageStorage.setConversationState(identity.nodeId(), peerId, state);
         notifyConversationsChanged();
     }
 
-    public MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
+    public MessageRows.ConversationState conversationState(String peerId) throws SQLException {
         conversationHistory.validateConversationPeer(peerId);
         return messageStorage.conversationState(peerId);
     }

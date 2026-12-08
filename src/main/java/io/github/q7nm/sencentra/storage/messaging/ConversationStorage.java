@@ -10,14 +10,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-
 import org.sqlite.Function;
-
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationState;
 
 final class ConversationStorage {
 

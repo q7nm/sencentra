@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
@@ -35,7 +34,7 @@ import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.directory.ContactStorage;
 import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationState;
 
 public final class ConversationManagementCheck {
 

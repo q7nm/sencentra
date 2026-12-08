@@ -12,7 +12,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
@@ -23,13 +22,14 @@ import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
 import io.github.q7nm.sencentra.security.vault.VaultManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
 public final class HistorySearchCheck {
 
     private static final String LOCAL = "a".repeat(64), PEER = "b".repeat(64), OTHER = "c".repeat(64);
 
-    private static void checkWindow(MessageStorage storage, List<MessageStorage.HistoryRow> ordered, int limit,
+    private static void checkWindow(MessageStorage storage, List<MessageRows.HistoryRow> ordered, int limit,
             String anchor, String fallback, int newerCount) throws Exception {
         var ids = ordered.stream().map(row -> row.message().messageId()).toList();
         int rank = anchor == null ? -1 : ids.indexOf(anchor);
@@ -395,8 +395,8 @@ public final class HistorySearchCheck {
         String pinned = String.format(Locale.ROOT, "%064x", 1);
         String draft = String.format(Locale.ROOT, "%064x", 2);
         String archived = String.format(Locale.ROOT, "%064x", 3);
-        storage.setConversationState(LOCAL, pinned, MessageStorage.ConversationState.PINNED);
-        storage.setConversationState(LOCAL, archived, MessageStorage.ConversationState.ARCHIVED);
+        storage.setConversationState(LOCAL, pinned, MessageRows.ConversationState.PINNED);
+        storage.setConversationState(LOCAL, archived, MessageRows.ConversationState.ARCHIVED);
         var prioritized = storage.findConversationsPrefix(LOCAL, 2, false, Set.of(draft, archived));
         check(prioritized.size() == 2 && prioritized.get(0).peerId().equals(pinned)
                 && prioritized.get(1).peerId().equals(draft), "Pinned and draft priority before prefix limit");

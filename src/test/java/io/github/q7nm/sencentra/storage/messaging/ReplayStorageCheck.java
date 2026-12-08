@@ -6,7 +6,6 @@ import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-
 import io.github.q7nm.sencentra.files.model.FileOffer;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
@@ -59,17 +58,17 @@ public final class ReplayStorageCheck {
         Message deletion = incoming(id(), PEER, now, true);
         check(storage.importDeletion(deletion, target), "Early deletion rejected");
         check(!storage.importDeletion(deletion, target), "Duplicate control inserted");
-        for (int i = 1; i < MessageStorage.MAX_PENDING_DELETIONS_PER_PEER; i++)
+        for (int i = 1; i < MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER; i++)
             check(storage.importDeletion(incoming(id(), PEER, now, true), id()),
                     "Early deletion rejected before limit");
-        check(pendingCount(database) == MessageStorage.MAX_PENDING_DELETIONS_PER_PEER, "Peer quota count changed");
+        check(pendingCount(database) == MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER, "Peer quota count changed");
         String overflowTarget = id();
         Message overflow = incoming(id(), PEER, now, true);
         rejectDeletion(storage, overflow, overflowTarget);
         Message repeated = incoming(id(), PEER, now, true);
         check(storage.importDeletion(repeated, target), "Existing marker rejected at limit");
         check(storage.findMessageById(repeated.messageId()).isPresent(), "Repeated control not persisted");
-        check(pendingCount(database) == MessageStorage.MAX_PENDING_DELETIONS_PER_PEER,
+        check(pendingCount(database) == MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER,
                 "Repeated deletion consumed another marker");
 
         var reopened = new DatabaseManager(path);
@@ -81,7 +80,7 @@ public final class ReplayStorageCheck {
         var marker = restored.findMessageById(target).orElseThrow();
         check(marker.deleted() && marker.localPayload() == null && marker.encryptedPayload().length == 0
                 && !marker.unread(), "Deletion marker did not replace pending deletion");
-        check(pendingCount(reopened) == MessageStorage.MAX_PENDING_DELETIONS_PER_PEER - 1,
+        check(pendingCount(reopened) == MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER - 1,
                 "Consumed marker did not free quota");
         check(restored.importDeletion(overflow, overflowTarget), "Rolled-back control could not be retried");
         Message lateEdit = incoming(id(), PEER, now + 2, true);
@@ -95,19 +94,19 @@ public final class ReplayStorageCheck {
                 INSERT INTO pending_message_deletions(message_id,source_id,destination_id) VALUES(?,?,?)
                 """)) {
             connection.setAutoCommit(false);
-            int remaining = MessageStorage.MAX_PENDING_DELETIONS - pendingCount(reopened);
+            int remaining = MessageDeletionStorage.MAX_PENDING_DELETIONS - pendingCount(reopened);
             for (int i = 0; i < remaining; i++) {
                 insert.setString(1, id());
-                insert.setString(2, "%064x".formatted(i / MessageStorage.MAX_PENDING_DELETIONS_PER_PEER + 1));
+                insert.setString(2, "%064x".formatted(i / MessageDeletionStorage.MAX_PENDING_DELETIONS_PER_PEER + 1));
                 insert.setString(3, LOCAL);
                 insert.addBatch();
             }
             insert.executeBatch();
             connection.commit();
         }
-        check(pendingCount(reopened) == MessageStorage.MAX_PENDING_DELETIONS, "Global quota fixture changed");
+        check(pendingCount(reopened) == MessageDeletionStorage.MAX_PENDING_DELETIONS, "Global quota fixture changed");
         rejectDeletion(restored, incoming(id(), OTHER, now, true), id());
-        check(pendingCount(reopened) == MessageStorage.MAX_PENDING_DELETIONS, "Global rejection removed a marker");
+        check(pendingCount(reopened) == MessageDeletionStorage.MAX_PENDING_DELETIONS, "Global rejection removed a marker");
     }
 
     private static void checkOutgoingReceipts(Path path, long now) throws Exception {

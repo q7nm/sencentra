@@ -1,14 +1,12 @@
 package io.github.q7nm.sencentra.gui.chat;
 
 import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.gui.chat.ChatDrafts.Preview;
@@ -16,7 +14,7 @@ import io.github.q7nm.sencentra.gui.chat.ChatSidebar.Row;
 import io.github.q7nm.sencentra.messaging.model.ConversationSummary;
 import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
 import io.github.q7nm.sencentra.peer.DirectoryEntry;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ConversationState;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ConversationState;
 
 final class ChatSnapshotLoader {
 

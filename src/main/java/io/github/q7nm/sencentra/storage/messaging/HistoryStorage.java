@@ -10,17 +10,16 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
 import io.github.q7nm.sencentra.storage.SQLiteOperationEvent;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.AttachmentRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.Edit;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.ExportVisitor;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.HistoryRow;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.HistorySlice;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.SearchRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.AttachmentRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.Edit;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.ExportVisitor;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.HistoryRow;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.HistorySlice;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.SearchRow;
 
 final class HistoryStorage {
 
@@ -72,7 +71,7 @@ final class HistoryStorage {
     }
 
     static HistoryRow mapHistoryRow(ResultSet row) throws SQLException {
-        Message message = MessageStorage.mapMessage(row);
+        Message message = MessageSql.mapMessage(row);
         byte[] editPayload = row.getBytes("edit_payload");
         Optional<Edit> edit = editPayload == null ? Optional.empty()
                 : Optional.<Edit>of(new Edit(row.getLong("edit_revision"), editPayload));
@@ -111,7 +110,7 @@ final class HistoryStorage {
             try (ResultSet resultSet = statement.executeQuery()) {
 
                 if (resultSet.next()) {
-                    return Optional.of(MessageStorage.mapMessage(resultSet));
+                    return Optional.of(MessageSql.mapMessage(resultSet));
                 }
 
                 return Optional.empty();

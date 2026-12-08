@@ -7,12 +7,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
-
 import io.github.q7nm.sencentra.files.model.FileAttachmentMetadata;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 import io.github.q7nm.sencentra.messaging.model.HistorySearchPage;
 import io.github.q7nm.sencentra.messaging.model.MessageContent;
 import io.github.q7nm.sencentra.security.vault.HistoryEncryptionService;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
 public final class HistorySearch {
@@ -69,7 +69,7 @@ public final class HistorySearch {
         return new HistorySearchPage(hits, cursor, scanned);
     }
 
-    private HistorySearchPage.Hit match(MessageStorage.SearchRow row, String needle) throws Exception {
+    private HistorySearchPage.Hit match(MessageRows.SearchRow row, String needle) throws Exception {
         String text = "", fileName = null;
         if (row.attachment() != null) {
             byte[] plain = decrypt(row, row.attachment());
@@ -117,7 +117,7 @@ public final class HistorySearch {
                 row.createdAt(), outgoing, row.status(), row.revision(), preview(text, index), fileName);
     }
 
-    private byte[] decrypt(MessageStorage.SearchRow row, byte[] encrypted) throws Exception {
+    private byte[] decrypt(MessageRows.SearchRow row, byte[] encrypted) throws Exception {
         try {
             return crypto.decrypt(encrypted, row.messageId(), row.sourceId(), row.destinationId());
         } finally {

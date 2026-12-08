@@ -22,7 +22,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
-
 import io.github.q7nm.sencentra.app.offline.OfflineDeliveryService;
 import io.github.q7nm.sencentra.app.privacy.PrivacyService;
 import io.github.q7nm.sencentra.concurrent.ShutdownWait;
@@ -40,7 +39,7 @@ import io.github.q7nm.sencentra.routing.RouteDiscoveryService;
 import io.github.q7nm.sencentra.routing.RouteProbeService;
 import io.github.q7nm.sencentra.routing.RoutingTable;
 import io.github.q7nm.sencentra.security.session.E2ESessionCoordinator;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 
 public final class ChatService implements AutoCloseable {
 
@@ -450,7 +449,7 @@ public final class ChatService implements AutoCloseable {
         return submitHistory(() -> messagingService.clearHistory(peerId, confirmed));
     }
 
-    public CompletionStage<Void> setConversationState(String peerId, MessageStorage.ConversationState state) {
+    public CompletionStage<Void> setConversationState(String peerId, MessageRows.ConversationState state) {
         validateNodeId(peerId);
         return submitHistory(() -> {
             messagingService.setConversationState(peerId, state);
@@ -458,7 +457,7 @@ public final class ChatService implements AutoCloseable {
         });
     }
 
-    public MessageStorage.ConversationState conversationState(String peerId) throws SQLException {
+    public MessageRows.ConversationState conversationState(String peerId) throws SQLException {
         validateNodeId(peerId);
         return messagingService.conversationState(peerId);
     }

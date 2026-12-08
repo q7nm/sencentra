@@ -6,10 +6,9 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-
 import io.github.q7nm.sencentra.messaging.model.Message;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage.PendingRead;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows.PendingRead;
 
 final class ReadReceiptStorage {
 
@@ -81,7 +80,7 @@ final class ReadReceiptStorage {
             q.setString(3, peerId);
             try (var rows = q.executeQuery()) {
                 while (rows.next())
-                    result.add(MessageStorage.mapMessage(rows));
+                    result.add(MessageSql.mapMessage(rows));
             }
         }
         if (result.size() > 1000)
@@ -155,7 +154,7 @@ final class ReadReceiptStorage {
                         return false;
                     }
                 }
-                MessageStorage.saveMessage(connection, receipt);
+                MessageSql.saveMessage(connection, receipt);
                 connection.commit();
                 return true;
             } catch (SQLException | RuntimeException exception) {
@@ -172,7 +171,7 @@ final class ReadReceiptStorage {
         try (var connection = databaseManager.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                if (!MessageStorage.saveMessageIfAbsent(connection, receipt)) {
+                if (!MessageSql.saveMessageIfAbsent(connection, receipt)) {
                     connection.rollback();
                     return false;
                 }

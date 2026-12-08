@@ -14,7 +14,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-
 import io.github.q7nm.sencentra.app.AppEvent;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.app.notifications.NotificationPreferences;
@@ -35,7 +34,7 @@ import io.github.q7nm.sencentra.peer.PeerInfo;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
 import io.github.q7nm.sencentra.routing.RelayPolicy;
 import io.github.q7nm.sencentra.routing.Route;
-import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
+import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 
 public final class ConsoleApplication implements AutoCloseable {
 
@@ -1070,12 +1069,12 @@ public final class ConsoleApplication implements AutoCloseable {
         var service = runtime.getChatService();
         var current = service.conversationState(parts[1]);
         var next = switch (parts[0]) {
-            case "pin" -> MessageStorage.ConversationState.PINNED;
-            case "archive" -> MessageStorage.ConversationState.ARCHIVED;
+            case "pin" -> MessageRows.ConversationState.PINNED;
+            case "archive" -> MessageRows.ConversationState.ARCHIVED;
             case "unpin" ->
-                current == MessageStorage.ConversationState.PINNED ? MessageStorage.ConversationState.NORMAL : current;
+                current == MessageRows.ConversationState.PINNED ? MessageRows.ConversationState.NORMAL : current;
             case "unarchive" ->
-                current == MessageStorage.ConversationState.ARCHIVED ? MessageStorage.ConversationState.NORMAL
+                current == MessageRows.ConversationState.ARCHIVED ? MessageRows.ConversationState.NORMAL
                         : current;
             default -> throw new IllegalArgumentException("Invalid conversation action");
         };
