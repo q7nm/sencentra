@@ -61,7 +61,10 @@ public final class GtkRestoreWindow {
         window.setTransientFor(parent);
         window.setModal(true);
         window.setDestroyWithParent(true);
-        window.setDefaultSize(480, 600);
+        if (parent.getWidth() < 440)
+            window.setDefaultSize(parent.getWidth(), Math.min(600, parent.getHeight()));
+        else
+            window.setDefaultSize(480, 600);
         body.setSpacing(12);
         body.setMarginTop(20);
         body.setMarginBottom(20);
@@ -137,6 +140,7 @@ public final class GtkRestoreWindow {
         Box passwordBox = new Box(Orientation.VERTICAL, 5);
         passwordBox.append(label("Password used when backup was created"));
         PasswordEntry password = new PasswordEntry();
+        password.setWidthChars(12);
         passwordBox.append(password);
         Stack authenticationPages = new Stack();
         authenticationPages.setVhomogeneous(false);
@@ -152,9 +156,11 @@ public final class GtkRestoreWindow {
         }));
         recoveryBox.append(label("New master password"));
         PasswordEntry newPassword = new PasswordEntry();
+        newPassword.setWidthChars(12);
         recoveryBox.append(newPassword);
         recoveryBox.append(label("Repeat new master password"));
         PasswordEntry repeat = new PasswordEntry();
+        repeat.setWidthChars(12);
         recoveryBox.append(repeat);
         authenticationPages.addNamed(recoveryBox, "recovery");
         authenticationPages.setVisibleChildName("password");

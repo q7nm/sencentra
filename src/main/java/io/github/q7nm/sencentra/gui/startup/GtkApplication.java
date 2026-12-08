@@ -161,6 +161,7 @@ public final class GtkApplication {
         passwordLabel.setHalign(Align.START);
         passwordLabel.addCssClass("dim-label");
         PasswordEntry password = new PasswordEntry();
+        password.setWidthChars(12);
         passwordRow.append(passwordLabel);
         passwordRow.append(password);
         FormFields.append(card, passwordRow);
@@ -170,6 +171,7 @@ public final class GtkApplication {
         repeatLabel.setHalign(Align.START);
         repeatLabel.addCssClass("dim-label");
         PasswordEntry confirmation = new PasswordEntry();
+        confirmation.setWidthChars(12);
         repeatRow.append(repeatLabel);
         repeatRow.append(confirmation);
         Revealer repeatReveal = new Revealer();

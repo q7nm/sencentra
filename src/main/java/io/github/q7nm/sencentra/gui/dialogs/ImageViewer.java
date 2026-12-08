@@ -156,6 +156,7 @@ final class ImageViewer {
         if (dialog == null) {
             window.setChild(root);
         } else {
+            dialog.setContentHeight(Math.min(640, Math.max(240, window.getHeight() - 48)));
             var toolbar = new ToolbarView();
             toolbar.addTopBar(new HeaderBar());
             toolbar.setContent(root);

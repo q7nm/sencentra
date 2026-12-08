@@ -1,7 +1,5 @@
 package io.github.q7nm.sencentra.gui.chat;
 
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
-
 import java.lang.foreign.Arena;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -107,7 +105,8 @@ final class MessageMenu {
             button.addCssClass("sencentra-touch-target");
             Box row = new Box(Orientation.HORIZONTAL, 10);
             row.append(SencentraIcons.create(icon));
-            Label text = label(title);
+            Label text = new Label(title);
+            text.setXalign(0);
             text.setHexpand(true);
             row.append(text);
             button.setChild(row);

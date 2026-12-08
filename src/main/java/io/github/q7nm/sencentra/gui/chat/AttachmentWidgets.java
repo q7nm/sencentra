@@ -26,6 +26,7 @@ import org.gnome.gtk.Picture;
 import org.gnome.gtk.ProgressBar;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
+import org.gnome.gtk.Widget;
 import org.gnome.pango.EllipsizeMode;
 import org.gnome.pango.WrapMode;
 
@@ -77,6 +78,12 @@ final class AttachmentWidgets {
             Label loading = new Label("Loading photo…");
             loading.addCssClass("dim-label");
             loading.setSizeRequest(244, 244);
+            photoContent.onMap(() -> {
+                int size = photoContent.getRoot() instanceof Widget root && root.hasCssClass("sencentra-compact") ? 216
+                        : 244;
+                picture.setSizeRequest(size, size);
+                loading.setSizeRequest(size, size);
+            });
             photoContent.setTransitionType(StackTransitionType.CROSSFADE);
             photoContent.addNamed(loading, "loading");
             photoContent.addNamed(picture, "image");

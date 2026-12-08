@@ -167,8 +167,13 @@ final class MessageBubble {
         actionsButton.setVisible(false);
         actionsButton.onClicked(menu::open);
         meta.append(actionsButton);
-        line.onMap(() -> actionsButton
-                .setVisible(line.getRoot() instanceof Widget root && root.hasCssClass("sencentra-compact")));
+        line.onMap(() -> {
+            boolean compact = line.getRoot() instanceof Widget root && root.hasCssClass("sencentra-compact");
+            actionsButton.setVisible(compact);
+            int inset = compact ? 22 : 42;
+            bubble.setMarginStart(message.outgoing() ? inset : 0);
+            bubble.setMarginEnd(message.outgoing() ? 0 : inset);
+        });
         if (attachment != null)
             attachment.onMenu(menu::open);
     }
