@@ -23,7 +23,7 @@ import io.github.q7nm.sencentra.files.model.FileWorkProgress;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.storage.FileStoragePolicy;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.messaging.MessagingService;
+import io.github.q7nm.sencentra.files.messaging.FileMessages;
 import io.github.q7nm.sencentra.messaging.model.FileAttachment;
 import io.github.q7nm.sencentra.protocol.CanonicalUuid;
 import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
@@ -36,7 +36,7 @@ public final class FileTransferService implements AutoCloseable {
     private final FileSpool spool;
     private final MessageStorage messages;
     private final ContactStorage contacts;
-    private final MessagingService messaging;
+    private final FileMessages messaging;
     private final Runnable changed;
     private final ScheduledExecutorService worker = Executors
             .newSingleThreadScheduledExecutor(task -> ShutdownWait.newWorker(task, "sencentra-file-offers"));
@@ -46,7 +46,7 @@ public final class FileTransferService implements AutoCloseable {
     private long nextCleanup;
 
     public FileTransferService(String localId, FileSpool spool, MessageStorage messages, ContactStorage contacts,
-            MessagingService messaging, Runnable changed) {
+            FileMessages messaging, Runnable changed) {
         this.localId = Objects.requireNonNull(localId);
         this.spool = Objects.requireNonNull(spool);
         this.messages = Objects.requireNonNull(messages);

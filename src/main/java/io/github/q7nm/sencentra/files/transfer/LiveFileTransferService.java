@@ -36,7 +36,7 @@ import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
 import io.github.q7nm.sencentra.files.storage.FileProgressStorage.WindowChunkState;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.transit.FileRouteRefusal;
-import io.github.q7nm.sencentra.messaging.MessagingService;
+import io.github.q7nm.sencentra.files.messaging.FileMessages;
 import io.github.q7nm.sencentra.network.metrics.TokenBucket;
 import io.github.q7nm.sencentra.protocol.JsonDecoding;
 import io.github.q7nm.sencentra.protocol.Packet;
@@ -123,7 +123,7 @@ public final class LiveFileTransferService implements AutoCloseable {
     private final String localId;
     private final FileSpool spool;
     private final FileProgressStorage progress;
-    private final MessagingService messaging;
+    private final FileMessages.Delivery messaging;
     private final FileRouteService routes;
     private final DataRoutingService routing;
     private final ObjectMapper mapper;
@@ -141,7 +141,7 @@ public final class LiveFileTransferService implements AutoCloseable {
             new ArrayBlockingQueue<>(16), task -> ShutdownWait.newWorker(task, "sencentra-file-receive"));
 
     public LiveFileTransferService(String localId, FileSpool spool, FileProgressStorage progress,
-            MessagingService messaging, FileRouteService routes, DataRoutingService routing, ObjectMapper mapper,
+            FileMessages.Delivery messaging, FileRouteService routes, DataRoutingService routing, ObjectMapper mapper,
             Runnable changed) {
         this.localId = Objects.requireNonNull(localId);
         this.spool = Objects.requireNonNull(spool);

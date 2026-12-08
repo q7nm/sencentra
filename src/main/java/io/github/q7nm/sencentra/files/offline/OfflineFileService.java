@@ -14,7 +14,7 @@ import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
 import io.github.q7nm.sencentra.files.transfer.LiveFileTransferService;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
-import io.github.q7nm.sencentra.messaging.MessagingService;
+import io.github.q7nm.sencentra.files.messaging.FileMessages;
 import io.github.q7nm.sencentra.network.relay.StorageCapacityService;
 import io.github.q7nm.sencentra.peer.PeerManager;
 import io.github.q7nm.sencentra.storage.DatabaseManager;
@@ -26,7 +26,7 @@ public final class OfflineFileService implements AutoCloseable {
     private final PeerManager peers;
     private final FileSpool spool;
     private final FileProgressStorage progress;
-    private final MessagingService messaging;
+    private final FileMessages.Completion messaging;
     private final LiveFileTransferService live;
     private final FileShardPlacementStorage placements;
     private final FileShardImportStorage imports;
@@ -45,7 +45,7 @@ public final class OfflineFileService implements AutoCloseable {
     private final Map<String, String> receiptCursors = new HashMap<>();
 
     public OfflineFileService(NodeIdentity identity, PeerManager peers, DatabaseManager database, FileSpool spool,
-            FileProgressStorage progress, MessagingService messaging, LiveFileTransferService live,
+            FileProgressStorage progress, FileMessages.Completion messaging, LiveFileTransferService live,
             StorageCapacityService capacity, Runnable changed) {
         localId = identity.nodeId();
         this.peers = Objects.requireNonNull(peers);

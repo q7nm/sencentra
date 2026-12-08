@@ -1,6 +1,8 @@
 package io.github.q7nm.sencentra.messaging;
 
 import java.nio.file.Path;
+import io.github.q7nm.sencentra.files.messaging.FileMessages;
+
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +40,7 @@ import io.github.q7nm.sencentra.storage.directory.PeerStorage;
 import io.github.q7nm.sencentra.storage.messaging.MessageRows;
 import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 
-public class MessagingService {
+public class MessagingService implements FileMessages, FileMessages.Delivery {
 
     private final NodeIdentity identity;
     private final MessageStorage messageStorage;
@@ -100,6 +102,7 @@ public class MessagingService {
         return () -> conversationListeners.remove(listener);
     }
 
+    @Override
     public void notifyConversationsChanged() {
         for (Runnable listener : conversationListeners) {
             try {
@@ -134,28 +137,34 @@ public class MessagingService {
         }
     }
 
+    @Override
     public synchronized void queueFileOffer(FileManifest manifest, byte[] key, String caption, String replyToMessageId,
             boolean forwarded, FileAttachmentMetadata.Presentation presentation) throws Exception {
         fileMessaging.queueFileOffer(manifest, key, caption, replyToMessageId, forwarded, presentation);
     }
 
+    @Override
     public void queueFileDecision(String peerId, String transferId, boolean accepted) throws Exception {
         fileMessaging.queueFileDecision(peerId, transferId, accepted);
     }
 
+    @Override
     public void queueFileLifecycle(String peerId, String transferId, FileControl.Type type, long revision)
             throws Exception {
         fileMessaging.queueFileLifecycle(peerId, transferId, type, revision);
     }
 
+    @Override
     public boolean queueFileCompletion(String transferId) throws Exception {
         return fileMessaging.queueFileCompletion(transferId);
     }
 
+    @Override
     public FileManifest readFileManifest(String transferId) throws Exception {
         return fileMessaging.readFileManifest(transferId);
     }
 
+    @Override
     public FileControl readFileOffer(String transferId) throws Exception {
         return fileMessaging.readFileOffer(transferId);
     }
@@ -165,6 +174,7 @@ public class MessagingService {
         return messageOperations.enqueueMessage(destinationId, text, replyToMessageId, markEarlierRead);
     }
 
+    @Override
     public synchronized ConversationMessage messageForCopy(String peer, String id) throws Exception {
         return messageOperations.messageForCopy(peer, id);
     }
@@ -337,6 +347,7 @@ public class MessagingService {
         return messagingPrivacy.markConversationRead(peerId);
     }
 
+    @Override
     public Optional<FileAttachment> findFileAttachment(String transferId) throws Exception {
         return conversationHistory.findFileAttachment(transferId);
     }
