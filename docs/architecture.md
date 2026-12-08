@@ -19,7 +19,7 @@ The reviewed Maven dependency families are Netty 4.2.21.Final, Java-GI GTK/Adw 1
 
 ## GTK desktop boundaries
 
-Startup creates the main window, which routes menu actions and owns the chat session view. Dialogs own native presentation and closing. Settings supplies pages and form behavior. Shared styling and workers are leaves of the package graph. See the [GTK package map](gtk-dependencies.md).
+Startup creates the main window, which routes menu actions and owns the chat session view. Dialogs own native presentation and closing. Settings supplies pages and form behavior. Shared styling and workers are leaves of the package graph. See the [GTK package map](gtk-dependencies.md). For wider windows the chat uses its original resizable pane. At 720sp or narrower, the same sidebar and conversation widgets move into an Adw.NavigationSplitView with one visible page and native back navigation. The chat window keeps the selection and drafts while the existing history logic handles viewport changes. See the [mobile GUI audit and verification](mobile-gui.md).
 
 ## Message flow
 

@@ -25,6 +25,10 @@ The Java changes at `e3e0932a182d745f8ccc8cc33451236cc9a3c604` were tested again
 - HistoryLayoutCheck passed 74 layout assertions. MessageTextCheck, NotificationCheck and ShutdownWaitCheck passed. Compiled dependencies show 26 to 21 GTK package edges and no remaining multi-package GTK cycle. See the [dependency map](gtk-dependencies.md).
 - On Linux X11/Xvfb with GTK 4.18 and Libadwaita 1.7, the native PackageCheck passed. The desktop test used isolated synthetic profiles. The wide and narrow Settings content matched baseline screenshots, with differences confined to the chat scrollbar behind the dialog. The test exercised dialog opening and closing, the collapsed settings back transition, page navigation, chat history and scrolling, sidebar interaction, dark mode and a Libadwaita high-contrast run. A screen recording shows intermediate frames during the settings transition. Physical-display smoothness, full accessibility coverage and other platforms remain unverified.
 
+## Adaptive GTK layout
+
+The mobile change at `b049bcc349f8cd75d850c43671ce61a9ff09f540` passed the offline Java 25 build, focused checks and Eclipse JDT with JSpecify. The X11/Xvfb smoke run covered compact navigation, draft preservation, viewport changes, settings and photo preview. The [mobile verification table](mobile-gui.md#local-verification) records dimensions, desktop comparison and checks still requiring a target device.
+
 ## Verified scope
 
 | Area | Observed result and limits |
