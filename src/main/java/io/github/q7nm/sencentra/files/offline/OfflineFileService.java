@@ -41,6 +41,7 @@ public final class OfflineFileService implements AutoCloseable {
     private volatile boolean closed;
     private String outgoingCursor, incomingCursor, lastObjectPeer = "", lastReceiptPeer = "";
     private final FilePlacementRetry placementRetry = new FilePlacementRetry();
+    private final FilePlacementRetry completionRetry = new FilePlacementRetry();
     private final Map<String, String> objectCursors = new HashMap<>();
     private final Map<String, String> receiptCursors = new HashMap<>();
 
@@ -158,11 +159,14 @@ public final class OfflineFileService implements AutoCloseable {
     }
 
     private void completeIncoming() throws Exception {
+        completionRetry.cleanup(System.nanoTime());
         var ids = progress.offlineCandidates(localId, incomingCursor, true);
         for (String id : ids) {
             if (stopping())
                 return;
             incomingCursor = id;
+            if (!completionRetry.ready(id, System.nanoTime()))
+                continue;
             try {
                 var snapshot = spool.snapshot(id);
                 if (snapshot.isEmpty() || snapshot.get().direction() != FileSpool.Direction.IN)
@@ -170,10 +174,14 @@ public final class OfflineFileService implements AutoCloseable {
                 var file = snapshot.get();
                 if (file.receivedChunks() != file.manifest().chunkCount())
                     continue;
-                spool.complete(id);
+                if (!spool.complete(id))
+                    continue;
                 if (messaging.queueFileCompletion(id))
                     changed.run();
+            } catch (InterruptedException stopped) {
+                throw stopped;
             } catch (Exception exception) {
+                completionRetry.record(id, FileShardUploader.Outcome.UNCERTAIN, System.nanoTime());
                 report("completion", exception);
             }
             return;

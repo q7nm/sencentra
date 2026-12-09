@@ -20,6 +20,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +28,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+
+import javax.crypto.AEADBadTagException;
 
 import io.github.q7nm.sencentra.files.crypto.FileChunkCipher;
 import io.github.q7nm.sencentra.files.crypto.FileManifest;
@@ -54,6 +57,7 @@ public final class FileSpool implements AutoCloseable {
     private final HistoryEncryptionService metadataEncryption;
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock(true);
     private final Map<String, TransferLock> transferLocks = new HashMap<>();
+    private final LinkedHashSet<String> failedIncomingVerification = new LinkedHashSet<>();
     private boolean closed;
 
     private static final class TransferLock {
@@ -484,6 +488,9 @@ public final class FileSpool implements AutoCloseable {
                 return;
             }
             reserve(manifest, key, Direction.IN);
+            synchronized (failedIncomingVerification) {
+                failedIncomingVerification.remove(manifest.transferId());
+            }
         } finally {
             operation.release();
         }
@@ -911,12 +918,35 @@ public final class FileSpool implements AutoCloseable {
         }
     }
 
-    public void complete(String transferId) throws SQLException, IOException, GeneralSecurityException {
+    public boolean complete(String transferId) throws SQLException, IOException, GeneralSecurityException {
         var operation = beginOperation(transferId);
         try {
-            complete(transferId, FileWorkProgress.NONE);
+            synchronized (failedIncomingVerification) {
+                if (failedIncomingVerification.contains(transferId))
+                    return false;
+            }
+            try {
+                complete(transferId, FileWorkProgress.NONE);
+                return true;
+            } catch (FileHashMismatch | AEADBadTagException failure) {
+                synchronized (failedIncomingVerification) {
+                    if (failedIncomingVerification.size() >= MAX_TRANSFERS)
+                        failedIncomingVerification.removeFirst();
+                    failedIncomingVerification.add(transferId);
+                }
+                throw failure;
+            }
         } finally {
             operation.release();
+        }
+    }
+
+    private static final class FileHashMismatch extends GeneralSecurityException {
+
+        private static final long serialVersionUID = 1L;
+
+        private FileHashMismatch() {
+            super("File hash mismatch");
         }
     }
 
@@ -1095,7 +1125,7 @@ public final class FileSpool implements AutoCloseable {
         if (index != chunkCount)
             throw new EOFException("Missing file chunk");
         if (!MessageDigest.isEqual(hash.digest(), HexFormat.of().parseHex(secret.manifest().sha256()))) {
-            throw new GeneralSecurityException("File hash mismatch");
+            throw new FileHashMismatch();
         }
         FileWorkProgress.report(progress, phase, done, size);
     }
@@ -1182,7 +1212,13 @@ public final class FileSpool implements AutoCloseable {
         try (var connection = database.getConnection();
                 var delete = connection.prepareStatement("DELETE FROM file_spools WHERE transfer_id=?")) {
             delete.setString(1, transferId);
-            return delete.executeUpdate() == 1;
+            boolean removed = delete.executeUpdate() == 1;
+            if (removed) {
+                synchronized (failedIncomingVerification) {
+                    failedIncomingVerification.remove(transferId);
+                }
+            }
+            return removed;
         }
     }
 

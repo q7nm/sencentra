@@ -623,7 +623,8 @@ public final class LiveFileTransferService implements AutoCloseable {
                     throw new SecurityException("Invalid finish proof");
                 }
                 if (!row.delivered()) {
-                    spool.complete(row.transferId());
+                    if (!spool.complete(row.transferId()))
+                        return;
                     messaging.queueFileCompletion(row.transferId());
                     if (!progress.find(row.transferId())
                             .filter(nonnullValue -> Objects.requireNonNull(nonnullValue).delivered()).isPresent())

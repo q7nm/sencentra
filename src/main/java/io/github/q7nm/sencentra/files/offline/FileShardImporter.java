@@ -85,8 +85,9 @@ public final class FileShardImporter {
             throw new GeneralSecurityException("Offline shard hash mismatch");
         if (!active(header))
             return Outcome.DEFERRED;
-        if (spool.receivedChunks(header.transferId()).cardinality() == manifest.chunkCount())
-            spool.complete(header.transferId());
+        if (spool.receivedChunks(header.transferId()).cardinality() == manifest.chunkCount()
+                && !spool.complete(header.transferId()))
+            return Outcome.DEFERRED;
         var receipt = FileShardReceipt.create(identity, header);
         if (!imports.remember(receipt, System.currentTimeMillis()))
             return Outcome.DEFERRED;

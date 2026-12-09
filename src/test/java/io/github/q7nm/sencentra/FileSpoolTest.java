@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,9 +14,11 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -44,6 +48,53 @@ import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
 @Tag("file-spool")
 @Timeout(180)
 final class FileSpoolTest {
+
+    @Test
+    void doesNotReverifyAnIncomingFileWithAnInvalidHash(@TempDir Path directory) throws Exception {
+        var db = new DatabaseManager(directory.resolve("receiver.db"));
+        db.initialize();
+        byte[] key = FileChunkCipher.generateKey();
+        String recipient = "b".repeat(64);
+        byte[] contents = new byte[FileManifest.CHUNK_BYTES + 31];
+        var manifest = new FileManifest(UUID.randomUUID().toString(), "a".repeat(64), recipient,
+                System.currentTimeMillis(), "invalid.bin", "application/octet-stream", contents.length,
+                "0".repeat(64));
+        String id = manifest.transferId();
+        try (var spool = new FileSpool(db, recipient, new byte[32]); var cipher = new FileChunkCipher(manifest, key)) {
+            spool.acceptIncoming(manifest, key);
+            FileSpoolFixtures.recordAcceptance(db, manifest);
+            assertTrue(spool.appendIncoming(id, 0,
+                    cipher.encrypt(0, Arrays.copyOfRange(contents, 0, FileManifest.CHUNK_BYTES))));
+            assertTrue(spool.appendIncoming(id, 1,
+                    cipher.encrypt(1, Arrays.copyOfRange(contents, FileManifest.CHUNK_BYTES, contents.length))));
+            assertThrows(GeneralSecurityException.class, () -> spool.complete(id));
+            for (int attempt = 0; attempt < 3; attempt++)
+                assertFalse(spool.complete(id));
+            assertEquals(FileSpool.State.RECEIVING, spool.snapshot(id).orElseThrow().state());
+            assertEquals(2, spool.receivedChunks(id).cardinality());
+        }
+    }
+
+    @Test
+    void retriesCompletionAfterTheMissingChunkArrives(@TempDir Path directory) throws Exception {
+        var db = new DatabaseManager(directory.resolve("receiver.db"));
+        db.initialize();
+        byte[] key = FileChunkCipher.generateKey();
+        byte[] contents = { 1, 2, 3 };
+        String recipient = "b".repeat(64);
+        var manifest = new FileManifest(UUID.randomUUID().toString(), "a".repeat(64), recipient,
+                System.currentTimeMillis(), "complete.bin", "application/octet-stream", contents.length,
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(contents)));
+        try (var spool = new FileSpool(db, recipient, new byte[32]); var cipher = new FileChunkCipher(manifest, key)) {
+            String id = manifest.transferId();
+            spool.acceptIncoming(manifest, key);
+            FileSpoolFixtures.recordAcceptance(db, manifest);
+            assertThrows(IOException.class, () -> spool.complete(id));
+            assertTrue(spool.appendIncoming(id, 0, cipher.encrypt(0, contents)));
+            assertTrue(spool.complete(id));
+            assertEquals(FileSpool.State.COMPLETE, spool.snapshot(id).orElseThrow().state());
+        }
+    }
 
     @Test
     void encryptsResumesExportsAndCleansFiles(@TempDir Path directory) throws Exception {
