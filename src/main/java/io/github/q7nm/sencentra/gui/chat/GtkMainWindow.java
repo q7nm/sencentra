@@ -11,10 +11,12 @@ import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.mouseBack;
 
 import java.lang.foreign.Arena;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -30,6 +32,7 @@ import org.gnome.adw.NavigationSplitView;
 import org.gnome.adw.ToolbarView;
 import org.gnome.gdk.InputSource;
 import org.gnome.gdk.ModifierType;
+import org.gnome.gdk.Rectangle;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -47,6 +50,7 @@ import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.TextIter;
 import org.gnome.gtk.TextView;
+import org.javagi.base.Out;
 
 import io.github.q7nm.sencentra.app.AppEvent;
 import io.github.q7nm.sencentra.app.FileOperations;
@@ -73,10 +77,43 @@ import io.github.q7nm.sencentra.gui.widgets.ToastFeedback;
 import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 import io.github.q7nm.sencentra.messaging.model.HistoryWindow;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.SettingsStorage;
 
 public final class GtkMainWindow {
 
-    public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme) {
+    public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme,
+            Optional<WindowState> windowState) {
+    }
+
+    public record WindowState(int width, int height, boolean maximized) {
+
+        private static final String KEY = "gtk_main_window";
+
+        public static Optional<WindowState> load() {
+            try {
+                var saved = new SettingsStorage(new DatabaseManager()).findSetting(KEY);
+                if (saved.isPresent()) {
+                    String[] fields = saved.get().split(" ");
+                    if (fields.length == 3 && ("true".equals(fields[2]) || "false".equals(fields[2]))) {
+                        int width = Integer.parseInt(fields[0]), height = Integer.parseInt(fields[1]);
+                        if (width > 0 && height > 0)
+                            return Optional.of(new WindowState(width, height, Boolean.parseBoolean(fields[2])));
+                    }
+                }
+            } catch (SQLException | IllegalArgumentException error) {
+                System.err.println("[sencentra] Could not restore window state: " + error.getMessage());
+            }
+            return Optional.empty();
+        }
+
+        private void save() {
+            try {
+                new SettingsStorage(new DatabaseManager()).saveSetting(KEY, width + " " + height + " " + maximized);
+            } catch (SQLException | RuntimeException error) {
+                System.err.println("[sencentra] Could not save window state: " + error.getMessage());
+            }
+        }
     }
 
     private static final int PAGE_SIZE = 50;
@@ -98,6 +135,7 @@ public final class GtkMainWindow {
     private final NavigationSplitView compactNavigation = new NavigationSplitView();
     private final Button backToChats = new Button();
     private boolean compact, touchInput;
+    private Optional<WindowState> closingWindow = Optional.empty();
     private final Stack chatSurface = new Stack();
     private final Spinner chatLoading = new Spinner();
     private final ChatHeader chatHeader = new ChatHeader();
@@ -274,13 +312,39 @@ public final class GtkMainWindow {
         this.notifications = new DesktopNotifications(runtime);
         this.activity = new ConversationActivity(runtime, commands, closed, () -> selected, typing,
                 sidebar::updateTyping);
-        workers.afterCommands(activity::stopTypingOnWorker);
+        workers.afterCommands(() -> {
+            try {
+                activity.stopTypingOnWorker();
+            } finally {
+                closingWindow.filter(state -> !session.windowState().equals(Optional.of(state)))
+                        .ifPresent(WindowState::save);
+            }
+        });
         this.historyView = new ChatHistory(closed, attachmentActions, runtime.getFileOperations());
     }
 
     public void show() {
-        if (window.getWidth() >= 420)
+        if (session.windowState().isPresent()) {
+            var state = session.windowState().get();
+            int width = state.width(), height = state.height();
+            var surface = window.getSurface();
+            if (surface != null) {
+                var monitor = window.getDisplay().getMonitorAtSurface(surface);
+                if (monitor != null) {
+                    try (var arena = Arena.ofConfined()) {
+                        var geometry = new Rectangle(arena);
+                        monitor.getGeometry(geometry);
+                        width = Math.min(width, geometry.readWidth());
+                        height = Math.min(height, geometry.readHeight());
+                    }
+                }
+            }
+            window.setDefaultSize(width, height);
+            if (state.maximized())
+                window.maximize();
+        } else if (window.getWidth() >= 420) {
             window.setDefaultSize(1080, 720);
+        }
         Paned root = new Paned(Orientation.HORIZONTAL);
 
         var menu = ApplicationMenu.install(window, header, () -> {
@@ -500,6 +564,13 @@ public final class GtkMainWindow {
                 historyView.clearSelections();
         });
         window.onCloseRequest(() -> {
+            var width = new Out<>(0);
+            var height = new Out<>(0);
+            window.getDefaultSize(width, height);
+            var w = width.get();
+            var h = height.get();
+            if (w != null && h != null && w > 0 && h > 0)
+                closingWindow = Optional.of(new WindowState(w, h, window.isMaximized()));
             globalSearch.close();
             localSearch.close();
             stopTyping();

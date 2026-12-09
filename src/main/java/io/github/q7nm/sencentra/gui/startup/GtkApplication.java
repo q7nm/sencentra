@@ -37,6 +37,7 @@ import io.github.q7nm.sencentra.gui.MacWindowActivation;
 import io.github.q7nm.sencentra.gui.ThemeStyle;
 import io.github.q7nm.sencentra.gui.chat.GtkMainWindow;
 import io.github.q7nm.sencentra.gui.chat.GtkMainWindow.Session;
+import io.github.q7nm.sencentra.gui.chat.GtkMainWindow.WindowState;
 import io.github.q7nm.sencentra.gui.widgets.ApplicationIcon;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
@@ -74,7 +75,7 @@ public final class GtkApplication {
                         advertisedHost);
                 profile.startRuntime();
                 return new Session(runtime, runtime.getNodeId(), runtime.getProfileName(), runtime.getPort(),
-                        AppearanceTheme.forStartup());
+                        AppearanceTheme.forStartup(), WindowState.load());
             } catch (Exception | LinkageError failure) {
                 try {
                     profile.closeRuntime();
