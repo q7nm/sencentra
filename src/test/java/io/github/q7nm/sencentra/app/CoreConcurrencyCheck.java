@@ -337,10 +337,10 @@ public final class CoreConcurrencyCheck {
             }, idle, idle, slowStorage, () -> {
                 if (gossipEntered.getCount() == 0 && storageEntered.getCount() == 0)
                     pingWhileBlocked.countDown();
-            }, slowGossip);
+            }, slowGossip, idle);
             maintenance.start(duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet,
                     duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet,
-                    duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet);
+                    duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet, duplicateCalls::incrementAndGet);
             check(storageEntered.await(5, TimeUnit.SECONDS), "Storage maintenance did not start");
             check(timerTicks.await(5, TimeUnit.SECONDS), "Storage blocked maintenance timers");
             check(gossipEntered.await(10, TimeUnit.SECONDS), "Storage blocked gossip");

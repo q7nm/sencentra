@@ -155,6 +155,7 @@ public final class NodeRuntime implements AutoCloseable {
     private final LanDiscoveryService lanDiscovery;
     private volatile boolean lanEnabled;
     private List<String> lastAdvertisedAddresses = List.of();
+    private final StorageMaintenance storageMaintenance;
     private final NetworkMaintenance maintenance = new NetworkMaintenance();
 
     private volatile boolean closed;
@@ -407,10 +408,11 @@ public final class NodeRuntime implements AutoCloseable {
                 () -> events.publish(new AppEvent.NetworkChanged()));
         this.backupService = new BackupService(databaseManager, AppPaths.getKeysDirectory().resolve("identity.bin"),
                 AppPaths.getDataDirectory(), identity.nodeId(), vaultManager);
-        fileOperations.setMaintenance(new StorageMaintenance(databaseManager, fileSpool, backupService, () -> {
+        storageMaintenance = new StorageMaintenance(databaseManager, fileSpool, backupService, () -> {
             messagingService.notifyConversationsChanged();
             events.publish(new AppEvent.FileTransfersChanged());
-        }));
+        });
+        fileOperations.setMaintenance(storageMaintenance);
     }
 
     public void start() throws IOException {
@@ -429,7 +431,7 @@ public final class NodeRuntime implements AutoCloseable {
         reconnectService.start();
         maintenance.start(this::expireNetworkState, typingService::expire, profileExchange::expire,
                 this::cleanupRelayStorage, this::refreshContactProfiles, packetDispatcher::pingPeers,
-                this::refreshPeerAnnouncements);
+                this::refreshPeerAnnouncements, storageMaintenance::optimizeIfIdle);
         chatService.start();
         offlineInbox.start();
         fileTransfers.start();

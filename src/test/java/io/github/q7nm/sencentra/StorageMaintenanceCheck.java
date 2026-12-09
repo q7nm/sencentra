@@ -137,6 +137,7 @@ public final class StorageMaintenanceCheck {
                         && messages.findAttachment(unsaved.transferId()).isPresent()
                         && messages.findMessageById(message).isPresent(), "History removed");
                 check(storage.report().relayMessageBytes() == 3, "Relay data removed");
+                check(!storage.optimizeIfIdle(), "Automatic maintenance ran during an active transfer");
                 try {
                     storage.optimize(true);
                     throw new AssertionError("Optimized during active transfer");
@@ -170,6 +171,8 @@ public final class StorageMaintenanceCheck {
                     logicalBytes = row.getLong(1);
                 }
                 if (Files.getFileStore(profile).getUsableSpace() > FileStoragePolicy.DISK_RESERVE + 3 * logicalBytes) {
+                    check(storage.optimizeIfIdle() && messages.findMessageById(message).isPresent()
+                            && storage.report().relayMessageBytes() == 3, "Statistics maintenance damaged stored data");
                     var optimization = storage.optimize(true);
                     check(optimization.afterBytes() <= optimization.beforeBytes()
                             && storage.report().relayMessageBytes() == 3

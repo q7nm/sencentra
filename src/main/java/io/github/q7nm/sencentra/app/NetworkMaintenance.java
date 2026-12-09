@@ -22,7 +22,8 @@ final class NetworkMaintenance {
     }
 
     synchronized void start(Runnable expireNetwork, Runnable expireTyping, Runnable expireProfiles,
-            Runnable cleanupRelay, Runnable refreshProfiles, Runnable pingPeers, Runnable refreshGossip) {
+            Runnable cleanupRelay, Runnable refreshProfiles, Runnable pingPeers, Runnable refreshGossip,
+            Runnable optimizeDatabase) {
         if (stopped)
             throw new IllegalStateException("Network maintenance is stopped");
         if (started)
@@ -33,6 +34,7 @@ final class NetworkMaintenance {
         timers.scheduleWithFixedDelay(expireProfiles, 1, 1, TimeUnit.SECONDS);
         storage.scheduleWithFixedDelay(cleanupRelay, 15, 15, TimeUnit.SECONDS);
         storage.scheduleWithFixedDelay(refreshProfiles, 1, 3, TimeUnit.SECONDS);
+        storage.scheduleWithFixedDelay(optimizeDatabase, 15, 360, TimeUnit.MINUTES);
         ping.scheduleWithFixedDelay(pingPeers, 15, 15, TimeUnit.SECONDS);
         gossip.scheduleWithFixedDelay(refreshGossip, NetworkLimits.GOSSIP_INTERVAL_MILLIS,
                 NetworkLimits.GOSSIP_INTERVAL_MILLIS, TimeUnit.MILLISECONDS);

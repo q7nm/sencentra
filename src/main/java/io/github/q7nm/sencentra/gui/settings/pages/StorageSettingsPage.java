@@ -133,9 +133,11 @@ public final class StorageSettingsPage {
                             panel.toast("Removed " + result.transfers() + " copies.");
                         }));
             });
-            form.button("Optimize database", () -> {
-                form.confirm("Optimize the database? Requires free disk space and no active file transfers.",
-                        "Optimize", () -> panel.stage(() -> files.optimizeStorage(true).completion(), result -> {
+            form.section("Reclaim database space");
+            form.button("Compact database…", () -> {
+                form.confirm(
+                        "Reclaim unused database space? This can take time and requires free disk space and no active file transfers.",
+                        "Compact", () -> panel.stage(() -> files.optimizeStorage(true).completion(), result -> {
                             changed.run();
                             panel.toast("Database: " + size(result.beforeBytes()) + " → " + size(result.afterBytes()));
                         }));

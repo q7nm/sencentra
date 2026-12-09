@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Objects;
+import java.util.concurrent.locks.ReentrantLock;
 
 import io.github.q7nm.sencentra.backup.BackupService;
 import io.github.q7nm.sencentra.files.storage.FileSpool;
@@ -29,6 +30,7 @@ public final class StorageMaintenance {
     private final FileSpool spool;
     private final BackupService backups;
     private final Runnable changed;
+    private final ReentrantLock optimization = new ReentrantLock();
 
     public StorageMaintenance(DatabaseManager database, FileSpool spool, BackupService backups, Runnable changed) {
         this.database = Objects.requireNonNull(database);
@@ -118,33 +120,71 @@ public final class StorageMaintenance {
         }
     }
 
+    private static boolean transfersActive(Connection connection) throws SQLException {
+        return scalar(connection, """
+                SELECT EXISTS(SELECT 1 FROM file_spools WHERE state<>'COMPLETE')
+                    OR EXISTS(SELECT 1 FROM file_offers WHERE state IN ('PENDING','ACCEPTED') AND delivered=0)
+                    OR EXISTS(SELECT 1 FROM relay_reservations WHERE committed=0)
+                """) != 0;
+    }
+
+    public boolean optimizeIfIdle() {
+        if (!optimization.tryLock())
+            return false;
+        try {
+            if (Files.getFileStore(path()).getUsableSpace() < FileStoragePolicy.DISK_RESERVE)
+                return false;
+            try (var connection = database.getConnection(); var statement = connection.createStatement()) {
+                statement.execute("PRAGMA busy_timeout=0");
+                if (transfersActive(connection) || Thread.currentThread().isInterrupted())
+                    return false;
+                // This new connection has no query history. Consider every table with a
+                // temporary analysis limit.
+                statement.execute("PRAGMA optimize(0x10012)");
+                return true;
+            }
+        } catch (SQLException error) {
+            if ((error.getErrorCode() & 0xff) != 5)
+                System.err.println("[sencentra] Database statistics maintenance failed: " + error.getMessage());
+        } catch (IOException error) {
+            System.err.println("[sencentra] Database statistics maintenance failed: " + error.getMessage());
+        } finally {
+            optimization.unlock();
+        }
+        return false;
+    }
+
     public Optimization optimize(boolean confirmed) throws Exception {
         if (!confirmed)
             throw new IllegalArgumentException("Storage optimization requires confirmation");
+        if (!optimization.tryLock())
+            throw new IllegalStateException("Database maintenance is in progress");
         long before, after;
-        synchronized (spool) {
-            try (var c = database.getConnection(); var statement = c.createStatement()) {
-                if (scalar(c, "SELECT COUNT(*) FROM file_spools WHERE state<>'COMPLETE'") > 0 || scalar(c,
-                        "SELECT COUNT(*) FROM file_offers WHERE state IN ('PENDING','ACCEPTED') AND delivered=0") > 0
-                        || scalar(c, "SELECT COUNT(*) FROM relay_reservations WHERE committed=0") > 0)
-                    throw new IllegalStateException("Active transfers or relay uploads; optimize later");
-                long outstanding = scalar(c, "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM file_spools")
-                        + scalar(c, "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM relay_reservations");
-                before = Math.multiplyExact(scalar(c, "PRAGMA page_count"), scalar(c, "PRAGMA page_size"));
-                long required = Math.addExact(Math.addExact(Math.multiplyExact(before, 2), outstanding),
-                        FileStoragePolicy.DISK_RESERVE);
-                if (Files.getFileStore(path()).getUsableSpace() < required)
-                    throw new IOException("Insufficient disk space for database optimization");
-                if (Thread.currentThread().isInterrupted())
-                    throw new InterruptedException();
-                statement.execute("PRAGMA busy_timeout=1000");
-                checkpoint(statement, "Database checkpoint is busy; optimize later");
-                if (Files.getFileStore(path()).getUsableSpace() < required)
-                    throw new IOException("Insufficient disk space after database checkpoint");
-                statement.execute("VACUUM");
-                checkpoint(statement, "Database optimized, but final checkpoint is busy; retry later");
-                after = Math.multiplyExact(scalar(c, "PRAGMA page_count"), scalar(c, "PRAGMA page_size"));
+        try {
+            synchronized (spool) {
+                try (var c = database.getConnection(); var statement = c.createStatement()) {
+                    if (transfersActive(c))
+                        throw new IllegalStateException("Active transfers or relay uploads; optimize later");
+                    long outstanding = scalar(c, "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM file_spools")
+                            + scalar(c, "SELECT COALESCE(SUM(reserved_bytes-stored_bytes),0) FROM relay_reservations");
+                    before = Math.multiplyExact(scalar(c, "PRAGMA page_count"), scalar(c, "PRAGMA page_size"));
+                    long required = Math.addExact(Math.addExact(Math.multiplyExact(before, 2), outstanding),
+                            FileStoragePolicy.DISK_RESERVE);
+                    if (Files.getFileStore(path()).getUsableSpace() < required)
+                        throw new IOException("Insufficient disk space for database optimization");
+                    if (Thread.currentThread().isInterrupted())
+                        throw new InterruptedException();
+                    statement.execute("PRAGMA busy_timeout=1000");
+                    checkpoint(statement, "Database checkpoint is busy; optimize later");
+                    if (Files.getFileStore(path()).getUsableSpace() < required)
+                        throw new IOException("Insufficient disk space after database checkpoint");
+                    statement.execute("VACUUM");
+                    checkpoint(statement, "Database optimized, but final checkpoint is busy; retry later");
+                    after = Math.multiplyExact(scalar(c, "PRAGMA page_count"), scalar(c, "PRAGMA page_size"));
+                }
             }
+        } finally {
+            optimization.unlock();
         }
         changed.run();
         return new Optimization(before, after);
