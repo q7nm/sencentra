@@ -33,7 +33,7 @@ final class ChatComposer {
         root.addCssClass("sencentra-composer");
         root.setMarginStart(12);
         root.setMarginEnd(12);
-        root.setMarginBottom(10);
+        root.setMarginBottom(6);
         Box contextRow = new Box(Orientation.HORIZONTAL, 8);
         contextRow.addCssClass("sencentra-composer-context");
         context.setHexpand(true);
@@ -53,10 +53,10 @@ final class ChatComposer {
         field.setWrapMode(WrapMode.WORD_CHAR);
         field.setLeftMargin(12);
         field.setRightMargin(12);
-        field.setTopMargin(8);
-        field.setBottomMargin(8);
+        field.setTopMargin(6);
+        field.setBottomMargin(6);
         field.addCssClass("sencentra-composer-text");
-        ScrolledWindow input = boundedInput(field, 36, 146);
+        ScrolledWindow input = boundedInput(field, 34, 146);
         Overlay overlay = new Overlay();
         overlay.setChild(input);
         overlay.setHexpand(true);
@@ -64,7 +64,7 @@ final class ChatComposer {
         placeholder.setHalign(Align.START);
         placeholder.setValign(Align.START);
         placeholder.setMarginStart(12);
-        placeholder.setMarginTop(8);
+        placeholder.setMarginTop(6);
         placeholder.setCanTarget(false);
         overlay.addOverlay(placeholder);
         overlay.setMeasureOverlay(placeholder, false);
@@ -76,7 +76,7 @@ final class ChatComposer {
         send.setChild(sendIcons);
         send.addCssClass("suggested-action");
         send.addCssClass("circular");
-        send.setSizeRequest(40, 40);
+        send.setSizeRequest(36, 36);
         send.setValign(Align.END);
         send.setFocusOnClick(false);
         row.append(send);
@@ -98,7 +98,7 @@ final class ChatComposer {
     private static void icon(Button button, SencentraIcons.Kind kind, String tooltip) {
         button.setChild(SencentraIcons.create(kind, 20));
         button.addCssClass("flat");
-        button.setSizeRequest(40, 40);
+        button.setSizeRequest(36, 36);
         button.setValign(Align.END);
         button.setTooltipText(tooltip);
         button.setFocusOnClick(false);

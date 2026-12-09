@@ -94,6 +94,7 @@ final class MessageMenu {
             return;
         Popover popup = new Popover();
         popup.setHasArrow(false);
+        popup.addCssClass("sencentra-message-menu");
         Box items = new Box(Orientation.VERTICAL, 2);
         items.setMarginTop(4);
         items.setMarginBottom(4);
@@ -102,8 +103,7 @@ final class MessageMenu {
         populate.accept((icon, title, action) -> {
             Button button = new Button();
             button.addCssClass("flat");
-            button.addCssClass("sencentra-touch-target");
-            Box row = new Box(Orientation.HORIZONTAL, 10);
+            Box row = new Box(Orientation.HORIZONTAL, 8);
             row.append(SencentraIcons.create(icon));
             Label text = new Label(title);
             text.setXalign(0);

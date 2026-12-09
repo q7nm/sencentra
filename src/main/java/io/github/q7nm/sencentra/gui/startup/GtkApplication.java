@@ -103,7 +103,6 @@ public final class GtkApplication {
                 Window.setDefaultIconName(iconName);
                 window.setIconName(iconName);
                 window.setTitle("Sencentra");
-                window.setDefaultSize(440, 440);
                 ToolbarView toolbar = new ToolbarView();
                 var header = new HeaderBar();
                 toolbar.addTopBar(header);
@@ -221,7 +220,7 @@ public final class GtkApplication {
                 UiUpdates.reveal(repeatReveal, false);
                 repeatReveal.setVisible(false);
             }
-            window.setDefaultSize(440, create[0] ? 490 : 410);
+            window.setDefaultSize(440, create[0] ? 530 : 460);
             submit.setLabel(create[0] ? "Create profile" : "Unlock");
         };
         refresh.run();
@@ -332,10 +331,10 @@ public final class GtkApplication {
     }
 
     private static Box panel() {
-        Box content = new Box(Orientation.VERTICAL, 14);
+        Box content = new Box(Orientation.VERTICAL, 12);
         content.setValign(Align.CENTER);
-        content.setMarginTop(22);
-        content.setMarginBottom(22);
+        content.setMarginTop(18);
+        content.setMarginBottom(18);
         content.setMarginStart(28);
         content.setMarginEnd(28);
         return content;

@@ -18,7 +18,7 @@ final class ChatHeader {
     final Button profile = new Button(), search = new Button();
     final Label title = new Label(""), status = new Label(""), typing = new Label(""),
             connection = new Label("Checking…");
-    private final AvatarView avatar = new AvatarView(44);
+    private final AvatarView avatar = new AvatarView(38);
     private final byte[] placeholder = placeholder();
 
     ChatHeader() {

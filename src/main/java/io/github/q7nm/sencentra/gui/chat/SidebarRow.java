@@ -27,7 +27,7 @@ import io.github.q7nm.sencentra.gui.widgets.UiUpdates;
 final class SidebarRow {
 
     final Button button = new Button();
-    private final AvatarView avatar = new AvatarView(44);
+    private final AvatarView avatar = new AvatarView(40);
     private final Stack connectionDot = new Stack();
     private final boolean contact;
     private boolean typing;

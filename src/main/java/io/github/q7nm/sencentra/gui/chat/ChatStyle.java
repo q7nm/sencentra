@@ -16,23 +16,30 @@ final class ChatStyle {
             return;
         styles = new CssProvider();
         styles.loadFromString("""
-                        .sencentra-compact .sencentra-touch-target,
-                        .sencentra-compact .sencentra-chat-header button,
-                        .sencentra-compact .sencentra-chat-sidebar button.flat,
-                        .sencentra-compact .sencentra-composer button {
-                            min-height: 44px;
-                            min-width: 36px;
+                        .sencentra-compact .sencentra-touch-target {
+                            min-height: 30px;
+                            min-width: 30px;
+                            padding: 3px 5px;
+                        }
+                        .sencentra-message .sencentra-message-actions {
+                            min-height: 20px;
+                            min-width: 24px;
+                            padding: 0;
+                        }
+                        .sencentra-message-menu button {
+                            min-height: 28px;
+                            padding: 3px 8px;
                         }
                         .sencentra-chat-header {
-                            padding: 8px 10px;
+                            padding: 5px 8px;
                         }
                         .sencentra-chat-search-header {
                             padding: 12px 10px;
                             min-height: 44px;
                         }
                         .sencentra-chat-sidebar .sencentra-sidebar-row, .sencentra-chat-search .sencentra-sidebar-row {
-                            padding: 9px 10px;
-                            min-height: 48px;
+                            padding: 5px 8px;
+                            min-height: 40px;
                         }
                         .sencentra-chat-history {
                             background-color: alpha(currentColor, 0.035);
@@ -46,7 +53,7 @@ final class ChatStyle {
                             border: none;
                         }
                         .sencentra-message {
-                            padding: 9px 12px;
+                            padding: 5px 9px;
                             border-radius: 14px;
                             background-color: alpha(currentColor, 0.075);
                         }

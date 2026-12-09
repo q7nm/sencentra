@@ -277,7 +277,7 @@ public final class GtkMainWindow {
     }
 
     public void show() {
-        if (window.getWidth() >= 440)
+        if (window.getWidth() >= 420)
             window.setDefaultSize(1080, 720);
         Paned root = new Paned(Orientation.HORIZONTAL);
 

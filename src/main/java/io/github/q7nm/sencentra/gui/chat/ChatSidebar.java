@@ -70,7 +70,7 @@ final class ChatSidebar {
     private final Button back = new Button();
     private final Label self = new Label("");
     private final Label connection = new Label("");
-    private final AvatarView selfPicture = new AvatarView(44);
+    private final AvatarView selfPicture = new AvatarView(38);
     private String currentMode = "";
     private boolean actionsEnabled = true;
     final Entry search = new Entry();
@@ -93,7 +93,7 @@ final class ChatSidebar {
         normal.setVexpand(true);
         Box header = new Box(Orientation.HORIZONTAL, 6);
         Label brand = new Label("Sencentra");
-        brand.addCssClass("title-1");
+        brand.addCssClass("title-2");
         brand.setHalign(Align.START);
         brand.setHexpand(true);
         header.append(brand);
@@ -108,8 +108,8 @@ final class ChatSidebar {
         headers.setVisibleChildName("normal");
         headers.setMarginStart(12);
         headers.setMarginEnd(12);
-        headers.setMarginTop(12);
-        headers.setMarginBottom(8);
+        headers.setMarginTop(8);
+        headers.setMarginBottom(6);
         root.append(headers);
         Box modes = new Box(Orientation.HORIZONTAL, 4);
         modes.setHomogeneous(true);
@@ -166,7 +166,7 @@ final class ChatSidebar {
 
         normal.append(new Separator(Orientation.HORIZONTAL));
         Box footer = new Box(Orientation.VERTICAL, 8);
-        inset(footer, 10);
+        inset(footer, 6);
         Box line = new Box(Orientation.HORIZONTAL, 6);
         Button profileButton = new Button();
         profileButton.addCssClass("flat");
@@ -326,7 +326,7 @@ final class ChatSidebar {
                             background-color: alpha(currentColor, 0.045);
                         }
                         .sencentra-chat-sidebar .sencentra-sidebar-archive {
-                            padding: 8px 10px;
+                            padding: 5px 8px;
                             min-height: 24px;
                         }
                         .sencentra-chat-sidebar .sencentra-selected {

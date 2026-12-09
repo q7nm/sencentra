@@ -54,7 +54,7 @@ final class MessageBubble {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMM yyyy");
     final Box row = new Box(Orientation.VERTICAL, 5);
-    final Box bubble = new Box(Orientation.VERTICAL, 4);
+    final Box bubble = new Box(Orientation.VERTICAL, 2);
     private final Label date = new Label(""), quote = new Label("");
     private final Label unreadDivider = new Label("Unread messages");
     private final Revealer unreadReveal = new Revealer();
@@ -163,7 +163,7 @@ final class MessageBubble {
         actionsButton.setIconName("view-more-symbolic");
         actionsButton.setTooltipText("Message actions");
         actionsButton.addCssClass("flat");
-        actionsButton.addCssClass("sencentra-touch-target");
+        actionsButton.addCssClass("sencentra-message-actions");
         actionsButton.setVisible(false);
         actionsButton.onClicked(menu::open);
         meta.append(actionsButton);
