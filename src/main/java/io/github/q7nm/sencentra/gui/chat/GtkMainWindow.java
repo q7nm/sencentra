@@ -324,26 +324,27 @@ public final class GtkMainWindow {
 
     public void show() {
         var state = session.windowState();
-        if (state != null) {
-            int width = state.width(), height = state.height();
-            var surface = window.getSurface();
-            if (surface != null) {
-                var monitor = window.getDisplay().getMonitorAtSurface(surface);
-                if (monitor != null) {
-                    try (var arena = Arena.ofConfined()) {
-                        var geometry = new Rectangle(arena);
-                        monitor.getGeometry(geometry);
-                        width = Math.min(width, geometry.readWidth());
-                        height = Math.min(height, geometry.readHeight());
-                    }
+        int width = state == null ? 1080 : state.width();
+        int height = state == null ? 720 : state.height();
+        if (width == 440 && (height == 460 || height == 530)) {
+            width = 1080;
+            height = 720;
+        }
+        var surface = window.getSurface();
+        if (surface != null) {
+            var monitor = window.getDisplay().getMonitorAtSurface(surface);
+            if (monitor != null) {
+                try (var arena = Arena.ofConfined()) {
+                    var geometry = new Rectangle(arena);
+                    monitor.getGeometry(geometry);
+                    width = Math.min(width, geometry.readWidth());
+                    height = Math.min(height, geometry.readHeight());
                 }
             }
-            window.setDefaultSize(width, height);
-            if (state.maximized())
-                window.maximize();
-        } else if (window.getWidth() >= 420) {
-            window.setDefaultSize(1080, 720);
         }
+        window.setDefaultSize(width, height);
+        if (state != null && state.maximized())
+            window.maximize();
         Paned root = new Paned(Orientation.HORIZONTAL);
 
         var menu = ApplicationMenu.install(window, header, () -> {
