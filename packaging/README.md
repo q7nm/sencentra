@@ -8,7 +8,7 @@ Use Python 3.12 or newer, JDK 25 (`JAVA_HOME` pointing to the JDK), Maven and Gi
 
 | Target | Build command | Output |
 | --- | --- | --- |
-| Windows x64 (Windows or Linux) | `python scripts/package_desktop.py --platform windows` | EXE |
+| Windows x64 | `python scripts/package_desktop.py --platform windows` | EXE (jpackage candidate) |
 | macOS Intel or Apple Silicon | `python3 scripts/package_desktop.py --platform macos` | DMG for the build host architecture |
 | Any OS | `python3 scripts/package_desktop.py --platform jar` | Executable JAR |
 
@@ -18,9 +18,31 @@ Omit `--platform` to select the native installer on Windows/macOS and the JAR el
 
 The JAR build requires no native packaging tools or graphical session. Run it with `java -jar dist/<filename>.jar` (GUI) or append `--cli` (console). Java 25 is required; GUI execution requires GTK 4.14+ and Libadwaita 1.5+ on the host; desktop notifications additionally depend on the platform notification facilities. For Fedora: `sudo dnf install gtk4 libadwaita libnotify`. For Ubuntu 24.04+: `sudo apt install libgtk-4-1 libadwaita-1-0 libnotify4`. Maven is not needed to run it. Other OS/architecture combinations still require compatible JVM/native libraries; the JAR format alone does not establish support. No Linux portable archive or installer is generated.
 
-### Windows EXE (Windows or Linux x64)
+### Windows EXE (native x64, jpackage candidate)
 
-Both hosts use the same `scripts/package_windows.py`, MinGW launcher and NSIS installer. On Windows, install an x64 MinGW compiler (MSYS2 UCRT64 GCC and windres), NSIS, and Python with CairoSVG/Pillow (`python -m pip install CairoSVG==2.8.2 Pillow==12.3.0`). Put the tools on PATH. The builder downloads the Windows Temurin 25 JRE and the required MSYS2 UCRT64 GTK/Libadwaita packages, verifying upstream SHA-256 hashes. Use bsdtar (or a compatible Windows tar.exe). On Linux use `x86_64-w64-mingw32-gcc`, `x86_64-w64-mingw32-windres`, makensis, bsdtar, CairoSVG, Pillow and native Cairo. No Windows binaries are executed on Linux. No Wine, Xvfb or WiX is needed.
+Build on Windows 10/11 x64 in a graphical session with JDK 25, Maven, Git, Python 3.12+, WiX (supported by JDK 25 jpackage), and MSYS2 UCRT64. Follow the [MSYS2 update instructions](https://www.msys2.org/docs/updating/) before installing packages; do not perform partial upgrades or bypass package signature verification. In the MSYS2 UCRT64 shell:
+
+```bash
+pacman -S --needed pacman-contrib mingw-w64-ucrt-x86_64-{gtk4,libadwaita,adwaita-icon-theme,shared-mime-info,gdk-pixbuf2,librsvg}
+```
+
+Then in native PowerShell (with JDK, Maven and WiX on PATH):
+
+```powershell
+$env:SENCENTRA_GTK_PREFIX = 'C:\msys64\ucrt64'
+python -m pip install CairoSVG==2.8.2 Pillow==12.3.0
+python scripts/package_desktop.py --platform windows
+```
+
+The prefix defaults to C:\msys64\ucrt64; set the environment variable for another MSYS2 installation. The script queries the installed package dependency trees using pactree and file lists using pacman. It does not download, update or resolve packages itself. Only runtime DLLs, pixbuf loaders, selected GTK resources and available package licenses from the required packages are staged. GSettings and MIME caches are generated in staging, and the GdkPixbuf cache is materialized by DistributionLauncher in its temporary directory using the actual installed path. The original JAR and explicit jlink module set are retained.
+
+The jpackage application image contains a GUI launcher Sencentra.exe and a console launcher Sencentra-cli.exe (defaults to --cli with no arguments; pass --cli explicitly with other CLI arguments). The builder moves the image to a different directory containing a space, checks native loading, a mapped GTK window and a clicked signal, and console help with a restricted PATH before producing an EXE via jpackage/WiX. Candidate EXEs have a -jpackage suffix to avoid overwriting NSIS builds. The per-user installer uses standard shortcuts and uninstall registration. Uninstall any previous NSIS or experimental MSI package before testing this installer; keep the profile directory and a backup. The numeric package-version convention is unchanged and is not an approved upgrade policy.
+
+This is a candidate replacement, not a validated release: test actual installation on clean Windows without Java/MSYS2/WiX, GUI/CLI, SVG icons, file dialogs, paths with spaces and non-ASCII characters, removal and profile retention. The old explicit NSIS builder is retained only until the replacement passes native acceptance. No new CI is enabled.
+
+### Previous NSIS builder (temporary comparison path)
+
+The previous explicit `scripts/package_windows.py` and Podman wrapper are retained temporarily until the native jpackage candidate is validated. They are no longer called by `package_desktop.py`. Both hosts use the same MinGW launcher and NSIS installer. On Windows, install an x64 MinGW compiler (MSYS2 UCRT64 GCC and windres), NSIS, and Python with CairoSVG/Pillow (`python -m pip install CairoSVG==2.8.2 Pillow==12.3.0`). Put the tools on PATH. The builder downloads the Windows Temurin 25 JRE and the required MSYS2 UCRT64 GTK/Libadwaita packages, verifying upstream SHA-256 hashes. Use bsdtar (or a compatible Windows tar.exe). On Linux use `x86_64-w64-mingw32-gcc`, `x86_64-w64-mingw32-windres`, makensis, bsdtar, CairoSVG, Pillow and native Cairo. No Windows binaries are executed on Linux. No Wine, Xvfb or WiX is needed.
 
 Alternatively, on Linux x86_64 use rootless Podman (on Fedora install `podman passt`):
 
@@ -32,7 +54,7 @@ This wrapper installs the build tools inside a reusable Maven/Temurin 25 contain
 
 Direct build on either host: `python scripts/package_windows.py` (or `python3` on Linux). Use `--gtk-prefix` and `--java-home` to supply previously verified Windows GTK and JRE files. On Windows `SENCENTRA_GTK_PREFIX` is also accepted. Use `--msys2-keyring` for independent archive signature checks with a trusted official keyring and gpgv. Downloaded hashes alone do not authenticate an untrusted repository or substitute for signature validation. The downloader records versions/hashes, rejects missing/ambiguous packages and mismatched hashes; it is not a full pacman solver. Initial online builds require network access. For the Podman route, supplied paths must be inside `/workspace` or `/cache`. See `--help` for options.
 
-The installer prepares GSettings schemas, MIME data and GdkPixbuf loader cache on the actual Windows machine using the bundled upstream utilities, then removes those three utilities. It registers the installation only after the preparation commands succeed and their output files exist. The launcher points GdkPixbuf at the installed cache. The build does not claim Windows runtime validation; test installation, GUI/CLI, SVG icons, file dialogs, updates and removal on real Windows 10/11 x64. No separate Java, GTK or MSYS2 installation is needed on the target. The unsigned installer may trigger SmartScreen. Install location is fixed per user (`%LOCALAPPDATA%/Programs/Sencentra`); uninstall the previous NSIS or legacy jpackage installation before replacing it. The uninstaller removes installation files, not user profile data. The old jpackage/MSI upgrade path is no longer built. Real clean-install, cache-generation failure cleanup, update/uninstall, Unicode paths and profile retention still need validation on Windows.
+The installer prepares GSettings schemas, MIME data and GdkPixbuf loader cache on the actual Windows machine using the bundled upstream utilities, then removes those three utilities. It registers the installation only after the preparation commands succeed and their output files exist. The launcher points GdkPixbuf at the installed cache. The build does not claim Windows runtime validation; test installation, GUI/CLI, SVG icons, file dialogs, updates and removal on real Windows 10/11 x64. No separate Java, GTK or MSYS2 installation is needed on the target. The unsigned installer may trigger SmartScreen. Install location is fixed per user (`%LOCALAPPDATA%/Programs/Sencentra`); uninstall the previous NSIS or legacy jpackage installation before replacing it. The uninstaller removes installation files, not user profile data. The NSIS installer is not an MSI-compatible upgrade path. Real clean-install, cache-generation failure cleanup, update/uninstall, Unicode paths and profile retention still need validation on Windows.
 
 ### macOS DMG
 

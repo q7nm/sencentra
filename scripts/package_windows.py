@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from package_desktop import ROOT, DIST, build_jar, export_package_icons, merge, publish, resources, run
+from package_desktop import ROOT, DIST, build_jar, export_package_icons, merge, publish, resources, run, verify_pe64
 
 REPO = "https://repo.msys2.org/mingw/ucrt64/"
 MSYS2_MIRRORS = [
@@ -247,17 +247,6 @@ def prepare_gtk(prefix, gtk, notices):
         source = prefix / "bin" / tool
         verify_pe64(source)
         shutil.copy2(source, target / tool)
-
-
-def verify_pe64(executable):
-    with executable.open("rb") as stream:
-        if stream.read(2) != b"MZ":
-            raise RuntimeError("Not a Windows executable: " + str(executable))
-        stream.seek(0x3c)
-        offset = int.from_bytes(stream.read(4), "little")
-        stream.seek(offset)
-        if stream.read(4) != b"PE\x00\x00" or stream.read(2) != b"\x64\x86":
-            raise RuntimeError("Not a Windows x64 executable: " + str(executable))
 
 
 def verify_runtime(home):
