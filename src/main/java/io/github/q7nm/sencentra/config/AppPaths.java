@@ -2,7 +2,10 @@ package io.github.q7nm.sencentra.config;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+
+import org.jspecify.annotations.Nullable;
 
 public final class AppPaths {
 
@@ -34,10 +37,17 @@ public final class AppPaths {
             return Path.of(home, "Library", "Application Support", APP_NAME);
         }
 
-        String xdgDataHome = System.getenv("XDG_DATA_HOME");
+        return resolveXdgDataDirectory(home, System.getenv("XDG_DATA_HOME"));
+    }
 
+    static Path resolveXdgDataDirectory(String home, @Nullable String xdgDataHome) {
         if (xdgDataHome != null && !xdgDataHome.isBlank()) {
-            return Path.of(xdgDataHome, APP_NAME);
+            try {
+                Path base = Path.of(xdgDataHome);
+                if (base.isAbsolute())
+                    return base.resolve(APP_NAME);
+            } catch (InvalidPathException _) {
+            }
         }
 
         return Path.of(home, ".local", "share", APP_NAME);
