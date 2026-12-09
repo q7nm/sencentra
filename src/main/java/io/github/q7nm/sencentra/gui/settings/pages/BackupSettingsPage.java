@@ -79,7 +79,7 @@ public final class BackupSettingsPage {
         };
         update.run();
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 1000, () -> {
-            if (panel.closed || !panel.currentPage(status))
+            if (panel.closed || status.getRoot() == null)
                 return false;
             update.run();
             return true;

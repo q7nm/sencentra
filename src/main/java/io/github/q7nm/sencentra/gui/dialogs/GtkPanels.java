@@ -347,8 +347,12 @@ public final class GtkPanels {
                 return false;
             if (settingsPages == null)
                 return true;
+            return belongsToPage(widget, body);
+        }
+
+        private boolean belongsToPage(Widget widget, @Nullable Box page) {
             for (Widget node = widget; node != null; node = node.getParent())
-                if (node == body || node == settingsSectionBody)
+                if (node == page)
                     return true;
             return false;
         }
@@ -471,16 +475,18 @@ public final class GtkPanels {
                 executor.execute(() -> {
                     try {
                         Objects.requireNonNull(action.get())
-                                .whenComplete((value, error) -> finish(value, error, done, failed, focus));
+                                .whenComplete((value, error) -> finish(error, () -> done.accept(value), failed, focus));
                     } catch (Exception error) {
-                        finish(null, error, done, failed, focus);
+                        finish(error, () -> {
+                        }, failed, focus);
                     } finally {
                         cleanup.run();
                     }
                 });
             } catch (RuntimeException error) {
                 cleanup.run();
-                finish(null, error, done, failed, focus);
+                finish(error, () -> {
+                }, failed, focus);
             }
         }
 
@@ -489,7 +495,7 @@ public final class GtkPanels {
                 focus.grabFocus();
         }
 
-        private <T> void finish(T value, Throwable error, Consumer<T> done, Runnable failed, Widget focus) {
+        private void finish(Throwable error, Runnable done, Runnable failed, Widget focus) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                 if (closed)
                     return false;
@@ -505,7 +511,7 @@ public final class GtkPanels {
                 } else {
                     status.setText("");
                     try {
-                        done.accept(value);
+                        done.run();
                     } catch (RuntimeException e) {
                         status.setText("Could not display result.");
                     }
@@ -549,7 +555,7 @@ public final class GtkPanels {
             };
             poll.run();
             GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, interval, () -> {
-                if (closed || !currentPage(anchor))
+                if (closed || (!currentPage(anchor) && !belongsToPage(anchor, settingsSectionBody)))
                     return false;
                 poll.run();
                 return true;

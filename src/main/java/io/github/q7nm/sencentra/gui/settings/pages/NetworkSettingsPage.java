@@ -68,8 +68,7 @@ public final class NetworkSettingsPage {
                     metrics.append(routes.widget());
                     form.append(metrics);
                     var lan = form.toggle("Discover nodes on the local network", view.lan());
-                    Label discovery = label(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
-                    form.append(discovery);
+                    lan.setSubtitle(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
                     Label freshness = label("Network statistics unavailable");
                     freshness.setVisible(false);
                     freshness.addCssClass("dim-label");
@@ -84,8 +83,7 @@ public final class NetworkSettingsPage {
                             connected.set(value.connected());
                             known.set(value.known());
                             routes.set(value.routes());
-                            discovery.setText(
-                                    value.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
+                            lan.setSubtitle(value.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
                         }
                         freshness.setVisible(false);
                     }, () -> freshness.setVisible(true));

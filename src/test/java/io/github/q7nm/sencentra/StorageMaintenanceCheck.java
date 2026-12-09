@@ -35,13 +35,17 @@ public final class StorageMaintenanceCheck {
 
     private static void record(DatabaseManager db, HistoryEncryptionService history, FileManifest manifest,
             boolean delivered) throws Exception {
-        try (var c = db.getConnection(); var m = c.prepareStatement("""
-                                                                INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,created_at,status,control,file_offer_record,attachment_metadata)
-                                                                VALUES (?,?,?,X'',?,'DELIVERED',1,1,?)
-                                                                """); var f = c.prepareStatement("""
-                                                                INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,delivered,next_chunk)
-                                                                VALUES (?,?,?,'ACCEPTED',?,?,?)
-                                                                """)) {
+        try (var c = db.getConnection();
+                var m = c.prepareStatement(
+                        """
+                                INSERT INTO messages(message_id,source_id,destination_id,encrypted_payload,created_at,status,control,file_offer_record,attachment_metadata)
+                                VALUES (?,?,?,X'',?,'DELIVERED',1,1,?)
+                                """);
+                var f = c.prepareStatement(
+                        """
+                                INSERT INTO file_offers(transfer_id,source_id,destination_id,state,created_at,delivered,next_chunk)
+                                VALUES (?,?,?,'ACCEPTED',?,?,?)
+                                """)) {
             m.setString(1, manifest.transferId());
             m.setString(2, manifest.sourceId());
             m.setString(3, manifest.destinationId());

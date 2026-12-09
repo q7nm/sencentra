@@ -283,7 +283,9 @@ final class ChatSidebar {
         // GTK uses one contact on a touchscreen and a multi-finger sequence on a
         // touchpad.
         for (int contacts : new int[] { 1, 3 }) {
-            var swipe = GestureSwipe.builder().setNPoints(contacts).build();
+            var builder = GestureSwipe.builder();
+            builder.setNPoints(contacts);
+            var swipe = builder.build();
             swipe.setTouchOnly(true);
             swipe.onSwipe((x, y) -> {
                 if (Math.abs(x) > 250 && Math.abs(x) > 1.6 * Math.abs(y))

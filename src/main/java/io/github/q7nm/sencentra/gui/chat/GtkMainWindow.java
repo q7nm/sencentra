@@ -52,6 +52,8 @@ import org.gnome.gtk.TextIter;
 import org.gnome.gtk.TextView;
 import org.javagi.base.Out;
 
+import org.jspecify.annotations.NonNull;
+
 import io.github.q7nm.sencentra.app.AppEvent;
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.app.NodeRuntime;
@@ -83,14 +85,14 @@ import io.github.q7nm.sencentra.storage.SettingsStorage;
 public final class GtkMainWindow {
 
     public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme,
-            Optional<WindowState> windowState) {
+            Optional<@NonNull WindowState> windowState) {
     }
 
     public record WindowState(int width, int height, boolean maximized) {
 
         private static final String KEY = "gtk_main_window";
 
-        public static Optional<WindowState> load() {
+        public static Optional<@NonNull WindowState> load() {
             try {
                 var saved = new SettingsStorage(new DatabaseManager()).findSetting(KEY);
                 if (saved.isPresent()) {
@@ -135,7 +137,7 @@ public final class GtkMainWindow {
     private final NavigationSplitView compactNavigation = new NavigationSplitView();
     private final Button backToChats = new Button();
     private boolean compact, touchInput;
-    private Optional<WindowState> closingWindow = Optional.empty();
+    private Optional<@NonNull WindowState> closingWindow = Optional.empty();
     private final Stack chatSurface = new Stack();
     private final Spinner chatLoading = new Spinner();
     private final ChatHeader chatHeader = new ChatHeader();
