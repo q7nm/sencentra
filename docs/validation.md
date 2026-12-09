@@ -68,3 +68,11 @@ python3 scripts/check_pre_gui.py --only file-spool file-live file-failover
 ```
 
 These are examples, not a mandatory combined full run. Use the runner's help and choose suites for the change. It uses isolated profiles and loopback ports; never reuse an actual unlocked identity for test nodes. The full suite (`--all`, also the no-argument default) requires a deliberate separate decision. CI remains disabled. See [build instructions](../packaging/README.md).
+
+## Native GUI and SQLite maintenance follow-up
+
+Baseline `ab600bf`; code through `caba4fe`. Clean offline Maven compiled 285 production and 63 test Java files. Eclipse JDT with Java 25 and JSpecify covered 348 files and reported zero errors, warnings or informational diagnostics. The Eclipse formatter returned zero edits for all 20 changed Java files. The focused storage-maintenance, privacy and notifications suites passed, along with HistoryLayoutCheck (74 assertions), ShutdownWaitCheck, CoreConcurrencyCheck and FileOperationQueueCheck.
+
+On GTK 4.18 and Libadwaita 1.7 under Linux X11/Xvfb, the baseline reproduced the Notifications controls appearing under Relay's title. In the revised narrow dialog the native slide showed the settings list and the new Relay page, and the final frame contained the selected section. Native smoke tests covered the 630×590 restart/maximize/unmaximize sequence, mouse Back from Archive, Connection Route and a nested settings page, and immediate persistence of a read-receipt change. The storage regression exercised the idle optimization and confirmed it skips an active file transfer fixture while preserving history and relay records.
+
+Physical touch and touchpad gestures, Wayland input methods, actual monitor changes and the effect of a scheduled optimization on live transfer latency still need device checks. See [manual device checks](mobile-gui.md#manual-device-check).

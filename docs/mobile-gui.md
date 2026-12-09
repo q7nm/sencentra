@@ -61,3 +61,26 @@ On Linux X11/Xvfb the unlock form showed every action without a scrollbar. Unloc
 ## Compact-window keyboard focus
 
 At 550×720 on Linux/Xvfb, typing went directly into the composer after opening a chat with the mouse, returning to the list and reopening it, and activating the chat with Tab and Enter. Returning to the chat preserved the draft. The touchscreen and virtual keyboard paths still require a physical device check.
+
+## Window state, navigation and settings
+
+After unlocking, the main window restores its last normal dimensions and maximized state from the local profile. Clean close saves the current state once when it changed. GTK supplies the normal dimensions even while maximized. The saved size is bounded by the current monitor geometry, and the window manager owns placement and usable area.
+
+The settings dialog keeps its adaptive split view. On a narrow window, the page content is selected before the split view slides it into view. On wide windows a GTK stack slides between categories. Blocked nodes, muted conversations, excluded relays and backup detail pages use a Libadwaita navigation view, as do Connection Route and its node details. The mouse Back button pops the same page as the header button. In the chat sidebar, swiping left switches Chats to Contacts, swiping right switches back, and swiping right in Archive exits Archive.
+
+LAN discovery, message privacy and the text relay switches apply immediately. A failed operation restores the previous switch value. Network listener settings still apply after restart. Backup policy, grouped file retention and quota fields, and validated relay rates retain explicit confirmation or Apply.
+
+### Manual device check
+
+With Java 25, GTK 4 and Libadwaita installed, run the focused checks and launch the GUI from the project root.
+
+```bash
+mvn test-compile
+python3 scripts/check_pre_gui.py --only storage-maintenance privacy notifications
+mvn compile exec:exec@gtk
+```
+
+1. Resize to a compact window and close. Reopen, maximize, close, reopen and unmaximize. Check that the normal size returns. Repeat after changing monitors or resolution.
+2. On a touchscreen and a touchpad, swipe Chats to Contacts and back, return from Archive, then return from Connection Route and from a settings detail. Compare each back action to its header button and the mouse Back button. Scroll chat history, select text and type in the composer during the same run.
+3. Switch rapidly between Notifications and Relay in narrow and wide settings. Look for text or controls from the previous page under the new header. Toggle LAN discovery and read receipts, reopen the profile, and check that the settings persisted. Verify the close and cancel actions in a confirmation dialog.
+4. During a file transfer, leave the app running across the first 15-minute SQLite maintenance slot. Check continued progress and messaging. In Files and storage, use Compact database only if you intend to reclaim disk space and can allow the exclusive maintenance operation.

@@ -21,6 +21,10 @@ The reviewed Maven dependency families are Netty 4.2.21.Final, Java-GI GTK/Adw 1
 
 Startup creates the main window, which routes menu actions and owns the chat session view. Dialogs own native presentation and closing. Settings supplies pages and form behavior. Shared styling and workers are leaves of the package graph. See the [GTK package map](gtk-dependencies.md). For wider windows the chat uses its original resizable pane. At 720sp or narrower, the same sidebar and conversation widgets move into an Adw.NavigationSplitView with one visible page and native back navigation. The chat window keeps the selection and drafts while the existing history logic handles viewport changes. See the [mobile GUI audit and verification](mobile-gui.md).
 
+The main window stores its last normal size and maximized state in the existing profile settings at clean shutdown. Settings uses a native navigation view for secondary pages and keeps the adaptive split for its categories. The GTK main context schedules background writes and renders their outcomes. Independent switches restore their last confirmed value after a failed write.
+
+The existing storage maintenance lane runs bounded SQLite planner-statistics optimization after 15 minutes and then every six hours. It skips active transfers, insufficient free space and database contention. The GUI's explicit Compact database action uses the existing checkpoint and VACUUM flow guarded by the same maintenance lock.
+
 ## Message flow
 
 1. A local send encrypts and persists a message with a stable UUID before attempting the network.
