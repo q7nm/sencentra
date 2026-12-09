@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.Callable;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.gnome.adw.ActionRow;
@@ -112,6 +114,18 @@ public final class SettingsForm {
         row.setActive(active);
         group().add(row);
         return row;
+    }
+
+    public void applySwitch(SwitchRow row, Function<Boolean, Callable<Void>> save) {
+        boolean[] confirmed = { row.getActive() };
+        row.onNotify("active", _ -> {
+            boolean next = row.getActive();
+            if (next != confirmed[0])
+                panel.run(save.apply(next), _ -> {
+                    confirmed[0] = next;
+                    changed.run();
+                }, () -> row.setActive(confirmed[0]));
+        });
     }
 
     public CheckButton check(String title, boolean active) {

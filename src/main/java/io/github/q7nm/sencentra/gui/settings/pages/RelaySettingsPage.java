@@ -46,19 +46,32 @@ public final class RelaySettingsPage {
                     var contacts = form.toggle("Restrict text relay to contacts", view.text().contactsOnly());
                     Entry rate = form.entry("Text relay rate (KiB/s; 0 = no additional limit)",
                             units(view.text().bytesPerSecond(), 1024), 32);
-                    form.primary("Save text relay policy", () -> {
-                        RelayPolicy.TextPolicy next;
+                    form.applySwitch(enabled, value -> () -> {
+                        var current = runtime.getTextRelayPolicy();
+                        runtime.setTextRelayPolicy(
+                                new RelayPolicy.TextPolicy(value, current.contactsOnly(), current.bytesPerSecond()));
+                        return null;
+                    });
+                    form.applySwitch(contacts, value -> () -> {
+                        var current = runtime.getTextRelayPolicy();
+                        runtime.setTextRelayPolicy(
+                                new RelayPolicy.TextPolicy(current.enabled(), value, current.bytesPerSecond()));
+                        return null;
+                    });
+                    form.button("Apply text relay rate", () -> {
+                        long bytes;
                         try {
-                            next = new RelayPolicy.TextPolicy(enabled.getActive(), contacts.getActive(),
-                                    quantity(rate, 1024, 64 * MIB));
+                            bytes = quantity(rate, 1024, 64 * MIB);
                         } catch (RuntimeException e) {
                             form.invalid();
                             return;
                         }
                         panel.run(() -> {
-                            runtime.setTextRelayPolicy(next);
+                            var current = runtime.getTextRelayPolicy();
+                            runtime.setTextRelayPolicy(
+                                    new RelayPolicy.TextPolicy(current.enabled(), current.contactsOnly(), bytes));
                             return null;
-                        }, _ -> form.saved("Text relay policy saved."));
+                        }, _ -> form.saved("Text relay rate saved."));
                     });
                     form.section("File relay");
                     Entry max = form.entry("Maximum size of each relayed file (MiB; 0 = off)",
@@ -114,7 +127,8 @@ public final class RelaySettingsPage {
                     var capacity = view.capacity();
                     Box report = new Box(Orientation.VERTICAL, 10);
                     form.append(report);
-                    Label freshness = new Label(" ");
+                    Label freshness = new Label("Relay statistics unavailable");
+                    freshness.setVisible(false);
                     freshness.addCssClass("dim-label");
                     form.append(freshness);
                     var totalUsage = new SettingsMetrics.Usage("Total relay quota", true);
@@ -136,14 +150,11 @@ public final class RelaySettingsPage {
                         availableFiles.set(size(value.fileAvailable()));
                         reservations.set(Integer.toString(value.reservations()));
                         slots.set(Integer.toString(value.availableSlots()));
-                        if (!freshness.getText().isBlank())
-                            freshness.setText(" ");
+                        freshness.setVisible(false);
                     };
                     render.accept(capacity);
-                    panel.watchValue(report, 3000, runtime::getRelayStorageCapacity, render, () -> {
-                        if (!"Relay statistics unavailable".equals(freshness.getText()))
-                            freshness.setText("Relay statistics unavailable");
-                    });
+                    panel.watchValue(report, 3000, runtime::getRelayStorageCapacity, render,
+                            () -> freshness.setVisible(true));
                     Entry total = form.entry("Total relay quota (MiB)", units(capacity.quota(), MIB), 32);
                     Entry files = form.entry("File relay quota (MiB; part of total)", units(capacity.fileQuota(), MIB),
                             32);

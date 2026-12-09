@@ -371,6 +371,11 @@ public final class GtkPanels {
             });
         }
 
+        public <T> void run(Callable<T> action, Consumer<T> done, Runnable failed) {
+            stageOn(commands, call(action), done, () -> {
+            }, failed);
+        }
+
         public <T> void read(Callable<T> action, Consumer<T> done) {
             stageOn(reads, call(action), done, () -> {
             });
@@ -402,8 +407,15 @@ public final class GtkPanels {
 
         private <T> void stageOn(ExecutorService executor, Supplier<? extends CompletionStage<T>> action,
                 Consumer<T> done, Runnable cleanup) {
+            stageOn(executor, action, done, cleanup, () -> {
+            });
+        }
+
+        private <T> void stageOn(ExecutorService executor, Supplier<? extends CompletionStage<T>> action,
+                Consumer<T> done, Runnable cleanup, Runnable failed) {
             if (busy || closed) {
                 cleanup.run();
+                failed.run();
                 return;
             }
             Widget focus = settingsPages == null ? null : nativeDialog().getFocus();
@@ -426,16 +438,16 @@ public final class GtkPanels {
                 executor.execute(() -> {
                     try {
                         Objects.requireNonNull(action.get())
-                                .whenComplete((value, error) -> finish(value, error, done, focus));
+                                .whenComplete((value, error) -> finish(value, error, done, failed, focus));
                     } catch (Exception error) {
-                        finishError(focus);
+                        finish(null, error, done, failed, focus);
                     } finally {
                         cleanup.run();
                     }
                 });
             } catch (RuntimeException error) {
                 cleanup.run();
-                finishError(focus);
+                finish(null, error, done, failed, focus);
             }
         }
 
@@ -444,7 +456,7 @@ public final class GtkPanels {
                 focus.grabFocus();
         }
 
-        private void finishError(Widget focus) {
+        private <T> void finish(T value, Throwable error, Consumer<T> done, Runnable failed, Widget focus) {
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                 if (closed)
                     return false;
@@ -454,26 +466,10 @@ public final class GtkPanels {
                     body.setSensitive(true);
                 if (!navigation.getSensitive())
                     navigation.setSensitive(true);
-                status.setText("Operation failed. Check input, availability and permissions.");
-                if (wasLocked)
-                    restoreSettingsFocus(focus);
-                return false;
-            });
-        }
-
-        private <T> void finish(T value, Throwable error, Consumer<T> done, Widget focus) {
-            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
-                if (closed)
-                    return false;
-                boolean wasLocked = !body.getSensitive();
-                setBusy(false);
-                if (wasLocked)
-                    body.setSensitive(true);
-                if (!navigation.getSensitive())
-                    navigation.setSensitive(true);
-                if (error != null)
+                if (error != null) {
+                    failed.run();
                     status.setText("Operation failed. Check input, availability and permissions.");
-                else {
+                } else {
                     status.setText("");
                     try {
                         done.accept(value);

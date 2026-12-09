@@ -4,7 +4,6 @@ import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.quantit
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.gnome.gtk.Box;
@@ -46,19 +45,6 @@ public final class NetworkSettingsPage {
 
     public void show() {
         form.page("Network");
-        form.section("Startup recovery");
-        Consumer<NetworkPreferences> resetFields = defaults -> show();
-        var reset = new AtomicReference<>(resetFields);
-        form.button("Reset saved startup network settings",
-                () -> form.confirm("Reset saved startup network settings to defaults? Changes apply on restart.",
-                        "Reset", () -> panel.run(() -> {
-                            var defaults = NetworkPreferences.defaults();
-                            runtime.setNetworkPreferences(defaults);
-                            return defaults;
-                        }, defaults -> {
-                            reset.get().accept(defaults);
-                            panel.toast("Defaults saved for next start.");
-                        })));
         panel.read(() -> new NetworkView(runtime.getNetworkPreferences(), runtime.isLanDiscoveryEnabled(),
                 runtime.isLanDiscoveryRunning(), runtime.getPort(), runtime.getBindHost(), runtime.getAdvertisedHost(),
                 runtime.getConnectedPeerCount(), runtime.getKnownPeerCount(), runtime.getRouteCount()), view -> {
@@ -84,7 +70,8 @@ public final class NetworkSettingsPage {
                     var lan = form.toggle("Discover nodes on the local network", view.lan());
                     Label discovery = label(view.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
                     form.append(discovery);
-                    Label freshness = label(" ");
+                    Label freshness = label("Network statistics unavailable");
+                    freshness.setVisible(false);
                     freshness.addCssClass("dim-label");
                     form.append(freshness);
                     ConnectionView[] previous = { new ConnectionView(view.bind(), view.port(), view.host(),
@@ -100,18 +87,11 @@ public final class NetworkSettingsPage {
                             discovery.setText(
                                     value.lanRunning() ? "LAN discovery running" : "LAN discovery not running");
                         }
-                        if (!freshness.getText().isBlank())
-                            freshness.setText(" ");
-                    }, () -> {
-                        if (!"Network statistics unavailable".equals(freshness.getText()))
-                            freshness.setText("Network statistics unavailable");
-                    });
-                    form.primary("Apply LAN discovery", () -> {
-                        boolean enabled = lan.getActive();
-                        panel.run(() -> {
-                            runtime.setLanDiscoveryEnabled(enabled);
-                            return null;
-                        }, _ -> form.saved("LAN discovery settings saved."));
+                        freshness.setVisible(false);
+                    }, () -> freshness.setVisible(true));
+                    form.applySwitch(lan, enabled -> () -> {
+                        runtime.setLanDiscoveryEnabled(enabled);
+                        return null;
                     });
                     form.section("Next startup");
                     form.info("These settings take effect after restart. Explicit launch arguments override them.");
@@ -130,7 +110,6 @@ public final class NetworkSettingsPage {
                         if (!hostText.equals(host.getText()))
                             host.setText(hostText);
                     };
-                    reset.set(renderFields);
                     form.primary("Save startup settings", () -> {
                         NetworkPreferences next;
                         try {
@@ -149,6 +128,17 @@ public final class NetworkSettingsPage {
                             panel.status.setText("Restart Sencentra to apply.");
                         });
                     });
+                    form.button("Reset startup settings…",
+                            () -> form.confirm(
+                                    "Reset saved startup network settings to defaults? Changes apply on restart.",
+                                    "Reset", () -> panel.run(() -> {
+                                        var defaults = NetworkPreferences.defaults();
+                                        runtime.setNetworkPreferences(defaults);
+                                        return defaults;
+                                    }, defaults -> {
+                                        renderFields.accept(defaults);
+                                        panel.toast("Defaults saved for next start.");
+                                    })));
                 });
     }
 }
