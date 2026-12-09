@@ -53,6 +53,8 @@ public final class ProfileAccess implements AutoCloseable {
         ProfileLock lock = ProfileLock.acquire(directory);
         try {
             lock.recoverInterruptedReplacement();
+            if (Files.isDirectory(lock.profile()))
+                AppPaths.initialize(lock.profile());
             return new ProfileAccess(lock.profile(), lock);
         } catch (IOException | RuntimeException | Error failure) {
             try {
@@ -75,7 +77,7 @@ public final class ProfileAccess implements AutoCloseable {
 
     public synchronized boolean needsCreation() throws IOException {
         requireOpen();
-        Files.createDirectories(directory.resolve("keys"));
+        AppPaths.initialize(directory);
         validateIdentityFiles();
         return !exists();
     }
@@ -87,7 +89,7 @@ public final class ProfileAccess implements AutoCloseable {
             if (runtime != null)
                 throw new IllegalStateException("Profile runtime already exists");
             try {
-                Files.createDirectories(directory.resolve("keys"));
+                AppPaths.initialize(directory);
                 NodeIdentity identity;
                 try {
                     identity = authenticateIdentity(password, confirmation);
@@ -213,7 +215,7 @@ public final class ProfileAccess implements AutoCloseable {
         if (networkDefaults)
             saved = NetworkPreferences.defaults();
         else {
-            var database = new DatabaseManager(directory.resolve("sencentra.db"));
+            var database = new DatabaseManager(AppPaths.prepareDatabase(directory));
             database.initialize();
             saved = NetworkPreferences.load(new SettingsStorage(database));
         }

@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -192,9 +191,9 @@ public final class NodeRuntime implements AutoCloseable {
         this.advertisedHost = advertisedHost;
         this.bindAddress = NetworkAddresses.resolveBind(bindHost);
 
-        Files.createDirectories(directory.resolve("keys"));
+        AppPaths.initialize(directory);
 
-        DatabaseManager databaseManager = new DatabaseManager(directory.resolve("sencentra.db"));
+        DatabaseManager databaseManager = new DatabaseManager(AppPaths.prepareDatabase(directory));
         databaseManager.initializeRuntime();
 
         this.peerStorage = new PeerStorage(databaseManager);

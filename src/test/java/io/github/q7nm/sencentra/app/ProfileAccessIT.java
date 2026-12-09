@@ -1,13 +1,16 @@
 package io.github.q7nm.sencentra.app;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Set;
@@ -54,6 +57,46 @@ final class ProfileAccessIT {
             assertTrue(runtime.isRunning(), "Rejected worker shutdown stopped the runtime");
         } finally {
             unsubscribe.run();
+        }
+    }
+
+    @Test
+    void createsAndSecuresProfileFilesOnPosix(@TempDir Path home) throws Exception {
+        assumeTrue(Files.getFileStore(home).supportsFileAttributeView("posix"));
+        Path profile = home.resolve("profile");
+        Path keys = profile.resolve("keys");
+        Path database = profile.resolve("sencentra.db");
+        var directories = Set.of(profile, keys);
+        var files = Set.of(database, profile.resolve("sencentra.db-wal"), profile.resolve("sencentra.db-shm"),
+                keys.resolve("vault.bin"), keys.resolve("identity.bin"));
+        var directoryMode = PosixFilePermissions.fromString("rwx------");
+        var fileMode = PosixFilePermissions.fromString("rw-------");
+        try (var access = ProfileAccess.open(profile)) {
+            access.createRuntime(password(), password(), true, null, "127.0.0.1", "127.0.0.1");
+            try (var connection = new DatabaseManager(database).getConnection();
+                    var statement = connection.createStatement()) {
+                statement.execute("INSERT INTO settings(setting_key,setting_value) VALUES('permission_fixture','ok')");
+                for (Path path : directories)
+                    assertEquals(directoryMode, Files.getPosixFilePermissions(path), path.toString());
+                for (Path path : files)
+                    assertEquals(fileMode, Files.getPosixFilePermissions(path), path.toString());
+            }
+        }
+
+        try (var connection = new DatabaseManager(database).getConnection();
+                var statement = connection.createStatement()) {
+            statement.execute("UPDATE settings SET setting_value='legacy' WHERE setting_key='permission_fixture'");
+            for (Path path : directories)
+                Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwxr-xr-x"));
+            for (Path path : files)
+                Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-r--r--"));
+            try (var access = ProfileAccess.open(profile)) {
+                assertTrue(access.exists());
+                for (Path path : directories)
+                    assertEquals(directoryMode, Files.getPosixFilePermissions(path), path.toString());
+                for (Path path : files)
+                    assertEquals(fileMode, Files.getPosixFilePermissions(path), path.toString());
+            }
         }
     }
 
