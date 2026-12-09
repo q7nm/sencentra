@@ -26,6 +26,10 @@ jar = custom_target(
   console: true,
 )
 
+run_target('regression', command: [sh, files('packaging/build-java.sh'),
+  meson.project_source_root(), meson.current_build_dir(), maven.full_path(), java.full_path(), 'regression']
+  + get_option('maven_options'))
+
 i18n = import('i18n')
 subdir('po')
 
@@ -62,15 +66,27 @@ if platform == 'linux'
     install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps')
   install_data('data/icons/hicolor/symbolic/apps/' + id + '-symbolic.svg',
     install_dir: get_option('datadir') / 'icons/hicolor/symbolic/apps')
+  metadata_checks = []
   if get_option('checks')
     desktop_validate = find_program('desktop-file-validate')
     appstream = find_program('appstreamcli')
-    custom_target('validate-metadata', input: [desktop, metainfo], output: 'metadata.ok',
-      command: [sh, '-eu', '-c', '"$1" "$3"; "$2" validate --no-net "$4"; touch "$5"', 'metadata-check',
-        desktop_validate, appstream, '@INPUT0@', '@INPUT1@', '@OUTPUT@'], build_by_default: true)
+    metadata_checks += [custom_target('validate-metadata', input: [desktop, metainfo], output: 'metadata.ok',
+      command: [sh, '-eu', '-c', '"$1" "$3"; "$2" validate --no-net --pedantic "$4"; touch "$5"', 'metadata-check',
+        desktop_validate, appstream, '@INPUT0@', '@INPUT1@', '@OUTPUT@'], build_by_default: true)]
   endif
+  linux_distribution = files('packaging/linux/distribution.sh')
+  meson_program = find_program('meson', native: true)
+  run_target('linux-archive', command: [sh, linux_distribution, 'archive', meson.project_source_root(),
+    meson.current_build_dir(), meson_program, get_option('prefix') / get_option('bindir'),
+    get_option('prefix') / get_option('datadir'), get_option('prefix') / get_option('localedir')],
+    depends: [jar, desktop, metainfo] + catalogs[0] + catalog_checks + metadata_checks)
+  run_target('flatpak-bundle', command: [sh, linux_distribution, 'flatpak',
+    meson.project_source_root(), meson.current_build_dir()])
 else
   run_target('installer', command: [sh, files('packaging/native.sh'),
     meson.project_source_root(), meson.current_build_dir(), platform,
     get_option('installer_version'), checks], depends: [jar] + catalogs[0] + catalog_checks)
+  run_target('installer-gui-check', command: [sh, files('packaging/native.sh'),
+    meson.project_source_root(), meson.current_build_dir(), platform,
+    get_option('installer_version'), 'gui-check'])
 endif

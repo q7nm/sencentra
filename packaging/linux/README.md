@@ -9,11 +9,13 @@ Install `flatpak-builder` and configure Flathub for the build user. GNOME 49 use
 ```sh
 flatpak install --user flathub org.gnome.Platform//49 org.gnome.Sdk//49 \
   org.freedesktop.Sdk.Extension.openjdk25//25.08
-flatpak-builder --user --force-clean --install build-flatpak packaging/linux/io.github.q7nm.sencentra.yml
+meson setup build-meson --prefix=/usr
+meson compile -C build-meson flatpak-bundle
+flatpak install --user build-meson/dist/*.flatpak
 flatpak run --user io.github.q7nm.sencentra
 flatpak run --user io.github.q7nm.sencentra --cli
 ```
 
-The manifest builds the checked-out project and pins Maven and its offline artifact inputs by SHA-256. It builds with `-Dchecks=false` in the sandbox. Run the Meson checks in the host build before publishing. The sandbox permits peer networking and desktop display. File chooser access uses desktop integration, and application files are stored in the app's own XDG directories.
+Meson stages the bundle and its checksum in `build-meson/dist/`. The manifest builds the checked-out project and pins Maven and its offline artifact inputs by SHA-256. It builds with `-Dchecks=false` in the sandbox. Run the Meson checks in the host build before publishing. The sandbox permits peer networking and desktop display. File chooser access uses desktop integration, and application files are stored in the app's own XDG directories.
 
 When POM dependencies or plugins change, resolve the Maven closure from Central into a fresh local repository with `mvn -Pdistribution -Dmaven.repo.local=/path/to/cache org.apache.maven.plugins:maven-dependency-plugin:3.11.0:go-offline`. Refresh the file entries in `maven-sources.json` using each resolved JAR or POM's repository-relative path, Central URL and SHA-256. Verify the resulting offline build before release.

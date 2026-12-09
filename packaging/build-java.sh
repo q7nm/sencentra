@@ -7,6 +7,10 @@ cd "$src"
 case "$(uname -s)" in
   MSYS*|MINGW*|UCRT*) build=$(cygpath -am "$build"); src=$(cygpath -am "$src"); maven=${maven%.cmd} ;;
 esac
+if [[ $checks == regression ]]; then
+  exec "$maven" -B -ntp -f "$src/pom.xml" "-Dsencentra.build.directory=$build/regression" "$@" clean verify
+fi
+
 fingerprint=$(
   find src data -type f -exec cksum {} + | LC_ALL=C sort
   cksum pom.xml LICENSE packaging/build-java.sh

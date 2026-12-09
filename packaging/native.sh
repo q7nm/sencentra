@@ -2,9 +2,48 @@
 set -euo pipefail
 
 src=$1 build=$2 platform=$3 version=$4 checks=$5
+work="$build/native-stage"
+if [[ $platform == windows ]]; then
+  image=image/Sencentra
+  launcher=$image/Sencentra.exe
+  cli=$image/Sencentra-cli.exe
+else
+  image=image/Sencentra.app
+  launcher=$image/Contents/MacOS/Sencentra
+  cli=$image/Contents/MacOS/Sencentra-cli
+fi
+
+package_check() (
+  cd "$work"
+  unset GTK_DATA_PREFIX GTK_EXE_PREFIX GDK_PIXBUF_MODULE_FILE GDK_PIXBUF_MODULEDIR
+  unset DYLD_LIBRARY_PATH GI_TYPELIB_PATH GSETTINGS_SCHEMA_DIR GTK_PATH JAVA_HOME
+  marker="$PWD/package-check.ok"
+  rm -f -- "$marker"
+  if [[ $platform == windows ]]; then
+    marker=$(cygpath -am "$marker")
+    export PATH="/c/Windows/System32:/c/Windows"
+  else
+    export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+  fi
+  export SENCENTRA_PACKAGE_CHECK_MARKER=$marker
+  "relocated $launcher" "$1"
+  test -s package-check.ok
+  if [[ $1 == --package-check ]]; then
+    output=$("relocated $cli" --help)
+    [[ $output == *--help* ]]
+  fi
+)
+
+if [[ $checks == gui-check ]]; then
+  [[ -f "$work/relocated $launcher" ]] || {
+    echo 'Build the checked installer with Meson before running the GUI smoke check.' >&2
+    exit 1
+  }
+  package_check --package-gui-check
+  exit
+fi
 : "${JAVA_HOME:?Set JAVA_HOME to a native JDK 25}"
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-work="$build/native-stage"
 [[ -d $build && -f $build/sencentra.jar ]]
 rm -rf -- "$work"
 mkdir -p "$work/input/gtk" "$work/input/notices" "$work/input/locale" "$work/installers"
@@ -66,9 +105,6 @@ if [[ $platform == windows ]]; then
   magick icon.png -define icon:auto-resize=256,128,64,48,32,16 icon.ico
   icon=icon.ico
   pack=exe
-  image=image/Sencentra
-  launcher=$image/Sencentra.exe
-  cli=$image/Sencentra-cli.exe
   printf '%s\n' 'win-console=true' 'arguments=--cli' 'win-shortcut=false' 'win-menu=false' > cli.properties
   launcher_options=(--add-launcher Sencentra-cli=cli.properties)
   installer_options=(--win-per-user-install --win-menu --win-shortcut
@@ -77,6 +113,9 @@ if [[ $platform == windows ]]; then
 else
   eval "$(brew shellenv)"
   python3 "$src/packaging/macos/relocate.py" "$gtk" "$notice"
+  for library in libgtk-4.dylib libadwaita-1.dylib; do
+    lipo -verify_arch "$(uname -m)" "$gtk/lib/$library"
+  done
   schemas_tool="$(brew --prefix glib)/bin/glib-compile-schemas"
   mime_tool="$(brew --prefix shared-mime-info)/bin/update-mime-database"
   pixbuf_tool="$(brew --prefix gdk-pixbuf)/bin/gdk-pixbuf-query-loaders"
@@ -91,9 +130,6 @@ else
   cp Sencentra.icns input/
   icon=Sencentra.icns
   pack=dmg
-  image=image/Sencentra.app
-  launcher=$image/Contents/MacOS/Sencentra
-  cli=$image/Contents/MacOS/Sencentra-cli
   printf '%s\n' 'arguments=--cli' > cli.properties
   launcher_options=(--mac-package-name Sencentra --mac-package-identifier io.github.q7nm.sencentra
     --add-launcher Sencentra-cli=cli.properties)
@@ -136,29 +172,14 @@ if [[ $platform == darwin ]]; then
   codesign --verify --deep --strict "$image"
 fi
 if [[ $checks == checks ]]; then
+  test -s input/locale/en/LC_MESSAGES/sencentra.mo
+  test -f "$launcher"
+  test -f "$cli"
   mv image 'relocated image'
+  package_check --package-check
   image="relocated $image"
-  launcher="relocated $launcher"
-  cli="relocated $cli"
-  (
-    unset GTK_DATA_PREFIX GTK_EXE_PREFIX GDK_PIXBUF_MODULE_FILE GDK_PIXBUF_MODULEDIR
-    unset DYLD_LIBRARY_PATH GI_TYPELIB_PATH GSETTINGS_SCHEMA_DIR GTK_PATH JAVA_HOME
-    if [[ $platform == windows ]]; then
-      export PATH="/c/Windows/System32:/c/Windows"
-    else
-      export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
-    fi
-    marker=$PWD/package-check.ok
-    if [[ $platform == windows ]]; then marker=$(cygpath -am "$marker"); fi
-    export SENCENTRA_PACKAGE_CHECK_MARKER=$marker
-    "$launcher" --package-check
-    test -s package-check.ok
-    rm package-check.ok
-    "$launcher" --package-gui-check
-    test -s package-check.ok
-    "$cli" --help | grep -F -- '--help'
-  )
 fi
+
 "$JAVA_HOME/bin/jpackage" --type "$pack" --name Sencentra --app-image "$image" \
   --dest installers "${installer_options[@]}"
 (
@@ -168,5 +189,9 @@ fi
   "${hash[@]}" "${artifacts[0]}" > "${artifacts[0]}.sha256"
 )
 mkdir -p "$build/dist"
-cp installers/* "$build/dist/"
+for artifact in installers/*."$pack"; do
+  test -s "$artifact"
+  test -s "$artifact.sha256"
+  cp "$artifact" "$artifact.sha256" "$build/dist/"
+done
 cp "$notice/BUILD.txt" "$build/dist/Sencentra-$platform-$(uname -m)-$version.build.txt"

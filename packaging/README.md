@@ -2,9 +2,9 @@
 
 Use a native JDK 25, Maven 3.9+, Meson 1.4+, Ninja and GNU gettext. Maven owns Java dependencies and tests. Meson coordinates Java, original runtime JARs, translation catalogs and system or native packaging. The Maven-only build still creates the standalone executable JAR. To launch Java from inside Maven with `exec:java`, set `MAVEN_OPTS=--enable-native-access=ALL-UNNAMED` in the build environment. The packaged launchers and Maven GTK entry point set native access themselves.
 
-`meson compile` runs the Maven unit and component suites, checks required Java artifacts and exercises CLI help on the first build and when Java inputs change. On Linux it also checks desktop metadata. Native installer builds check a relocated app image with the existing `PackageCheck`, including GTK startup, and check console help. Build from a graphical session for that step. Use `-Dchecks=false` at setup to skip these acceptance checks during development. Package assembly still fails if a required input is missing.
+`meson compile` runs the Maven unit and component suites, checks required Java artifacts and exercises CLI help on the first build and when Java inputs change. On Linux it also checks desktop metadata. Native installer builds check library loading and console help from a relocated app image. In a graphical session on the build host, run `meson compile -C build-meson installer-gui-check` after building the installer to check that GTK maps a window and handles a button event. Use `-Dchecks=false` at setup to skip these acceptance checks during development. Package assembly still fails if a required input is missing.
 
-Run the full regression separately with `mvn verify`. Native installer acceptance includes installing, opening GUI and CLI, checking profile preservation and uninstalling on a clean target machine.
+Run the full regression separately with `meson compile -C build-meson regression`. It keeps its Maven output in `build-meson/regression/`. Native installer acceptance includes installing, opening GUI and CLI, checking profile preservation and uninstalling on a clean target machine.
 
 ## Linux
 
@@ -17,7 +17,7 @@ meson install -C build-meson
 "$HOME/.local/bin/sencentra" --cli
 ```
 
-For system packages use the desired prefix and stage with `DESTDIR="$PWD/stage" meson install -C build-meson`. See [Linux and Flatpak](linux/README.md).
+For system packages use the desired prefix and stage with `DESTDIR="$PWD/stage" meson install -C build-meson`. Use `meson compile -C build-meson linux-archive` for a compressed installation tree. The archive uses the selected prefix and requires the system JDK, GTK and Libadwaita. See [Linux and Flatpak](linux/README.md).
 
 ## Windows x64
 
@@ -44,6 +44,22 @@ meson compile -C build-meson installer
 ```
 
 Find the DMG and its SHA-256 in `build-meson/dist/`. Development builds use ad hoc signing. Run the packaged CLI from `Sencentra.app/Contents/MacOS/Sencentra-cli`. The GUI launcher starts GTK on the first macOS thread.
+
+## GitHub Actions
+
+[Desktop CI](../.github/workflows/desktop.yml) handles runner setup, Meson invocation and artifact upload. It schedules on pushes and pull requests for `main` and `work/console-bootstrap`. Workflows can also be started through GitHub’s **Run workflow** control.
+
+Once the owner authorizes CI, set the repository Actions variable `SENCENTRA_CI_ENABLED` to `true` in **Settings → Secrets and variables → Actions → Variables**. An unset variable or any other value skips every job. On manual runs, choose the regression input to run only the full regression. The default manual run builds the package matrix.
+
+| Native runner | Meson target | Artifact |
+| --- | --- | --- |
+| Ubuntu 24.04 x64 | `linux-archive` | `tar.gz` staging tree with prefix `/usr` |
+| Ubuntu 24.04 x64 | `flatpak-bundle` | `.flatpak` bundle |
+| Windows Server 2025 x64 | `installer` | Per-user EXE |
+| macOS 15 Intel | `installer` | Intel DMG |
+| macOS 15 Apple Silicon | `installer` | Apple Silicon DMG |
+
+Each artifact includes a distribution, SHA-256 and build provenance. Artifact names include the platform, architecture and workflow revision. The Linux archive job runs the default Meson checks. The Flatpak sandbox uses the manifest's `-Dchecks=false`. Windows and macOS check GTK library loading and CLI help. The mapped-window check and a clean-system install require a separate native session.
 
 ## Localization
 

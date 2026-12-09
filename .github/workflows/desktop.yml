@@ -1,0 +1,176 @@
+name: Desktop CI
+
+on:
+  push:
+    branches: [main, work/console-bootstrap]
+  pull_request:
+    branches: [main, work/console-bootstrap]
+  workflow_dispatch:
+    inputs:
+      regression:
+        description: Run the full Maven regression through Meson
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: ${{ vars.SENCENTRA_CI_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || !inputs.regression) }}
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux archive
+            runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+            runner_arch: X64
+            jvm_arch: amd64
+            target: linux-archive
+            artifact: linux-tar.gz
+          - label: Linux Flatpak
+            runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+            runner_arch: X64
+            jvm_arch: amd64
+            target: flatpak-bundle
+            artifact: linux-flatpak
+          - label: Windows installer
+            runner: windows-2025
+            platform: windows
+            arch: x64
+            runner_arch: X64
+            jvm_arch: amd64
+            target: installer
+            artifact: windows-exe
+          - label: macOS Intel
+            runner: macos-15-intel
+            platform: macos
+            arch: x64
+            runner_arch: X64
+            jvm_arch: x86_64
+            target: installer
+            artifact: macos-dmg
+          - label: macOS Apple Silicon
+            runner: macos-15
+            platform: macos
+            arch: aarch64
+            runner_arch: ARM64
+            jvm_arch: aarch64
+            target: installer
+            artifact: macos-dmg
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          architecture: ${{ matrix.arch }}
+          cache: maven
+      - name: Verify native runner and JDK
+        shell: bash
+        env:
+          EXPECTED_RUNNER_ARCH: ${{ matrix.runner_arch }}
+          EXPECTED_JVM_ARCH: ${{ matrix.jvm_arch }}
+        run: |
+          test "$RUNNER_ARCH" = "$EXPECTED_RUNNER_ARCH"
+          settings=$(java -XshowSettings:properties -version 2>&1)
+          test "$(awk '$1 == "os.arch" { print $3 }' <<<"$settings")" = "$EXPECTED_JVM_ARCH"
+      - name: Install Linux build tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y appstream desktop-file-utils gettext ninja-build python3-venv
+          python3 -m venv "$RUNNER_TEMP/meson"
+          "$RUNNER_TEMP/meson/bin/pip" install meson==1.10.1
+          echo "$RUNNER_TEMP/meson/bin" >> "$GITHUB_PATH"
+      - name: Install Flatpak SDK
+        if: matrix.target == 'flatpak-bundle'
+        run: |
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive flathub org.gnome.Platform//49 org.gnome.Sdk//49 \
+            org.freedesktop.Sdk.Extension.openjdk25//25.08
+      - name: Build Linux distribution
+        if: matrix.platform == 'linux'
+        env:
+          MESON_TARGET: ${{ matrix.target }}
+        run: |
+          meson setup build-meson --prefix=/usr
+          meson compile -C build-meson "$MESON_TARGET"
+      - uses: actions/setup-dotnet@v4
+        if: matrix.platform == 'windows'
+        with:
+          dotnet-version: '8.0.x'
+      - name: Install WiX
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'sencentra-wix'
+          dotnet tool install wix --version 6.0.2 --tool-path $tools
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tools | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - uses: msys2/setup-msys2@v2
+        if: matrix.platform == 'windows'
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            pacman-contrib file
+            mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme mingw-w64-ucrt-x86_64-shared-mime-info
+            mingw-w64-ucrt-x86_64-librsvg mingw-w64-ucrt-x86_64-gettext-tools
+            mingw-w64-ucrt-x86_64-imagemagick mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-ninja
+      - name: Build Windows installer
+        if: matrix.platform == 'windows'
+        shell: msys2 {0}
+        run: |
+          export JAVA_HOME="$(cygpath -am "$JAVA_HOME")"
+          meson setup build-meson
+          meson compile -C build-meson installer
+      - name: Build macOS installer
+        if: matrix.platform == 'macos'
+        run: |
+          brew bundle --file=packaging/macos/Brewfile
+          export PATH="$(brew --prefix bash)/bin:$PATH"
+          meson setup build-meson
+          meson compile -C build-meson installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sencentra-${{ matrix.artifact }}-${{ matrix.arch }}-${{ github.sha }}
+          path: build-meson/dist/
+          if-no-files-found: error
+
+  regression:
+    if: ${{ vars.SENCENTRA_CI_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.regression }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Install Meson and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y appstream desktop-file-utils gettext ninja-build python3-venv
+          python3 -m venv "$RUNNER_TEMP/meson"
+          "$RUNNER_TEMP/meson/bin/pip" install meson==1.10.1
+          echo "$RUNNER_TEMP/meson/bin" >> "$GITHUB_PATH"
+      - name: Run full regression
+        run: |
+          meson setup build-meson
+          meson compile -C build-meson regression
