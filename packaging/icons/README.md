@@ -1,6 +1,6 @@
 # Sencentra icon assets
 
-The two SVG sources in `data/icons/hicolor/` are the canonical artwork. Maven includes only the icon SVGs from `data/` at their original `icons/hicolor/` classpath locations. The desktop packaging check compares the embedded SVGs to their source bytes. The full-color icon uses a 128×128 canvas, solid surfaces, a four-pixel lower profile, two teal relay paths and an amber spark; the 16×16 symbolic version retains the exact five-point spark silhouette from the color source with uniform scaling and two identical 1.5px rounded relay strokes rotated 180 degrees, without background, secondary nodes or depth. The artwork is an AI-assisted vector adaptation of the owner's selected concept, not a traced raster image. Trademark clearance and formal GNOME template comparison have not been completed.
+The two SVG sources in `data/icons/hicolor/` are the canonical artwork. Maven includes only the icon SVGs from `data/` at their original `icons/hicolor/` classpath locations. The desktop packaging check compares the embedded SVGs to their source bytes. The full-color icon uses a 128×128 canvas with a rounded purple surface, a subtle network mesh, and a continuous teal S-shaped route with four mint nodes, rounded bends and a darker lower edge. The 16×16 symbolic version retains the four nodes and S-shaped route in a single themeable foreground color, with no background, secondary mesh or depth. The color SVG is a manually reconstructed vector adaptation of the owner's approved AI-assisted raster concept; the symbolic SVG is the owner's approved monochrome artwork. Trademark clearance and formal GNOME template comparison have not been completed.
 
 ## Export
 
@@ -21,7 +21,7 @@ Use the canonical GTK application ID `io.github.q7nm.sencentra`:
 - Optionally install the generated 256×256 PNG at `/app/share/icons/hicolor/256x256/apps/io.github.q7nm.sencentra.png`.
 - Match the final app ID in the GTK application, desktop filename, desktop Icon key (without extension), AppStream MetaInfo ID/filename, icon names and Flatpak ID.
 
-The GTK application ID now uses the Sencentra name; the upstream repository retains its previous name until the repository rename. See `../linux/README.md` for the upstream MetaInfo and desktop entry installation contract. No Flatpak manifest or submission is created by this change. Flathub's current AI policy requires disclosure of AI-generated material in the app, prohibits AI-generated/assisted manifests and prohibits AI agents from preparing submission PRs and their messages. The owner must independently review the artwork and broader project provenance and prepare any future manifest and submission personally. Approval is not guaranteed. Also review name/icon conflicts, sandbox permissions, AppStream metadata, release readiness and licensing before publication.
+The GTK application ID and upstream repository both use the Sencentra name. See `../linux/README.md` for the upstream MetaInfo and desktop entry installation contract. No Flatpak manifest or submission is created by this change. Flathub's current AI policy requires disclosure of AI-generated material in the app, prohibits AI-generated/assisted manifests and prohibits AI agents from preparing submission PRs and their messages. The owner must independently review the artwork and broader project provenance and prepare any future manifest and submission personally. Approval is not guaranteed. Also review name/icon conflicts, sandbox permissions, AppStream metadata, release readiness and licensing before publication.
 
 References:
 - https://developer.gnome.org/hig/guidelines/app-icons.html
@@ -31,6 +31,6 @@ References:
 
 ## Verification
 
-The revised symbolic artwork was approved by the owner; both monochrome variants were rendered and checked for dimensions and corner transparency at all seven tray sizes (14 PNGs).
+The owner approved the color concept and symbolic artwork on 2026-12-09. The color concept was reconstructed as editable SVG geometry with a transparent exterior; it is not a pixel-identical raster reproduction.
 
-The source variants were rendered and visually inspected at 256, 128, 64, 32 and 16 px and as light/dark tray previews. Exported 23 PNGs were checked for RGBA, square dimensions and transparent corners; ICO and ICNS frame directories were read using Pillow. Native shell integration and Flathub validation have not been run.
+The current export script was verified locally using CairoSVG 2.8.2 and Pillow 12.3.0. All 23 PNGs have the expected square dimensions, RGBA mode and transparent corners. All seven ICO frames and eight ICNS size entries were decoded. The `--native windows` and `--native macos` outputs are byte-identical to their full-export equivalents. Exported canonical SVGs match their sources; the white tray SVG matches the approved white version. Color and monochrome previews were inspected. Maven packaging, native shell integration and Flathub validation have not been run for this revision.

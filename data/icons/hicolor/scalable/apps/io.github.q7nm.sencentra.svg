@@ -1,23 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="9.142857 7.142857 109.714286 109.714286">
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <title>Sencentra</title>
-  <rect x="16" y="16" width="96" height="96" rx="24" fill="#24144f"/>
-  <rect x="16" y="12" width="96" height="96" rx="24" fill="#332280"/>
-  <g fill="none" stroke="#51439b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M30 78 38 40 74 26M54 94 86 86 100 66"/>
+  <defs>
+    <clipPath id="surface">
+      <rect x="11" y="11" width="105" height="105" rx="25.5"/>
+    </clipPath>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#40218f"/>
+      <stop offset=".48" stop-color="#2e1878"/>
+      <stop offset="1" stop-color="#2c167b"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#30ead0"/>
+      <stop offset="1" stop-color="#20dbc5"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#d0fff9"/>
+      <stop offset="1" stop-color="#c6fbf5"/>
+    </linearGradient>
+  </defs>
+  <rect x="11" y="11" width="105" height="105" rx="25.5" fill="url(#purple)"/>
+  <g clip-path="url(#surface)">
+    <g fill="none" stroke="#7050c8" stroke-width=".4" opacity=".29">
+      <path d="M8 66Q16 49 21.3 45.1Q48 31 56 10M8 42Q22 45 34 51M15 112Q19 89 25.3 83Q50 34 84 22.6Q102 18 118 24M61 10Q75 15 84 22.6Q102 37 105.2 57.5Q98 71 87 81M7 93Q16 88 25.3 83Q48 70 72 69Q90 57 105.2 57.5Q112 59 119 64M106 57.5L119 51M43 87Q61 96 87.6 99.7Q104 96 116 85M51 119Q66 106 87.6 99.7Q100 102 116 113"/>
+    </g>
+    <g fill="#583ab4">
+      <circle cx="21.3" cy="45.1" r="1.3"/>
+      <circle cx="84" cy="22.6" r="1.3"/>
+      <circle cx="105.2" cy="57.5" r="1.3"/>
+      <circle cx="25.3" cy="83" r="1.3"/>
+      <circle cx="87.6" cy="99.7" r="1.3"/>
+    </g>
   </g>
-  <g fill="#7768b2">
-    <circle cx="38" cy="40" r="3"/>
-    <circle cx="74" cy="26" r="3"/>
-    <circle cx="86" cy="86" r="3"/>
+  <g fill="none" stroke-width="7.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M85.2 36H58Q54.8 36 51.9 38.8L40.4 52.3 85.2 73.6 72.7 85.8Q70 88 66.4 88H40.3" stroke="#029e96" transform="translate(0 3.1)"/>
+    <path d="M85.2 36H58Q54.8 36 51.9 38.8L40.4 52.3 85.2 73.6 72.7 85.8Q70 88 66.4 88H40.3" stroke="url(#teal)"/>
   </g>
-  <g fill="none" stroke="#087e83" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 4)">
-    <path d="M30 90 42 76H54L60 69M68 51 76 41H88L100 27"/>
-  </g>
-  <g fill="none" stroke="#20cbb9" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M30 90 42 76H54L60 69M68 51 76 41H88L100 27"/>
-  </g>
-  <g fill="#ffb923">
-    <path d="M48 53 60 57 70 48 67 60 83 63 67 68 69 80 61 71 50 77 56 65Z"/>
-    <path d="M46 43 52 46 55 52 49 49ZM73 73 79 76 82 82 76 79Z"/>
+  <g fill="url(#mint)">
+    <circle cx="85.2" cy="36" r="7.3"/>
+    <circle cx="40.4" cy="52.3" r="7.3"/>
+    <circle cx="85.2" cy="73.6" r="7.3"/>
+    <circle cx="40.3" cy="88.3" r="7.3"/>
   </g>
 </svg>
