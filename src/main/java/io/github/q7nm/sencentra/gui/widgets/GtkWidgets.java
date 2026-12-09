@@ -135,10 +135,20 @@ public final class GtkWidgets {
     }
 
     public static void confirm(Window parent, String prompt, String accept, Runnable action, Runnable cancelled) {
+        confirm(parent, prompt, accept, action, cancelled, ResponseAppearance.SUGGESTED);
+    }
+
+    public static void confirmDestructive(Window parent, String prompt, String accept, Runnable action) {
+        confirm(parent, prompt, accept, action, () -> {
+        }, ResponseAppearance.DESTRUCTIVE);
+    }
+
+    private static void confirm(Window parent, String prompt, String accept, Runnable action, Runnable cancelled,
+            ResponseAppearance appearance) {
         var dialog = new AlertDialog("Confirm action", prompt);
         dialog.addResponse("cancel", "Cancel");
         dialog.addResponse("accept", accept);
-        dialog.setResponseAppearance("accept", ResponseAppearance.SUGGESTED);
+        dialog.setResponseAppearance("accept", appearance);
         dialog.setCloseResponse("cancel");
         dialog.setDefaultResponse("cancel");
         dialog.choose(parent, null, result -> {

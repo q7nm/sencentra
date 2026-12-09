@@ -107,7 +107,7 @@ public final class StorageSettingsPage {
                     form.saved("File storage policy saved.");
                 });
                 if (next.retentionMillis() > 0 && next.retentionMillis() != saved[0].retentionMillis())
-                    form.confirm(
+                    form.confirmDestructive(
                             "Changing automatic retention can permanently remove old local file copies, including copies not exported elsewhere. Continue?",
                             "Save policy", save);
                 else
@@ -116,7 +116,7 @@ public final class StorageSettingsPage {
             form.section("Maintenance");
             Entry age = form.entry("Clean completed copies older than (days)", "30", 6);
             var all = form.check("Include files not exported to another location", false);
-            form.button("Clean local file copies", () -> {
+            form.destructive("Clean local file copies…", () -> {
                 long before;
                 try {
                     before = Math.max(0, System.currentTimeMillis() - quantity(age, DAY, 36500L * DAY));
@@ -125,7 +125,7 @@ public final class StorageSettingsPage {
                     return;
                 }
                 boolean include = all.getActive();
-                form.confirm(include
+                form.confirmDestructive(include
                         ? "Permanently remove matching completed local copies, including files not exported elsewhere?"
                         : "Permanently remove matching exported local copies?", "Clean copies",
                         () -> panel.stage(() -> files.cleanStorage(before, include, true).completion(), result -> {

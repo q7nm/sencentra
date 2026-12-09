@@ -151,21 +151,21 @@ public final class SettingsForm {
     }
 
     public Button button(String title, Runnable action) {
-        return actionButton(title, action, false);
+        return actionButton(title, action, "");
     }
 
     public Button primary(String title, Runnable action) {
-        return actionButton(title, action, true);
+        return actionButton(title, action, "suggested-action");
     }
 
-    public Button back(String title, Runnable action) {
-        return actionButton(title, action, false);
+    public Button destructive(String title, Runnable action) {
+        return actionButton(title, action, "destructive-action");
     }
 
-    private Button actionButton(String title, Runnable action, boolean primary) {
+    private Button actionButton(String title, Runnable action, String style) {
         Button button = new Button();
-        if (primary)
-            button.addCssClass("suggested-action");
+        if (!style.isEmpty())
+            button.addCssClass(style);
         button.setChild(label(title));
         button.setHalign(Align.START);
         button.onClicked(() -> {
@@ -186,6 +186,13 @@ public final class SettingsForm {
         if (panel.closed || panel.busy)
             return;
         GtkWidgets.confirm(panel.window, prompt, accept, () -> {
+            if (!panel.closed && !panel.busy)
+                action.run();
+        });
+    }
+
+    public void confirmDestructive(String prompt, String accept, Runnable action) {
+        GtkWidgets.confirmDestructive(panel.window, prompt, accept, () -> {
             if (!panel.closed && !panel.busy)
                 action.run();
         });
@@ -228,7 +235,7 @@ public final class SettingsForm {
             String remove) {
         page(title);
         section("Manage nodes");
-        back("‹ Previous section", back);
+        button("‹ Previous section", back);
         Entry id = entry("Full Node ID", "", 128);
         var manageGroup = group;
         section("Nodes");

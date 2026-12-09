@@ -55,9 +55,9 @@ public final class BackupSettingsPage {
                 "Archives are encrypted. The identity and vault are always included. Restore requires the password used when the archive was made, or its separate recovery key."));
         form.append(label(
                 "A recovery key is an optional secret 32-byte file. It can unlock only backups created with that key if you forget the original password. Generating a key alone does not protect an existing archive. Anyone with the matching key and archive can restore your identity and data. Store them separately."));
-        form.button("Create backup", this::manual);
+        form.primary("Create backup…", this::manual);
         form.button("Automatic backups", this::automatic);
-        form.button("Generate recovery key file", () -> choose("Save private recovery key", GtkFileChoice.Mode.SAVE,
+        form.button("Generate recovery key file…", () -> choose("Save private recovery key", GtkFileChoice.Mode.SAVE,
                 "sencentra-recovery.key", path -> panel.run(() -> {
                     BackupRecoveryKeyFile.generate(path);
                     return path;
@@ -92,7 +92,7 @@ public final class BackupSettingsPage {
         pageGeneration++;
         form.page(text);
         form.section("Backup options");
-        form.back("‹ Backups", this::show);
+        form.button("‹ Backups", this::show);
     }
 
     private static final class Selection {
@@ -219,16 +219,13 @@ public final class BackupSettingsPage {
                     directory[0] = path;
                     directoryLabel.setText(pathText(path));
                 }));
-        form.append(label("Backup interval"));
         int[] hours = { 6, 12, 24, 168 };
         int selectedInterval = 0;
         for (int i = 0; i < hours.length; i++)
             if (hours[i] == old.intervalHours())
                 selectedInterval = i;
-        Box intervals = new Box(Orientation.VERTICAL, 5);
-        CheckButton[] interval = FormFields.radioChoices(intervals, Orientation.VERTICAL, selectedInterval,
-                "Every 6 hours", "Every 12 hours", "Every 24 hours", "Weekly");
-        form.append(intervals);
+        var interval = form.choice("Backup interval", selectedInterval, "Every 6 hours", "Every 12 hours",
+                "Every 24 hours", "Weekly");
         Entry retention = form.entry("Keep latest versions (1–30)", Integer.toString(old.retention()), 2);
         form.section("Include in archive");
         Selection selection = new Selection(form, old.selection());
@@ -247,7 +244,7 @@ public final class BackupSettingsPage {
             BackupPolicy next;
             Path keyPath = recovery.getActive() ? key[0] : null;
             try {
-                next = new BackupPolicy(enabled.getActive(), directory[0], hours[FormFields.selectedChoice(interval)],
+                next = new BackupPolicy(enabled.getActive(), directory[0], hours[interval.getSelected()],
                         Integer.parseInt(retention.getText().strip()), selection.value(), recovery.getActive());
                 if (next.recoveryEnabled() && !service.policy().recoveryEnabled() && keyPath == null)
                     throw new IllegalArgumentException("Recovery key required");

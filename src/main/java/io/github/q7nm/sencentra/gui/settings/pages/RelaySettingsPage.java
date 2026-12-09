@@ -76,7 +76,7 @@ public final class RelaySettingsPage {
                     form.section("File relay");
                     Entry max = form.entry("Maximum size of each relayed file (MiB; 0 = off)",
                             units(view.fileLimit(), MIB), 32);
-                    form.primary("Save file relay limit", () -> {
+                    form.button("Apply file relay limit", () -> {
                         long bytes;
                         try {
                             bytes = quantity(max, MIB, 1024L * 1024 * MIB);
@@ -91,7 +91,7 @@ public final class RelaySettingsPage {
                     });
                     Entry relayRate = form.entry("Forwarding rate per peer (KiB/s; total twice this rate)",
                             units(view.relayRate(), 1024), 32);
-                    form.primary("Save forwarding rate", () -> {
+                    form.button("Apply forwarding rate", () -> {
                         long bytes;
                         try {
                             bytes = NetworkLimits.validateFileRelayRate(
@@ -107,7 +107,7 @@ public final class RelaySettingsPage {
                     });
                     Entry sendRate = form.entry("Own file send rate through relay (KiB/s)",
                             units(view.sendRate(), 1024), 32);
-                    form.primary("Save relayed send rate", () -> {
+                    form.button("Apply relayed send rate", () -> {
                         long bytes;
                         try {
                             bytes = NetworkLimits.validateFileRelayRate(
