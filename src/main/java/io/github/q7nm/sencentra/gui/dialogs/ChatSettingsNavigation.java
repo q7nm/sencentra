@@ -70,7 +70,8 @@ final class ChatSettingsNavigation {
     }
 
     private boolean current(String page) {
-        return page.equals(pages.getVisiblePageTag());
+        var visible = pages.getVisiblePage();
+        return visible != null && page.equals(visible.getTag());
     }
 
     private Box body() {
