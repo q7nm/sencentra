@@ -56,7 +56,6 @@ final class SettingsLayout {
         split.setContent(contentPage);
         navigation.onNotify("sensitive", _ -> {
             boolean ready = navigation.getSensitive();
-            contentPage.setCanPop(ready);
             progress.setSpinning(!ready);
         });
 

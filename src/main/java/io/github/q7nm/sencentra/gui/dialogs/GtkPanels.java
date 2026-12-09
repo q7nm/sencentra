@@ -132,19 +132,13 @@ public final class GtkPanels {
             status.setMarginEnd(14);
             status.setMarginBottom(10);
             status.addCssClass("dim-label");
+            status.setVisible(false);
+            status.onNotify("label", _ -> status.setVisible(!status.getText().isBlank()));
             if (settings) {
-                status.setText(" ");
-                status.onNotify("label", _ -> {
-                    if (status.getText().isEmpty())
-                        status.setText(" ");
-                });
                 var inputGuard = new EventControllerLegacy();
                 inputGuard.setPropagationPhase(PropagationPhase.CAPTURE);
                 inputGuard.onEvent(event -> busy);
                 nativeDialog().addController(inputGuard);
-            } else {
-                status.setVisible(false);
-                status.onNotify("label", _ -> status.setVisible(!status.getText().isBlank()));
             }
             if (compact) {
                 body.setMarginTop(20);
@@ -166,7 +160,6 @@ public final class GtkPanels {
                     settingsPages = new Stack();
                     settingsPages.setVexpand(true);
                     settingsPages.setHexpand(true);
-                    settingsPages.setTransitionType(StackTransitionType.CROSSFADE);
                     settingsPages.onNotify("transition-running", _ -> scheduleSettingsCleanup());
                     settingsScroll = contentScroll;
                     settingsPages.addNamed(contentScroll, "page0");
@@ -239,6 +232,11 @@ public final class GtkPanels {
                 if (page != null)
                     page.setCanPop(!value);
             }
+            if (settingsSplit != null) {
+                var page = settingsSplit.getContent();
+                if (page != null)
+                    page.setCanPop(!value);
+            }
             if (dialog != null)
                 dialog.setCanClose(!value);
         }
@@ -266,31 +264,33 @@ public final class GtkPanels {
         }
 
         public void beginSettingsPage(String title) {
+            boolean openContent = settingsTitle != null || !parent.hasCssClass("sencentra-compact");
+            if (settingsPages == null || settingsTitle == null || Objects.equals(settingsTitle, title))
+                clear(body);
+            else {
+                settingsToasts.dismiss();
+                body.setSensitive(false);
+                Box nextBody = new Box(Orientation.VERTICAL, 8);
+                ScrolledWindow next = scroll(nextBody);
+                SettingsLayout.configurePage(nextBody, next);
+                body = nextBody;
+                settingsScroll = next;
+                String name = "page" + (++settingsGeneration);
+                settingsPages.addNamed(next, name);
+                // When returning from the sidebar, the split view animates the whole page.
+                boolean fromSidebar = settingsSplit.getCollapsed() && !settingsSplit.getShowContent();
+                settingsPages.setVisibleChildFull(name,
+                        fromSidebar ? StackTransitionType.NONE : StackTransitionType.SLIDE_LEFT);
+                scheduleSettingsCleanup();
+            }
+            settingsTitle = title;
             if (settingsSplit != null) {
-                if (!Objects.equals(settingsTitle, title))
-                    settingsToasts.dismiss();
                 var content = settingsSplit.getContent();
                 if (content != null)
                     content.setTitle(title);
-                if (settingsTitle != null || !parent.hasCssClass("sencentra-compact"))
+                if (openContent)
                     settingsSplit.setShowContent(true);
             }
-            if (settingsPages == null || settingsTitle == null || Objects.equals(settingsTitle, title)) {
-                clear(body);
-                settingsTitle = title;
-                return;
-            }
-            body.setSensitive(false);
-            Box nextBody = new Box(Orientation.VERTICAL, 8);
-            ScrolledWindow next = scroll(nextBody);
-            SettingsLayout.configurePage(nextBody, next);
-            body = nextBody;
-            settingsScroll = next;
-            settingsTitle = title;
-            String name = "page" + (++settingsGeneration);
-            settingsPages.addNamed(next, name);
-            settingsPages.setVisibleChildName(name);
-            scheduleSettingsCleanup();
         }
 
         private void scheduleSettingsCleanup() {
