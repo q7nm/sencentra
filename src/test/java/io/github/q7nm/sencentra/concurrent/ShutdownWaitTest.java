@@ -8,6 +8,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -209,5 +212,41 @@ final class ShutdownWaitTest {
         }
         assertTrue(failure.get() == null, "Shutdown wait failed: " + failure.get());
         assertTrue(finished.get() && interrupted.get(), "Shutdown did not finish and restore interrupt");
+    }
+
+    @Test
+    void reportsSlowShutdownWhileStillWaiting() throws Exception {
+        var logger = Logger.getLogger(ShutdownWait.class.getName());
+        var reported = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var waiting = Thread.ofPlatform().daemon().unstarted(() -> ShutdownWait.finish("slow test worker",
+                millis -> release.await(millis, TimeUnit.MILLISECONDS)));
+        var handler = new Handler() {
+
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getMessage().contains("slow test worker"))
+                    reported.countDown();
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        logger.addHandler(handler);
+        try {
+            waiting.start();
+            assertTrue(reported.await(12, TimeUnit.SECONDS), "Slow shutdown was not reported");
+            assertTrue(waiting.isAlive(), "Shutdown stopped waiting for the worker");
+        } finally {
+            release.countDown();
+            waiting.join(3000);
+            logger.removeHandler(handler);
+        }
+        assertTrue(!waiting.isAlive(), "Shutdown did not finish after releasing the worker");
     }
 }

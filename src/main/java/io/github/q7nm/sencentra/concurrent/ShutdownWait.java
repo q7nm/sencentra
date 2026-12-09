@@ -6,6 +6,8 @@ import java.util.concurrent.TimeUnit;
 
 public final class ShutdownWait {
 
+    private static final System.Logger LOG = System.getLogger(ShutdownWait.class.getName());
+    private static final long SLOW_SHUTDOWN_NANOS = TimeUnit.SECONDS.toNanos(5);
     private static final ThreadLocal<Boolean> CORE_WORKER = new ThreadLocal<>();
 
     private ShutdownWait() {
@@ -111,6 +113,8 @@ public final class ShutdownWait {
 
     public static void finish(String description, Awaiter... workers) {
         boolean interrupted = Thread.interrupted();
+        long start = System.nanoTime();
+        boolean reported = false;
         try {
             for (;;) {
                 try {
@@ -118,6 +122,10 @@ public final class ShutdownWait {
                         return;
                 } catch (InterruptedException exception) {
                     interrupted = true;
+                }
+                if (!reported && System.nanoTime() - start >= SLOW_SHUTDOWN_NANOS) {
+                    LOG.log(System.Logger.Level.WARNING, "Still waiting for " + description + " to stop after 5 s");
+                    reported = true;
                 }
             }
         } catch (RuntimeException error) {
