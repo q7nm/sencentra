@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -23,6 +24,7 @@ import org.gnome.gtk.FileDialog;
 import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.TextView;
 import org.javagi.base.GErrorException;
+import org.javagi.gobject.InstanceCache;
 
 import io.github.q7nm.sencentra.app.FileOperations;
 import io.github.q7nm.sencentra.app.NodeRuntime;
@@ -104,14 +106,17 @@ final class ChatAttachments {
                 if (boxed == null || boxed.equals(MemorySegment.NULL))
                     return false;
                 var list = new FileList(boxed).getFiles();
-                var iterator = list.iterator();
-                if (!iterator.hasNext())
+                if (list.isEmpty())
                     return false;
-                Path source = localPath(iterator.next());
-                if (iterator.hasNext()) {
+                if (list.size() != 1) {
                     host.error("Drop one file at a time.");
                     return false;
                 }
+                var address = list.handle().reinterpret(ValueLayout.ADDRESS.byteSize()).get(ValueLayout.ADDRESS, 0);
+                if (address.equals(MemorySegment.NULL))
+                    return false;
+                InstanceCache.refOnce(address);
+                Path source = localPath(list.getFirst());
                 String peer = host.peer(), reply = host.replyId(), caption = host.caption();
                 choosingFile = true;
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
