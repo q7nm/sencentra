@@ -40,6 +40,6 @@ public final class PrivacySettingsPage {
         });
         form.section("Blocked nodes");
         form.button("Blocked nodes…", () -> form.manageIds("Blocked nodes", runtime::getBlockedPeers,
-                runtime::setBlocked, this::show, "Block", "Unblock"));
+                runtime::setBlocked, "Block", "Unblock"));
     }
 }

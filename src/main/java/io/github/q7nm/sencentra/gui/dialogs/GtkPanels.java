@@ -88,6 +88,8 @@ public final class GtkPanels {
         final @Nullable Dialog dialog;
         public Box body = new Box(Orientation.VERTICAL, 8);
         private NavigationSplitView settingsSplit;
+        private NavigationView settingsNavigation;
+        private @Nullable Box settingsSectionBody;
         private ToastFeedback settingsToasts;
         private Stack settingsPages;
         final NavigationView chatPages;
@@ -163,12 +165,23 @@ public final class GtkPanels {
                     settingsPages.onNotify("transition-running", _ -> scheduleSettingsCleanup());
                     settingsScroll = contentScroll;
                     settingsPages.addNamed(contentScroll, "page0");
-                    settingsToasts = new ToastFeedback();
-                    outer.append(settingsToasts.wrap(settingsPages));
-                    outer.append(status);
                     var settingsDialog = nativeDialog();
-                    settingsSplit = SettingsLayout.create(settingsDialog, navigation, body, outer, contentScroll);
-                    settingsDialog.setChild(settingsSplit);
+                    settingsSplit = SettingsLayout.create(settingsDialog, navigation, body, settingsPages,
+                            contentScroll);
+                    settingsNavigation = new NavigationView();
+                    settingsNavigation.add(new NavigationPage(settingsSplit, "Settings"));
+                    settingsNavigation.onPopped(_ -> {
+                        if (settingsSectionBody != null) {
+                            body = settingsSectionBody;
+                            settingsSectionBody = null;
+                            status.setText("");
+                            settingsToasts.dismiss();
+                        }
+                    });
+                    settingsToasts = new ToastFeedback();
+                    outer.append(settingsToasts.wrap(settingsNavigation));
+                    outer.append(status);
+                    settingsDialog.setChild(outer);
                 } else {
                     outer.append(contentScroll);
                     outer.append(status);
@@ -203,6 +216,8 @@ public final class GtkPanels {
                 if (dialog != null && window instanceof org.gnome.adw.ApplicationWindow adw
                         && adw.getVisibleDialog() != dialog)
                     return false;
+                if (settingsNavigation != null && settingsNavigation.pop())
+                    return true;
                 if (settingsSplit != null && settingsSplit.getCollapsed() && settingsSplit.getShowContent()) {
                     settingsSplit.setShowContent(false);
                     return true;
@@ -229,6 +244,11 @@ public final class GtkPanels {
             busy = value;
             if (chatPages != null) {
                 var page = chatPages.getVisiblePage();
+                if (page != null)
+                    page.setCanPop(!value);
+            }
+            if (settingsSectionBody != null) {
+                var page = settingsNavigation.getVisiblePage();
                 if (page != null)
                     page.setCanPop(!value);
             }
@@ -293,6 +313,19 @@ public final class GtkPanels {
             }
         }
 
+        public void openSettingsSubpage(String title) {
+            settingsSectionBody = body;
+            body = new Box(Orientation.VERTICAL, 8);
+            var contents = scroll(body);
+            SettingsLayout.configurePage(body, contents);
+            var toolbar = new ToolbarView();
+            toolbar.addTopBar(new HeaderBar());
+            toolbar.setContent(contents);
+            status.setText("");
+            settingsToasts.dismiss();
+            settingsNavigation.push(new NavigationPage(toolbar, title));
+        }
+
         private void scheduleSettingsCleanup() {
             if (closed || settingsPages == null || settingsPages.getTransitionRunning())
                 return;
@@ -315,7 +348,7 @@ public final class GtkPanels {
             if (settingsPages == null)
                 return true;
             for (Widget node = widget; node != null; node = node.getParent())
-                if (node == body)
+                if (node == body || node == settingsSectionBody)
                     return true;
             return false;
         }

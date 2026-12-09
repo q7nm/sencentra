@@ -122,7 +122,7 @@ public final class RelaySettingsPage {
                         }, _ -> form.saved("Relayed file send rate saved."));
                     });
                     form.button("Excluded intermediaries…", () -> form.manageIds("Excluded intermediaries",
-                            runtime::getAvoidedRelays, runtime::setAvoidedRelay, this::show, "Exclude", "Allow"));
+                            runtime::getAvoidedRelays, runtime::setAvoidedRelay, "Exclude", "Allow"));
                     form.section("Offline relay storage");
                     var capacity = view.capacity();
                     Box report = new Box(Orientation.VERTICAL, 10);

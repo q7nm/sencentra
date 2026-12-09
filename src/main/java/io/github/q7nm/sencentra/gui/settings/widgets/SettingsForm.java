@@ -70,6 +70,11 @@ public final class SettingsForm {
         panel.status.setText("");
     }
 
+    public void subpage(String title) {
+        panel.openSettingsSubpage(title);
+        group = null;
+    }
+
     public void section(String title) {
         group = new PreferencesGroup();
         group.setTitle(title);
@@ -231,11 +236,9 @@ public final class SettingsForm {
         void set(String id, boolean enabled) throws Exception;
     }
 
-    public void manageIds(String title, Supplier<Set<String>> source, IdChange change, Runnable back, String add,
-            String remove) {
-        page(title);
+    public void manageIds(String title, Supplier<Set<String>> source, IdChange change, String add, String remove) {
+        subpage(title);
         section("Manage nodes");
-        button("‹ Previous section", back);
         Entry id = entry("Full Node ID", "", 128);
         var manageGroup = group;
         section("Nodes");

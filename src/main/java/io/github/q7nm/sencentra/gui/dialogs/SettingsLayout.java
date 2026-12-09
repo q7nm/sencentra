@@ -16,6 +16,7 @@ import org.gnome.gtk.Gtk;
 import org.gnome.gtk.PolicyType;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Spinner;
+import org.gnome.gtk.Widget;
 
 final class SettingsLayout {
 
@@ -24,7 +25,7 @@ final class SettingsLayout {
     private SettingsLayout() {
     }
 
-    static NavigationSplitView create(Dialog dialog, Box navigation, Box body, Box outer,
+    static NavigationSplitView create(Dialog dialog, Box navigation, Box body, Widget content,
             ScrolledWindow contentScroll) {
         installStyle(dialog);
         var split = new NavigationSplitView();
@@ -51,7 +52,7 @@ final class SettingsLayout {
         var progress = new Spinner();
         header.packStart(progress);
         contentToolbar.addTopBar(header);
-        contentToolbar.setContent(outer);
+        contentToolbar.setContent(content);
         var contentPage = new NavigationPage(contentToolbar, "Settings");
         split.setContent(contentPage);
         navigation.onNotify("sensitive", _ -> {

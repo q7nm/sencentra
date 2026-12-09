@@ -63,7 +63,7 @@ public final class NotificationsSettingsPage {
                         files.getActive(), previews.getActive(), sound.getActive(), sender.getActive()), previews);
             });
         form.section("Conversations");
-        form.button("Muted conversations…", () -> form.manageIds("Muted conversations", service::mutedPeers,
-                service::setMuted, this::show, "Mute", "Unmute"));
+        form.button("Muted conversations…",
+                () -> form.manageIds("Muted conversations", service::mutedPeers, service::setMuted, "Mute", "Unmute"));
     }
 }

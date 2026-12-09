@@ -35,7 +35,6 @@ public final class BackupSettingsPage {
 
     private final GtkPanels.Panel panel;
     private final SettingsForm form;
-    private long pageGeneration;
     private final BackupService service;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
@@ -48,7 +47,6 @@ public final class BackupSettingsPage {
     }
 
     public void show() {
-        long generation = ++pageGeneration;
         form.page("Backups");
         form.section("Encrypted archives");
         form.append(label(
@@ -81,18 +79,11 @@ public final class BackupSettingsPage {
         };
         update.run();
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 1000, () -> {
-            if (panel.closed || generation != pageGeneration || !panel.currentPage(status))
+            if (panel.closed || !panel.currentPage(status))
                 return false;
             update.run();
             return true;
         });
-    }
-
-    private void section(String text) {
-        pageGeneration++;
-        form.page(text);
-        form.section("Backup options");
-        form.button("‹ Backups", this::show);
     }
 
     private static final class Selection {
@@ -147,7 +138,7 @@ public final class BackupSettingsPage {
     }
 
     private void manual() {
-        section("Create backup");
+        form.subpage("Create backup");
         form.section("Include in archive");
         Selection selection = new Selection(form, BackupSelection.defaults());
         form.section("Recovery");
@@ -205,7 +196,7 @@ public final class BackupSettingsPage {
     }
 
     private void automatic() {
-        section("Automatic backups");
+        form.subpage("Automatic backups");
         BackupPolicy old = service.policy();
         form.section("Schedule");
         SwitchRow enabled = form.toggle("Enable scheduled backups", old.enabled());
