@@ -13,6 +13,7 @@ import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.CssProvider;
 import org.gnome.gtk.Entry;
+import org.gnome.gtk.GestureSwipe;
 import org.gnome.gtk.Gtk;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
@@ -276,6 +277,20 @@ final class ChatSidebar {
     boolean nearBottom() {
         SidebarList list = lists.get(currentMode);
         return "normal".equals(sections.getVisibleChildName()) && list != null && list.nearBottom();
+    }
+
+    void onHorizontalSwipe(Consumer<Boolean> action) {
+        // GTK uses one contact on a touchscreen and a multi-finger sequence on a
+        // touchpad.
+        for (int contacts : new int[] { 1, 3 }) {
+            var swipe = GestureSwipe.builder().setNPoints(contacts).build();
+            swipe.setTouchOnly(true);
+            swipe.onSwipe((x, y) -> {
+                if (Math.abs(x) > 250 && Math.abs(x) > 1.6 * Math.abs(y))
+                    action.accept(x > 0);
+            });
+            pages.addController(swipe);
+        }
     }
 
     void onScroll(Runnable callback) {

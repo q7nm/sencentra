@@ -17,7 +17,9 @@ import java.util.function.Supplier;
 
 import org.gnome.adw.Dialog;
 import org.gnome.adw.HeaderBar;
+import org.gnome.adw.NavigationPage;
 import org.gnome.adw.NavigationSplitView;
+import org.gnome.adw.NavigationView;
 import org.gnome.adw.ToolbarView;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.ApplicationWindow;
@@ -88,7 +90,7 @@ public final class GtkPanels {
         private NavigationSplitView settingsSplit;
         private ToastFeedback settingsToasts;
         private Stack settingsPages;
-        final Stack chatPages;
+        final NavigationView chatPages;
         private ScrolledWindow settingsScroll;
         private long settingsGeneration;
         private String settingsTitle;
@@ -102,7 +104,7 @@ public final class GtkPanels {
         BooleanSupplier mouseNavigateBack = () -> false;
 
         Panel(String title, boolean settings, boolean compact, boolean chatNavigation, boolean adaptive) {
-            chatPages = chatNavigation ? new Stack() : null;
+            chatPages = chatNavigation ? new NavigationView() : null;
             var nativePanel = adaptive ? new Dialog() : null;
             dialog = nativePanel;
             window = adaptive ? parent : new Window();
@@ -178,16 +180,11 @@ public final class GtkPanels {
                     outer.append(contentScroll);
                     outer.append(status);
                     if (chatPages != null) {
-                        chatPages.setHexpand(true);
-                        chatPages.setVexpand(true);
-                        chatPages.setHhomogeneous(false);
-                        chatPages.setVhomogeneous(false);
-                        chatPages.addNamed(outer, "settings");
-                        chatPages.setVisibleChildName("settings");
                         var toolbar = new ToolbarView();
                         toolbar.addTopBar(new HeaderBar());
-                        toolbar.setContent(chatPages);
-                        nativeDialog().setChild(toolbar);
+                        toolbar.setContent(outer);
+                        chatPages.add(NavigationPage.withTag(toolbar, title, "settings"));
+                        nativeDialog().setChild(chatPages);
                     } else if (nativePanel != null)
                         nativePanel.setChild(outer);
                     else
@@ -237,6 +234,11 @@ public final class GtkPanels {
 
         public void setBusy(boolean value) {
             busy = value;
+            if (chatPages != null) {
+                var page = chatPages.getVisiblePage();
+                if (page != null)
+                    page.setCanPop(!value);
+            }
             if (dialog != null)
                 dialog.setCanClose(!value);
         }

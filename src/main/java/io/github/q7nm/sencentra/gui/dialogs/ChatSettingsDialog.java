@@ -201,6 +201,6 @@ final class ChatSettingsDialog {
     }
 
     private boolean profileVisible() {
-        return !panel.closed && !panel.busy && "settings".equals(panel.chatPages.getVisibleChildName());
+        return !panel.closed && !panel.busy && "settings".equals(panel.chatPages.getVisiblePageTag());
     }
 }

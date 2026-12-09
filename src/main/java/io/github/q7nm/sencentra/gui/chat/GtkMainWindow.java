@@ -355,7 +355,7 @@ public final class GtkMainWindow {
         sidebar.build(window, session.profileName(), () -> {
             if (!actionPending && !attachments.busy() && !confirmationOpen)
                 panels.profile();
-        }, this::openGlobalSearch, window::close, () -> switchMode(Mode.CHATS), globalSearch);
+        }, this::openGlobalSearch, window::close, this::navigateBack, globalSearch);
         root.setStartChild(sidebar.widget());
 
         ChatStyle.install(window);
@@ -507,27 +507,8 @@ public final class GtkMainWindow {
             var popover = menu.getPopover();
             if (window.getVisibleDialog() != null || (popover != null && popover.getVisible()))
                 return false;
-            if (key == 0xff1b && historyView.dismissMenu())
-                return true;
-            if (key == 0xff1b
-                    && (localSearch.isOpen() || "search".equals(chatHeaders.getVisibleChildName())
-                            || "search".equals(chatPages.getVisibleChildName()))
-                    && !panels.isOpen() && !confirmationOpen && !attachments.busy()) {
-                closeLocalSearch();
-                return true;
-            }
-            if (key == 0xff1b && globalSearch.isOpen() && !panels.isOpen() && !confirmationOpen
-                    && !attachments.busy()) {
-                closeGlobalSearch();
-                return true;
-            }
-            if (key == 0xff1b && compact && compactNavigation.getShowContent() && navigateBack())
-                return true;
-            if (key == 0xff1b && sidebar.canReturnFromArchive() && !actionPending && !attachments.busy()
-                    && !confirmationOpen && !panels.isOpen()) {
-                switchMode(Mode.CHATS);
-                return true;
-            }
+            if (key == 0xff1b)
+                return historyView.dismissMenu() || navigateBack();
             if ((key == 0x66 || key == 0x46) && modifiers.contains(ModifierType.CONTROL_MASK)
                     && !modifiers.contains(ModifierType.ALT_MASK) && !actionPending && !attachments.busy()
                     && !confirmationOpen && !panels.isOpen()) {
@@ -553,6 +534,20 @@ public final class GtkMainWindow {
             if (mode == Mode.CONTACTS) {
                 resetSidebarWindow();
                 refresh(SIDEBAR);
+            }
+        });
+        sidebar.onHorizontalSwipe(right -> {
+            if (closed.get() || actionPending || attachments.busy() || confirmationOpen || panels.isOpen()
+                    || window.getVisibleDialog() != null || historyView.menuOpen() || localSearch.isOpen()
+                    || globalSearch.isOpen())
+                return;
+            if (mode == Mode.ARCHIVE) {
+                if (right)
+                    navigateBack();
+            } else if (right && mode == Mode.CONTACTS) {
+                switchMode(Mode.CHATS);
+            } else if (!right && mode == Mode.CHATS) {
+                switchMode(Mode.CONTACTS);
             }
         });
         sidebar.onScroll(() -> {

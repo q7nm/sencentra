@@ -7,21 +7,20 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 
 import java.util.concurrent.ExecutorService;
 
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.NavigationPage;
+import org.gnome.adw.NavigationView;
+import org.gnome.adw.ToolbarView;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
-import org.gnome.gtk.Button;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.ScrolledWindow;
-import org.gnome.gtk.Stack;
 
 import io.github.q7nm.sencentra.app.NetworkEndpoint;
 import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.gui.widgets.AvatarView;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
-import io.github.q7nm.sencentra.gui.widgets.GtkMotion;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 
 final class ChatSettingsNavigation {
 
@@ -29,9 +28,10 @@ final class ChatSettingsNavigation {
     private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final String peer;
-    private final Stack pages;
+    private final NavigationView pages;
     private ScrolledWindow profileScroll;
     private final Box profile = new Box(Orientation.VERTICAL, 12);
+    private NavigationPage routePage, profilePage;
     private ConnectionRouteSection route;
     private long profileGeneration;
 
@@ -41,7 +41,14 @@ final class ChatSettingsNavigation {
         this.worker = worker;
         this.peer = peer;
         pages = panel.chatPages;
-        panel.mouseNavigateBack = this::back;
+        panel.mouseNavigateBack = pages::pop;
+        pages.onPopped(page -> {
+            if (profilePage != null && profilePage.equals(page)) {
+                profileGeneration++;
+                if (route != null)
+                    route.reopen();
+            }
+        });
     }
 
     void openRoute() {
@@ -51,33 +58,19 @@ final class ChatSettingsNavigation {
             Box content = body();
             Box card = FormFields.card();
             content.append(card);
-            pages.addNamed(page("Connection route", content), "route");
+            routePage = page("Connection route", "route", content);
             route = new ConnectionRouteSection(panel, runtime, worker, peer, card, () -> current("route"),
                     this::openProfile);
-            GtkMotion.slide(pages, "route", true);
+            pages.push(routePage);
             route.start();
         } else {
-            GtkMotion.slide(pages, "route", true);
+            pages.push(routePage);
             route.reopen();
         }
     }
 
     private boolean current(String page) {
-        return page.equals(pages.getVisibleChildName());
-    }
-
-    private boolean back() {
-        if (current("settings"))
-            return false;
-        if (panel.closed || panel.busy)
-            return true;
-        if (current("profile")) {
-            profileGeneration++;
-            GtkMotion.slide(pages, "route", false);
-            route.reopen();
-        } else
-            GtkMotion.slide(pages, "settings", false);
-        return true;
+        return page.equals(pages.getVisiblePageTag());
     }
 
     private Box body() {
@@ -93,33 +86,14 @@ final class ChatSettingsNavigation {
         body.setMarginBottom(16);
     }
 
-    private Box page(String title, Box content) {
-        Box page = new Box(Orientation.VERTICAL, 0);
-        Box bar = new Box(Orientation.HORIZONTAL, 8);
-        bar.setMarginStart(12);
-        bar.setMarginEnd(12);
-        bar.setMarginTop(8);
-        bar.setMarginBottom(8);
-        Button back = new Button();
-        back.addCssClass("flat");
-        back.setChild(SencentraIcons.create(SencentraIcons.Kind.LEFT));
-        back.setTooltipText("Back");
-        back.onClicked(() -> back());
-        Label heading = label(title);
-        heading.addCssClass("heading");
-        heading.setHexpand(true);
-        heading.setHalign(Align.CENTER);
-        Box balance = new Box(Orientation.HORIZONTAL, 0);
-        balance.setSizeRequest(36, -1);
-        bar.append(back);
-        bar.append(heading);
-        bar.append(balance);
-        page.append(bar);
+    private NavigationPage page(String title, String tag, Box content) {
+        var toolbar = new ToolbarView();
+        toolbar.addTopBar(new HeaderBar());
         ScrolledWindow viewport = scroll(content);
         if (content == profile)
             profileScroll = viewport;
-        page.append(viewport);
-        return page;
+        toolbar.setContent(viewport);
+        return NavigationPage.withTag(toolbar, title, tag);
     }
 
     private void openProfile(ConnectionRouteSection.Participant person) {
@@ -127,9 +101,9 @@ final class ChatSettingsNavigation {
             return;
         long expected = ++profileGeneration;
         clear(profile);
-        if (profile.getParent() == null) {
+        if (profilePage == null) {
             inset(profile);
-            pages.addNamed(page("Node profile", profile), "profile");
+            profilePage = page("Node profile", "profile", profile);
         }
         if (person.self() != null) {
             AvatarView avatar = new AvatarView(72);
@@ -165,7 +139,7 @@ final class ChatSettingsNavigation {
         profile.append(card);
         appendAddresses(person);
         profileScroll.getVadjustment().setValue(0);
-        GtkMotion.slide(pages, "profile", true);
+        pages.push(profilePage);
     }
 
     private void appendAddresses(ConnectionRouteSection.Participant person) {
