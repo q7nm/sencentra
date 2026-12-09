@@ -815,24 +815,20 @@ public final class GtkMainWindow {
             return;
         }
         var previousDrafts = drafts.previews();
-        if (!Objects.equals(selected, row.peerId())) {
-            if (!saveDraft())
-                return;
-            stopTyping();
-            chatSurface.setVisibleChildFull("loading", StackTransitionType.NONE);
-            chatLoading.setSpinning(true);
-            toasts.dismiss();
-            Draft draft = drafts.restore(row.peerId());
-            replyId = draft == null ? null : draft.reply();
-            editId = draft == null ? null : draft.edit();
-            originalDraft = draft == null ? null : draft.original();
-            description = draft == null ? "" : draft.description();
-            setComposer(draft == null ? "" : draft.text());
-        }
+        if (!saveDraft())
+            return;
+        stopTyping();
+        chatSurface.setVisibleChildFull("loading", StackTransitionType.NONE);
+        chatLoading.setSpinning(!compact);
+        toasts.dismiss();
+        Draft draft = drafts.restore(row.peerId());
+        replyId = draft == null ? null : draft.reply();
+        editId = draft == null ? null : draft.edit();
+        originalDraft = draft == null ? null : draft.original();
+        description = draft == null ? "" : draft.description();
+        setComposer(draft == null ? "" : draft.text());
         highlightedMessage = null;
         selected = row.peerId();
-        if (compact)
-            compactNavigation.setShowContent(true);
         selectionGeneration++;
         chatRoute.select(selected);
         sidebar.select(selected);
@@ -851,6 +847,8 @@ public final class GtkMainWindow {
         activity.requestTypingWork();
         historyView.reset();
         historyView.renderOperations(selected, List.of(), List.of());
+        if (compact)
+            compactNavigation.setShowContent(true);
         refresh(HISTORY | PROFILE | OPERATIONS | (previousDrafts.equals(drafts.previews()) ? 0 : SIDEBAR));
     }
 
@@ -863,7 +861,7 @@ public final class GtkMainWindow {
     private void showLoadedChat() {
         if (!"loading".equals(chatSurface.getVisibleChildName()))
             return;
-        chatSurface.setVisibleChildFull("chat", StackTransitionType.CROSSFADE);
+        chatSurface.setVisibleChildFull("chat", compact ? StackTransitionType.NONE : StackTransitionType.CROSSFADE);
         chatLoading.setSpinning(false);
         if (!globalSearch.isOpen())
             restoreComposerFocus();
