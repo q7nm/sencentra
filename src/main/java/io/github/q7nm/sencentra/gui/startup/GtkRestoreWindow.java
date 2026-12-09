@@ -7,6 +7,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalS
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -59,7 +60,7 @@ public final class GtkRestoreWindow {
     public void show() {
         StartupStyle.install(window);
 
-        window.setTitle("Restore encrypted backup");
+        window.setTitle(tr("Restore encrypted backup"));
         window.setTransientFor(parent);
         window.setModal(true);
         window.setDestroyWithParent(true);
@@ -114,37 +115,37 @@ public final class GtkRestoreWindow {
         icon.setVexpand(true);
         emblem.append(icon);
         header.append(emblem);
-        Label title = label("Restore your profile");
+        Label title = label(tr("Restore your profile"));
         title.addCssClass("title-2");
         header.append(title);
         body.append(header);
         Label intro = label(
-                "Restore before unlocking. An existing profile is moved aside, not merged. Never operate two copies of the same identity at once.");
+                tr("Restore before unlocking. An existing profile is moved aside, not merged. Never operate two copies of the same identity at once."));
         intro.addCssClass("dim-label");
         body.append(intro);
-        Label archiveHeading = label("Backup archive");
+        Label archiveHeading = label(tr("Backup archive"));
         archiveHeading.addCssClass("heading");
         body.append(archiveHeading);
         Box archiveCard = FormFields.card(), archiveRow = new Box(Orientation.VERTICAL, 8);
-        Label archiveLabel = label("No backup selected");
+        Label archiveLabel = label(tr("No backup selected"));
         archiveLabel.addCssClass("dim-label");
         archiveRow.append(archiveLabel);
-        button(archiveRow, "Choose backup…", () -> choose("Choose encrypted backup", path -> {
+        button(archiveRow, tr("Choose backup…"), () -> choose(tr("Choose encrypted backup"), path -> {
             archive = path;
             archiveLabel.setText(path.toString());
         }));
         FormFields.append(archiveCard, archiveRow);
         body.append(archiveCard);
-        Label authHeading = label("Unlock backup");
+        Label authHeading = label(tr("Unlock backup"));
         authHeading.addCssClass("heading");
         body.append(authHeading);
         Box authentication = FormFields.card();
         body.append(authentication);
         CheckButton useRecovery = new CheckButton();
-        useRecovery.setChild(label("Restore using the separate recovery key file instead of the backup password"));
+        useRecovery.setChild(label(tr("Restore using the separate recovery key file instead of the backup password")));
         FormFields.append(authentication, useRecovery);
         Box passwordBox = new Box(Orientation.VERTICAL, 5);
-        passwordBox.append(label("Password used when backup was created"));
+        passwordBox.append(label(tr("Password used when backup was created")));
         PasswordEntry password = new PasswordEntry();
         password.setWidthChars(12);
         passwordBox.append(password);
@@ -154,17 +155,17 @@ public final class GtkRestoreWindow {
         authenticationPages.setTransitionType(StackTransitionType.CROSSFADE);
         authenticationPages.addNamed(passwordBox, "password");
         Box recoveryBox = new Box(Orientation.VERTICAL, 5);
-        Label keyLabel = label("No recovery key selected");
+        Label keyLabel = label(tr("No recovery key selected"));
         recoveryBox.append(keyLabel);
-        button(recoveryBox, "Choose recovery key…", () -> choose("Choose private recovery key", path -> {
+        button(recoveryBox, tr("Choose recovery key…"), () -> choose(tr("Choose private recovery key"), path -> {
             recovery = path;
             keyLabel.setText(path.toString());
         }));
-        recoveryBox.append(label("New master password"));
+        recoveryBox.append(label(tr("New master password")));
         PasswordEntry newPassword = new PasswordEntry();
         newPassword.setWidthChars(12);
         recoveryBox.append(newPassword);
-        recoveryBox.append(label("Repeat new master password"));
+        recoveryBox.append(label(tr("Repeat new master password")));
         PasswordEntry repeat = new PasswordEntry();
         repeat.setWidthChars(12);
         recoveryBox.append(repeat);
@@ -179,25 +180,25 @@ public final class GtkRestoreWindow {
             repeat.setText("");
         });
         CheckButton replace = new CheckButton();
-        replace.setChild(label("Allow replacing an existing profile (retained separately)"));
+        replace.setChild(label(tr("Allow replacing an existing profile (retained separately)")));
         Box options = FormFields.card();
         FormFields.append(options, replace);
         body.append(options);
         Box actions = new Box(Orientation.HORIZONTAL, 8);
         actions.setHalign(Align.END);
-        Button cancel = button(actions, "Cancel", window::close);
+        Button cancel = button(actions, tr("Cancel"), window::close);
         cancel.addCssClass("flat");
-        Button restoreButton = button(actions, "Restore", () -> {
+        Button restoreButton = button(actions, tr("Restore"), () -> {
             if (busy || restored)
                 return;
             boolean recover = useRecovery.getActive(), replaceExisting = replace.getActive();
             if (archive == null || recover && recovery == null) {
-                status.setText("Select the required archive and recovery key.");
+                status.setText(tr("Select the required archive and recovery key."));
                 return;
             }
             confirm(window, replaceExisting
-                    ? "Restore the backup and retain the existing profile separately? Never operate both copies of the same identity."
-                    : "Restore the selected encrypted backup? An existing profile will not be replaced.", "Restore",
+                    ? tr("Restore the backup and retain the existing profile separately? Never operate both copies of the same identity.")
+                    : tr("Restore the selected encrypted backup? An existing profile will not be replaced."), tr("Restore"),
                     () -> {
                         if (busy || closed || restored)
                             return;
@@ -210,14 +211,14 @@ public final class GtkRestoreWindow {
                         if (recover && (next == null || next.length < 8 || !Arrays.equals(next, repeated))) {
                             wipe(next);
                             wipe(repeated);
-                            status.setText("New passwords must match and have at least 8 characters.");
+                            status.setText(tr("New passwords must match and have at least 8 characters."));
                             return;
                         }
                         wipe(repeated);
                         Path file = archive, key = recover ? recovery : null;
                         busy = true;
                         body.setSensitive(false);
-                        status.setText("Verifying and restoring backup…");
+                        status.setText(tr("Verifying and restoring backup…"));
                         try {
                             worker.execute(() -> {
                                 BackupRestore.Result result = null;
@@ -234,7 +235,7 @@ public final class GtkRestoreWindow {
                                     body.setSensitive(true);
                                     if (restoredProfile == null)
                                         status.setText(
-                                                "Restore failed. Check credentials, archive, disk space and whether a previous profile is already retained.");
+                                                tr("Restore failed. Check credentials, archive, disk space and whether a previous profile is already retained."));
                                     else {
                                         restored = true;
                                         showResult(restoredProfile.previousProfile());
@@ -247,7 +248,7 @@ public final class GtkRestoreWindow {
                             wipe(next);
                             busy = false;
                             body.setSensitive(true);
-                            status.setText("Could not start restore.");
+                            status.setText(tr("Could not start restore."));
                         }
                     });
         });
@@ -260,14 +261,14 @@ public final class GtkRestoreWindow {
     private void showResult(Path previousProfile) {
         StatusPage page = new StatusPage();
         page.setIconName("emblem-ok-symbolic");
-        page.setTitle("Restore complete");
-        page.setDescription("Profile restored. Unlock it using the backup password or the new password.");
+        page.setTitle(tr("Restore complete"));
+        page.setDescription(tr("Profile restored. Unlock it using the backup password or the new password."));
 
         Box details = new Box(Orientation.VERTICAL, 18);
         if (previousProfile != null) {
             Box retained = new Box(Orientation.VERTICAL, 6);
             retained.addCssClass("card");
-            Label heading = label("Previous profile retained at:");
+            Label heading = label(tr("Previous profile retained at:"));
             heading.addCssClass("heading");
             Label path = copyableLabel(previousProfile.toString());
             path.addCssClass("dim-label");
@@ -283,7 +284,7 @@ public final class GtkRestoreWindow {
             details.append(retained);
         }
         Button unlock = new Button();
-        unlock.setLabel("Return to unlock");
+        unlock.setLabel(tr("Return to unlock"));
         unlock.addCssClass("suggested-action");
         unlock.setHalign(Align.CENTER);
         unlock.onClicked(window::close);
@@ -329,7 +330,7 @@ public final class GtkRestoreWindow {
         } catch (RuntimeException error) {
             busy = false;
             body.setSensitive(true);
-            status.setText("Could not open chooser.");
+            status.setText(tr("Could not open chooser."));
         }
     }
 

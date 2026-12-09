@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.nio.file.Path;
 
 import io.github.q7nm.sencentra.app.ProfileAccess;
@@ -40,7 +42,7 @@ public final class SencentraApplication {
             }
 
         } catch (Exception | LinkageError exception) {
-            System.err.println(ConsoleColors.red("Sencentra could not start: " + exception.getMessage()));
+            System.err.println(ConsoleColors.red(tr("Sencentra could not start: ") + exception.getMessage()));
             exception.printStackTrace();
             System.exit(1);
         }
@@ -120,18 +122,22 @@ public final class SencentraApplication {
     private static void printUsage() {
         System.out.println(ConsoleColors.bold(ConsoleColors.cyan("Sencentra")));
         System.out.println();
-        System.out.println("Usage: mvn exec:java -Dexec.args=\"[options]\"");
+        System.out.println(tr("Usage: %s [options]").formatted("sencentra"));
         System.out.println();
-        System.out.println("Options:");
-        System.out.println("  --port <port>   TCP port to listen on (default: " + DEFAULT_PORT + ")");
-        System.out.println("  --bind <IP>     Listen only on this local address (default: all interfaces)");
-        System.out.println("  --host <host>   Override advertised address (default: automatic)");
-        System.out.println("  --network-defaults     Ignore saved network preferences for this launch");
-        System.out.println("  --restore <archive>     Restore offline and exit");
-        System.out.println("  --replace               Explicitly allow replacement of an existing profile");
-        System.out.println("  --recovery-key <file>   Restore using a private recovery key file and a new password");
-        System.out.println("  --gui           Open the experimental GTK interface");
-        System.out.println("  --help          Show this help");
+        System.out.println(tr("Options:"));
+        printOption("--port <port>", tr("TCP port to listen on (default: %d)").formatted(DEFAULT_PORT));
+        printOption("--bind <IP>", tr("Listen only on this local address (default: all interfaces)"));
+        printOption("--host <host>", tr("Override advertised address (default: automatic)"));
+        printOption("--network-defaults", tr("Ignore saved network preferences for this launch"));
+        printOption("--restore <archive>", tr("Restore offline and exit"));
+        printOption("--replace", tr("Explicitly allow replacement of an existing profile"));
+        printOption("--recovery-key <file>", tr("Restore using a private recovery key file and a new password"));
+        printOption("--gui", tr("Open the experimental GTK interface"));
+        printOption("--help", tr("Show this help"));
+    }
+
+    private static void printOption(String option, String description) {
+        System.out.printf("  %-23s %s%n", option, description);
     }
 
     private record Options(Integer port, String bindHost, String advertisedHost, boolean help, Path restore,

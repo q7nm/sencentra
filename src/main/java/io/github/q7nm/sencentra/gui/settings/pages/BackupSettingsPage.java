@@ -1,6 +1,8 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+import static io.github.q7nm.sencentra.i18n.Translations.trc;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -47,35 +49,35 @@ public final class BackupSettingsPage {
     }
 
     public void show() {
-        form.page("Backups");
-        form.section("Encrypted archives");
+        form.page(tr("Backups"));
+        form.section(tr("Encrypted archives"));
         form.append(label(
-                "Archives are encrypted. The identity and vault are always included. Restore requires the password used when the archive was made, or its separate recovery key."));
+                tr("Archives are encrypted. The identity and vault are always included. Restore requires the password used when the archive was made, or its separate recovery key.")));
         form.append(label(
-                "A recovery key is an optional secret 32-byte file. It can unlock only backups created with that key if you forget the original password. Generating a key alone does not protect an existing archive. Anyone with the matching key and archive can restore your identity and data. Store them separately."));
-        form.primary("Create backup…", this::manual);
-        form.button("Automatic backups", this::automatic);
-        form.button("Generate recovery key file…", () -> choose("Save private recovery key", GtkFileChoice.Mode.SAVE,
+                tr("A recovery key is an optional secret 32-byte file. It can unlock only backups created with that key if you forget the original password. Generating a key alone does not protect an existing archive. Anyone with the matching key and archive can restore your identity and data. Store them separately.")));
+        form.primary(tr("Create backup…"), this::manual);
+        form.button(tr("Automatic backups"), this::automatic);
+        form.button(tr("Generate recovery key file…"), () -> choose(tr("Save private recovery key"), GtkFileChoice.Mode.SAVE,
                 "sencentra-recovery.key", path -> panel.run(() -> {
                     BackupRecoveryKeyFile.generate(path);
                     return path;
                 }, saved -> {
-                    panel.toast("Recovery key saved.");
-                    panel.status.setText("Keep the recovery key separate from backups.");
+                    panel.toast(tr("Recovery key saved."));
+                    panel.status.setText(tr("Keep the recovery key separate from backups."));
                 })));
-        form.section("Restore");
+        form.section(tr("Restore"));
         form.append(label(
-                "To restore a backup, close Sencentra and reopen it. Choose Restore from backup on the unlock screen. The current profile is retained separately if replaced."));
+                tr("To restore a backup, close Sencentra and reopen it. Choose Restore from backup on the unlock screen. The current profile is retained separately if replaced.")));
         Label status = label("");
         form.append(status);
         Runnable update = () -> {
             var state = service.status();
-            status.setText((state.running() ? "Automatic backup running"
-                    : service.operationPending() ? "Backup operation pending" : "Backup service ready")
-                    + "\nLast automatic backup: "
-                    + (state.lastSuccessMillis() == 0 ? "Never"
+            status.setText((state.running() ? tr("Automatic backup running")
+                    : service.operationPending() ? tr("Backup operation pending") : tr("Backup service ready"))
+                    + tr("\nLast automatic backup: ")
+                    + (state.lastSuccessMillis() == 0 ? tr("Never")
                             : DATE.format(Instant.ofEpochMilli(state.lastSuccessMillis())))
-                    + "\nStatus: " + state.error());
+                    + tr("\nStatus: ") + state.error());
         };
         update.run();
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 1000, () -> {
@@ -91,12 +93,12 @@ public final class BackupSettingsPage {
         final CheckButton contacts, settings, profile, directory, history, attachments;
 
         Selection(SettingsForm form, BackupSelection saved) {
-            contacts = form.check("Contacts", saved.contacts());
-            settings = form.check("Settings", saved.settings());
-            profile = form.check("Profile", saved.profile());
-            directory = form.check("Known node directory", saved.directory());
-            history = form.check("Message history", saved.history());
-            attachments = form.check("Completed local attachments", saved.attachments());
+            contacts = form.check(trc("sidebar", "Contacts"), saved.contacts());
+            settings = form.check(tr("Settings"), saved.settings());
+            profile = form.check(tr("Profile"), saved.profile());
+            directory = form.check(tr("Known node directory"), saved.directory());
+            history = form.check(tr("Message history"), saved.history());
+            attachments = form.check(tr("Completed local attachments"), saved.attachments());
             attachments.setSensitive(saved.history());
             history.onToggled(() -> {
                 if (!history.getActive())
@@ -129,30 +131,30 @@ public final class BackupSettingsPage {
             panel.setBusy(false);
             panel.body.setSensitive(true);
             panel.navigation.setSensitive(true);
-            panel.status.setText("Could not open file chooser.");
+            panel.status.setText(tr("Could not open file chooser."));
         }
     }
 
     private static String pathText(Path value) {
-        return value == null ? "Not selected" : value.toString();
+        return value == null ? tr("Not selected") : value.toString();
     }
 
     private void manual() {
-        form.subpage("Create backup");
-        form.section("Include in archive");
+        form.subpage(tr("Create backup"));
+        form.section(tr("Include in archive"));
         Selection selection = new Selection(form, BackupSelection.defaults());
-        form.section("Recovery");
+        form.section(tr("Recovery"));
         Box modes = new Box(Orientation.VERTICAL, 5);
-        CheckButton[] recovery = FormFields.radioChoices(modes, Orientation.VERTICAL, 0, "Password only",
-                "Use configured recovery key", "Use a separate recovery key file");
+        CheckButton[] recovery = FormFields.radioChoices(modes, Orientation.VERTICAL, 0, tr("Password only"),
+                tr("Use configured recovery key"), tr("Use a separate recovery key file"));
         form.append(modes);
         Path[] key = { null };
-        Label keyLabel = label("Recovery key: not selected");
+        Label keyLabel = label(tr("Recovery key: not selected"));
         form.append(keyLabel);
-        Button keyButton = form.button("Choose recovery key…",
-                () -> choose("Select private recovery key", GtkFileChoice.Mode.OPEN, null, path -> {
+        Button keyButton = form.button(tr("Choose recovery key…"),
+                () -> choose(tr("Select private recovery key"), GtkFileChoice.Mode.OPEN, null, path -> {
                     key[0] = path;
-                    keyLabel.setText("Recovery key: " + pathText(path));
+                    keyLabel.setText(tr("Recovery key: %s").formatted(pathText(path)));
                 }));
         Runnable recoveryChanged = () -> {
             keyButton.setVisible(FormFields.selectedChoice(recovery) == 2);
@@ -161,21 +163,21 @@ public final class BackupSettingsPage {
         for (CheckButton choice : recovery)
             choice.onToggled(recoveryChanged::run);
         recoveryChanged.run();
-        form.primary("Save backup…", () -> {
+        form.primary(tr("Save backup…"), () -> {
             int mode = FormFields.selectedChoice(recovery);
             if (mode < 0 || mode > 2)
                 return;
             if (mode == 1 && !service.policy().recoveryEnabled()) {
-                panel.status.setText("No configured recovery key.");
+                panel.status.setText(tr("No configured recovery key."));
                 return;
             }
             if (mode == 2 && key[0] == null) {
-                panel.status.setText("Choose a recovery key file.");
+                panel.status.setText(tr("Choose a recovery key file."));
                 return;
             }
             BackupSelection flags = selection.value();
             Path keyPath = mode == 2 ? key[0] : null;
-            choose("Save encrypted backup", GtkFileChoice.Mode.SAVE,
+            choose(tr("Save encrypted backup"), GtkFileChoice.Mode.SAVE,
                     "sencentra-" + LocalDate.now() + ".sencentrabackup", path -> panel.stage(() -> {
                         byte[] secret = null;
                         try {
@@ -189,24 +191,24 @@ public final class BackupSettingsPage {
                                 Arrays.fill(secret, (byte) 0);
                         }
                     }, saved -> {
-                        panel.toast("Backup saved.");
-                        panel.status.setText("Backup saved: " + saved);
+                        panel.toast(tr("Backup saved."));
+                        panel.status.setText(tr("Backup saved: %s").formatted(saved));
                     }));
         });
     }
 
     private void automatic() {
-        form.subpage("Automatic backups");
+        form.subpage(tr("Automatic backups"));
         BackupPolicy old = service.policy();
-        form.section("Schedule");
-        SwitchRow enabled = form.toggle("Enable scheduled backups", old.enabled());
+        form.section(tr("Schedule"));
+        SwitchRow enabled = form.toggle(tr("Enable scheduled backups"), old.enabled());
         form.append(label(
-                "Archives are created while Sencentra is running. Only its own older automatic backups are rotated."));
+                tr("Archives are created while Sencentra is running. Only its own older automatic backups are rotated.")));
         Path[] directory = { old.directory() }, key = { null };
         Label directoryLabel = label(pathText(directory[0]));
         form.append(directoryLabel);
-        form.button("Choose backup directory…",
-                () -> choose("Choose existing backup directory", GtkFileChoice.Mode.DIRECTORY, null, path -> {
+        form.button(tr("Choose backup directory…"),
+                () -> choose(tr("Choose existing backup directory"), GtkFileChoice.Mode.DIRECTORY, null, path -> {
                     directory[0] = path;
                     directoryLabel.setText(pathText(path));
                 }));
@@ -215,23 +217,23 @@ public final class BackupSettingsPage {
         for (int i = 0; i < hours.length; i++)
             if (hours[i] == old.intervalHours())
                 selectedInterval = i;
-        var interval = form.choice("Backup interval", selectedInterval, "Every 6 hours", "Every 12 hours",
-                "Every 24 hours", "Weekly");
-        Entry retention = form.entry("Keep latest versions (1–30)", Integer.toString(old.retention()), 2);
-        form.section("Include in archive");
+        var interval = form.choice(tr("Backup interval"), selectedInterval, tr("Every 6 hours"), tr("Every 12 hours"),
+                tr("Every 24 hours"), tr("Weekly"));
+        Entry retention = form.entry(tr("Keep latest versions (1–30)"), Integer.toString(old.retention()), 2);
+        form.section(tr("Include in archive"));
         Selection selection = new Selection(form, old.selection());
-        form.section("Recovery");
-        SwitchRow recovery = form.toggle("Enable recovery key for new backups", old.recoveryEnabled());
-        Label keyLabel = label(old.recoveryEnabled() ? "Existing configured key retained unless replaced."
-                : "No recovery key selected.");
+        form.section(tr("Recovery"));
+        SwitchRow recovery = form.toggle(tr("Enable recovery key for new backups"), old.recoveryEnabled());
+        Label keyLabel = label(old.recoveryEnabled() ? tr("Existing configured key retained unless replaced.")
+                : tr("No recovery key selected."));
         form.append(keyLabel);
-        form.button("Choose / replace recovery key…",
-                () -> choose("Choose private recovery key", GtkFileChoice.Mode.OPEN, null, path -> {
+        form.button(tr("Choose / replace recovery key…"),
+                () -> choose(tr("Choose private recovery key"), GtkFileChoice.Mode.OPEN, null, path -> {
                     key[0] = path;
                     recovery.setActive(true);
                     keyLabel.setText(pathText(path));
                 }));
-        form.primary("Save automatic backup policy", () -> {
+        form.primary(tr("Save automatic backup policy"), () -> {
             BackupPolicy next;
             Path keyPath = recovery.getActive() ? key[0] : null;
             try {
@@ -240,7 +242,7 @@ public final class BackupSettingsPage {
                 if (next.recoveryEnabled() && !service.policy().recoveryEnabled() && keyPath == null)
                     throw new IllegalArgumentException("Recovery key required");
             } catch (RuntimeException error) {
-                panel.status.setText("Check directory, retention and recovery key.");
+                panel.status.setText(tr("Check directory, retention and recovery key."));
                 return;
             }
             panel.stage(() -> {
@@ -263,19 +265,19 @@ public final class BackupSettingsPage {
                 if (!count.equals(retention.getText()))
                     retention.setText(count);
                 key[0] = null;
-                keyLabel.setText(saved.recoveryEnabled() ? "Existing configured key retained unless replaced."
-                        : "No recovery key selected.");
-                panel.toast("Automatic backup policy saved.");
+                keyLabel.setText(saved.recoveryEnabled() ? tr("Existing configured key retained unless replaced.")
+                        : tr("No recovery key selected."));
+                panel.toast(tr("Automatic backup policy saved."));
             });
         });
-        form.section("Usage");
-        Label usage = label("Loading usage…");
+        form.section(tr("Usage"));
+        Label usage = label(tr("Loading usage…"));
         form.append(usage);
         panel.watchValue(usage, 10000, service::usage,
                 value -> usage.setText(value.available()
                         ? value.files() + " automatic archives · "
                                 + String.format(Locale.ROOT, "%.2f MiB", value.bytes() / 1048576.0)
-                        : "Backup directory unavailable"),
-                () -> usage.setText("Usage unavailable"));
+                        : tr("Backup directory unavailable")),
+                () -> usage.setText(tr("Usage unavailable")));
     }
 }

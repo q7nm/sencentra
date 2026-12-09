@@ -4,6 +4,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.button;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalScroll;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.List;
 import java.util.Locale;
@@ -63,26 +64,26 @@ final class AddContactDialog {
         body.setMarginBottom(4);
 
         Box identity = FormFields.card();
-        Entry id = FormFields.entry(identity, "Node ID", "", "64-character Node ID", 128);
-        Entry name = FormFields.entry(identity, "Name (optional)", "", "Use their display name", 64);
+        Entry id = FormFields.entry(identity, tr("Node ID"), "", "64-character Node ID", 128);
+        Entry name = FormFields.entry(identity, tr("Name (optional)"), "", tr("Use their display name"), 64);
         var preview = new ContactPreview(panel, runtime, worker, id, name);
         body.append(preview.widget());
         body.append(identity);
 
         var options = new ExpanderRow();
         options.setUseMarkup(false);
-        options.setTitle("Advanced connection settings");
+        options.setTitle(tr("Advanced connection settings"));
         options.setExpanded(false);
         Box addressRow = new Box(Orientation.HORIZONTAL, 10);
         Box addressField = new Box(Orientation.VERTICAL, 4);
         addressField.setHexpand(true);
-        Label addressLabel = label("Address (optional)");
+        Label addressLabel = label(tr("Address (optional)"));
         addressLabel.addCssClass("dim-label");
-        Entry host = FormFields.input("", "IPv4, IPv6 or hostname", 255);
+        Entry host = FormFields.input("", tr("IPv4, IPv6 or hostname"), 255);
         addressField.append(addressLabel);
         addressField.append(host);
         Box portField = new Box(Orientation.VERTICAL, 4);
-        Label portLabel = label("TCP port");
+        Label portLabel = label(tr("TCP port"));
         portLabel.addCssClass("dim-label");
         Entry port = FormFields.input("", Integer.toString(NetworkLimits.DEFAULT_PORT), 5);
         port.setWidthChars(5);
@@ -111,9 +112,9 @@ final class AddContactDialog {
         body.append(error);
         Box actions = new Box(Orientation.HORIZONTAL, 8);
         actions.setHalign(Align.END);
-        Button cancel = button(actions, "Cancel", panel::close);
+        Button cancel = button(actions, tr("Cancel"), panel::close);
         cancel.addCssClass("flat");
-        Button add = Button.withLabel("Add contact");
+        Button add = Button.withLabel(tr("Add contact"));
         add.addCssClass("suggested-action");
         actions.append(add);
 
@@ -124,17 +125,17 @@ final class AddContactDialog {
             String nickname = preview.nickname();
             String address = host.getText().strip(), portText = port.getText().strip();
             if (!NodeIdentity.isCanonicalId(node) || node.equals(runtime.getNodeId())) {
-                invalid(error, id, "Enter another node's complete 64-character hexadecimal ID.");
+                invalid(error, id, tr("Enter another node's complete 64-character hexadecimal ID."));
                 return;
             }
             if (nickname.length() > 64 || nickname.chars().anyMatch(Character::isISOControl)) {
-                invalid(error, name, "Invalid contact name.");
+                invalid(error, name, tr("Invalid contact name."));
                 return;
             }
             Integer number = null;
             if (address.isEmpty() && !portText.isEmpty()) {
                 options.setExpanded(true);
-                invalid(error, host, "Enter an address when specifying a port.");
+                invalid(error, host, tr("Enter an address when specifying a port."));
                 return;
             }
             if (!address.isEmpty()) {
@@ -147,7 +148,7 @@ final class AddContactDialog {
                         throw new IllegalArgumentException();
                 } catch (IllegalArgumentException failure) {
                     options.setExpanded(true);
-                    invalid(error, port, "Enter a valid address and port (1–65535).");
+                    invalid(error, port, tr("Enter a valid address and port (1–65535)."));
                     return;
                 }
             }
@@ -172,8 +173,8 @@ final class AddContactDialog {
                 save.run();
             else
                 confirm(panel.window,
-                        "This Node ID has not been discovered yet. It may be offline or incorrect. Add it anyway?",
-                        "Add contact", save);
+                        tr("This Node ID has not been discovered yet. It may be offline or incorrect. Add it anyway?"),
+                        tr("Add contact"), save);
         };
         add.onClicked(submit::run);
         for (Entry input : List.of(id, name, host, port)) {
@@ -184,7 +185,7 @@ final class AddContactDialog {
         discover.addCssClass("flat");
         Box row = new Box(Orientation.HORIZONTAL, 8);
         row.append(SencentraIcons.create(SencentraIcons.Kind.NETWORK));
-        Label browseTitle = label("Browse discovered nodes");
+        Label browseTitle = label(tr("Browse discovered nodes"));
         browseTitle.setHexpand(true);
         row.append(browseTitle);
         row.append(SencentraIcons.create(SencentraIcons.Kind.RIGHT));

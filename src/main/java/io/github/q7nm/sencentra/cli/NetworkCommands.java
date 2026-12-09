@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.cli;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
@@ -32,9 +34,9 @@ final class NetworkCommands {
             }
         }
 
-        System.out.println("LAN discovery: " + (runtime.isLanDiscoveryRunning() ? "RUNNING"
+        System.out.println(tr("LAN discovery: ") + (runtime.isLanDiscoveryRunning() ? "RUNNING"
                 : runtime.isLanDiscoveryEnabled() ? "UNAVAILABLE" : "DISABLED"));
-        System.out.println("UDP multicast port: " + NetworkLimits.DEFAULT_PORT);
+        System.out.println(tr("UDP multicast port: ") + NetworkLimits.DEFAULT_PORT);
         var peers = runtime.getLanPeers();
         for (var peer : peers) {
             String state = runtime.isConnected(peer.nodeId()) ? "CONNECTED" : "ANNOUNCED";
@@ -42,7 +44,7 @@ final class NetworkCommands {
                     .println(state + "  " + peer.nodeId() + "  " + NetworkAddresses.endpoint(peer.host(), peer.port()));
         }
         if (peers.isEmpty())
-            System.out.println(ConsoleColors.gray("No current LAN announcements."));
+            System.out.println(ConsoleColors.gray(tr("No current LAN announcements.")));
     }
 
     void manageTextRelay(String[] parts) throws Exception {
@@ -69,8 +71,8 @@ final class NetworkCommands {
         }
         var p = runtime.getTextRelayPolicy();
         System.out.println(
-                "Text relay: " + (p.enabled() ? "on" : "off") + " scope=" + (p.contactsOnly() ? "contacts" : "all")
-                        + " rate=" + (p.bytesPerSecond() == 0 ? "unlimited" : p.bytesPerSecond() / 1024 + " KiB/s"));
+                tr("Text relay: ") + (p.enabled() ? "on" : "off") + tr(" scope=") + (p.contactsOnly() ? tr("contacts") : tr("all"))
+                        + tr(" rate=") + (p.bytesPerSecond() == 0 ? tr("unlimited") : p.bytesPerSecond() / 1024 + tr(" KiB/s")));
     }
 
     void manageAvoidedRelays(String[] parts) throws Exception {
@@ -83,7 +85,7 @@ final class NetworkCommands {
                 throw new IllegalArgumentException("Usage: " + parts[0] + " <nodeId>");
             runtime.setAvoidedRelay(parts[1], parts[0].equals("relay-avoid"));
         }
-        System.out.println("Excluded intermediaries: " + runtime.getAvoidedRelays().size());
+        System.out.println(tr("Excluded intermediaries: ") + runtime.getAvoidedRelays().size());
     }
 
     void manageFileRate(String[] parts) throws SQLException {
@@ -99,7 +101,7 @@ final class NetworkCommands {
         }
         long rate = forwarding ? runtime.getFileRelayBytesPerSecond() : runtime.getRelaySendBytesPerSecond();
         System.out.println(
-                (forwarding ? "File relay per-peer rate: " : "Relayed file send rate: ") + rate / 1024 + " KiB/s");
+                (forwarding ? tr("File relay per-peer rate: ") : tr("Relayed file send rate: ")) + rate / 1024 + tr(" KiB/s"));
     }
 
     void manageRelayLimit(String[] parts) throws Exception {
@@ -114,8 +116,8 @@ final class NetworkCommands {
             runtime.setMaxRelayFileBytes(mib * 1024 * 1024);
         }
         System.out.println(
-                "Configured maximum relay file size: " + runtime.getMaxRelayFileBytes() / (1024 * 1024) + " MiB");
-        System.out.println("This limit applies to files forwarded through this node, not direct transfers.");
+                tr("Configured maximum relay file size: ") + runtime.getMaxRelayFileBytes() / (1024 * 1024) + tr(" MiB"));
+        System.out.println(tr("This limit applies to files forwarded through this node, not direct transfers."));
     }
 
     void connect(String[] parts) throws IOException {
@@ -126,7 +128,7 @@ final class NetworkCommands {
         int port = parts.length == 3 ? Integer.parseInt(parts[2]) : NetworkLimits.DEFAULT_PORT;
         runtime.connect(parts[1], port);
 
-        System.out.println(ConsoleColors.green("Connection started.") + " Waiting for peer authentication.");
+        System.out.println(ConsoleColors.green(tr("Connection started.")) + tr(" Waiting for peer authentication."));
     }
 
     void disconnect(String[] parts) throws Exception {
@@ -135,12 +137,12 @@ final class NetworkCommands {
         }
 
         runtime.disconnect(parts[1]);
-        System.out.println(ConsoleColors.green("Peer disconnected. Automatic reconnect disabled."));
+        System.out.println(ConsoleColors.green(tr("Peer disconnected. Automatic reconnect disabled.")));
     }
 
     void printNeighbors() {
         var neighbors = runtime.getNeighbors();
-        System.out.println(ConsoleColors.bold("Automatic reconnect neighbors"));
+        System.out.println(ConsoleColors.bold(tr("Automatic reconnect neighbors")));
 
         for (var neighbor : neighbors) {
             String status = runtime.isConnected(neighbor.nodeId()) ? ConsoleColors.green("CONNECTED")
@@ -150,7 +152,7 @@ final class NetworkCommands {
         }
 
         if (neighbors.isEmpty()) {
-            System.out.println(ConsoleColors.gray("No remembered neighbors."));
+            System.out.println(ConsoleColors.gray(tr("No remembered neighbors.")));
         }
     }
 
@@ -160,7 +162,7 @@ final class NetworkCommands {
         }
 
         String requestId = runtime.discoverRoute(parts[1]);
-        System.out.println(ConsoleColors.green("Route discovery started.") + " Request ID: " + requestId);
+        System.out.println(ConsoleColors.green(tr("Route discovery started.")) + tr(" Request ID: ") + requestId);
     }
 
     void probe(String[] parts) throws Exception {
@@ -172,28 +174,28 @@ final class NetworkCommands {
         boolean reachable = runtime.probeRoute(parts[1], rank).get(6, TimeUnit.SECONDS);
 
         System.out.println(
-                reachable ? ConsoleColors.green("Route is reachable.") : ConsoleColors.red("Route is not reachable."));
+                reachable ? ConsoleColors.green(tr("Route is reachable.")) : ConsoleColors.red(tr("Route is not reachable.")));
     }
 
     void printStatus() throws Exception {
-        System.out.println(ConsoleColors.bold("Node status"));
-        System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
-        System.out.println("Listening: " + runtime.getBindHost() + " (TCP " + runtime.getPort() + ")");
-        System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
-        System.out.println("Connected peers: " + runtime.getConnectedPeerCount());
-        System.out.println("Known peers: " + runtime.getKnownPeerCount());
-        System.out.println("Known routes: " + runtime.getRouteCount());
+        System.out.println(ConsoleColors.bold(tr("Node status")));
+        System.out.println(tr("Node ID: ") + ConsoleColors.cyan(runtime.getNodeId()));
+        System.out.println(tr("Listening: ") + runtime.getBindHost() + tr(" (TCP ") + runtime.getPort() + ")");
+        System.out.println(tr("Advertised addresses: ") + runtime.getAdvertisedHost());
+        System.out.println(tr("Connected peers: ") + runtime.getConnectedPeerCount());
+        System.out.println(tr("Known peers: ") + runtime.getKnownPeerCount());
+        System.out.println(tr("Known routes: ") + runtime.getRouteCount());
     }
 
     void printPeers() throws Exception {
         List<PeerInfo> peers = runtime.getKnownPeers();
 
         if (peers.isEmpty()) {
-            System.out.println(ConsoleColors.gray("No known peers."));
+            System.out.println(ConsoleColors.gray(tr("No known peers.")));
             return;
         }
 
-        System.out.println(ConsoleColors.bold("Known peers"));
+        System.out.println(ConsoleColors.bold(tr("Known peers")));
 
         for (PeerInfo peer : peers) {
             String status = runtime.isConnected(peer.nodeId()) ? ConsoleColors.green("ONLINE")
@@ -212,33 +214,33 @@ final class NetworkCommands {
 
     void printStatistics() {
         var stats = runtime.getNetworkStatistics();
-        System.out.println(ConsoleColors.bold("Network statistics (since startup)"));
-        System.out.println("Uptime: " + stats.uptimeSeconds() + " s");
-        System.out.println("Connected peers: " + runtime.getConnectedPeerCount());
-        System.out.println("Sent: " + stats.sentFrames() + " frames, " + stats.sentBytes() + " bytes");
-        System.out.println("Received: " + stats.receivedFrames() + " frames, " + stats.receivedBytes() + " bytes");
-        System.out.println("Rejected frames: " + stats.rejectedFrames());
-        System.out.println("Rate-limited control packets: " + stats.rejectedControlPackets());
-        System.out.println("Invalid decoded packets: " + stats.invalidPackets());
+        System.out.println(ConsoleColors.bold(tr("Network statistics (since startup)")));
+        System.out.println(tr("Uptime: ") + stats.uptimeSeconds() + " s");
+        System.out.println(tr("Connected peers: ") + runtime.getConnectedPeerCount());
+        System.out.println(tr("Sent: ") + stats.sentFrames() + tr(" frames, ") + stats.sentBytes() + tr(" bytes"));
+        System.out.println(tr("Received: ") + stats.receivedFrames() + tr(" frames, ") + stats.receivedBytes() + tr(" bytes"));
+        System.out.println(tr("Rejected frames: ") + stats.rejectedFrames());
+        System.out.println(tr("Rate-limited control packets: ") + stats.rejectedControlPackets());
+        System.out.println(tr("Invalid decoded packets: ") + stats.invalidPackets());
         System.out.println(
-                "Originated routed packets: " + stats.originatedPackets() + ", " + stats.originatedBytes() + " bytes");
+                tr("Originated routed packets: ") + stats.originatedPackets() + ", " + stats.originatedBytes() + tr(" bytes"));
         System.out
-                .println("Relayed routed packets: " + stats.relayedPackets() + ", " + stats.relayedBytes() + " bytes");
-        System.out.println("Locally processed routed packets: " + stats.deliveredPackets());
-        System.out.println("Failed forwarding attempts: " + stats.failedForwardings());
+                .println(tr("Relayed routed packets: ") + stats.relayedPackets() + ", " + stats.relayedBytes() + tr(" bytes"));
+        System.out.println(tr("Locally processed routed packets: ") + stats.deliveredPackets());
+        System.out.println(tr("Failed forwarding attempts: ") + stats.failedForwardings());
         System.out.println(
-                "Route probes: " + stats.successfulProbes() + " successful, " + stats.failedProbes() + " failed");
+                tr("Route probes: ") + stats.successfulProbes() + tr(" successful, ") + stats.failedProbes() + tr(" failed"));
     }
 
     void printRoutes() {
         List<Route> routes = runtime.getRoutes();
 
         if (routes.isEmpty()) {
-            System.out.println(ConsoleColors.gray("No routes found."));
+            System.out.println(ConsoleColors.gray(tr("No routes found.")));
             return;
         }
 
-        System.out.println(ConsoleColors.bold("Known routes"));
+        System.out.println(ConsoleColors.bold(tr("Known routes")));
 
         String previousDestination = null;
         int rank = 0;
@@ -256,7 +258,7 @@ final class NetworkCommands {
                             metrics.successes(), metrics.successes() + metrics.failures()))
                     .orElse("  rtt=n/a");
             System.out.println(ConsoleColors.cyan(route.destinationId())
-                    + (rank == 1 ? "  [PRIMARY]" : "  [BACKUP " + (rank - 1) + "]") + "  hops=" + route.hopCount()
+                    + (rank == 1 ? "  [PRIMARY]" : "  [BACKUP " + (rank - 1) + "]") + tr("  hops=") + route.hopCount()
                     + String.format(Locale.ROOT, "  cost=%.1f", runtime.getRouteScore(route)) + quality + "  "
                     + ConsoleColors.green(String.join(" -> ", route.path())));
         }

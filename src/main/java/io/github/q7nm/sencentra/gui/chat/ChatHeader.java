@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -17,7 +19,7 @@ final class ChatHeader {
     private final Box root = new Box(Orientation.HORIZONTAL, 8);
     final Button profile = new Button(), search = new Button();
     final Label title = new Label(""), status = new Label(""), typing = new Label(""),
-            connection = new Label("Checking…");
+            connection = new Label(tr("Checking…"));
     private final AvatarView avatar = new AvatarView(38);
     private final byte[] placeholder = placeholder();
 
@@ -49,10 +51,10 @@ final class ChatHeader {
         profile.setChild(identity);
         profile.setHexpand(true);
         profile.addCssClass("flat");
-        profile.setTooltipText("Contact and conversation");
+        profile.setTooltipText(tr("Contact and conversation"));
         search.setChild(SencentraIcons.create(SencentraIcons.Kind.SEARCH));
         search.addCssClass("flat");
-        search.setTooltipText("Search chat");
+        search.setTooltipText(tr("Search chat"));
         search.setValign(Align.CENTER);
         root.append(profile);
         root.append(search);

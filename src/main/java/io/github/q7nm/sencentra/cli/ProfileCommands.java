@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.cli;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.io.BufferedReader;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -30,19 +32,19 @@ final class ProfileCommands {
             throw new IllegalArgumentException("Usage: password (interactive prompts only)");
         char[] current = null, next = null, confirmation = null;
         try {
-            current = PasswordInput.read(input, "Current master password: ");
-            next = PasswordInput.read(input, "New master password: ");
-            confirmation = PasswordInput.read(input, "Repeat new master password: ");
+            current = PasswordInput.read(input, tr("Current master password: "));
+            next = PasswordInput.read(input, tr("New master password: "));
+            confirmation = PasswordInput.read(input, tr("Repeat new master password: "));
             if (!Arrays.equals(next, confirmation))
                 throw new IllegalArgumentException("Passwords do not match");
             try {
                 runtime.changeMasterPassword(current, next);
             } catch (GeneralSecurityException exception) {
                 System.out.println(ConsoleColors
-                        .red("Master password change refused: incorrect current password or damaged vault."));
+                        .red(tr("Master password change refused: incorrect current password or damaged vault.")));
                 return;
             }
-            System.out.println("Master password changed.");
+            System.out.println(tr("Master password changed."));
         } finally {
             if (current != null)
                 Arrays.fill(current, '\0');
@@ -62,7 +64,7 @@ final class ProfileCommands {
         var old = service.get();
         String status = CommandText.commandTail(line);
         service.updateText(old.description(), "-".equals(status) ? null : status, old.visibility());
-        System.out.println("Profile status updated.");
+        System.out.println(tr("Profile status updated."));
     }
 
     void editProfileAvatar(String line) throws Exception {
@@ -70,10 +72,10 @@ final class ProfileCommands {
         String path = CommandText.commandTail(line);
         if ("-".equals(path)) {
             service.clearAvatar();
-            System.out.println("Profile avatar removed.");
+            System.out.println(tr("Profile avatar removed."));
         } else {
             var profile = service.importAvatar(Path.of(path));
-            System.out.println("Profile avatar updated: " + profile.avatar().length + " bytes");
+            System.out.println(tr("Profile avatar updated: ") + profile.avatar().length + tr(" bytes"));
         }
     }
 
@@ -81,19 +83,19 @@ final class ProfileCommands {
         if (parts.length != 1)
             throw new IllegalArgumentException("Usage: profile-details");
         var profile = runtime.getProfileService().get();
-        System.out.println("Node ID: " + runtime.getNodeId());
-        System.out.println("Public name: " + safeProfileText(runtime.getProfileName()));
-        System.out.println("Description: " + safeProfileText(profile.description()));
-        System.out.println("Status: " + safeProfileText(profile.status()));
-        System.out.println("Avatar: " + (profile.avatar() == null ? "none" : profile.avatar().length + " bytes"));
-        System.out.println("Visibility: " + profile.visibility());
+        System.out.println(tr("Node ID: ") + runtime.getNodeId());
+        System.out.println(tr("Public name: ") + safeProfileText(runtime.getProfileName()));
+        System.out.println(tr("Description: ") + safeProfileText(profile.description()));
+        System.out.println(tr("Status: ") + safeProfileText(profile.status()));
+        System.out.println(tr("Avatar: ") + (profile.avatar() == null ? tr("none") : profile.avatar().length + tr(" bytes")));
+        System.out.println(tr("Visibility: ") + profile.visibility());
     }
 
     void showCachedProfile(String[] parts) {
         if (parts.length != 2)
             throw new IllegalArgumentException("Usage: profile-cached <nodeId>");
-        System.out.println("Cached profile: "
-                + (runtime.getCachedPeerProfile(parts[1]).isPresent() ? "available" : "unavailable"));
+        System.out.println(tr("Cached profile: ")
+                + (runtime.getCachedPeerProfile(parts[1]).isPresent() ? tr("available") : tr("unavailable")));
     }
 
     void editProfileDescription(String line) throws Exception {
@@ -101,7 +103,7 @@ final class ProfileCommands {
         var old = service.get();
         String description = CommandText.commandTail(line);
         service.updateText("-".equals(description) ? null : description, old.status(), old.visibility());
-        System.out.println("Profile description updated.");
+        System.out.println(tr("Profile description updated."));
     }
 
     void editProfileVisibility(String[] parts) throws Exception {
@@ -111,7 +113,7 @@ final class ProfileCommands {
         var old = service.get();
         var visibility = ProfileDetails.Visibility.valueOf(parts[1].toUpperCase(Locale.ROOT));
         service.updateText(old.description(), old.status(), visibility);
-        System.out.println("Profile visibility: " + visibility);
+        System.out.println(tr("Profile visibility: ") + visibility);
     }
 
     void fetchProfile(String[] parts) throws Exception {
@@ -119,17 +121,17 @@ final class ProfileCommands {
             throw new IllegalArgumentException("Usage: profile-fetch <nodeId>");
         var found = runtime.requestPeerProfile(parts[1]).toCompletableFuture().get(35, TimeUnit.SECONDS);
         if (found.isEmpty()) {
-            System.out.println("Peer profile: unavailable");
+            System.out.println(tr("Peer profile: unavailable"));
             return;
         }
         var profile = found.get();
-        System.out.println("Peer profile: available");
-        System.out.println("  Description: "
+        System.out.println(tr("Peer profile: available"));
+        System.out.println(tr("  Description: ")
                 + (profile.description() == null ? "" : profile.description().replaceAll("[\\p{Cc}\\p{Cf}]", " ")));
         System.out.println(
-                "  Status: " + (profile.status() == null ? "" : profile.status().replaceAll("[\\p{Cc}\\p{Cf}]", " ")));
-        System.out.println("  Avatar: " + (profile.avatar() == null ? "none" : profile.avatar().length + " bytes"));
-        System.out.println("  Revision: " + profile.revision());
+                tr("  Status: ") + (profile.status() == null ? "" : profile.status().replaceAll("[\\p{Cc}\\p{Cf}]", " ")));
+        System.out.println(tr("  Avatar: ") + (profile.avatar() == null ? tr("none") : profile.avatar().length + tr(" bytes")));
+        System.out.println(tr("  Revision: ") + profile.revision());
     }
 
     void managePrivacy(String[] parts) throws Exception {
@@ -157,21 +159,21 @@ final class ProfileCommands {
             runtime.configurePrivacy(next);
         }
         p = runtime.getPrivacyPreferences();
-        System.out.println("Privacy: incoming=" + (p.contactsOnly() ? "contacts" : "all") + " read="
-                + (p.readReceipts() ? "on" : "off") + " typing=" + (p.typing() ? "on" : "off"));
+        System.out.println(tr("Privacy: incoming=") + (p.contactsOnly() ? "contacts" : "all") + tr(" read=")
+                + (p.readReceipts() ? tr("on") : tr("off")) + tr(" typing=") + (p.typing() ? tr("on") : tr("off")));
     }
 
     void blockPeer(String[] parts, boolean blocked) throws Exception {
         if (parts.length != 2)
             throw new IllegalArgumentException("Usage: " + (blocked ? "block" : "unblock") + " <nodeId>");
         runtime.setBlocked(parts[1], blocked);
-        System.out.println(blocked ? "Peer blocked." : "Peer unblocked.");
+        System.out.println(blocked ? tr("Peer blocked.") : tr("Peer unblocked."));
     }
 
     void printBlocked(String[] parts) {
         if (parts.length != 1)
             throw new IllegalArgumentException("Usage: blocked");
-        System.out.println("Blocked peers: " + runtime.getBlockedPeers().size());
+        System.out.println(tr("Blocked peers: ") + runtime.getBlockedPeers().size());
         runtime.getBlockedPeers().stream().sorted().forEach(System.out::println);
     }
 
@@ -200,16 +202,16 @@ final class ProfileCommands {
             };
             service.configure(next);
         }
-        System.out.println("Notifications: " + service.preferences());
-        System.out.println("Muted conversations: " + service.mutedPeers().size());
-        System.out.println("System notification display will be integrated with the desktop UI.");
+        System.out.println(tr("Notifications: ") + service.preferences());
+        System.out.println(tr("Muted conversations: ") + service.mutedPeers().size());
+        System.out.println(tr("System notification display will be integrated with the desktop UI."));
     }
 
     void muteNotifications(String[] parts, boolean muted) throws Exception {
         if (parts.length != 2)
             throw new IllegalArgumentException("Usage: " + (muted ? "mute" : "unmute") + " <nodeId>");
         runtime.getNotificationService().setMuted(parts[1], muted);
-        System.out.println("Conversation notifications " + (muted ? "muted" : "enabled") + ".");
+        System.out.println(tr("Conversation notifications ") + (muted ? tr("muted") : tr("enabled")) + ".");
     }
 
     void printDirectory(String[] parts, boolean contacts) throws Exception {
@@ -230,7 +232,7 @@ final class ProfileCommands {
                 : runtime.getContactService().searchDiscovered(query, 100, offset);
         if (!contacts)
             lastDiscoveredPage = List.copyOf(entries);
-        System.out.println(ConsoleColors.bold(contacts ? "Contacts" : "Discovered nodes"));
+        System.out.println(ConsoleColors.bold(contacts ? tr("Contacts") : tr("Discovered nodes")));
         for (int i = 0; i < entries.size(); i++) {
             var entry = entries.get(i);
             String status = entry.directlyConnected() ? "DIRECT" : entry.discovered() ? "KNOWN" : "UNRESOLVED";
@@ -240,12 +242,12 @@ final class ProfileCommands {
                 System.out.println("        " + ConsoleColors.gray(entry.nodeId()));
             if (entry.manualHost() != null)
                 System.out.println("        "
-                        + ConsoleColors.gray("Manual address: " + entry.manualHost() + ":" + entry.manualPort()));
+                        + ConsoleColors.gray(tr("Manual address: ") + entry.manualHost() + ":" + entry.manualPort()));
         }
         if (entries.isEmpty())
-            System.out.println(ConsoleColors.gray("No matching entries."));
+            System.out.println(ConsoleColors.gray(tr("No matching entries.")));
         if (entries.size() == 100)
-            System.out.println(ConsoleColors.gray("More entries may exist. Offset: " + ((long) offset + 100)));
+            System.out.println(ConsoleColors.gray(tr("More entries may exist. Offset: ") + ((long) offset + 100)));
     }
 
     void addSelected(String[] parts) throws Exception {
@@ -264,17 +266,17 @@ final class ProfileCommands {
             throw new IllegalArgumentException("Usage: add <nodeId> [nickname]");
         }
         runtime.getContactService().addContact(parts[1], parts.length == 3 ? parts[2] : null);
-        System.out.println(ConsoleColors.green("Contact saved."));
+        System.out.println(ConsoleColors.green(tr("Contact saved.")));
         try {
             runtime.getContactService().resolveContact(parts[1]).get(30, TimeUnit.SECONDS);
-            System.out.println(ConsoleColors.green("Contact resolved. Secure session established."));
+            System.out.println(ConsoleColors.green(tr("Contact resolved. Secure session established.")));
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw exception;
         } catch (Exception exception) {
-            System.out.println(ConsoleColors.yellow("Contact saved, but resolution failed: ")
+            System.out.println(ConsoleColors.yellow(tr("Contact saved, but resolution failed: "))
                     + CommandText.rootMessage(exception));
-            System.out.println("Retry with session <nodeId> or set a manual address.");
+            System.out.println(tr("Retry with session <nodeId> or set a manual address."));
         }
     }
 
@@ -283,7 +285,7 @@ final class ProfileCommands {
             throw new IllegalArgumentException("Usage: remove <nodeId>");
         }
         runtime.getContactService().removeContact(parts[1]);
-        System.out.println(ConsoleColors.green("Contact removed."));
+        System.out.println(ConsoleColors.green(tr("Contact removed.")));
     }
 
     void setContactAddress(String[] parts) throws Exception {
@@ -299,7 +301,7 @@ final class ProfileCommands {
             }
             runtime.getContactService().setManualAddress(parts[1], address[0], Integer.parseInt(address[1]));
         }
-        System.out.println(ConsoleColors.green("Manual address updated."));
+        System.out.println(ConsoleColors.green(tr("Manual address updated.")));
     }
 
     void renamePeer(String[] parts) throws Exception {
@@ -310,16 +312,16 @@ final class ProfileCommands {
         String nickname = parts[2].equals("-") ? null : parts[2];
         runtime.renamePeer(parts[1], nickname);
 
-        System.out.println(nickname == null ? ConsoleColors.green("Contact name cleared.")
-                : ConsoleColors.green("Contact renamed to ") + nickname);
+        System.out.println(nickname == null ? ConsoleColors.green(tr("Contact name cleared."))
+                : ConsoleColors.green(tr("Contact renamed to ")) + nickname);
     }
 
     void manageProfile(String[] parts) throws Exception {
         if (parts.length == 1) {
             String profileName = runtime.getProfileName();
 
-            System.out.println(profileName == null ? ConsoleColors.gray("No public profile name is set.")
-                    : "Public profile name: " + ConsoleColors.bold(profileName));
+            System.out.println(profileName == null ? ConsoleColors.gray(tr("No public profile name is set."))
+                    : tr("Public profile name: ") + ConsoleColors.bold(profileName));
             return;
         }
 
@@ -331,12 +333,12 @@ final class ProfileCommands {
 
         if (profileName.equals("-")) {
             runtime.setProfileName(null);
-            System.out.println(ConsoleColors.green("Public profile name cleared."));
+            System.out.println(ConsoleColors.green(tr("Public profile name cleared.")));
             return;
         }
 
         runtime.setProfileName(profileName);
         System.out.println(
-                ConsoleColors.green("Public profile name updated.") + " It will be shared with connected peers.");
+                ConsoleColors.green(tr("Public profile name updated.")) + tr(" It will be shared with connected peers."));
     }
 }

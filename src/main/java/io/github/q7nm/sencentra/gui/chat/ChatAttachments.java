@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.net.URI;
@@ -109,7 +111,7 @@ final class ChatAttachments {
                 if (list.isEmpty())
                     return false;
                 if (list.size() != 1) {
-                    host.error("Drop one file at a time.");
+                    host.error(tr("Drop one file at a time."));
                     return false;
                 }
                 var address = list.handle().reinterpret(ValueLayout.ADDRESS.byteSize()).get(ValueLayout.ADDRESS, 0);
@@ -128,7 +130,7 @@ final class ChatAttachments {
                 });
                 return true;
             } catch (RuntimeException invalid) {
-                finishFileChoice("Choose a local file.");
+                finishFileChoice(tr("Choose a local file."));
                 return false;
             }
         });
@@ -140,7 +142,7 @@ final class ChatAttachments {
             return;
         String peer = host.peer(), reply = host.replyId(), caption = host.caption();
         FileDialog dialog = new FileDialog();
-        dialog.setTitle("Choose a file or image");
+        dialog.setTitle(tr("Choose a file or image"));
         dialog.setModal(true);
         choosingFile = true;
         host.changed();
@@ -153,7 +155,7 @@ final class ChatAttachments {
                     finishFileChoice("");
                     return;
                 } catch (IllegalArgumentException invalid) {
-                    finishFileChoice("Choose a local file.");
+                    finishFileChoice(tr("Choose a local file."));
                     return;
                 }
                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
@@ -162,7 +164,7 @@ final class ChatAttachments {
                 });
             });
         } catch (RuntimeException error) {
-            finishFileChoice("Could not open file chooser.");
+            finishFileChoice(tr("Could not open file chooser."));
         }
     }
 
@@ -174,7 +176,7 @@ final class ChatAttachments {
         long request = ++attachmentPreparation;
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 15000, () -> {
             if (!closed.get() && choosingFile && attachmentPreparation == request)
-                finishFileChoice("Attachment preparation timed out.");
+                finishFileChoice(tr("Attachment preparation timed out."));
             return false;
         });
         try {
@@ -206,7 +208,7 @@ final class ChatAttachments {
                     }
                     attachmentPreparation++;
                     if (preview == null) {
-                        finishFileChoice("Could not open the selected file.");
+                        finishFileChoice(tr("Could not open the selected file."));
                         return false;
                     }
                     showAttachment(peer, caption, preview, selection -> {
@@ -221,7 +223,7 @@ final class ChatAttachments {
                 });
             });
         } catch (RuntimeException error) {
-            finishFileChoice("Could not prepare the attachment.");
+            finishFileChoice(tr("Could not prepare the attachment."));
         }
     }
 
@@ -248,7 +250,7 @@ final class ChatAttachments {
                             || texture.getWidth() > ImageCompression.MAX_DIMENSION
                             || texture.getHeight() > ImageCompression.MAX_DIMENSION
                             || (long) texture.getWidth() * texture.getHeight() > ImageCompression.MAX_PIXELS) {
-                        finishFileChoice("Clipboard image exceeds supported dimensions.");
+                        finishFileChoice(tr("Clipboard image exceeds supported dimensions."));
                         return;
                     }
                     media.execute(() -> {
@@ -256,11 +258,11 @@ final class ChatAttachments {
                             prepareClipboard(texture, peer, reply, caption);
                     });
                 } catch (Exception error) {
-                    finishFileChoice("Could not read the clipboard image.");
+                    finishFileChoice(tr("Could not read the clipboard image."));
                 }
             });
         } catch (RuntimeException error) {
-            finishFileChoice("Could not read the clipboard image.");
+            finishFileChoice(tr("Could not read the clipboard image."));
         }
         return true;
     }
@@ -298,7 +300,7 @@ final class ChatAttachments {
             wipe(bytes);
             wipe(thumbnail);
             GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
-                finishFileChoice("Could not prepare the clipboard image.");
+                finishFileChoice(tr("Could not prepare the clipboard image."));
                 return false;
             });
         }
@@ -326,7 +328,7 @@ final class ChatAttachments {
         } catch (RuntimeException | LinkageError error) {
             wipe(preview.image());
             cleanup.run();
-            finishFileChoice("Could not display the attachment.");
+            finishFileChoice(tr("Could not display the attachment."));
             System.err.println("[sencentra] Attachment dialog failed: " + error.getClass().getSimpleName());
         }
     }
@@ -352,7 +354,7 @@ final class ChatAttachments {
             return;
         FileAttachment file = message.attachment();
         FileDialog dialog = new FileDialog();
-        dialog.setTitle("Save verified file");
+        dialog.setTitle(tr("Save verified file"));
         dialog.setModal(true);
         String name = file.fileName();
         if (name != null && !name.isBlank() && !name.equals(".") && !name.equals("..")
@@ -368,7 +370,7 @@ final class ChatAttachments {
             } catch (GErrorException dismissed) {
             } catch (IllegalArgumentException invalid) {
                 if (!closed.get())
-                    host.error("Choose a local destination.");
+                    host.error(tr("Choose a local destination."));
             } finally {
                 choosingFile = false;
             }
@@ -381,7 +383,7 @@ final class ChatAttachments {
             }
             Path chosen = destination;
             host.fileAction(() -> runtime.getFileOperations().export(file.transferId(), chosen),
-                    "Verified file saved.");
+                    tr("Verified file saved."));
         });
     }
 }

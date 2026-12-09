@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.lang.foreign.Arena;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -229,7 +231,7 @@ final class ChatHistory {
                 }));
         latest.addCssClass("circular");
         latest.setChild(SencentraIcons.create(SencentraIcons.Kind.DOWN));
-        latest.setTooltipText("Go to latest message");
+        latest.setTooltipText(tr("Go to latest message"));
         latestReveal.setHalign(Align.END);
         latestReveal.setValign(Align.END);
         latestReveal.setMarginEnd(24);
@@ -535,7 +537,7 @@ final class ChatHistory {
         lastReferences = Map.copyOf(references);
         lastPeer = peer;
         initialized = true;
-        UiUpdates.text(empty, peer == null ? "Select a conversation" : "No messages yet");
+        UiUpdates.text(empty, peer == null ? tr("Select a conversation") : tr("No messages yet"));
         UiUpdates.visible(empty, history.isEmpty() && retiring.isEmpty());
         if (layout)
             syncModel(displayKeys());

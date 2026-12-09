@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.concurrent.ExecutorService;
 import java.util.function.BooleanSupplier;
@@ -23,7 +24,7 @@ final class RemoteProfileView {
     private final AvatarView avatar;
     private final PeerAvatarCache images = new PeerAvatarCache(128);
     private final Label status = label(""), description = label(""),
-            unavailable = label("No shared profile available.");
+            unavailable = label(tr("No shared profile available."));
 
     private record Snapshot(ProfileCache.Observation observation, byte[] image) {
     }

@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.cli;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.io.BufferedReader;
 import java.io.Console;
 import java.io.IOException;
@@ -25,7 +27,7 @@ public final class PasswordInput {
             return password;
         }
         if (!warningShown) {
-            System.out.println(ConsoleColors.yellow("Warning: password input cannot be hidden in this terminal."));
+            System.out.println(ConsoleColors.yellow(tr("Warning: password input cannot be hidden in this terminal.")));
             warningShown = true;
         }
         System.out.print(prompt);

@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.io.IOException;
 import java.util.Properties;
 import java.util.function.BooleanSupplier;
@@ -33,11 +35,11 @@ public final class ApplicationMenu {
                 showAbout(window);
         });
         var model = new Menu();
-        model.append("Settings", "win.settings");
-        model.append("About Sencentra", "win.about");
+        model.append(tr("Settings"), "win.settings");
+        model.append(tr("About Sencentra"), "win.about");
         var button = new MenuButton();
         button.setIconName("open-menu-symbolic");
-        button.setTooltipText("Main Menu");
+        button.setTooltipText(tr("Main Menu"));
         button.setPrimary(true);
         button.setMenuModel(model);
         header.packEnd(button);
@@ -60,7 +62,7 @@ public final class ApplicationMenu {
         dialog.setDevelopers(developers);
         dialog.setVersion(version());
         dialog.setComments(
-                "Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption.");
+                tr("Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption."));
         dialog.setWebsite(PROJECT_URL);
         dialog.setIssueUrl(PROJECT_URL + "/issues");
         dialog.setLicenseType(License.GPL_3_0_ONLY);
@@ -78,6 +80,6 @@ public final class ApplicationMenu {
             }
         } catch (IOException _) {
         }
-        return "Development build";
+        return tr("Development build");
     }
 }

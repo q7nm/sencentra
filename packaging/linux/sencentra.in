@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+java=java
+if [ -n "${JAVA_HOME:-}" ]; then
+    java="$JAVA_HOME/bin/java"
+fi
+exec "$java" --enable-native-access=ALL-UNNAMED -Dsencentra.launch.direct=true \
+    "-Dsencentra.locale.dir=@LOCALEDIR@" -jar '@APPDIR@/sencentra.jar' "$@"

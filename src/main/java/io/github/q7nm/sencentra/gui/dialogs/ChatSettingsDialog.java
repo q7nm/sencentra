@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.gui.dialogs;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirmDestructive;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.concurrent.ExecutorService;
 
@@ -59,58 +60,58 @@ final class ChatSettingsDialog {
         remote = new RemoteProfileView(peer, entry.label());
         panel.body.append(remote.widget());
         remote.refresh(runtime, worker, this::profileVisible);
-        Box identity = section("Identity");
+        Box identity = section(tr("Identity"));
         FormFields.append(identity, ProfileIdentityView.nodeIdRow(peer));
         ChatSettingsNavigation navigation = new ChatSettingsNavigation(panel, runtime, worker, peer);
-        Box routeCard = section("Connection");
-        action(routeCard, SencentraIcons.Kind.RELAY, "Connection route", false, navigation::openRoute);
+        Box routeCard = section(tr("Connection"));
+        action(routeCard, SencentraIcons.Kind.RELAY, tr("Connection route"), false, navigation::openRoute);
 
-        Box contact = section("Contact");
-        Entry nickname = FormFields.entry(contact, "Local nickname", entry.nickname(), "Optional nickname", 64);
-        Box network = section("Manual connection");
-        Entry host = FormFields.entry(network, "Manual address", entry.manualHost(), "Automatic if empty", 255);
-        Entry port = FormFields.entry(network, "TCP port",
+        Box contact = section(tr("Contact"));
+        Entry nickname = FormFields.entry(contact, tr("Local nickname"), entry.nickname(), tr("Optional nickname"), 64);
+        Box network = section(tr("Manual connection"));
+        Entry host = FormFields.entry(network, tr("Manual address"), entry.manualHost(), tr("Automatic if empty"), 255);
+        Entry port = FormFields.entry(network, tr("TCP port"),
                 entry.manualPort() == null ? "" : entry.manualPort().toString(),
                 Integer.toString(NetworkLimits.DEFAULT_PORT), 5);
-        Button save = Button.withLabel(entry.contact() ? "Save contact" : "Add contact");
+        Button save = Button.withLabel(entry.contact() ? tr("Save contact") : tr("Add contact"));
         save.addCssClass("suggested-action");
         save.setHalign(Align.END);
         save.onClicked(() -> save(nickname, host, port));
         panel.body.append(save);
 
-        Box conversation = section("Conversation");
-        action(conversation, SencentraIcons.Kind.BELL, view.muted() ? "Unmute notifications" : "Mute notifications",
+        Box conversation = section(tr("Conversation"));
+        action(conversation, SencentraIcons.Kind.BELL, view.muted() ? tr("Unmute notifications") : tr("Mute notifications"),
                 false, () -> panel.run(() -> {
                     runtime.getNotificationService().setMuted(peer, !view.muted());
                     return null;
                 }, _ -> done()));
         action(conversation, SencentraIcons.Kind.PIN,
-                view.state() == ConversationState.PINNED ? "Unpin chat" : "Pin chat", false,
+                view.state() == ConversationState.PINNED ? tr("Unpin chat") : tr("Pin chat"), false,
                 () -> panel.stage(() -> runtime.getChatService().setConversationState(peer,
                         view.state() == ConversationState.PINNED ? ConversationState.NORMAL : ConversationState.PINNED),
                         _ -> done()));
         action(conversation, SencentraIcons.Kind.ARCHIVE,
-                view.state() == ConversationState.ARCHIVED ? "Unarchive chat" : "Archive chat", false,
+                view.state() == ConversationState.ARCHIVED ? tr("Unarchive chat") : tr("Archive chat"), false,
                 () -> panel.stage(() -> runtime.getChatService().setConversationState(peer,
                         view.state() == ConversationState.ARCHIVED ? ConversationState.NORMAL
                                 : ConversationState.ARCHIVED),
                         _ -> done()));
 
-        Box danger = section("Privacy and history");
-        action(danger, SencentraIcons.Kind.PRIVACY, view.blocked() ? "Unblock" : "Block…", false,
-                () -> ask(view.blocked() ? "Unblock this peer?" : "Block messages from this peer?",
-                        view.blocked() ? "Unblock" : "Block", false, () -> panel.run(() -> {
+        Box danger = section(tr("Privacy and history"));
+        action(danger, SencentraIcons.Kind.PRIVACY, view.blocked() ? tr("Unblock") : tr("Block…"), false,
+                () -> ask(view.blocked() ? tr("Unblock this peer?") : tr("Block messages from this peer?"),
+                        view.blocked() ? tr("Unblock") : tr("Block"), false, () -> panel.run(() -> {
                             runtime.setBlocked(peer, !view.blocked());
                             return null;
                         }, _ -> done())));
         if (entry.contact())
-            action(danger, SencentraIcons.Kind.CONTACTS, "Remove contact…", true,
-                    () -> ask("Remove contact? History is retained.", "Remove", true, () -> panel.run(() -> {
+            action(danger, SencentraIcons.Kind.CONTACTS, tr("Remove contact…"), true,
+                    () -> ask(tr("Remove contact? History is retained."), tr("Remove"), true, () -> panel.run(() -> {
                         runtime.getContactService().removeContact(peer);
                         return null;
                     }, _ -> done())));
-        action(danger, SencentraIcons.Kind.TRASH, "Clear local history…", true,
-                () -> ask("Permanently clear local history? This cannot be undone.", "Clear history", true,
+        action(danger, SencentraIcons.Kind.TRASH, tr("Clear local history…"), true,
+                () -> ask(tr("Permanently clear local history? This cannot be undone."), tr("Clear history"), true,
                         () -> panel.stage(() -> runtime.getChatService().clearHistory(peer, true), _ -> done())));
         if (!view.blocked())
             remote.request(runtime, worker, this::profileVisible);
@@ -167,7 +168,7 @@ final class ChatSettingsDialog {
                     || h.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c)))
                 throw new IllegalArgumentException();
         } catch (IllegalArgumentException error) {
-            panel.status.setText("Invalid address or port.");
+            panel.status.setText(tr("Invalid address or port."));
             return;
         }
         panel.run(() -> {

@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -61,7 +62,7 @@ final class ConnectionRouteSection {
     private final ExecutorService worker;
     private final String peer;
     private final Box people = new Box(Orientation.VERTICAL, 4);
-    private final Label state = label("Checking…"), note = label("");
+    private final Label state = label(tr("Checking…")), note = label("");
     private final PeerAvatarCache images = new PeerAvatarCache(80);
     private View last;
     private final Map<String, ParticipantRow> participantRows = new LinkedHashMap<>();
@@ -143,11 +144,11 @@ final class ConnectionRouteSection {
                         if (next == null) {
                             last = null;
                             renderPeople(List.of());
-                            UiUpdates.text(state, "Connection unknown");
+                            UiUpdates.text(state, tr("Connection unknown"));
                             UiUpdates.css(state, "success", false);
                             UiUpdates.css(state, "warning", false);
                             UiUpdates.css(state, "error", false);
-                            UiUpdates.text(note, "Could not read the route.");
+                            UiUpdates.text(note, tr("Could not read the route."));
                         } else if (!next.equals(last)) {
                             last = next;
                             render(next);
@@ -193,13 +194,13 @@ final class ConnectionRouteSection {
             } else if (i == 0) {
                 name = runtime.getProfileName();
                 if (name == null || name.isBlank())
-                    name = "Your profile";
+                    name = tr("Your profile");
                 self = runtime.getProfileService().get();
                 avatar = images.self(runtime, id, name);
             } else {
                 name = runtime.getPeerLabel(id);
                 if (name == null || name.isBlank() || name.equals(id))
-                    name = "Node " + id.substring(0, 12);
+                    name = tr("Node ") + id.substring(0, 12);
                 avatar = images.peer(runtime, id, name);
             }
             List<NetworkEndpoint> known;
@@ -225,10 +226,10 @@ final class ConnectionRouteSection {
             return "TCP · " + person.connectedEndpoint().display();
         List<NetworkEndpoint> known = person.knownEndpoints();
         if (known == null)
-            return "Address information unavailable";
+            return tr("Address information unavailable");
         if (known.isEmpty())
-            return "No known address";
-        String prefix = "You".equals(person.role()) ? "Advertised · " : "Known · ";
+            return tr("No known address");
+        String prefix = "You".equals(person.role()) ? tr("Advertised · ") : tr("Known · ");
         return prefix + known.getFirst().display() + (known.size() > 1 ? " (+" + (known.size() - 1) + ")" : "");
     }
 

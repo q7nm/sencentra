@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.settings.widgets;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.Locale;
 
@@ -93,7 +94,7 @@ public final class SettingsMetrics {
             UiUpdates.css(bar, "warning", warnAtLimit && ratio >= 0.8 && ratio < 0.95);
             bar.setFraction(Math.min(1, ratio));
             UiUpdates.text(percent, limit > 0 ? String.format(Locale.ROOT, "%.1f%% used", ratio * 100)
-                    : used > 0 ? "No capacity; existing data remains" : "No capacity");
+                    : used > 0 ? tr("No capacity; existing data remains") : tr("No capacity"));
         }
     }
 }

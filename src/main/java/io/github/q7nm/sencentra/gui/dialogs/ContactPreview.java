@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -29,7 +30,7 @@ final class ContactPreview {
     private final Entry id, name;
     private final Box root = new Box(Orientation.HORIZONTAL, 12);
     private final AvatarView picture = new AvatarView(48);
-    private final Label status = label("Enter a Node ID");
+    private final Label status = label(tr("Enter a Node ID"));
     private final byte[] placeholder;
     private final PeerAvatarCache avatars = new PeerAvatarCache(96);
     private String node = "";
@@ -54,7 +55,7 @@ final class ContactPreview {
         Box labels = new Box(Orientation.VERTICAL, 3);
         labels.setHexpand(true);
         labels.setValign(Align.CENTER);
-        Label title = label("New contact");
+        Label title = label(tr("New contact"));
         title.addCssClass("title-2");
         labels.append(title);
         status.setHalign(Align.START);
@@ -102,15 +103,15 @@ final class ContactPreview {
         autoName("");
         showAvatar(placeholder);
         if (value.isEmpty()) {
-            status.setText("Enter a Node ID");
+            status.setText(tr("Enter a Node ID"));
             return;
         }
         if (!valid(value)) {
             status.setText(
-                    value.equals(runtime.getNodeId()) ? "This is your own Node ID" : "Enter the complete Node ID");
+                    value.equals(runtime.getNodeId()) ? tr("This is your own Node ID") : tr("Enter the complete Node ID"));
             return;
         }
-        status.setText("Looking for node…");
+        status.setText(tr("Looking for node…"));
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 400, () -> {
             if (current(expected, value))
                 read(expected, value, true);
@@ -150,7 +151,7 @@ final class ContactPreview {
                 } catch (Exception error) {
                     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                         if (current(expected, peer)) {
-                            status.setText("Node lookup unavailable");
+                            status.setText(tr("Node lookup unavailable"));
                             if (allowNetwork)
                                 request(expected, peer);
                         }
@@ -160,7 +161,7 @@ final class ContactPreview {
             });
         } catch (RuntimeException error) {
             if (current(expected, peer))
-                status.setText("Node lookup unavailable");
+                status.setText(tr("Node lookup unavailable"));
         }
     }
 
@@ -169,14 +170,14 @@ final class ContactPreview {
         autoName(result.name());
         showAvatar(result.avatar());
         if (result.shared()) {
-            status.setText("Profile found");
+            status.setText(tr("Profile found"));
             if (allowNetwork)
                 request(expected, peer);
         } else if (allowNetwork && attempted != expected) {
-            status.setText(known ? "Known node · looking for profile…" : "Looking for node…");
+            status.setText(known ? tr("Known node · looking for profile…") : tr("Looking for node…"));
             request(expected, peer);
         } else
-            status.setText(known ? "Known node · profile unavailable" : "Node not found yet");
+            status.setText(known ? tr("Known node · profile unavailable") : tr("Node not found yet"));
     }
 
     private void showAvatar(byte[] avatar) {

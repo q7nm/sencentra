@@ -1,5 +1,8 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+import static io.github.q7nm.sencentra.i18n.Translations.trc;
+
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -108,9 +111,9 @@ final class ChatSidebar {
         brand.setHalign(Align.START);
         brand.setHexpand(true);
         header.append(brand);
-        iconButton(addContact, SencentraIcons.Kind.PLUS, "Add contact");
+        iconButton(addContact, SencentraIcons.Kind.PLUS, tr("Add contact"));
         header.append(addContact);
-        iconButton(history, SencentraIcons.Kind.SEARCH, "Global search");
+        iconButton(history, SencentraIcons.Kind.SEARCH, tr("Global search"));
         history.onClicked(searchHistory::run);
         header.append(history);
         headers.setHhomogeneous(true);
@@ -124,12 +127,12 @@ final class ChatSidebar {
         root.append(headers);
         Box modes = new Box(Orientation.HORIZONTAL, 4);
         modes.setHomogeneous(true);
-        modeButton(chats, "Chats");
-        modeButton(contacts, "Contacts");
+        modeButton(chats, trc("sidebar", "Chats"));
+        modeButton(contacts, trc("sidebar", "Contacts"));
         modes.append(chats);
         modes.append(contacts);
         top.append(modes);
-        search.setPlaceholderText("Search contacts");
+        search.setPlaceholderText(tr("Search contacts"));
         search.setMaxLength(256);
         search.setWidthChars(8);
         search.setMaxWidthChars(18);
@@ -147,7 +150,7 @@ final class ChatSidebar {
         Objects.requireNonNull(lists.get("CONTACTS")).prepend(search);
         Box archiveRow = new Box(Orientation.HORIZONTAL, 10);
         archiveRow.append(SencentraIcons.create(SencentraIcons.Kind.ARCHIVE));
-        Label archiveTitle = new Label("Archived chats");
+        Label archiveTitle = new Label(tr("Archived chats"));
         archiveTitle.setHalign(Align.START);
         archiveTitle.setHexpand(true);
         archiveRow.append(archiveTitle);
@@ -158,18 +161,18 @@ final class ChatSidebar {
         archive.setChild(archiveRow);
         archive.addCssClass("sencentra-sidebar-archive");
         archive.addCssClass("flat");
-        UiUpdates.tooltip(archive, "Open archived chats");
+        UiUpdates.tooltip(archive, tr("Open archived chats"));
         Objects.requireNonNull(lists.get("CHATS")).prepend(archive);
         Box backRow = new Box(Orientation.HORIZONTAL, 10);
         backRow.append(SencentraIcons.create(SencentraIcons.Kind.LEFT));
-        Label backTitle = new Label("Archived chats");
+        Label backTitle = new Label(tr("Archived chats"));
         backTitle.setHexpand(true);
         backTitle.setHalign(Align.START);
         backRow.append(backTitle);
         back.setChild(backRow);
         back.addCssClass("sencentra-sidebar-archive");
         back.addCssClass("flat");
-        UiUpdates.tooltip(back, "Back to chats");
+        UiUpdates.tooltip(back, tr("Back to chats"));
         back.onClicked(backToChats::run);
         Objects.requireNonNull(lists.get("ARCHIVE")).prepend(back);
         normal.append(pages);
@@ -182,7 +185,7 @@ final class ChatSidebar {
         Button profileButton = new Button();
         profileButton.addCssClass("flat");
         profileButton.setHexpand(true);
-        profileButton.setTooltipText("My profile");
+        profileButton.setTooltipText(tr("My profile"));
         Box profileRow = new Box(Orientation.HORIZONTAL, 8);
         profileRow.append(selfPicture.widget());
         Box labels = new Box(Orientation.VERTICAL, 3);
@@ -198,7 +201,7 @@ final class ChatSidebar {
         profileButton.onClicked(openProfile::run);
         line.append(profileButton);
         Button quitButton = new Button();
-        iconButton(quitButton, SencentraIcons.Kind.LOGOUT, "Quit Sencentra");
+        iconButton(quitButton, SencentraIcons.Kind.LOGOUT, tr("Quit Sencentra"));
         quitButton.onClicked(quit::run);
         line.append(quitButton);
         footer.append(line);
@@ -270,12 +273,12 @@ final class ChatSidebar {
     }
 
     void profile(String name, byte[] avatar) {
-        UiUpdates.text(self, name == null || name.isBlank() ? "Local profile" : name);
+        UiUpdates.text(self, name == null || name.isBlank() ? tr("Local profile") : name);
         selfPicture.setImage(avatar);
     }
 
     void connection(int count, int port) {
-        UiUpdates.text(connection, count == 0 ? "No direct peers" : count + " connected");
+        UiUpdates.text(connection, count == 0 ? tr("No direct peers") : count + " connected");
         UiUpdates.tooltip(connection, count + " directly connected peers · TCP " + port);
     }
 

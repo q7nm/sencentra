@@ -4,6 +4,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirmDestructive
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.text;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.io.IOException;
 import java.net.URI;
@@ -38,7 +39,7 @@ final class ProfileEditor {
     private final NodeRuntime runtime;
     private final Runnable changed;
     private final AvatarView avatar = new AvatarView(64);
-    private final Button remove = Button.withLabel("Remove photo");
+    private final Button remove = Button.withLabel(tr("Remove photo"));
     private Self current;
 
     ProfileEditor(GtkPanels.Panel panel, NodeRuntime runtime, Runnable changed) {
@@ -81,18 +82,18 @@ final class ProfileEditor {
         Box heading = new Box(Orientation.VERTICAL, 5);
         heading.setHexpand(true);
         heading.setValign(Align.CENTER);
-        Label title = label("Your profile");
+        Label title = label(tr("Your profile"));
         title.addCssClass("title-2");
         heading.append(title);
         Box photoActions = new Box(Orientation.HORIZONTAL, 6);
-        Button choose = Button.withLabel("Change photo");
+        Button choose = Button.withLabel(tr("Change photo"));
         choose.addCssClass("flat");
         remove.addCssClass("flat");
         remove.addCssClass("destructive-action");
         photoActions.setHalign(Align.START);
         photoActions.append(choose);
         photoActions.append(remove);
-        Label photoNote = label("Photo changes are saved immediately.");
+        Label photoNote = label(tr("Photo changes are saved immediately."));
         photoNote.addCssClass("dim-label");
         photoNote.addCssClass("caption");
         heading.append(photoNote);
@@ -103,25 +104,25 @@ final class ProfileEditor {
         remove.onClicked(() -> {
             if (panel.busy || panel.closed)
                 return;
-            confirmDestructive(panel.window, "Remove your profile photo?", "Remove photo", () -> {
+            confirmDestructive(panel.window, tr("Remove your profile photo?"), tr("Remove photo"), () -> {
                 if (panel.busy || panel.closed)
                     return;
                 panel.run(() -> {
                     runtime.getProfileService().clearAvatar();
                     return read();
-                }, saved -> accept(saved, "Photo removed."));
+                }, saved -> accept(saved, tr("Photo removed.")));
             });
         });
         UiUpdates.sensitive(remove, self.details().hasAvatar());
 
-        section(form, "Personal information");
+        section(form, tr("Personal information"));
         Box personal = FormFields.card();
-        Entry name = FormFields.entry(personal, "Display name", self.name(), "Your name", 64);
-        Entry status = FormFields.entry(personal, "Status", self.details().status(), "Optional status", 80);
+        Entry name = FormFields.entry(personal, tr("Display name"), self.name(), tr("Your name"), 64);
+        Entry status = FormFields.entry(personal, tr("Status"), self.details().status(), tr("Optional status"), 80);
         Label count = label("");
         count.setHalign(Align.END);
         count.addCssClass("dim-label");
-        TextView about = FormFields.multiline(personal, "About", self.details().description(), 84, count);
+        TextView about = FormFields.multiline(personal, tr("About"), self.details().description(), 84, count);
         Runnable updateCount = () -> {
             String value = text(about);
             int length = value.codePointCount(0, value.length());
@@ -132,10 +133,10 @@ final class ProfileEditor {
         updateCount.run();
         form.append(personal);
 
-        section(form, "Privacy");
+        section(form, tr("Privacy"));
         Box privacy = FormFields.card();
         Box access = new Box(Orientation.VERTICAL, 5);
-        Label caption = label("Who can see your photo, status and about");
+        Label caption = label(tr("Who can see your photo, status and about"));
         caption.addCssClass("dim-label");
         access.append(caption);
         Box visibility = new Box(Orientation.VERTICAL, 0);
@@ -145,16 +146,16 @@ final class ProfileEditor {
             case PUBLIC -> 2;
         };
         CheckButton[] choices = FormFields.radioChoices(visibility, Orientation.HORIZONTAL, selectedVisibility,
-                "Only me", "My contacts", "Everyone");
+                tr("Only me"), tr("My contacts"), tr("Everyone"));
         CheckButton onlyMe = choices[0], contacts = choices[1], everyone = choices[2];
         access.append(visibility);
-        Label explanation = label("Your display name is shared separately with the network.");
+        Label explanation = label(tr("Your display name is shared separately with the network."));
         explanation.addCssClass("dim-label");
         access.append(explanation);
         FormFields.append(privacy, access);
         form.append(privacy);
 
-        section(form, "Identity");
+        section(form, tr("Identity"));
         Box identity = FormFields.card();
         FormFields.append(identity, ProfileIdentityView.nodeIdRow(runtime.getNodeId()));
         form.append(identity);
@@ -169,10 +170,10 @@ final class ProfileEditor {
 
         Box actions = new Box(Orientation.HORIZONTAL, 8);
         actions.setHalign(Align.END);
-        Button close = Button.withLabel("Close");
+        Button close = Button.withLabel(tr("Close"));
         close.addCssClass("flat");
         close.onClicked(panel::close);
-        Button save = Button.withLabel("Save changes");
+        Button save = Button.withLabel(tr("Save changes"));
         save.addCssClass("suggested-action");
         actions.append(close);
         actions.append(save);
@@ -197,7 +198,7 @@ final class ProfileEditor {
                     throw new IllegalArgumentException();
                 desired = new ProfileDetails(newAbout, newStatus, null, selected, 0);
             } catch (IllegalArgumentException error) {
-                panel.status.setText("Check the profile text and character limits.");
+                panel.status.setText(tr("Check the profile text and character limits."));
                 return;
             }
             panel.run(() -> {
@@ -243,7 +244,7 @@ final class ProfileEditor {
         if (panel.busy || panel.closed)
             return;
         FileDialog dialog = new FileDialog();
-        dialog.setTitle("Choose PNG, JPEG or SVG");
+        dialog.setTitle(tr("Choose PNG, JPEG or SVG"));
         dialog.setModal(true);
         panel.setBusy(true);
         panel.body.setSensitive(false);
@@ -272,9 +273,9 @@ final class ProfileEditor {
                 return new AvatarImport(read(), null);
             }, resultValue -> {
                 if (resultValue.saved() != null)
-                    accept(resultValue.saved(), "Photo saved.");
+                    accept(resultValue.saved(), tr("Photo saved."));
                 else
-                    panel.status.setText(resultValue.error() == null ? "Could not import image." : resultValue.error());
+                    panel.status.setText(resultValue.error() == null ? tr("Could not import image.") : resultValue.error());
             });
         });
     }

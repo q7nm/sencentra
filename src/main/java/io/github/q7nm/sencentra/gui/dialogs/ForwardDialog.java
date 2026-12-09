@@ -2,6 +2,7 @@ package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -36,7 +37,7 @@ final class ForwardDialog {
     private final ExecutorService worker;
     private final ConversationMessage message;
     private final Runnable changed;
-    private final Entry query = FormFields.input("", "Search contacts", 256);
+    private final Entry query = FormFields.input("", tr("Search contacts"), 256);
     private final Box results = new Box(Orientation.VERTICAL, 4);
     private final Label status = label("");
     private final ScrolledWindow scroll = GtkWidgets.scroll(results);
@@ -60,10 +61,10 @@ final class ForwardDialog {
     }
 
     void show() {
-        Label heading = label("Forward message");
+        Label heading = label(tr("Forward message"));
         heading.addCssClass("title-2");
         panel.body.append(heading);
-        Label intro = label("Choose a saved contact. A new encrypted copy will be sent.");
+        Label intro = label(tr("Choose a saved contact. A new encrypted copy will be sent."));
         intro.addCssClass("dim-label");
         panel.body.append(intro);
         panel.body.append(query);
@@ -90,7 +91,7 @@ final class ForwardDialog {
         offset = 0;
         seen.clear();
         clear(results);
-        UiUpdates.text(status, "Searching…");
+        UiUpdates.text(status, tr("Searching…"));
         UiUpdates.visible(status, true);
         scroll.getVadjustment().setValue(0);
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 250, () -> {
@@ -158,7 +159,7 @@ final class ForwardDialog {
         }
         if (entries == null) {
             more = false;
-            UiUpdates.text(status, "Search unavailable. Change the query to retry.");
+            UiUpdates.text(status, tr("Search unavailable. Change the query to retry."));
             UiUpdates.visible(status, true);
             return;
         }
@@ -168,7 +169,7 @@ final class ForwardDialog {
         for (var recipient : entries.subList(0, count))
             if (seen.add(recipient.entry().nodeId()))
                 add(recipient, expected);
-        UiUpdates.text(status, seen.isEmpty() ? "No contacts." : "");
+        UiUpdates.text(status, seen.isEmpty() ? tr("No contacts.") : "");
         UiUpdates.visible(status, seen.isEmpty());
         schedule();
     }

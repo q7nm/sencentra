@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
@@ -27,7 +29,7 @@ final class ChatComposer {
     private final Box root = new Box(Orientation.VERTICAL, 4);
     private final Revealer contextReveal = new Revealer();
     private final Stack sendIcons = new Stack();
-    private final Label placeholder = new Label("Write a message…");
+    private final Label placeholder = new Label(tr("Write a message…"));
 
     ChatComposer() {
         root.addCssClass("sencentra-composer");
@@ -40,7 +42,7 @@ final class ChatComposer {
         GtkWidgets.compactLabel(context);
         context.setXalign(0);
         contextRow.append(context);
-        icon(cancel, SencentraIcons.Kind.CLOSE, "Cancel reply or edit");
+        icon(cancel, SencentraIcons.Kind.CLOSE, tr("Cancel reply or edit"));
         contextRow.append(cancel);
         contextReveal.setChild(contextRow);
         contextReveal.setTransitionType(RevealerTransitionType.SLIDE_DOWN);
@@ -48,7 +50,7 @@ final class ChatComposer {
 
         Box row = new Box(Orientation.HORIZONTAL, 6);
         row.setValign(Align.END);
-        icon(attach, SencentraIcons.Kind.PAPERCLIP, "Attach file or photo");
+        icon(attach, SencentraIcons.Kind.PAPERCLIP, tr("Attach file or photo"));
         row.append(attach);
         field.setWrapMode(WrapMode.WORD_CHAR);
         field.setLeftMargin(12);
@@ -121,7 +123,7 @@ final class ChatComposer {
         UiUpdates.text(context, description);
         UiUpdates.reveal(contextReveal, editing || replying);
         UiUpdates.visible(placeholder, text.isEmpty());
-        UiUpdates.tooltip(send, editing ? "Save edit" : "Send message");
+        UiUpdates.tooltip(send, editing ? tr("Save edit") : tr("Send message"));
         String page = editing ? "edit" : "send";
         if (!page.equals(sendIcons.getVisibleChildName()))
             sendIcons.setVisibleChildName(page);

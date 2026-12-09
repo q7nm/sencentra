@@ -4,6 +4,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.clear;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.concurrent.ExecutorService;
 
@@ -58,7 +59,7 @@ final class ChatSettingsNavigation {
             Box content = body();
             Box card = FormFields.card();
             content.append(card);
-            routePage = page("Connection route", "route", content);
+            routePage = page(tr("Connection route"), "route", content);
             route = new ConnectionRouteSection(panel, runtime, worker, peer, card, () -> current("route"),
                     this::openProfile);
             pages.push(routePage);
@@ -104,7 +105,7 @@ final class ChatSettingsNavigation {
         clear(profile);
         if (profilePage == null) {
             inset(profile);
-            profilePage = page("Node profile", "profile", profile);
+            profilePage = page(tr("Node profile"), "profile", profile);
         }
         if (person.self() != null) {
             AvatarView avatar = new AvatarView(72);
@@ -129,7 +130,7 @@ final class ChatSettingsNavigation {
                 return false;
             });
         }
-        Label heading = label("Identity");
+        Label heading = label(tr("Identity"));
         heading.addCssClass("heading");
         profile.append(heading);
         Box card = FormFields.card();
@@ -144,30 +145,30 @@ final class ChatSettingsNavigation {
     }
 
     private void appendAddresses(ConnectionRouteSection.Participant person) {
-        Label heading = label("Network addresses");
+        Label heading = label(tr("Network addresses"));
         heading.addCssClass("heading");
         profile.append(heading);
         Box card = FormFields.card();
         if (person.connectedEndpoint() != null) {
             FormFields.append(card,
-                    copyableRow("Observed TCP endpoint", person.connectedEndpoint().display(), "Copy address"));
+                    copyableRow(tr("Observed TCP endpoint"), person.connectedEndpoint().display(), tr("Copy address")));
             Label note = label(
-                    "Observed from your device when the route was read. An incoming TCP port may be temporary.");
+                    tr("Observed from your device when the route was read. An incoming TCP port may be temporary."));
             note.addCssClass("dim-label");
             note.addCssClass("caption");
             FormFields.append(card, note);
         }
-        String title = "You".equals(person.role()) ? "Advertised address" : "Known address";
+        String title = "You".equals(person.role()) ? tr("Advertised address") : tr("Known address");
         if (person.knownEndpoints() == null) {
-            FormFields.append(card, label("Address information unavailable."));
+            FormFields.append(card, label(tr("Address information unavailable.")));
         } else if (person.knownEndpoints().isEmpty()) {
-            FormFields.append(card, label("No known addresses."));
+            FormFields.append(card, label(tr("No known addresses.")));
         } else {
             for (NetworkEndpoint endpoint : person.knownEndpoints())
-                FormFields.append(card, copyableRow(title, endpoint.display(), "Copy address"));
+                FormFields.append(card, copyableRow(title, endpoint.display(), tr("Copy address")));
         }
         Label explanation = label(
-                "Known and advertised addresses are not evidence of the TCP links between remote nodes.");
+                tr("Known and advertised addresses are not evidence of the TCP links between remote nodes."));
         explanation.addCssClass("dim-label");
         explanation.addCssClass("caption");
         FormFields.append(card, explanation);

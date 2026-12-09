@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.cli;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.file.Path;
@@ -25,15 +27,15 @@ public final class ConsoleLauncher {
 
             System.out.println();
             System.out.println(ConsoleColors.bold(ConsoleColors.cyan("Sencentra")));
-            System.out.println(ConsoleColors.green("Sencentra is running."));
-            System.out.println("Node ID: " + ConsoleColors.cyan(runtime.getNodeId()));
+            System.out.println(ConsoleColors.green(tr("Sencentra is running.")));
+            System.out.println(tr("Node ID: ") + ConsoleColors.cyan(runtime.getNodeId()));
             if (runtime.getProfileName() != null) {
-                System.out.println("Profile name: " + ConsoleColors.bold(runtime.getProfileName()));
+                System.out.println(tr("Profile name: ") + ConsoleColors.bold(runtime.getProfileName()));
             }
-            System.out.println("Listening on port: " + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
-            System.out.println("Bind: " + runtime.getBindHost());
-            System.out.println("Advertised addresses: " + runtime.getAdvertisedHost());
-            System.out.println("Type " + ConsoleColors.yellow("help") + " to see available commands.");
+            System.out.println(tr("Listening on port: ") + ConsoleColors.yellow(Integer.toString(runtime.getPort())));
+            System.out.println(tr("Bind: ") + runtime.getBindHost());
+            System.out.println(tr("Advertised addresses: ") + runtime.getAdvertisedHost());
+            System.out.println(tr("Type %s to see available commands.").formatted(ConsoleColors.yellow("help")));
 
             console.run();
         }
@@ -46,21 +48,21 @@ public final class ConsoleLauncher {
         try {
             BackupRestore.Result result;
             if (recoveryKey == null) {
-                password = PasswordInput.read(input, "Backup master password: ");
+                password = PasswordInput.read(input, tr("Backup master password: "));
                 result = BackupRestore.restore(archive, AppPaths.getDataDirectory(), password, replace);
             } else {
                 key = BackupRecoveryKeyFile.read(recoveryKey);
-                password = PasswordInput.read(input, "New master password: ");
-                confirmation = PasswordInput.read(input, "Repeat new master password: ");
+                password = PasswordInput.read(input, tr("New master password: "));
+                confirmation = PasswordInput.read(input, tr("Repeat new master password: "));
                 if (!Arrays.equals(password, confirmation))
                     throw new IllegalArgumentException("Passwords do not match");
                 result = BackupRestore.restoreWithRecovery(archive, AppPaths.getDataDirectory(), key, password,
                         replace);
             }
-            System.out.println("Profile restored. Node ID: " + result.nodeId());
+            System.out.println(tr("Profile restored. Node ID: %s").formatted(result.nodeId()));
             if (result.previousProfile() != null)
-                System.out.println("Previous profile retained: " + result.previousProfile());
-            System.out.println("Start Sencentra normally to use the restored profile.");
+                System.out.println(tr("Previous profile retained: %s").formatted(result.previousProfile()));
+            System.out.println(tr("Start Sencentra normally to use the restored profile."));
         } finally {
             if (password != null)
                 Arrays.fill(password, '\0');
@@ -75,14 +77,14 @@ public final class ConsoleLauncher {
             Integer port, String bindHost, String advertisedHost) throws Exception {
         boolean create = profile.needsCreation();
         if (create) {
-            System.out.println(ConsoleColors.yellow("No identity found. Creating a new Sencentra vault."));
+            System.out.println(ConsoleColors.yellow(tr("No identity found. Creating a new Sencentra vault.")));
         }
         char[] password = null;
         char[] confirmation = null;
         try {
-            password = PasswordInput.read(input, create ? "Create master password: " : "Master password: ");
+            password = PasswordInput.read(input, create ? tr("Create master password: ") : tr("Master password: "));
             if (create)
-                confirmation = PasswordInput.read(input, "Repeat master password: ");
+                confirmation = PasswordInput.read(input, tr("Repeat master password: "));
             return profile.createRuntime(password, confirmation, networkDefaults, port, bindHost, advertisedHost);
         } finally {
             if (password != null)

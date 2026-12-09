@@ -2,6 +2,8 @@ package io.github.q7nm.sencentra.gui.settings.widgets;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableLabel;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+import static io.github.q7nm.sencentra.i18n.Translations.trn;
 
 import java.math.BigDecimal;
 import java.util.Locale;
@@ -85,7 +87,7 @@ public final class SettingsForm {
 
     private PreferencesGroup group() {
         if (group == null)
-            section("General");
+            section(tr("General"));
         return group;
     }
 
@@ -205,7 +207,7 @@ public final class SettingsForm {
     }
 
     public void invalid() {
-        panel.status.setText("Invalid value. Check units and limits.");
+        panel.status.setText(tr("Invalid value. Check units and limits."));
     }
 
     public void saved(String text) {
@@ -239,16 +241,16 @@ public final class SettingsForm {
 
     public void manageIds(String title, Supplier<Set<String>> source, IdChange change, String add, String remove) {
         subpage(title);
-        section("Manage nodes");
-        Entry id = entry("Full Node ID", "", 128);
+        section(tr("Manage nodes"));
+        Entry id = entry(tr("Full Node ID"), "", 128);
         var manageGroup = group;
-        section("Nodes");
+        section(tr("Nodes"));
         var nodeGroup = group;
         Box content = new Box(Orientation.VERTICAL, 4);
         var list = new ListBox();
         list.setSelectionMode(SelectionMode.NONE);
         list.setShowSeparators(true);
-        var empty = label("No nodes");
+        var empty = label(tr("No nodes"));
         empty.addCssClass("dim-label");
         content.append(empty);
         content.append(list);
@@ -268,7 +270,7 @@ public final class SettingsForm {
             }
 
             void render(Set<String> ids, long expected) {
-                nodeGroup.setTitle(ids.size() + " nodes");
+                nodeGroup.setTitle(trn("%d node", "%d nodes", ids.size()).formatted(ids.size()));
                 empty.setVisible(ids.isEmpty());
                 rows.entrySet().removeIf(entry -> {
                     if (ids.contains(entry.getKey()))
@@ -310,7 +312,7 @@ public final class SettingsForm {
                     }, _ -> {
                         changed.run();
                         refresh();
-                        panel.toast("Node list updated.");
+                        panel.toast(tr("Node list updated."));
                     });
                 });
                 row.append(removeButton);
@@ -338,7 +340,7 @@ public final class SettingsForm {
                 id.setText("");
                 changed.run();
                 nodes.refresh();
-                panel.toast("Node list updated.");
+                panel.toast(tr("Node list updated."));
             });
         });
         group = nodeGroup;

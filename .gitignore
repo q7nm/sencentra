@@ -18,3 +18,7 @@ replay_pid*
 /dist/
 __pycache__/
 /build-meson/
+
+.vscode/
+/build-flatpak/
+/.flatpak-builder/

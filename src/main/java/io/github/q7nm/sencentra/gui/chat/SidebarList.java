@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,7 +30,7 @@ final class SidebarList {
     private final String mode;
     private final Box listing = new Box(Orientation.VERTICAL, 6);
     private final Box rows = new Box(Orientation.VERTICAL, 0);
-    private final Label empty = new Label("Loading…");
+    private final Label empty = new Label(tr("Loading…"));
     private final ScrolledWindow scroll = new ScrolledWindow();
     private final LinkedHashMap<String, Slot> views = new LinkedHashMap<>();
     private boolean initialized;
@@ -261,9 +263,9 @@ final class SidebarList {
             order = target;
         select(selected);
         empty.setText(switch (mode) {
-            case "CONTACTS" -> "No matching contacts";
-            case "ARCHIVE" -> "No archived conversations";
-            default -> "No conversations yet";
+            case "CONTACTS" -> tr("No matching contacts");
+            case "ARCHIVE" -> tr("No archived conversations");
+            default -> tr("No conversations yet");
         });
         UiUpdates.visible(empty, data.isEmpty());
         initialized = true;

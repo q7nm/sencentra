@@ -6,6 +6,7 @@ import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.quantit
 import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.size;
 import static io.github.q7nm.sencentra.gui.settings.widgets.SettingsForm.units;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Entry;
@@ -33,40 +34,40 @@ public final class StorageSettingsPage {
     }
 
     public void show() {
-        form.page("Local storage");
+        form.page(tr("Local storage"));
         var files = runtime.getFileOperations();
         panel.readStage(files::policyAsync, policy -> {
-            form.section("Storage usage");
+            form.section(tr("Storage usage"));
             Box report = new Box(Orientation.VERTICAL, 10);
             form.append(report);
-            Label freshness = label("Loading storage report…");
+            Label freshness = label(tr("Loading storage report…"));
             freshness.addCssClass("dim-label");
             form.append(freshness);
-            var allocated = new SettingsMetrics.Usage("Allocated local quota", true);
+            var allocated = new SettingsMetrics.Usage(tr("Allocated local quota"), true);
             report.append(allocated.widget());
-            var stored = new SettingsMetrics.Usage("Stored local files / quota", true);
+            var stored = new SettingsMetrics.Usage(tr("Stored local files / quota"), true);
             report.append(stored.widget());
-            var outstanding = new SettingsMetrics.Usage("Outstanding reservations / quota", true);
+            var outstanding = new SettingsMetrics.Usage(tr("Outstanding reservations / quota"), true);
             report.append(outstanding.widget());
-            var reusable = new SettingsMetrics.Usage("Reusable database space", false);
+            var reusable = new SettingsMetrics.Usage(tr("Reusable database space"), false);
             report.append(reusable.widget());
-            var database = new SettingsMetrics.Detail("Database");
+            var database = new SettingsMetrics.Detail(tr("Database"));
             report.append(database.widget());
-            var sidecars = new SettingsMetrics.Detail("Database sidecars");
+            var sidecars = new SettingsMetrics.Detail(tr("Database sidecars"));
             report.append(sidecars.widget());
-            var history = new SettingsMetrics.Detail("Encrypted history");
+            var history = new SettingsMetrics.Detail(tr("Encrypted history"));
             report.append(history.widget());
-            var other = new SettingsMetrics.Detail("Other profile data");
+            var other = new SettingsMetrics.Detail(tr("Other profile data"));
             report.append(other.widget());
-            var disk = new SettingsMetrics.Detail("Free disk");
+            var disk = new SettingsMetrics.Detail(tr("Free disk"));
             report.append(disk.widget());
-            var relay = new SettingsMetrics.Detail("Relay text / files");
+            var relay = new SettingsMetrics.Detail(tr("Relay text / files"));
             report.append(relay.widget());
-            var allocation = new SettingsMetrics.Detail("Relay allocation");
+            var allocation = new SettingsMetrics.Detail(tr("Relay allocation"));
             report.append(allocation.widget());
-            var transfers = new SettingsMetrics.Detail("Local transfers");
+            var transfers = new SettingsMetrics.Detail(tr("Local transfers"));
             report.append(transfers.widget());
-            var reservations = new SettingsMetrics.Detail("Relay reservations");
+            var reservations = new SettingsMetrics.Detail(tr("Relay reservations"));
             report.append(reservations.widget());
             panel.watch(report, 5000, files::storageReport, value -> {
                 allocated.set(value.localReservedBytes(), value.localQuotaBytes());
@@ -83,16 +84,16 @@ public final class StorageSettingsPage {
                 allocation.set(size(value.relayReservedBytes()));
                 transfers.set(Long.toString(value.localTransfers()));
                 reservations.set(Long.toString(value.relayReservations()));
-                freshness.setText("Storage statistics up to date");
-            }, () -> freshness.setText("Storage statistics unavailable"));
-            form.section("File retention and quotas");
-            Entry accept = form.entry("Automatically accept files from contacts up to (MiB; 0 = off)",
+                freshness.setText(tr("Storage statistics up to date"));
+            }, () -> freshness.setText(tr("Storage statistics unavailable")));
+            form.section(tr("File retention and quotas"));
+            Entry accept = form.entry(tr("Automatically accept files from contacts up to (MiB; 0 = off)"),
                     units(policy.autoAcceptBytes(), MIB), 32);
-            Entry quota = form.entry("Local encrypted file quota (MiB)", units(policy.quotaBytes(), MIB), 32);
-            Entry retention = form.entry("Keep completed files (days; 0 = indefinitely)",
+            Entry quota = form.entry(tr("Local encrypted file quota (MiB)"), units(policy.quotaBytes(), MIB), 32);
+            Entry retention = form.entry(tr("Keep completed files (days; 0 = indefinitely)"),
                     policy.retentionMillis() % DAY == 0 ? Long.toString(policy.retentionMillis() / DAY) : "", 8);
             FileStoragePolicy[] saved = { policy };
-            form.primary("Save file storage policy", () -> {
+            form.primary(tr("Save file storage policy"), () -> {
                 FileStoragePolicy next;
                 try {
                     long duration = quantity(retention, DAY, 365L * DAY);
@@ -104,19 +105,19 @@ public final class StorageSettingsPage {
                 }
                 Runnable save = () -> panel.stage(() -> files.setPolicy(next).completion(), _ -> {
                     saved[0] = next;
-                    form.saved("File storage policy saved.");
+                    form.saved(tr("File storage policy saved."));
                 });
                 if (next.retentionMillis() > 0 && next.retentionMillis() != saved[0].retentionMillis())
                     form.confirmDestructive(
-                            "Changing automatic retention can permanently remove old local file copies, including copies not exported elsewhere. Continue?",
-                            "Save policy", save);
+                            tr("Changing automatic retention can permanently remove old local file copies, including copies not exported elsewhere. Continue?"),
+                            tr("Save policy"), save);
                 else
                     save.run();
             });
-            form.section("Maintenance");
-            Entry age = form.entry("Clean completed copies older than (days)", "30", 6);
-            var all = form.check("Include files not exported to another location", false);
-            form.destructive("Clean local file copies…", () -> {
+            form.section(tr("Maintenance"));
+            Entry age = form.entry(tr("Clean completed copies older than (days)"), "30", 6);
+            var all = form.check(tr("Include files not exported to another location"), false);
+            form.destructive(tr("Clean local file copies…"), () -> {
                 long before;
                 try {
                     before = Math.max(0, System.currentTimeMillis() - quantity(age, DAY, 36500L * DAY));
@@ -126,20 +127,20 @@ public final class StorageSettingsPage {
                 }
                 boolean include = all.getActive();
                 form.confirmDestructive(include
-                        ? "Permanently remove matching completed local copies, including files not exported elsewhere?"
-                        : "Permanently remove matching exported local copies?", "Clean copies",
+                        ? tr("Permanently remove matching completed local copies, including files not exported elsewhere?")
+                        : tr("Permanently remove matching exported local copies?"), tr("Clean copies"),
                         () -> panel.stage(() -> files.cleanStorage(before, include, true).completion(), result -> {
                             changed.run();
-                            panel.toast("Removed " + result.transfers() + " copies.");
+                            panel.toast(tr("Removed ") + result.transfers() + " copies.");
                         }));
             });
-            form.section("Reclaim database space");
-            form.button("Compact database…", () -> {
+            form.section(tr("Reclaim database space"));
+            form.button(tr("Compact database…"), () -> {
                 form.confirm(
-                        "Reclaim unused database space? This can take time and requires free disk space and no active file transfers.",
-                        "Compact", () -> panel.stage(() -> files.optimizeStorage(true).completion(), result -> {
+                        tr("Reclaim unused database space? This can take time and requires free disk space and no active file transfers."),
+                        tr("Compact"), () -> panel.stage(() -> files.optimizeStorage(true).completion(), result -> {
                             changed.run();
-                            panel.toast("Database: " + size(result.beforeBytes()) + " → " + size(result.afterBytes()));
+                            panel.toast(tr("Database: ") + size(result.beforeBytes()) + " → " + size(result.afterBytes()));
                         }));
             });
         });

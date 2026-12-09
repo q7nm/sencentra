@@ -3,6 +3,7 @@ package io.github.q7nm.sencentra.gui.dialogs;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.compactLabel;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.configureVerticalScroll;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -50,7 +51,7 @@ final class DiscoveredNodesPage {
     private final Consumer<DirectoryEntry> selected;
     private final Box root = new Box(Orientation.VERTICAL, 12);
     private final Box rows = new Box(Orientation.VERTICAL, 0);
-    private final Entry search = FormFields.input("", "Search by name or Node ID", 256);
+    private final Entry search = FormFields.input("", tr("Search by name or Node ID"), 256);
     private final Label status = label("");
     private final ScrolledWindow scroll = new ScrolledWindow();
     private final LinkedHashMap<String, NodeRow> views = new LinkedHashMap<>();
@@ -72,20 +73,20 @@ final class DiscoveredNodesPage {
         Button returnButton = new Button();
         returnButton.addCssClass("flat");
         returnButton.setChild(SencentraIcons.create(SencentraIcons.Kind.LEFT));
-        returnButton.setTooltipText("Back to new contact");
+        returnButton.setTooltipText(tr("Back to new contact"));
         returnButton.onClicked(() -> {
             leave();
             back.run();
         });
         header.append(returnButton);
-        Label title = label("Discovered nodes");
+        Label title = label(tr("Discovered nodes"));
         title.addCssClass("title-1");
         title.setHexpand(true);
         header.append(title);
         root.append(header);
         root.append(search);
-        Label description = label("Known nodes, including offline ones.");
-        description.setTooltipText("Green dot: directly connected. No dot: current availability unknown.");
+        Label description = label(tr("Known nodes, including offline ones."));
+        description.setTooltipText(tr("Green dot: directly connected. No dot: current availability unknown."));
         description.addCssClass("dim-label");
         root.append(description);
         configureVerticalScroll(scroll);
@@ -197,7 +198,7 @@ final class DiscoveredNodesPage {
         loading = true;
         Request requested = request();
         if (!currentQuery()) {
-            status.setText("Finding nodes…");
+            status.setText(tr("Finding nodes…"));
             status.setVisible(true);
         }
         try {
@@ -238,7 +239,7 @@ final class DiscoveredNodesPage {
             return;
         }
         failed = true;
-        status.setText("Could not load discovered nodes.");
+        status.setText(tr("Could not load discovered nodes."));
         status.setVisible(true);
     }
 
@@ -262,7 +263,7 @@ final class DiscoveredNodesPage {
             if (changed)
                 renderRows(visible);
             rows.setSensitive(true);
-            status.setText(visible.isEmpty() ? "No matching nodes." : "");
+            status.setText(visible.isEmpty() ? tr("No matching nodes.") : "");
             status.setVisible(visible.isEmpty());
             if (newQuery) {
                 var adjustment = scroll.getVadjustment();
@@ -342,13 +343,13 @@ final class DiscoveredNodesPage {
                 avatar.setImage(value.avatar());
             current = value;
             DirectoryEntry entry = value.entry();
-            name.setText(entry.label().equals(entry.nodeId()) ? "Unnamed node" : entry.label());
+            name.setText(entry.label().equals(entry.nodeId()) ? tr("Unnamed node") : entry.label());
             if (entry.directlyConnected())
                 connectionDot.addCssClass("sencentra-directly-connected");
             else
                 connectionDot.removeCssClass("sencentra-directly-connected");
             button.setTooltipText(entry.nodeId() + "\n"
-                    + (entry.directlyConnected() ? "Directly connected" : "Known node · availability unknown"));
+                    + (entry.directlyConnected() ? tr("Directly connected") : tr("Known node · availability unknown")));
         }
     }
 

@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.startup;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
@@ -159,7 +161,7 @@ public final class GtkApplication {
 
         Box card = FormFields.card();
         Box passwordRow = new Box(Orientation.VERTICAL, 5);
-        Label passwordLabel = new Label("Master password");
+        Label passwordLabel = new Label(tr("Master password"));
         passwordLabel.setHalign(Align.START);
         passwordLabel.addCssClass("dim-label");
         PasswordEntry password = new PasswordEntry();
@@ -169,7 +171,7 @@ public final class GtkApplication {
         FormFields.append(card, passwordRow);
 
         Box repeatRow = new Box(Orientation.VERTICAL, 5);
-        Label repeatLabel = new Label("Repeat master password");
+        Label repeatLabel = new Label(tr("Repeat master password"));
         repeatLabel.setHalign(Align.START);
         repeatLabel.addCssClass("dim-label");
         PasswordEntry confirmation = new PasswordEntry();
@@ -187,18 +189,18 @@ public final class GtkApplication {
         status.setHalign(Align.START);
         status.setVisible(false);
         content.append(status);
-        Button submit = Button.withLabel("Unlock");
+        Button submit = Button.withLabel(tr("Unlock"));
         submit.addCssClass("suggested-action");
         content.append(submit);
         Box actions = new Box(Orientation.HORIZONTAL, 8);
         actions.setHomogeneous(true);
         Button restoreButton = new Button();
-        var restoreLabel = new Label("Restore from backup…");
+        var restoreLabel = new Label(tr("Restore from backup…"));
         restoreLabel.setWrap(true);
         restoreLabel.setJustify(Justification.CENTER);
         restoreButton.setChild(restoreLabel);
         restoreButton.addCssClass("flat");
-        Button quit = Button.withLabel("Quit");
+        Button quit = Button.withLabel(tr("Quit"));
         quit.addCssClass("flat");
         actions.append(restoreButton);
         actions.append(quit);
@@ -213,9 +215,9 @@ public final class GtkApplication {
         boolean[] busy = { false };
         boolean[] create = { !vaultExists.getAsBoolean() };
         Runnable refresh = () -> {
-            prompt.setText(create[0] ? "Create your profile" : "Welcome back");
-            detail.setText(create[0] ? "Choose a master password for your local encrypted profile."
-                    : "Unlock your local encrypted profile to continue.");
+            prompt.setText(create[0] ? tr("Create your profile") : tr("Welcome back"));
+            detail.setText(create[0] ? tr("Choose a master password for your local encrypted profile.")
+                    : tr("Unlock your local encrypted profile to continue."));
             if (create[0]) {
                 repeatReveal.setVisible(true);
                 UiUpdates.reveal(repeatReveal, true);
@@ -224,7 +226,7 @@ public final class GtkApplication {
                 repeatReveal.setVisible(false);
             }
             window.setDefaultSize(440, create[0] ? 530 : 460);
-            submit.setLabel(create[0] ? "Create profile" : "Unlock");
+            submit.setLabel(create[0] ? tr("Create profile") : tr("Unlock"));
         };
         refresh.run();
         restoreButton.onClicked(() -> {
@@ -255,7 +257,7 @@ public final class GtkApplication {
             if (create[0] && !Arrays.equals(secret, repeated)) {
                 Arrays.fill(secret, '\0');
                 Arrays.fill(repeated, '\0');
-                feedback.accept("Passwords do not match.", true);
+                feedback.accept(tr("Passwords do not match."), true);
                 return;
             }
             busy[0] = true;
@@ -264,7 +266,7 @@ public final class GtkApplication {
             restoreButton.setSensitive(false);
             password.setSensitive(false);
             confirmation.setSensitive(false);
-            feedback.accept("Starting Sencentra…", false);
+            feedback.accept(tr("Starting Sencentra…"), false);
             try {
                 worker.execute(() -> {
                     Session opened = null;
@@ -274,7 +276,7 @@ public final class GtkApplication {
                         opened = startup.open(secret, repeated);
                     } catch (Exception | LinkageError failure) {
                         existing = vaultExists.getAsBoolean();
-                        error = "Could not unlock or start Sencentra. Check the password and local network settings.";
+                        error = tr("Could not unlock or start Sencentra. Check the password and local network settings.");
                     } finally {
                         Arrays.fill(secret, '\0');
                         if (repeated != null)
@@ -328,7 +330,7 @@ public final class GtkApplication {
                 submit.setSensitive(true);
                 quit.setSensitive(true);
                 restoreButton.setSensitive(true);
-                feedback.accept("Could not start Sencentra.", true);
+                feedback.accept(tr("Could not start Sencentra."), true);
                 password.grabFocus();
             }
         };

@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.lang.foreign.Arena;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,7 +30,7 @@ import io.github.q7nm.sencentra.messaging.model.ConversationMessage;
 
 final class ConversationActivity {
 
-    static final String TYPING_LABEL = "Typing…";
+    static final String TYPING_LABEL = tr("Typing…");
     private final NodeRuntime runtime;
     private final ExecutorService worker;
     private final AtomicBoolean closed;

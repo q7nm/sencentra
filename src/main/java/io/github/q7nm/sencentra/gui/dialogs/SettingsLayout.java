@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import org.gnome.adw.Breakpoint;
 import org.gnome.adw.BreakpointCondition;
@@ -44,7 +45,7 @@ final class SettingsLayout {
         var sidebarToolbar = new ToolbarView();
         sidebarToolbar.addTopBar(new HeaderBar());
         sidebarToolbar.setContent(navScroll);
-        split.setSidebar(new NavigationPage(sidebarToolbar, "Settings"));
+        split.setSidebar(new NavigationPage(sidebarToolbar, tr("Settings")));
 
         configurePage(body, contentScroll);
         var contentToolbar = new ToolbarView();
@@ -55,7 +56,7 @@ final class SettingsLayout {
         header.packStart(progress);
         contentToolbar.addTopBar(header);
         contentToolbar.setContent(content);
-        var contentPage = new NavigationPage(contentToolbar, "Settings");
+        var contentPage = new NavigationPage(contentToolbar, tr("Settings"));
         split.setContent(contentPage);
         navigation.onNotify("sensitive", _ -> {
             boolean ready = navigation.getSensitive();

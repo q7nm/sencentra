@@ -20,6 +20,7 @@
     <netty.version>4.2.21.Final</netty.version>
     <sencentra.build.directory>${project.basedir}/target</sencentra.build.directory>
     <sencentra.build.finalName>${project.artifactId}-${project.version}</sencentra.build.finalName>
+    <sencentra.runtime.directory>${project.build.outputDirectory}/META-INF/sencentra-libs</sencentra.runtime.directory>
     <sencentra.jar.directory>${project.build.directory}</sencentra.jar.directory>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <sencentra.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED</sencentra.gtk.jvmArgs>
@@ -207,7 +208,7 @@
             </goals>
             <configuration>
               <includeScope>runtime</includeScope>
-              <outputDirectory>${project.build.outputDirectory}/META-INF/sencentra-libs</outputDirectory>
+              <outputDirectory>${sencentra.runtime.directory}</outputDirectory>
             </configuration>
           </execution>
         </executions>
@@ -262,6 +263,29 @@
 
   <profiles>
     <profile>
+      <id>distribution</id>
+      <properties>
+        <sencentra.runtime.directory>${sencentra.jar.directory}/lib</sencentra.runtime.directory>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-jar-plugin</artifactId>
+            <configuration>
+              <archive>
+                <manifest>
+                  <addClasspath>true</addClasspath>
+                  <classpathPrefix>lib/</classpathPrefix>
+                </manifest>
+              </archive>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
+    <profile>
       <id>gtk-macos</id>
       <activation>
         <os>
@@ -281,7 +305,7 @@
         </os>
       </activation>
       <properties>
-        <sencentra.gtk.libraryPath>C:/msys64/mingw64/bin</sencentra.gtk.libraryPath>
+        <sencentra.gtk.libraryPath>C:/msys64/ucrt64/bin</sencentra.gtk.libraryPath>
         <sencentra.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED "-Djava.library.path=${sencentra.gtk.libraryPath}"</sencentra.gtk.jvmArgs>
       </properties>
     </profile>

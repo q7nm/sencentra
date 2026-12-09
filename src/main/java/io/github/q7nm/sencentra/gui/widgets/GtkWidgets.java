@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.widgets;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.lang.foreign.Arena;
 import java.util.function.BooleanSupplier;
 
@@ -145,8 +147,8 @@ public final class GtkWidgets {
 
     private static void confirm(Window parent, String prompt, String accept, Runnable action, Runnable cancelled,
             ResponseAppearance appearance) {
-        var dialog = new AlertDialog("Confirm action", prompt);
-        dialog.addResponse("cancel", "Cancel");
+        var dialog = new AlertDialog(tr("Confirm action"), prompt);
+        dialog.addResponse("cancel", tr("Cancel"));
         dialog.addResponse("accept", accept);
         dialog.setResponseAppearance("accept", appearance);
         dialog.setCloseResponse("cancel");

@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -32,7 +34,7 @@ final class SidebarRow {
     private final boolean contact;
     private boolean typing;
     final Label title = new Label(""), detail = new Label(""), timestamp = new Label(""), unread = new Label("");
-    private final Label draftLabel = new Label("Draft:");
+    private final Label draftLabel = new Label(tr("Draft:"));
     final Image pin = SencentraIcons.create(SencentraIcons.Kind.PIN, 14);
     private final Revealer unreadReveal = new Revealer();
     private Row row;
@@ -83,7 +85,7 @@ final class SidebarRow {
         detail.addCssClass("dim-label");
         lower.append(detail);
         pin.setValign(Align.CENTER);
-        pin.setTooltipText("Pinned chat");
+        pin.setTooltipText(tr("Pinned chat"));
         UiUpdates.visible(pin, false);
         lower.append(pin);
         unread.addCssClass("sencentra-unread");
@@ -142,7 +144,7 @@ final class SidebarRow {
         if (contact) {
             detail.addCssClass("caption");
             if (state == null)
-                ConnectionRoute.applyUnknown(detail, "Checking…");
+                ConnectionRoute.applyUnknown(detail, tr("Checking…"));
             else
                 state.apply(detail);
         } else {
@@ -156,7 +158,7 @@ final class SidebarRow {
             UiUpdates.visible(connectionDot, connected);
             if (row != null)
                 UiUpdates.tooltip(button,
-                        row.label() + "\n" + row.peerId() + "\n" + (state == null ? "Checking…" : state.caption()));
+                        row.label() + "\n" + row.peerId() + "\n" + (state == null ? tr("Checking…") : state.caption()));
         }
     }
 

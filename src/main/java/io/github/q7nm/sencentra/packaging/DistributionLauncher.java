@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
+import io.github.q7nm.sencentra.SencentraApplication;
+
 public final class DistributionLauncher {
 
     private static final String LIBS = "META-INF/sencentra-libs/";
@@ -27,6 +29,26 @@ public final class DistributionLauncher {
                 .toRealPath();
         if (!Files.isRegularFile(jar))
             throw new IOException("Run the packaged Sencentra JAR");
+        List<String> options = new ArrayList<>(Arrays.asList(args));
+        boolean cli = options.remove("--cli");
+        boolean check = options.remove("--package-check");
+        boolean guiCheck = options.remove("--package-gui-check");
+        boolean desktop = !cli && !check && !guiCheck && !options.contains("--help")
+                && !options.contains("--restore");
+        if (desktop && !options.contains("--gui"))
+            options.addFirst("--gui");
+        if (Boolean.getBoolean("sencentra.launch.direct")) {
+            if (check || guiCheck)
+                PackageCheck.main(guiCheck ? new String[] { "--gui" } : new String[0]);
+            else
+                SencentraApplication.main(options.toArray(String[]::new));
+            return;
+        }
+
+        boolean thin;
+        try (JarFile archive = new JarFile(jar.toFile())) {
+            thin = archive.getManifest().getMainAttributes().getValue("Class-Path") != null;
+        }
         Path temp = Files.createTempDirectory("sencentra-launch-");
         temp.toFile().deleteOnExit();
         Process child = null;
@@ -35,33 +57,27 @@ public final class DistributionLauncher {
         try {
             List<String> classpath = new ArrayList<>();
             classpath.add(jar.toString());
-            try (JarFile archive = new JarFile(jar.toFile())) {
-                for (var entry : archive.stream().filter(e -> !e.isDirectory() && e.getName().startsWith(LIBS))
-                        .toList()) {
-                    String name = entry.getName().substring(LIBS.length());
-                    if (!name.matches("[A-Za-z0-9._+~-]+[.]jar") || name.contains(".."))
-                        throw new IOException("Invalid embedded dependency name");
-                    Path target = temp.resolve(name);
-                    try (var input = archive.getInputStream(entry)) {
-                        Files.copy(input, target);
+            if (!thin) {
+                try (JarFile archive = new JarFile(jar.toFile())) {
+                    for (var entry : archive.stream().filter(e -> !e.isDirectory() && e.getName().startsWith(LIBS))
+                            .toList()) {
+                        String name = entry.getName().substring(LIBS.length());
+                        if (!name.matches("[A-Za-z0-9._+~-]+[.]jar") || name.contains(".."))
+                            throw new IOException("Invalid embedded dependency name");
+                        Path target = temp.resolve(name);
+                        try (var input = archive.getInputStream(entry)) {
+                            Files.copy(input, target);
+                        }
+                        target.toFile().deleteOnExit();
+                        classpath.add(target.toString());
                     }
-                    target.toFile().deleteOnExit();
-                    classpath.add(target.toString());
                 }
             }
-            if (classpath.size() == 1)
+            if (!thin && classpath.size() == 1)
                 throw new IOException("Distribution has no embedded dependencies");
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             boolean windows = os.contains("win") && !os.contains("darwin"),
                     mac = os.contains("mac") || os.contains("darwin");
-            List<String> options = new ArrayList<>(Arrays.asList(args));
-            boolean cli = options.remove("--cli");
-            boolean check = options.remove("--package-check");
-            boolean guiCheck = options.remove("--package-gui-check");
-            boolean desktop = !cli && !check && !guiCheck && !options.contains("--help")
-                    && !options.contains("--restore");
-            if (desktop && !options.contains("--gui"))
-                options.addFirst("--gui");
             String executable = windows && desktop ? "javaw.exe" : windows ? "java.exe" : "java";
             Path executablePath = Path.of(System.getProperty("java.home"), "bin", executable);
             if (!Files.isRegularFile(executablePath))
@@ -88,6 +104,8 @@ public final class DistributionLauncher {
                 if (!Files.isDirectory(lib))
                     throw new IOException("Bundled GTK libraries missing");
                 command.add("-Djava.library.path=" + lib);
+                command.add("-Dsencentra.locale.dir=" + Path.of(bundle, "locale"));
+                command.add("-Dsencentra.native.lib=" + lib);
                 prepend(env, windows ? "PATH" : mac ? "DYLD_LIBRARY_PATH" : "LD_LIBRARY_PATH", lib);
                 env.put("GTK_DATA_PREFIX", gtk.toString());
                 env.put("GTK_EXE_PREFIX", gtk.toString());

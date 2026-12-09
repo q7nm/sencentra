@@ -12,6 +12,7 @@ import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.PAUSE;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.PLAY;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.RETRY;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.TRASH;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -72,10 +73,10 @@ final class AttachmentWidgets {
             photo.addCssClass("card");
             photo.setFocusOnClick(false);
             photo.setHalign(Align.FILL);
-            photo.setTooltipText("Open photo");
+            photo.setTooltipText(tr("Open photo"));
             picture.setCanShrink(true);
             picture.setSizeRequest(244, 244);
-            Label loading = new Label("Loading photo…");
+            Label loading = new Label(tr("Loading photo…"));
             loading.addCssClass("dim-label");
             loading.setSizeRequest(244, 244);
             photoContent.onMap(() -> {
@@ -157,29 +158,29 @@ final class AttachmentWidgets {
         file = next;
         UiUpdates.text(name, file.fileName());
         UiUpdates.text(state, switch (file.phase()) {
-            case PENDING -> file.canDecide() ? "Click to accept" : "Waiting for acceptance";
-            case TRANSFERRING -> "Transferring";
-            case PAUSED -> "Paused";
-            case VERIFYING -> "Awaiting verification";
-            case DELIVERED -> "Verified delivery";
-            case REJECTED -> "Rejected";
-            case CANCELLED -> "Cancelled";
-            case EXPIRED -> "Expired";
+            case PENDING -> file.canDecide() ? tr("Click to accept") : tr("Waiting for acceptance");
+            case TRANSFERRING -> tr("Transferring");
+            case PAUSED -> tr("Paused");
+            case VERIFYING -> tr("Awaiting verification");
+            case DELIVERED -> tr("Verified delivery");
+            case REJECTED -> tr("Rejected");
+            case CANCELLED -> tr("Cancelled");
+            case EXPIRED -> tr("Expired");
         } + " · " + AttachmentSize.format(file.size()));
         SencentraIcons.Kind kind = primaryIcon();
         if (!kind.name().equals(symbols.getVisibleChildName()))
             symbols.setVisibleChildName(kind.name());
         UiUpdates.tooltip(card, file.fileName() + " · " + primaryLabel());
         pauseOwner.setText(file.phase() != FileAttachment.Phase.PAUSED ? " "
-                : file.localPaused() && file.remotePaused() ? "Paused by both sides"
-                        : file.localPaused() ? "Paused by you" : "Paused by the other peer");
+                : file.localPaused() && file.remotePaused() ? tr("Paused by both sides")
+                        : file.localPaused() ? tr("Paused by you") : tr("Paused by the other peer"));
         double fraction = file.size() == 0 ? 0 : (double) file.confirmedBytes() / file.size();
         progress.setFraction(file.delivered() ? 1 : Math.max(0, Math.min(0.99, fraction)));
-        progress.setText(file.delivered() ? "Verified delivery · " + AttachmentSize.format(file.size())
-                : file.phase() == FileAttachment.Phase.VERIFYING ? "Awaiting verification"
+        progress.setText(file.delivered() ? tr("Verified delivery · ") + AttachmentSize.format(file.size())
+                : file.phase() == FileAttachment.Phase.VERIFYING ? tr("Awaiting verification")
                         : AttachmentSize.format(file.confirmedBytes()) + " / " + AttachmentSize.format(file.size()));
-        local.setText(file.delivered() && !file.localCopyAvailable() ? "Local copy unavailable"
-                : file.exported() ? "Saved previously" : " ");
+        local.setText(file.delivered() && !file.localCopyAvailable() ? tr("Local copy unavailable")
+                : file.exported() ? tr("Saved previously") : " ");
         UiUpdates.visible(pauseOwner, file.phase() == FileAttachment.Phase.PAUSED);
         UiUpdates.visible(local, file.exported() || file.delivered() && !file.localCopyAvailable());
         UiUpdates.visible(progress, file.phase() == FileAttachment.Phase.TRANSFERRING
@@ -260,16 +261,16 @@ final class AttachmentWidgets {
 
     private String primaryLabel() {
         if (file.canDecide())
-            return "Accept file";
+            return tr("Accept file");
         if (file.canResume())
-            return "Resume transfer";
+            return tr("Resume transfer");
         if (file.phase() == FileAttachment.Phase.TRANSFERRING && file.canPause())
-            return "Pause transfer";
+            return tr("Pause transfer");
         if (file.canExport())
-            return "Save as…";
+            return tr("Save as…");
         if (GtkPanels.previewable(file))
-            return "Preview";
-        return "File actions";
+            return tr("Preview");
+        return tr("File actions");
     }
 
     private void activate() {
@@ -278,11 +279,11 @@ final class AttachmentWidgets {
             return;
         String id = file.transferId();
         if (file.canDecide())
-            host.fileAction(() -> files.decide(id, true), "File accepted.");
+            host.fileAction(() -> files.decide(id, true), tr("File accepted."));
         else if (file.canResume())
-            host.fileAction(() -> files.resume(id), "Local pause released.");
+            host.fileAction(() -> files.resume(id), tr("Local pause released."));
         else if (file.phase() == FileAttachment.Phase.TRANSFERRING && file.canPause())
-            host.fileAction(() -> files.pause(id), "Transfer paused locally.");
+            host.fileAction(() -> files.pause(id), tr("Transfer paused locally."));
         else if (file.canExport())
             host.export(current);
         else if (GtkPanels.previewable(file))
@@ -294,55 +295,55 @@ final class AttachmentWidgets {
     void populateMenu(MessageMenu.Items items) {
         String id = file.transferId();
         if (file.canDecide()) {
-            items.add(CHECK, "Accept file", () -> {
+            items.add(CHECK, tr("Accept file"), () -> {
                 if (file.canDecide())
-                    host.fileAction(() -> files.decide(id, true), "File accepted.");
+                    host.fileAction(() -> files.decide(id, true), tr("File accepted."));
             });
-            items.add(CLOSE, "Reject file", () -> {
+            items.add(CLOSE, tr("Reject file"), () -> {
                 if (file.canDecide())
-                    host.confirmFile("Reject this file?", () -> files.decide(id, false), "File rejected.");
+                    host.confirmFile(tr("Reject this file?"), () -> files.decide(id, false), tr("File rejected."));
             });
         }
         if (file.canResume())
-            items.add(PLAY, "Resume", () -> {
+            items.add(PLAY, tr("Resume"), () -> {
                 if (file.canResume())
-                    host.fileAction(() -> files.resume(id), "Local pause released.");
+                    host.fileAction(() -> files.resume(id), tr("Local pause released."));
             });
         else if (file.canPause())
-            items.add(PAUSE, "Pause", () -> {
+            items.add(PAUSE, tr("Pause"), () -> {
                 if (file.canPause())
-                    host.fileAction(() -> files.pause(id), "Transfer paused locally.");
+                    host.fileAction(() -> files.pause(id), tr("Transfer paused locally."));
             });
         if (file.canCancel())
-            items.add(CLOSE, "Cancel transfer", () -> {
+            items.add(CLOSE, tr("Cancel transfer"), () -> {
                 if (file.canCancel())
-                    host.confirmFile("Cancel this transfer?", () -> files.cancel(id), "Transfer cancelled.");
+                    host.confirmFile(tr("Cancel this transfer?"), () -> files.cancel(id), tr("Transfer cancelled."));
             });
         if (GtkPanels.previewable(file))
-            items.add(IMAGE, "Preview", () -> {
+            items.add(IMAGE, tr("Preview"), () -> {
                 if (GtkPanels.previewable(file))
                     host.preview(currentMessage());
             });
         if (file.canExport())
-            items.add(DOWNLOAD, "Save as…", () -> {
+            items.add(DOWNLOAD, tr("Save as…"), () -> {
                 if (file.canExport())
                     host.export(currentMessage());
             });
         if (file.localCopyAvailable() && (file.outgoing() || file.delivered()))
-            items.add(FORWARD, "Forward", () -> {
+            items.add(FORWARD, tr("Forward"), () -> {
                 if (file.localCopyAvailable() && (file.outgoing() || file.delivered()))
                     host.forward(currentMessage());
             });
         if (file.outgoing() && "EXPIRED".equals(file.state()) && file.localCopyAvailable())
-            items.add(RETRY, "Retry", () -> {
+            items.add(RETRY, tr("Retry"), () -> {
                 if ("EXPIRED".equals(file.state()) && file.localCopyAvailable())
-                    host.fileAction(() -> files.retry(message.peerId(), id), "New file offer queued.");
+                    host.fileAction(() -> files.retry(message.peerId(), id), tr("New file offer queued."));
             });
         if (file.delivered() && file.localCopyAvailable())
-            items.add(TRASH, "Remove copy", () -> {
+            items.add(TRASH, tr("Remove copy"), () -> {
                 if (file.delivered() && file.localCopyAvailable())
-                    host.confirmFile("Remove the local stored copy? Exported files and history are retained.",
-                            () -> files.remove(id), "Local copy removed.");
+                    host.confirmFile(tr("Remove the local stored copy? Exported files and history are retained."),
+                            () -> files.remove(id), tr("Local copy removed."));
             });
     }
 

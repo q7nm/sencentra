@@ -9,6 +9,8 @@ import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.PROFILE;
 import static io.github.q7nm.sencentra.gui.chat.ChatSnapshotLoader.SIDEBAR;
 import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.mouseBack;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+import static io.github.q7nm.sencentra.i18n.Translations.trc;
 
 import java.lang.foreign.Arena;
 import java.sql.SQLException;
@@ -194,7 +196,7 @@ public final class GtkMainWindow {
 
         public void retry(ConversationMessage message) {
             perform(() -> runtime.getChatService().retryText(message.peerId(), message.messageId()),
-                    "Message queued for retry.", () -> {
+                    tr("Message queued for retry."), () -> {
                     });
         }
     };
@@ -607,15 +609,15 @@ public final class GtkMainWindow {
 
     private void installCompactNavigation(Paned wide, Box chat, MenuButton menu) {
         var listPage = new NavigationPage();
-        listPage.setTitle("Chats");
+        listPage.setTitle(trc("sidebar", "Chats"));
         var chatPage = new NavigationPage();
-        chatPage.setTitle("Conversation");
+        chatPage.setTitle(tr("Conversation"));
         chatPage.onShown(this::restoreComposerFocus);
         compactNavigation.setSidebar(listPage);
         compactNavigation.setContent(chatPage);
         compactNavigation.setCollapsed(true);
         backToChats.setChild(SencentraIcons.create(SencentraIcons.Kind.LEFT));
-        backToChats.setTooltipText("Back to chats");
+        backToChats.setTooltipText(tr("Back to chats"));
         backToChats.addCssClass("flat");
         backToChats.addCssClass("sencentra-touch-target");
         menu.addCssClass("sencentra-touch-target");
@@ -807,7 +809,7 @@ public final class GtkMainWindow {
                 closeGlobalSearch();
             search.setText("");
             switchMode(Mode.CONTACTS);
-            select(new Row(entry.nodeId(), entry.label(), "Contact"));
+            select(new Row(entry.nodeId(), entry.label(), tr("Contact")));
         }, this::restoreComposerFocus);
     }
 
@@ -980,7 +982,7 @@ public final class GtkMainWindow {
             }
             showLoadedChat();
         }
-        UiUpdates.text(status, failedAreas == 0 ? "" : "Could not load local data.");
+        UiUpdates.text(status, failedAreas == 0 ? "" : tr("Could not load local data."));
         UiUpdates.visible(status, failedAreas != 0);
         if (ready != 0)
             render(requested, result, ready);
@@ -1015,7 +1017,7 @@ public final class GtkMainWindow {
                     && history.messages().stream().noneMatch(item -> highlightedMessage.equals(item.messageId()))) {
                 highlightedMessage = null;
                 if (!history.anchorFound())
-                    showActionError("Original message unavailable.");
+                    showActionError(tr("Original message unavailable."));
             }
             List<ConversationMessage> items = history.messages();
             historyAnchor = history.newer() && !items.isEmpty() ? items.getLast().messageId() : null;
@@ -1070,7 +1072,7 @@ public final class GtkMainWindow {
     }
 
     private void confirmFile(String prompt, Supplier<? extends FileOperations.Operation<?>> operation, String message) {
-        confirmAction(prompt, "Confirm", () -> fileAction(operation, message));
+        confirmAction(prompt, tr("Confirm"), () -> fileAction(operation, message));
     }
 
     private void confirmAction(String prompt, String accept, Runnable action) {
@@ -1095,7 +1097,7 @@ public final class GtkMainWindow {
         } catch (RuntimeException error) {
             confirmationOpen = false;
             updateComposer();
-            showActionError("Could not display confirmation.");
+            showActionError(tr("Could not display confirmation."));
         }
     }
 
@@ -1113,7 +1115,7 @@ public final class GtkMainWindow {
             var stage = enqueue.get();
             if (stage == null)
                 throw new IllegalStateException("File offer did not return a completion stage");
-            stage.whenComplete((value, error) -> finishAction(error == null, "File offer queued.", () -> {
+            stage.whenComplete((value, error) -> finishAction(error == null, tr("File offer queued."), () -> {
                 drafts.remove(peer);
                 setComposer("");
                 replyId = editId = originalDraft = null;
@@ -1121,7 +1123,7 @@ public final class GtkMainWindow {
                 latestHistory(peer);
             }, true));
         } catch (RuntimeException error) {
-            finishAction(false, "File offer queued.", () -> {
+            finishAction(false, tr("File offer queued."), () -> {
             }, true);
         }
     }
@@ -1144,7 +1146,7 @@ public final class GtkMainWindow {
             return true;
         if (drafts.save(selected, new Draft(composeText(), replyId, editId, originalDraft, description)))
             return true;
-        showActionError("Too many open drafts. Send or clear this draft before switching.");
+        showActionError(tr("Too many open drafts. Send or clear this draft before switching."));
         return false;
     }
 
@@ -1225,7 +1227,7 @@ public final class GtkMainWindow {
                     if (generation != selectionGeneration || revision != composerRevision || !canEditLatest())
                         return false;
                     if (error)
-                        showActionError("Could not load the last sent message.");
+                        showActionError(tr("Could not load the last sent message."));
                     else if (result != null)
                         chooseEdit(result);
                     return false;
@@ -1282,14 +1284,14 @@ public final class GtkMainWindow {
                         updateComposer();
                         if (!closed.get() && current(message))
                             perform(() -> runtime.getChatService().deleteMessage(message.peerId(), message.messageId(),
-                                    everyone), "Deletion requested.", () -> {
+                                    everyone), tr("Deletion requested."), () -> {
                                         if (message.messageId().equals(replyId) || message.messageId().equals(editId))
                                             cancelAction();
                                     }, true);
                     }, dismissed);
         } catch (RuntimeException error) {
             dismissed.run();
-            showActionError("Could not display confirmation.");
+            showActionError(tr("Could not display confirmation."));
         }
     }
 
@@ -1305,14 +1307,14 @@ public final class GtkMainWindow {
         if (text.isBlank())
             return;
         if (text.length() > 262144) {
-            showActionError("Message is too long.");
+            showActionError(tr("Message is too long."));
             focusComposer();
             return;
         }
         String peer = selected, reply = replyId, edit = editId;
         stopTyping();
         perform(() -> edit == null ? runtime.getChatService().sendMessage(peer, text, reply, true)
-                : runtime.getChatService().editMessage(peer, edit, text), edit == null ? null : "Edit queued.", () -> {
+                : runtime.getChatService().editMessage(peer, edit, text), edit == null ? null : tr("Edit queued."), () -> {
                     setComposer(edit == null ? "" : originalDraft == null ? "" : originalDraft);
                     replyId = editId = originalDraft = null;
                     description = "";
@@ -1368,7 +1370,7 @@ public final class GtkMainWindow {
                 after.run();
                 toasts.show(message);
             }
-            showActionError(success ? "" : "Operation failed. Check message state and settings; retry if appropriate.");
+            showActionError(success ? "" : tr("Operation failed. Check message state and settings; retry if appropriate."));
             updateComposer();
             refresh(SIDEBAR | HISTORY | OPERATIONS);
             if (restoreFocus)

@@ -12,6 +12,7 @@ import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.REPLY;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.RETRY;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.SENT;
 import static io.github.q7nm.sencentra.gui.widgets.SencentraIcons.Kind.TRASH;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.lang.foreign.Arena;
 import java.time.Instant;
@@ -56,7 +57,7 @@ final class MessageBubble {
     final Box row = new Box(Orientation.VERTICAL, 5);
     final Box bubble = new Box(Orientation.VERTICAL, 2);
     private final Label date = new Label(""), quote = new Label("");
-    private final Label unreadDivider = new Label("Unread messages");
+    private final Label unreadDivider = new Label(tr("Unread messages"));
     private final Revealer unreadReveal = new Revealer();
     private ConversationMessage message;
     private final ChatHistory.Actions actions;
@@ -86,7 +87,7 @@ final class MessageBubble {
         bubble.setMarginStart(message.outgoing() ? 42 : 0);
         bubble.setMarginEnd(message.outgoing() ? 0 : 42);
         if (message.forwarded()) {
-            Label forwarded = label("Forwarded message");
+            Label forwarded = label(tr("Forwarded message"));
             forwarded.addCssClass("accent");
             forwarded.addCssClass("caption");
             bubble.append(forwarded);
@@ -101,7 +102,7 @@ final class MessageBubble {
             reference.setChild(quote);
             reference.addCssClass("flat");
             reference.setFocusOnClick(false);
-            reference.setTooltipText("Go to original message");
+            reference.setTooltipText(tr("Go to original message"));
             reference.onClicked(() -> {
                 if (actions.available(this.message))
                     actions.jumpToReply(this.message);
@@ -146,22 +147,22 @@ final class MessageBubble {
         });
         line.addController(replyGesture);
         menu = new MessageMenu(line, bubble, () -> actions.available(this.message), actions::restoreFocus, items -> {
-            items.add(REPLY, "Reply", () -> actions.reply(this.message));
+            items.add(REPLY, tr("Reply"), () -> actions.reply(this.message));
             if (hasText(this.message))
-                items.add(COPY, "Copy text", () -> bubble.getClipboard().setText(this.message.text()));
+                items.add(COPY, tr("Copy text"), () -> bubble.getClipboard().setText(this.message.text()));
             if (this.message.outgoing())
-                items.add(EDIT, attachment == null ? "Edit" : "Edit caption", () -> actions.edit(this.message));
+                items.add(EDIT, attachment == null ? tr("Edit") : tr("Edit caption"), () -> actions.edit(this.message));
             if (attachment == null) {
-                items.add(FORWARD, "Forward", () -> actions.forward(this.message));
+                items.add(FORWARD, tr("Forward"), () -> actions.forward(this.message));
                 if (this.message.outgoing() && "EXPIRED".equals(this.message.status()))
-                    items.add(RETRY, "Retry", () -> actions.retry(this.message));
+                    items.add(RETRY, tr("Retry"), () -> actions.retry(this.message));
             } else
                 attachment.populateMenu(items);
-            items.add(TRASH, "Delete…", () -> actions.delete(this.message));
+            items.add(TRASH, tr("Delete…"), () -> actions.delete(this.message));
         });
         Button actionsButton = new Button();
         actionsButton.setIconName("view-more-symbolic");
-        actionsButton.setTooltipText("Message actions");
+        actionsButton.setTooltipText(tr("Message actions"));
         actionsButton.addCssClass("flat");
         actionsButton.addCssClass("sencentra-message-actions");
         actionsButton.setVisible(false);
@@ -224,7 +225,7 @@ final class MessageBubble {
             UiUpdates.text(selectableText, preview);
         UiUpdates.visible(selectableText, true);
         if (truncated && readMore == null) {
-            readMore = Button.withLabel("Read more");
+            readMore = Button.withLabel(tr("Read more"));
             readMore.addCssClass("flat");
             readMore.addCssClass("accent");
             readMore.setHalign(Align.START);
@@ -258,11 +259,11 @@ final class MessageBubble {
         Widget mark = kind == null ? new Label("·") : SencentraIcons.create(kind, 14);
         mark.setValign(Align.CENTER);
         mark.setTooltipText(switch (status) {
-            case "QUEUED" -> "Waiting to send";
+            case "QUEUED" -> tr("Waiting to send");
             case "SENT" -> "Sent, awaiting delivery";
-            case "DELIVERED" -> "Delivered";
-            case "READ" -> "Read";
-            case "EXPIRED" -> "Delivery expired";
+            case "DELIVERED" -> tr("Delivered");
+            case "READ" -> tr("Read");
+            case "EXPIRED" -> tr("Delivery expired");
             default -> status;
         });
 
@@ -271,7 +272,7 @@ final class MessageBubble {
 
     private static void showFullText(Widget parent, String text) {
         var dialog = new Dialog();
-        dialog.setTitle("Message");
+        dialog.setTitle(tr("Message"));
         dialog.setContentWidth(640);
         dialog.setContentHeight(480);
         var toolbar = new ToolbarView();
@@ -357,11 +358,11 @@ final class MessageBubble {
         if (row.getMarginTop() != margin)
             row.setMarginTop(margin);
         if (message.replyToMessageId() != null) {
-            String preview = original == null ? "Original message not loaded"
+            String preview = original == null ? tr("Original message not loaded")
                     : original.attachment() != null ? original.attachment().fileName()
                             : Objects.toString(original.text(), "");
             preview = MessageText.singleLine(preview, 100);
-            UiUpdates.text(quote, original == null ? preview : (original.outgoing() ? "You: " : "Reply: ") + preview);
+            UiUpdates.text(quote, original == null ? preview : (original.outgoing() ? tr("You: ") : tr("Reply: ")) + preview);
         }
     }
 

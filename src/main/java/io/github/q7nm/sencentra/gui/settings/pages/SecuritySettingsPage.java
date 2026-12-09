@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
@@ -38,14 +39,14 @@ public final class SecuritySettingsPage {
     }
 
     public void show() {
-        form.page("Security");
-        form.section("Master password");
+        form.page(tr("Security"));
+        form.section(tr("Master password"));
         form.info(
-                "Change the master password used to unlock your local encrypted profile. Identity and history remain unchanged.");
-        PasswordEntry current = password("Current password");
-        PasswordEntry next = password("New password (at least 8 characters)");
-        PasswordEntry repeat = password("Repeat new password");
-        form.primary("Change master password", () -> {
+                tr("Change the master password used to unlock your local encrypted profile. Identity and history remain unchanged."));
+        PasswordEntry current = password(tr("Current password"));
+        PasswordEntry next = password(tr("New password (at least 8 characters)"));
+        PasswordEntry repeat = password(tr("Repeat new password"));
+        form.primary(tr("Change master password"), () -> {
             if (panel.busy || panel.closed)
                 return;
             char[] oldSecret = current.getText().toCharArray(), newSecret = next.getText().toCharArray(),
@@ -61,7 +62,7 @@ public final class SecuritySettingsPage {
             };
             if (!matches) {
                 wipe.run();
-                panel.status.setText("Passwords must match and contain at least 8 characters.");
+                panel.status.setText(tr("Passwords must match and contain at least 8 characters."));
                 return;
             }
             panel.stage(() -> {
@@ -71,7 +72,7 @@ public final class SecuritySettingsPage {
                 } catch (Exception e) {
                     return CompletableFuture.failedFuture(e);
                 }
-            }, _ -> form.saved("Master password changed."), wipe);
+            }, _ -> form.saved(tr("Master password changed.")), wipe);
         });
     }
 }

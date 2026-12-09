@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.cli;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.io.BufferedReader;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -31,9 +33,9 @@ final class ChatCommands {
         }
 
         System.out.println(ConsoleColors
-                .blue("Trying a direct connection, selecting the best route and establishing a secure session..."));
+                .blue(tr("Trying a direct connection, selecting the best route and establishing a secure session...")));
         runtime.getContactService().resolveContact(parts[1]).get(30, TimeUnit.SECONDS);
-        System.out.println(ConsoleColors.green("Route ready. Secure session established."));
+        System.out.println(ConsoleColors.green(tr("Route ready. Secure session established.")));
     }
 
     void copyMessage(String[] parts) throws Exception {
@@ -53,7 +55,7 @@ final class ChatCommands {
                     .toCompletableFuture().get();
             default -> throw new IllegalArgumentException("Invalid copy command");
         };
-        System.out.println("Copy/retry queued: " + id);
+        System.out.println(tr("Copy/retry queued: ") + id);
     }
 
     void sendMessage(String[] parts) throws Exception {
@@ -63,7 +65,7 @@ final class ChatCommands {
 
         String messageId = runtime.getChatService().sendMessage(parts[1], parts[2]).get(30, TimeUnit.SECONDS);
 
-        System.out.println(ConsoleColors.green("Message saved to outbox.") + " Waiting for delivery. ID: "
+        System.out.println(ConsoleColors.green(tr("Message saved to outbox.")) + tr(" Waiting for delivery. ID: ")
                 + ConsoleColors.gray(messageId));
     }
 
@@ -76,7 +78,7 @@ final class ChatCommands {
             throw new IllegalArgumentException("Usage: reply <nodeId> <messageId> <text>");
         }
         String messageId = runtime.getChatService().sendMessage(parts[1], reply[1], reply[0]).get(30, TimeUnit.SECONDS);
-        System.out.println(ConsoleColors.green("Reply saved to outbox.") + " ID: " + ConsoleColors.gray(messageId));
+        System.out.println(ConsoleColors.green(tr("Reply saved to outbox.")) + tr(" ID: ") + ConsoleColors.gray(messageId));
     }
 
     void editMessage(String[] parts) throws Exception {
@@ -87,7 +89,7 @@ final class ChatCommands {
             throw new IllegalArgumentException("Usage: edit <nodeId> <messageId> <text>");
         }
         long revision = runtime.getChatService().editMessage(parts[1], edit[0], edit[1]).get(30, TimeUnit.SECONDS);
-        System.out.println(ConsoleColors.green("Edit queued.") + " Revision: " + revision);
+        System.out.println(ConsoleColors.green(tr("Edit queued.")) + tr(" Revision: ") + revision);
     }
 
     void deleteMessage(String[] parts) throws Exception {
@@ -103,7 +105,7 @@ final class ChatCommands {
         boolean changed = runtime.getChatService().deleteMessage(parts[1], deletion[0], both).get(30, TimeUnit.SECONDS);
         if (!changed)
             throw new IllegalArgumentException("Message not found or deletion is not permitted");
-        System.out.println(ConsoleColors.green(both ? "Deleted locally; remote deletion queued." : "Deleted locally."));
+        System.out.println(ConsoleColors.green(both ? tr("Deleted locally; remote deletion queued.") : tr("Deleted locally.")));
     }
 
     void typing(String[] parts) throws Exception {
@@ -111,13 +113,13 @@ final class ChatCommands {
             throw new IllegalArgumentException("Usage: typing <nodeId> <on|off>");
         }
         boolean sent = runtime.getChatService().setTyping(parts[1], "on".equals(parts[2])).get(5, TimeUnit.SECONDS);
-        System.out.println("Typing signal sent: " + sent);
+        System.out.println(tr("Typing signal sent: ") + sent);
     }
 
     void typingStatus(String[] parts) {
         if (parts.length != 2)
             throw new IllegalArgumentException("Usage: typing-status <nodeId>");
-        System.out.println("Typing: " + parts[1] + " " + runtime.getChatService().getTypingPeers().contains(parts[1]));
+        System.out.println(tr("Typing: ") + parts[1] + " " + runtime.getChatService().getTypingPeers().contains(parts[1]));
     }
 
     void exportHistory(String line) throws Exception {
@@ -126,18 +128,18 @@ final class ChatCommands {
             throw new IllegalArgumentException("Usage: history-export <nodeId> <txt|json> <path>");
         var format = HistoryExport.Format.valueOf(parts[2].toUpperCase(Locale.ROOT));
         System.out.println(
-                "Warning: exported history will NOT be encrypted. Anyone with access to the file can read it.");
-        System.out.print("Type EXPORT to confirm: ");
+                tr("Warning: exported history will NOT be encrypted. Anyone with access to the file can read it."));
+        System.out.print(tr("Type EXPORT to confirm: "));
         System.out.flush();
         var terminal = PasswordInput.terminal();
         String confirmation = terminal == null ? input.readLine() : terminal.readLine();
         if (!"EXPORT".equals(confirmation)) {
-            System.out.println("History export cancelled.");
+            System.out.println(tr("History export cancelled."));
             return;
         }
         var result = runtime.getChatService().exportHistory(parts[1], Path.of(parts[3]), format, true)
                 .toCompletableFuture().get();
-        System.out.println("History exported: " + result.path() + " (" + result.messages() + " messages)");
+        System.out.println(tr("History exported: ") + result.path() + " (" + result.messages() + tr(" messages)"));
     }
 
     void searchHistory(String[] parts) throws Exception {
@@ -154,7 +156,7 @@ final class ChatCommands {
         if (parts.length != 1)
             throw new IllegalArgumentException("Usage: history-search-next");
         if (historySearchQuery == null || historySearchCursor == null) {
-            System.out.println("No more history search pages.");
+            System.out.println(tr("No more history search pages."));
             return;
         }
         printSearchPage(historySearchCursor);
@@ -164,21 +166,21 @@ final class ChatCommands {
         var page = runtime.getChatService().searchHistory(historySearchPeer, historySearchQuery, 20, before)
                 .toCompletableFuture().get();
         historySearchCursor = page.next();
-        System.out.println("History search results: " + page.hits().size() + " (scanned " + page.scanned() + ")");
+        System.out.println(tr("History search results: ") + page.hits().size() + tr(" (scanned ") + page.scanned() + ")");
         for (var hit : page.hits()) {
             String preview = hit.preview().replaceAll("\\p{Cntrl}", " ");
             String file = hit.fileName() == null ? "" : "[FILE " + hit.fileName().replaceAll("\\p{Cntrl}", " ") + "] ";
             System.out.println(Instant.ofEpochMilli(hit.createdAt()) + " " + (hit.outgoing() ? "YOU" : "PEER") + " "
                     + file + preview);
-            System.out.println("  Peer: " + hit.peerId() + " | ID: " + hit.messageId()
-                    + (hit.revision() > 0 ? " | edited v" + hit.revision() : ""));
+            System.out.println(tr("  Peer: ") + hit.peerId() + tr(" | ID: ") + hit.messageId()
+                    + (hit.revision() > 0 ? tr(" | edited v") + hit.revision() : ""));
         }
         if (page.next() != null)
-            System.out.println("More history may match. Type history-search-next.");
+            System.out.println(tr("More history may match. Type history-search-next."));
         else {
             historySearchQuery = null;
             historySearchPeer = null;
-            System.out.println("End of history search.");
+            System.out.println(tr("End of history search."));
         }
     }
 
@@ -196,11 +198,11 @@ final class ChatCommands {
         List<ConversationMessage> messages = runtime.getChatService().getConversationHistory(parts[1], limit, offset);
 
         if (messages.isEmpty()) {
-            System.out.println(ConsoleColors.gray("No saved messages on this page."));
+            System.out.println(ConsoleColors.gray(tr("No saved messages on this page.")));
             return;
         }
 
-        System.out.println(ConsoleColors.bold("Conversation history"));
+        System.out.println(ConsoleColors.bold(tr("Conversation history")));
         for (ConversationMessage message : messages) {
             String direction = message.outgoing() ? "YOU" : "PEER";
             String timestamp = Instant.ofEpochMilli(message.createdAt()).toString();
@@ -209,8 +211,8 @@ final class ChatCommands {
                     ConsoleColors.gray(timestamp) + " " + ConsoleColors.cyan(direction) + " " + historyText(message)
                             + (message.edited() ? " " + ConsoleColors.gray("(edited v" + message.revision() + ")") : "")
                             + " " + ConsoleColors.gray("[" + message.status() + "]"));
-            System.out.println(ConsoleColors.gray("  ID: " + message.messageId()
-                    + (message.replyToMessageId() == null ? "" : " | Reply to: " + message.replyToMessageId())));
+            System.out.println(ConsoleColors.gray(tr("  ID: ") + message.messageId()
+                    + (message.replyToMessageId() == null ? "" : tr(" | Reply to: ") + message.replyToMessageId())));
         }
 
         runtime.getChatService().markRead(parts[1],
@@ -245,24 +247,24 @@ final class ChatCommands {
         };
         if (current != next)
             service.setConversationState(parts[1], next).toCompletableFuture().get();
-        System.out.println("Conversation state: " + next);
+        System.out.println(tr("Conversation state: ") + next);
     }
 
     void clearHistory(String[] parts) throws Exception {
         if (parts.length != 2)
             throw new IllegalArgumentException("Usage: history-clear <nodeId>");
         System.out.println(
-                "Warning: local messages and internal file copies will be removed; active transfers cancelled. Export any files you want to keep first.");
-        System.out.print("Type CLEAR to confirm: ");
+                tr("Warning: local messages and internal file copies will be removed; active transfers cancelled. Export any files you want to keep first."));
+        System.out.print(tr("Type CLEAR to confirm: "));
         System.out.flush();
         var terminal = PasswordInput.terminal();
         String confirmation = terminal == null ? input.readLine() : terminal.readLine();
         if (!"CLEAR".equals(confirmation)) {
-            System.out.println("History clearance cancelled.");
+            System.out.println(tr("History clearance cancelled."));
             return;
         }
         int count = runtime.getChatService().clearHistory(parts[1], true).toCompletableFuture().get();
-        System.out.println("History cleared: " + count + " messages.");
+        System.out.println(tr("History cleared: ") + count + tr(" messages."));
     }
 
     void showChats(String[] parts, boolean archived) throws Exception {
@@ -270,7 +272,7 @@ final class ChatCommands {
         int offset = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
         var chats = runtime.getChatService().getConversations(limit, offset, archived);
 
-        System.out.println(ConsoleColors.bold(archived ? "Archived conversations" : "Conversations"));
+        System.out.println(ConsoleColors.bold(archived ? tr("Archived conversations") : tr("Conversations")));
         for (var chat : chats) {
             var last = chat.lastMessage();
             String preview = historyText(last).replaceAll("\\p{Cntrl}", " ").strip();
@@ -279,17 +281,17 @@ final class ChatCommands {
                 preview = preview.substring(0, end) + "...";
             }
 
-            System.out.println((chat.pinned() ? "[PIN] " : "") + ConsoleColors.bold(chat.label())
-                    + (chat.unreadCount() > 0 ? "  " + ConsoleColors.cyan("[" + chat.unreadCount() + " unread]") : ""));
+            System.out.println((chat.pinned() ? tr("[PIN] ") : "") + ConsoleColors.bold(chat.label())
+                    + (chat.unreadCount() > 0 ? "  " + ConsoleColors.cyan("[" + chat.unreadCount() + tr(" unread]")) : ""));
             if (!chat.label().equals(chat.peerId())) {
                 System.out.println("  " + ConsoleColors.gray(chat.peerId()));
             }
-            System.out.println("  " + (last.outgoing() ? "YOU: " : "") + preview + " "
+            System.out.println("  " + (last.outgoing() ? tr("YOU: ") : "") + preview + " "
                     + ConsoleColors.gray("[" + last.status() + "]"));
             System.out.println("  " + ConsoleColors.gray(Instant.ofEpochMilli(last.createdAt()).toString()));
         }
         if (chats.isEmpty()) {
-            System.out.println(ConsoleColors.gray("No conversations on this page."));
+            System.out.println(ConsoleColors.gray(tr("No conversations on this page.")));
         }
     }
 
@@ -298,6 +300,6 @@ final class ChatCommands {
             throw new IllegalArgumentException("Usage: read <nodeId>");
         }
         int changed = runtime.getChatService().markConversationRead(parts[1]);
-        System.out.println(ConsoleColors.green("Marked as read: " + changed));
+        System.out.println(ConsoleColors.green(tr("Marked as read: ") + changed));
     }
 }

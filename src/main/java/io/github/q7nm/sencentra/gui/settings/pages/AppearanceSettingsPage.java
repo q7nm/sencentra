@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.sql.SQLException;
 
 import io.github.q7nm.sencentra.config.preferences.AppearanceTheme;
@@ -15,10 +17,10 @@ public final class AppearanceSettingsPage {
     }
 
     public void show() {
-        form.page("Appearance");
-        form.section("Theme");
+        form.page(tr("Appearance"));
+        form.section(tr("Theme"));
         var panel = form.panel();
-        var row = form.choice("Color scheme", ThemeStyle.current().ordinal(), "System", "Light", "Dark");
+        var row = form.choice(tr("Color scheme"), ThemeStyle.current().ordinal(), tr("System"), tr("Light"), tr("Dark"));
         row.onNotify("selected", _ -> {
             if (panel.closed || !panel.currentPage(row))
                 return;
@@ -42,10 +44,10 @@ public final class AppearanceSettingsPage {
             }, saved -> {
                 if (saved) {
                     ThemeStyle.apply(next);
-                    panel.toast("Appearance saved.");
+                    panel.toast(tr("Appearance saved."));
                 } else {
                     row.setSelected(current.ordinal());
-                    panel.status.setText("Could not save appearance.");
+                    panel.status.setText(tr("Could not save appearance."));
                 }
             });
         });

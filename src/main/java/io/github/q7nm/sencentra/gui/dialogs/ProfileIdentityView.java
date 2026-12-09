@@ -2,6 +2,7 @@ package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.copyableRow;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
@@ -33,6 +34,6 @@ final class ProfileIdentityView {
     }
 
     static Box nodeIdRow(String peer) {
-        return copyableRow("Node ID", peer, "Copy Node ID");
+        return copyableRow(tr("Node ID"), peer, tr("Copy Node ID"));
     }
 }

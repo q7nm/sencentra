@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -107,7 +109,7 @@ final class ChatRouteIndicator {
         if (selected != null) {
             ConnectionRoute state = states.get(selected);
             if (state == null)
-                ConnectionRoute.applyUnknown(label, "Checking…");
+                ConnectionRoute.applyUnknown(label, tr("Checking…"));
             else
                 state.apply(label);
         }

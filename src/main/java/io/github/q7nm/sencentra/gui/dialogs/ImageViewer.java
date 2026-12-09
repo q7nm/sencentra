@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.util.Arrays;
 
 import org.gnome.adw.HeaderBar;
@@ -36,8 +38,8 @@ final class ImageViewer {
     private final Picture picture = new Picture();
     private final ScrolledWindow scroll = new ScrolledWindow();
     private final Label info = new Label("");
-    private final Label feedback = new Label("Loading photo…");
-    private final Button fit = Button.withLabel("Fit"), actual = Button.withLabel("100%");
+    private final Label feedback = new Label(tr("Loading photo…"));
+    private final Button fit = Button.withLabel(tr("Fit")), actual = Button.withLabel("100%");
     private Texture texture;
     private boolean originalSize, exportOnClose;
 
@@ -52,7 +54,7 @@ final class ImageViewer {
         var window = panel.window;
         var dialog = panel.dialog;
         if (dialog == null) {
-            window.setTitle("Image preview");
+            window.setTitle(tr("Image preview"));
             window.setDefaultSize(820, 640);
         }
         Box header = new Box(Orientation.HORIZONTAL, 10);
@@ -75,14 +77,14 @@ final class ImageViewer {
         name.setWidthChars(1);
         name.setEllipsize(EllipsizeMode.MIDDLE);
         name.setTooltipText(message.attachment().fileName());
-        Label subtitle = new Label("Verified local image");
+        Label subtitle = new Label(tr("Verified local image"));
         subtitle.addCssClass("dim-label");
         subtitle.setHalign(Align.START);
         title.append(name);
         title.append(subtitle);
         header.append(title);
         if (message.attachment().canExport()) {
-            Button save = icon(SencentraIcons.Kind.DOWNLOAD, "Save as…");
+            Button save = icon(SencentraIcons.Kind.DOWNLOAD, tr("Save as…"));
             save.onClicked(() -> {
                 if (dialog == null) {
                     panel.close();
@@ -142,8 +144,8 @@ final class ImageViewer {
             mode.setSensitive(false);
             footer.append(mode);
         }
-        fit.setTooltipText("Fit image to window");
-        actual.setTooltipText("Actual preview pixels");
+        fit.setTooltipText(tr("Fit image to window"));
+        actual.setTooltipText(tr("Actual preview pixels"));
         fit.onClicked(() -> setMode(false));
         actual.onClicked(() -> setMode(true));
         root.append(footer);
@@ -211,7 +213,7 @@ final class ImageViewer {
         picture.setPaintable(null);
         fit.setSensitive(false);
         actual.setSensitive(false);
-        UiUpdates.text(feedback, "Image unavailable or could not be verified.");
+        UiUpdates.text(feedback, tr("Image unavailable or could not be verified."));
         stage.setVisibleChildName("waiting");
     }
 

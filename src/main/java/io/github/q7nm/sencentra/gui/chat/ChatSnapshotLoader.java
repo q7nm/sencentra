@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.chat;
 
 import static io.github.q7nm.sencentra.gui.chat.MessageText.preview;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -114,7 +115,7 @@ final class ChatSnapshotLoader {
                     request.limit() + 1);
             entries = new ArrayList<>(found.size());
             for (DirectoryEntry entry : found) {
-                entries.add(new Row(entry.nodeId(), entry.label(), "Checking…", 0, false, 0, false,
+                entries.add(new Row(entry.nodeId(), entry.label(), tr("Checking…"), 0, false, 0, false,
                         avatars.peer(runtime, entry.nodeId(), entry.label())));
             }
         } else {
@@ -129,8 +130,8 @@ final class ChatSnapshotLoader {
                 seen.add(entry.peerId());
                 Preview draft = drafts.get(entry.peerId());
                 ordered.add(new Row(entry.peerId(), entry.label(),
-                        entry.lastMessage() == null ? "No messages yet"
-                                : (entry.lastMessage().outgoing() ? "You: " : "") + preview(entry.lastMessage()),
+                        entry.lastMessage() == null ? tr("No messages yet")
+                                : (entry.lastMessage().outgoing() ? tr("You: ") : "") + preview(entry.lastMessage()),
                         entry.unreadCount(), entry.pinned(),
                         entry.lastMessage() == null ? 0 : entry.lastMessage().createdAt(), false,
                         avatars.peer(runtime, entry.peerId(), entry.label()), draft == null ? null : draft.text()));
@@ -143,7 +144,7 @@ final class ChatSnapshotLoader {
                 if ((state == ConversationState.ARCHIVED) != archived)
                     continue;
                 String label = runtime.getPeerLabel(peer);
-                ordered.add(new Row(peer, label, "No messages yet", 0, state == ConversationState.PINNED, 0, false,
+                ordered.add(new Row(peer, label, tr("No messages yet"), 0, state == ConversationState.PINNED, 0, false,
                         avatars.peer(runtime, peer, label), entry.getValue().text()));
             }
             ordered.sort(Comparator.comparing((Row row) -> Objects.requireNonNull(row).pinned()).reversed()
@@ -174,7 +175,7 @@ final class ChatSnapshotLoader {
     private String peerStatus(String peer) throws Exception {
         var entry = runtime.getContactService().getEntry(peer);
         if (!entry.discovered())
-            return "Node not yet discovered";
+            return tr("Node not yet discovered");
         return runtime.getCachedPeerProfile(peer).map(profile -> Objects.requireNonNull(profile).status()).orElse(null);
     }
 }

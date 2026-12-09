@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.cli;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
@@ -25,23 +27,23 @@ final class FileCommands {
                 .orElseThrow(() -> new IllegalArgumentException("Unknown attachment"));
         System.out.println(
                 "File progress: " + progress.confirmedBytes() + "/" + progress.size() + " bytes; " + progress.phase()
-                        + "; localPaused=" + progress.localPaused() + "; remotePaused=" + progress.remotePaused()
-                        + "; localCopy=" + progress.localCopyAvailable() + "; exported=" + progress.exported());
+                        + "; localPaused=" + progress.localPaused() + tr("; remotePaused=") + progress.remotePaused()
+                        + tr("; localCopy=") + progress.localCopyAvailable() + tr("; exported=") + progress.exported());
     }
 
     void saveFile(String[] parts) throws Exception {
         if (parts.length != 3)
             throw new IllegalArgumentException("Usage: file-save <transferId> <path>");
         runtime.getFileOperations().export(parts[1], Path.of(parts[2])).completion().toCompletableFuture().get();
-        System.out.println("File saved.");
+        System.out.println(tr("File saved."));
     }
 
     void removeFile(String[] parts) throws Exception {
         if (parts.length != 2)
             throw new IllegalArgumentException("Usage: file-remove <transferId>");
         System.out.println(runtime.getFileOperations().remove(parts[1]).completion().toCompletableFuture().get()
-                ? "Local file copy removed."
-                : "No removable file copy.");
+                ? tr("Local file copy removed.")
+                : tr("No removable file copy."));
     }
 
     void offerFile(String[] parts) throws Exception {
@@ -49,7 +51,7 @@ final class FileCommands {
             throw new IllegalArgumentException("Usage: file-offer <nodeId> <path>");
         var id = runtime.getFileOperations().offer(parts[1], Path.of(parts[2]), "", null).completion()
                 .toCompletableFuture().get();
-        System.out.println("File offer queued: " + id);
+        System.out.println(tr("File offer queued: ") + id);
     }
 
     void offerImage(String[] parts) throws Exception {
@@ -65,7 +67,7 @@ final class FileCommands {
         };
         var id = runtime.getFileOperations().offerImage(parts[1], Path.of(target[1]), mode, "", null).completion()
                 .toCompletableFuture().get();
-        System.out.println("File offer queued: " + id);
+        System.out.println(tr("File offer queued: ") + id);
     }
 
     void offerFileReply(String[] parts) throws Exception {
@@ -76,7 +78,7 @@ final class FileCommands {
             throw new IllegalArgumentException("Usage: file-reply <nodeId> <messageId> <path>");
         var id = runtime.getFileOperations().offer(parts[1], Path.of(target[1]), "", target[0]).completion()
                 .toCompletableFuture().get();
-        System.out.println("File offer queued: " + id);
+        System.out.println(tr("File offer queued: ") + id);
     }
 
     void listFileOffers(String[] parts) throws Exception {
@@ -87,7 +89,7 @@ final class FileCommands {
             var file = offer.manifest();
             System.out.println(file.transferId() + " " + (offer.outgoing() ? "OUT" : "IN") + " " + offer.state()
                     + (offer.paused() && offer.state().name().equals("ACCEPTED") ? "/PAUSED" : "") + " " + file.size()
-                    + " bytes " + file.fileName());
+                    + tr(" bytes ") + file.fileName());
         }
     }
 
@@ -96,7 +98,7 @@ final class FileCommands {
             throw new IllegalArgumentException("Usage: file-accept|file-reject <transferId>");
         boolean changed = runtime.getFileOperations().decide(parts[1], accepted).completion().toCompletableFuture()
                 .get();
-        System.out.println(changed ? "File decision queued." : "File offer already decided.");
+        System.out.println(changed ? tr("File decision queued.") : tr("File offer already decided."));
     }
 
     void fileLifecycle(String[] parts, FileControl.Type type) throws Exception {
@@ -108,8 +110,8 @@ final class FileCommands {
             case CANCEL -> runtime.getFileOperations().cancel(parts[1]);
             default -> throw new IllegalArgumentException("Invalid lifecycle command");
         };
-        System.out.println(operation.completion().toCompletableFuture().get() ? "File lifecycle control queued."
-                : "File lifecycle unchanged.");
+        System.out.println(operation.completion().toCompletableFuture().get() ? tr("File lifecycle control queued.")
+                : tr("File lifecycle unchanged."));
     }
 
     void findFileRoute(String[] parts) throws Exception {
@@ -124,12 +126,12 @@ final class FileCommands {
         var excluded = Arrays.asList(options).subList(1, options.length);
         var routes = runtime.findFileRoutes(parts[1], mib * 1024 * 1024, excluded).get(35, TimeUnit.SECONDS);
 
-        System.out.println(ConsoleColors.bold("Permitted file routes (" + mib + " MiB)"));
+        System.out.println(ConsoleColors.bold(tr("Permitted file routes (") + mib + tr(" MiB)")));
         for (int i = 0; i < routes.size(); i++) {
             Route route = routes.get(i);
-            System.out.printf(Locale.ROOT, "%s hops=%d cost=%.1f %s%n", i == 0 ? "[PRIMARY]" : "[BACKUP " + i + "]",
+            System.out.printf(Locale.ROOT, tr("%s hops=%d cost=%.1f %s%n"), i == 0 ? "[PRIMARY]" : "[BACKUP " + i + "]",
                     route.hopCount(), runtime.getRouteScore(route), String.join(" -> ", route.path()));
         }
-        System.out.println("Policy checked; no file was transferred.");
+        System.out.println(tr("Policy checked; no file was transferred."));
     }
 }

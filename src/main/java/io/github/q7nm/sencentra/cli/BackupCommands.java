@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.cli;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
@@ -24,12 +26,12 @@ final class BackupCommands {
         var result = service
                 .createManual(Path.of(CommandText.commandTail(line)), service.policy().selection(), true, null)
                 .toCompletableFuture().get();
-        System.out.println("Backup created: " + result);
+        System.out.println(tr("Backup created: ") + result);
     }
 
     void generateBackupKey(String line) throws Exception {
         BackupRecoveryKeyFile.generate(Path.of(CommandText.commandTail(line)));
-        System.out.println("Recovery key file created. Keep it private and separate from your archives.");
+        System.out.println(tr("Recovery key file created. Keep it private and separate from your archives."));
     }
 
     void configureBackupKey(String line) throws Exception {
@@ -40,7 +42,7 @@ final class BackupCommands {
         try {
             service.configureAsync(new BackupPolicy(old.enabled(), old.directory(), old.intervalHours(),
                     old.retention(), old.selection(), key != null), key).toCompletableFuture().get();
-            System.out.println("Backup recovery key " + (key == null ? "disabled" : "configured") + ".");
+            System.out.println(tr("Backup recovery key ") + (key == null ? tr("disabled") : tr("configured")) + ".");
         } finally {
             if (key != null)
                 Arrays.fill(key, (byte) 0);
@@ -63,7 +65,7 @@ final class BackupCommands {
                     old.selection(), old.recoveryEnabled());
         }
         service.configureAsync(next, null).toCompletableFuture().get();
-        System.out.println("Automatic backup " + (next.enabled() ? "enabled" : "disabled") + ".");
+        System.out.println(tr("Automatic backup ") + (next.enabled() ? tr("enabled") : tr("disabled")) + ".");
     }
 
     void configureBackupCategories(String[] parts) throws Exception {
@@ -88,7 +90,7 @@ final class BackupCommands {
         var old = service.policy();
         service.configureAsync(new BackupPolicy(old.enabled(), old.directory(), old.intervalHours(), old.retention(),
                 selected, old.recoveryEnabled()), null).toCompletableFuture().get();
-        System.out.println("Backup categories configured.");
+        System.out.println(tr("Backup categories configured."));
     }
 
     void showBackupStatus(String[] parts) {
@@ -97,14 +99,14 @@ final class BackupCommands {
         var service = runtime.getBackupService();
         var policy = service.policy();
         var status = service.status();
-        System.out.println("Automatic backup: " + (policy.enabled() ? "ENABLED" : "DISABLED"));
-        System.out.println("Directory: " + (policy.directory() == null ? "not configured" : policy.directory()));
-        System.out.println("Interval: " + policy.intervalHours() + " h; versions: " + policy.retention());
-        System.out.println("Categories: " + policy.selection());
-        System.out.println("Recovery key: " + (policy.recoveryEnabled() ? "CONFIGURED" : "DISABLED"));
-        System.out.println("Last automatic backup: "
-                + (status.lastSuccessMillis() == 0 ? "never" : Instant.ofEpochMilli(status.lastSuccessMillis())));
-        System.out.println("Automatic backup error: " + status.error());
-        System.out.println("Backup operation running: " + (status.running() || service.operationPending()));
+        System.out.println(tr("Automatic backup: ") + (policy.enabled() ? "ENABLED" : "DISABLED"));
+        System.out.println(tr("Directory: ") + (policy.directory() == null ? tr("not configured") : policy.directory()));
+        System.out.println(tr("Interval: ") + policy.intervalHours() + tr(" h; versions: ") + policy.retention());
+        System.out.println(tr("Categories: ") + policy.selection());
+        System.out.println(tr("Recovery key: ") + (policy.recoveryEnabled() ? "CONFIGURED" : "DISABLED"));
+        System.out.println(tr("Last automatic backup: ")
+                + (status.lastSuccessMillis() == 0 ? tr("never") : Instant.ofEpochMilli(status.lastSuccessMillis())));
+        System.out.println(tr("Automatic backup error: ") + status.error());
+        System.out.println(tr("Backup operation running: ") + (status.running() || service.operationPending()));
     }
 }

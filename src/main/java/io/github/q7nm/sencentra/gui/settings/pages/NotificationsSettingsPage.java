@@ -1,5 +1,7 @@
 package io.github.q7nm.sencentra.gui.settings.pages;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
 import org.gnome.adw.SwitchRow;
 
 import io.github.q7nm.sencentra.app.NodeRuntime;
@@ -21,16 +23,16 @@ public final class NotificationsSettingsPage {
     }
 
     public void show() {
-        form.page("Notifications");
-        form.section("Delivery and previews");
+        form.page(tr("Notifications"));
+        form.section(tr("Delivery and previews"));
         var service = runtime.getNotificationService();
         var prefs = panel.notificationPreferences();
-        var enabled = form.toggle("Enable notifications", prefs.enabled());
-        var messages = form.toggle("New messages", prefs.messageAlerts());
-        var files = form.toggle("Incoming file offers", prefs.fileAlerts());
-        var sender = form.toggle("Show sender name and avatar", prefs.sender());
-        var previews = form.toggle("Show message previews (may expose text on screen)", prefs.previews());
-        var sound = form.toggle("Play notification sound", prefs.sound());
+        var enabled = form.toggle(tr("Enable notifications"), prefs.enabled());
+        var messages = form.toggle(tr("New messages"), prefs.messageAlerts());
+        var files = form.toggle(tr("Incoming file offers"), prefs.fileAlerts());
+        var sender = form.toggle(tr("Show sender name and avatar"), prefs.sender());
+        var previews = form.toggle(tr("Show message previews (may expose text on screen)"), prefs.previews());
+        var sound = form.toggle(tr("Play notification sound"), prefs.sound());
         panel.onNotificationSaveFailure(actual -> {
             if (panel.closed || !panel.currentPage(previews))
                 return;
@@ -51,10 +53,10 @@ public final class NotificationsSettingsPage {
             } finally {
                 restoring = false;
             }
-            panel.status.setText("Could not save notification preferences.");
+            panel.status.setText(tr("Could not save notification preferences."));
         });
         form.info(
-                "Desktop notifications use your operating system. Sound and visibility also depend on system notification permissions and settings.");
+                tr("Desktop notifications use your operating system. Sound and visibility also depend on system notification permissions and settings."));
         for (var control : new SwitchRow[] { enabled, messages, files, sender, previews, sound })
             control.onNotify("active", _ -> {
                 if (restoring || panel.closed || !panel.currentPage(previews))
@@ -62,8 +64,8 @@ public final class NotificationsSettingsPage {
                 panel.saveNotificationPreferences(new NotificationPreferences(enabled.getActive(), messages.getActive(),
                         files.getActive(), previews.getActive(), sound.getActive(), sender.getActive()), previews);
             });
-        form.section("Conversations");
-        form.button("Muted conversations…",
-                () -> form.manageIds("Muted conversations", service::mutedPeers, service::setMuted, "Mute", "Unmute"));
+        form.section(tr("Conversations"));
+        form.button(tr("Muted conversations…"),
+                () -> form.manageIds(tr("Muted conversations"), service::mutedPeers, service::setMuted, tr("Mute"), tr("Unmute")));
     }
 }

@@ -2,6 +2,7 @@ package io.github.q7nm.sencentra.gui.chat;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.check;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.function.Consumer;
 
@@ -22,19 +23,19 @@ final class DeleteDialog {
 
     static void show(Window parent, boolean outgoing, boolean activeTransfer, Consumer<Boolean> accepted,
             Runnable cancelled) {
-        var dialog = new AlertDialog("Delete message?",
-                activeTransfer ? "Deleting an active attachment also cancels its transfer."
-                        : "This message will be removed from your device.");
-        dialog.addResponse("cancel", "Cancel");
-        dialog.addResponse("delete", "Delete");
+        var dialog = new AlertDialog(tr("Delete message?"),
+                activeTransfer ? tr("Deleting an active attachment also cancels its transfer.")
+                        : tr("This message will be removed from your device."));
+        dialog.addResponse("cancel", tr("Cancel"));
+        dialog.addResponse("delete", tr("Delete"));
         dialog.setResponseAppearance("delete", ResponseAppearance.DESTRUCTIVE);
         dialog.setDefaultResponse("cancel");
         dialog.setCloseResponse("cancel");
 
         Box options = new Box(Orientation.VERTICAL, 8);
-        CheckButton everyone = check(options, "Delete for everyone", false);
+        CheckButton everyone = check(options, tr("Delete for everyone"), false);
         if (outgoing) {
-            Label note = label("The other device will remove the message when it receives the deletion request.");
+            Label note = label(tr("The other device will remove the message when it receives the deletion request."));
             note.addCssClass("dim-label");
             note.addCssClass("caption");
             Revealer detail = new Revealer();

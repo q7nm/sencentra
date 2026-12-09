@@ -10,7 +10,7 @@ Sencentra is under active development. It is not production-ready and has not un
 
 ## Installation
 
-Development distributions can be built for Windows (x64 EXE), macOS (Intel and Apple Silicon DMG), or as an executable JAR. Native packages still require platform validation and are not production releases.
+Development builds use Meson for Linux installation and Flatpak, Windows x64 EXE, and Intel or Apple Silicon macOS DMG. An executable JAR is also available through Maven. Native packages still require platform validation and are not production releases.
 
 See the [distribution build instructions](packaging/README.md).
 

@@ -5,6 +5,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.closeOnEscape;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.mouseBack;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -169,7 +170,7 @@ public final class GtkPanels {
                     settingsSplit = SettingsLayout.create(settingsDialog, navigation, body, settingsPages,
                             contentScroll);
                     settingsNavigation = new NavigationView();
-                    settingsNavigation.add(new NavigationPage(settingsSplit, "Settings"));
+                    settingsNavigation.add(new NavigationPage(settingsSplit, tr("Settings")));
                     settingsNavigation.onPopped(_ -> {
                         if (settingsSectionBody != null) {
                             body = settingsSectionBody;
@@ -460,7 +461,7 @@ public final class GtkPanels {
             if (settingsPages == null) {
                 body.setSensitive(false);
                 navigation.setSensitive(false);
-                status.setText("Working…");
+                status.setText(tr("Working…"));
             } else {
                 GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 180, () -> {
                     if (!closed && busy && generation == operationGeneration) {
@@ -506,13 +507,13 @@ public final class GtkPanels {
                     navigation.setSensitive(true);
                 if (error != null) {
                     failed.run();
-                    status.setText("Operation failed. Check input, availability and permissions.");
+                    status.setText(tr("Operation failed. Check input, availability and permissions."));
                 } else {
                     status.setText("");
                     try {
                         done.run();
                     } catch (RuntimeException e) {
-                        status.setText("Could not display result.");
+                        status.setText(tr("Could not display result."));
                     }
                 }
                 if (wasLocked)
@@ -589,7 +590,7 @@ public final class GtkPanels {
     }
 
     public void addContact(Consumer<DirectoryEntry> saved, Runnable dismissed) {
-        Panel panel = open("Add contact", false, true, false, true);
+        Panel panel = open(tr("Add contact"), false, true, false, true);
         if (panel == null)
             return;
         panel.onDismiss = dismissed;
@@ -597,24 +598,24 @@ public final class GtkPanels {
     }
 
     public @Nullable Panel openSettings() {
-        return open("Settings", true, false, false, true);
+        return open(tr("Settings"), true, false, false, true);
     }
 
     public void profile() {
-        Panel panel = open("Your profile", false, true, false, true);
+        Panel panel = open(tr("Your profile"), false, true, false, true);
         if (panel != null)
             new ProfileEditor(panel, runtime, changed).show();
     }
 
     public void contact(String peer) {
-        Panel panel = open("Chat settings", false, false, true, true);
+        Panel panel = open(tr("Chat settings"), false, false, true, true);
         if (panel != null)
             new ChatSettingsDialog(panel, runtime, reads, peer, changed).show();
     }
 
     public void forward(ConversationMessage message) {
         boolean adaptive = parent.hasCssClass("sencentra-compact");
-        Panel panel = open("Forward message", false, true, false, adaptive);
+        Panel panel = open(tr("Forward message"), false, true, false, adaptive);
         if (panel != null) {
             if (!adaptive) {
                 panel.window.setResizable(true);
@@ -638,7 +639,7 @@ public final class GtkPanels {
             active.present();
             return;
         }
-        Panel panel = new Panel("Image preview", false, false, false, parent.hasCssClass("sencentra-compact"));
+        Panel panel = new Panel(tr("Image preview"), false, false, false, parent.hasCssClass("sencentra-compact"));
         active = panel;
         new ImageViewer(panel, runtime.getFileOperations(), message, export).show();
     }

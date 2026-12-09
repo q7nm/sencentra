@@ -1,5 +1,8 @@
 package io.github.q7nm.sencentra.gui.chat;
 
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+import static io.github.q7nm.sencentra.i18n.Translations.trc;
+
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -82,12 +85,12 @@ final class GlobalSearchPage {
 
         final Box root = new Box(Orientation.VERTICAL, 8), rows = new Box(Orientation.VERTICAL, 0);
         final Map<Key, ResultRow> views = new LinkedHashMap<>();
-        final Label status = new Label("Search messages or chats");
+        final Label status = new Label(tr("Search messages or chats"));
         final ScrolledWindow scroll = new ScrolledWindow();
     }
 
-    private final Entry query = FormFields.input("", "Search", 256);
-    private final Button messages = Button.withLabel("Messages"), chats = Button.withLabel("Chats");
+    private final Entry query = FormFields.input("", tr("Search"), 256);
+    private final Button messages = Button.withLabel(tr("Messages")), chats = Button.withLabel(trc("sidebar", "Chats"));
     private final Map<Key, Result> results = new LinkedHashMap<>();
     private boolean replacing;
     private boolean open, loading, more, ready, jumping, prefetchQueued;
@@ -115,14 +118,14 @@ final class GlobalSearchPage {
         Button returnButton = new Button();
         returnButton.setChild(SencentraIcons.create(SencentraIcons.Kind.LEFT));
         returnButton.addCssClass("flat");
-        returnButton.setTooltipText("Close search");
+        returnButton.setTooltipText(tr("Close search"));
         returnButton.onClicked(back::run);
         header.append(returnButton);
         header.append(query);
         if (conversationOnly) {
             header.addCssClass("sencentra-chat-search-header");
             root.addCssClass("sencentra-chat-search");
-            query.setPlaceholderText("Search in this chat");
+            query.setPlaceholderText(tr("Search in this chat"));
         }
         Box tabs = new Box(Orientation.HORIZONTAL, 4);
         tabs.setHomogeneous(true);
@@ -142,8 +145,8 @@ final class GlobalSearchPage {
             if (conversationOnly && value == Scope.CHATS)
                 continue;
             ResultPane pane = new ResultPane();
-            pane.status.setText(conversationOnly ? "Search messages and filenames in this chat"
-                    : value == Scope.CHATS ? "Search chats by name" : "Search messages and filenames");
+            pane.status.setText(conversationOnly ? tr("Search messages and filenames in this chat")
+                    : value == Scope.CHATS ? tr("Search chats by name") : tr("Search messages and filenames"));
             panes.put(value, pane);
             GtkWidgets.configureVerticalScroll(pane.scroll);
             pane.scroll.setPropagateNaturalWidth(false);
@@ -287,11 +290,11 @@ final class GlobalSearchPage {
         String text = query.getText().strip();
         if (text.isEmpty()) {
             renderResults();
-            showStatus(conversationOnly ? "Search messages and filenames in this chat"
-                    : scope == Scope.CHATS ? "Search chats by name" : "Search messages and filenames");
+            showStatus(conversationOnly ? tr("Search messages and filenames in this chat")
+                    : scope == Scope.CHATS ? tr("Search chats by name") : tr("Search messages and filenames"));
             return;
         }
-        showStatus(pane().views.isEmpty() ? "Searching…" : "");
+        showStatus(pane().views.isEmpty() ? tr("Searching…") : "");
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, 250, () -> {
             if (open && expected == generation && !ready) {
                 ready = true;
@@ -387,12 +390,12 @@ final class GlobalSearchPage {
         var result = new ArrayList<Result>();
         for (var entry : found.subList(0, Math.min(BATCH, found.size()))) {
             var latest = entry.lastMessage();
-            String preview = latest == null ? "No messages yet"
+            String preview = latest == null ? tr("No messages yet")
                     : (latest.outgoing() ? "You: " : "") + MessageText.singleLine(
                             latest.attachment() == null ? latest.text() : "File: " + latest.attachment().fileName(),
                             120);
             if (entry.archived())
-                preview = "Archived · " + preview;
+                preview = tr("Archived · ") + preview;
             String date = latest == null ? "" : DATE.format(Instant.ofEpochMilli(latest.createdAt()));
             result.add(new Result(entry.peerId(), entry.label(), preview, date, null,
                     avatars.peer(runtime, entry.peerId(), entry.label())));
@@ -415,7 +418,7 @@ final class GlobalSearchPage {
                     renderResults();
                     replacing = false;
                 }
-                showStatus("Search unavailable. Change the query to retry.");
+                showStatus(tr("Search unavailable. Change the query to retry."));
                 return false;
             }
             cursor = batch.next();
@@ -425,7 +428,7 @@ final class GlobalSearchPage {
                 results.putIfAbsent(result.key(), result);
             renderResults();
             replacing = false;
-            showStatus(results.isEmpty() ? (more ? "Searching…" : "No results found") : "");
+            showStatus(results.isEmpty() ? (more ? tr("Searching…") : tr("No results found")) : "");
             schedulePrefetch();
             return false;
         });
@@ -576,7 +579,7 @@ final class GlobalSearchPage {
                         return false;
                     jumping = false;
                     if (resolved == null)
-                        showStatus("Message no longer available.");
+                        showStatus(tr("Message no longer available."));
                     else if (canSelect.getAsBoolean())
                         jump.accept(resolved);
                     return false;
@@ -584,7 +587,7 @@ final class GlobalSearchPage {
             });
         } catch (RuntimeException error) {
             jumping = false;
-            showStatus("Could not open message.");
+            showStatus(tr("Could not open message."));
         }
     }
 }

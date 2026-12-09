@@ -4,6 +4,7 @@ import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.button;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.check;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.text;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -85,7 +86,7 @@ final class AttachmentDialog {
     static void show(Window parent, Preview preview, String draft, Consumer<Selection> accepted, Runnable cancelled) {
         Dialog dialog = new Dialog();
         boolean photo = preview.image() != null;
-        dialog.setTitle(photo ? "Send an image" : "Send a file");
+        dialog.setTitle(photo ? tr("Send an image") : tr("Send a file"));
         dialog.setContentWidth(420);
 
         Box body = new Box(Orientation.VERTICAL, 12);
@@ -93,7 +94,7 @@ final class AttachmentDialog {
         body.setMarginEnd(20);
         body.setMarginTop(20);
         body.setMarginBottom(20);
-        Label title = label(photo ? "Send an image" : "Send a file");
+        Label title = label(photo ? tr("Send an image") : tr("Send a file"));
         title.addCssClass("title-2");
         body.append(title);
         Box views = new Box(Orientation.VERTICAL, 0);
@@ -141,16 +142,16 @@ final class AttachmentDialog {
         fileReveal.setRevealChild(!photo);
         photoReveal.setRevealChild(photo);
         body.append(views);
-        CheckButton asFile = check(body, "Send as file", !photo);
+        CheckButton asFile = check(body, tr("Send as file"), !photo);
         asFile.setVisible(photo);
         asFile.onToggled(() -> {
             boolean original = asFile.getActive();
             fileReveal.setRevealChild(original);
             photoReveal.setRevealChild(!original);
-            UiUpdates.text(title, original ? "Send a file" : "Send an image");
-            dialog.setTitle(original ? "Send a file" : "Send an image");
+            UiUpdates.text(title, original ? tr("Send a file") : tr("Send an image"));
+            dialog.setTitle(original ? tr("Send a file") : tr("Send an image"));
         });
-        body.append(label("Caption"));
+        body.append(label(tr("Caption")));
         TextView caption = new TextView();
         caption.setWrapMode(WrapMode.WORD_CHAR);
         caption.getBuffer().setText(draft, -1);
@@ -164,7 +165,7 @@ final class AttachmentDialog {
         buttons.setHalign(Align.END);
         Selection[] selection = { null };
         boolean[] finished = { false };
-        Button cancel = button(buttons, "Cancel", dialog::close);
+        Button cancel = button(buttons, tr("Cancel"), dialog::close);
         cancel.addCssClass("flat");
         Runnable submit = () -> {
             if (finished[0] || selection[0] != null)
@@ -173,7 +174,7 @@ final class AttachmentDialog {
             if (!dialog.close())
                 selection[0] = null;
         };
-        Button send = button(buttons, "Send", submit);
+        Button send = button(buttons, tr("Send"), submit);
         send.addCssClass("suggested-action");
         EventControllerKey keys = new EventControllerKey();
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
