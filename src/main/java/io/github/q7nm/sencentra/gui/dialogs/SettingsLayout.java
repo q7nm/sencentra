@@ -49,6 +49,8 @@ final class SettingsLayout {
         configurePage(body, contentScroll);
         var contentToolbar = new ToolbarView();
         var header = new HeaderBar();
+        header.setShowTitle(false);
+        split.onNotify("collapsed", _ -> header.setShowTitle(split.getCollapsed()));
         var progress = new Spinner();
         header.packStart(progress);
         contentToolbar.addTopBar(header);
