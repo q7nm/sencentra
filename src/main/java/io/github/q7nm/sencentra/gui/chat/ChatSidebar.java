@@ -339,25 +339,25 @@ final class ChatSidebar {
             return;
         styles = new CssProvider();
         styles.loadFromString("""
-                        .sencentra-chat-sidebar {
-                            background-color: alpha(currentColor, 0.045);
-                        }
-                        .sencentra-chat-sidebar .sencentra-sidebar-archive {
-                            padding: 5px 8px;
-                            min-height: 24px;
-                        }
-                        .sencentra-chat-sidebar .sencentra-selected {
-                            background-color: alpha(currentColor, 0.15);
-                        }
-                        .sencentra-chat-sidebar .sencentra-unread {
-                            background-color: @accent_bg_color;
-                            color: @accent_fg_color;
-                            border-radius: 10px;
-                            padding: 2px 7px;
-                            font-size: 0.86em;
-                            font-weight: bold;
-                        }
-                        """);
+                .sencentra-chat-sidebar {
+                    background-color: alpha(currentColor, 0.045);
+                }
+                .sencentra-chat-sidebar .sencentra-sidebar-archive {
+                    padding: 5px 8px;
+                    min-height: 24px;
+                }
+                .sencentra-chat-sidebar .sencentra-selected {
+                    background-color: alpha(currentColor, 0.15);
+                }
+                .sencentra-chat-sidebar .sencentra-unread {
+                    background-color: @accent_bg_color;
+                    color: @accent_fg_color;
+                    border-radius: 10px;
+                    padding: 2px 7px;
+                    font-size: 0.86em;
+                    font-weight: bold;
+                }
+                """);
         Gtk.styleContextAddProviderForDisplay(window.getDisplay(), styles, 600);
     }
 }

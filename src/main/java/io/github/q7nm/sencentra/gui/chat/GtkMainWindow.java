@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -52,7 +51,7 @@ import org.gnome.gtk.TextIter;
 import org.gnome.gtk.TextView;
 import org.javagi.base.Out;
 
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import io.github.q7nm.sencentra.app.AppEvent;
 import io.github.q7nm.sencentra.app.FileOperations;
@@ -85,14 +84,14 @@ import io.github.q7nm.sencentra.storage.SettingsStorage;
 public final class GtkMainWindow {
 
     public record Session(NodeRuntime runtime, String nodeId, String profileName, int port, AppearanceTheme theme,
-            Optional<@NonNull WindowState> windowState) {
+            @Nullable WindowState windowState) {
     }
 
     public record WindowState(int width, int height, boolean maximized) {
 
         private static final String KEY = "gtk_main_window";
 
-        public static Optional<@NonNull WindowState> load() {
+        public static @Nullable WindowState load() {
             try {
                 var saved = new SettingsStorage(new DatabaseManager()).findSetting(KEY);
                 if (saved.isPresent()) {
@@ -100,13 +99,13 @@ public final class GtkMainWindow {
                     if (fields.length == 3 && ("true".equals(fields[2]) || "false".equals(fields[2]))) {
                         int width = Integer.parseInt(fields[0]), height = Integer.parseInt(fields[1]);
                         if (width > 0 && height > 0)
-                            return Optional.of(new WindowState(width, height, Boolean.parseBoolean(fields[2])));
+                            return new WindowState(width, height, Boolean.parseBoolean(fields[2]));
                     }
                 }
             } catch (SQLException | IllegalArgumentException error) {
                 System.err.println("[sencentra] Could not restore window state: " + error.getMessage());
             }
-            return Optional.empty();
+            return null;
         }
 
         private void save() {
@@ -137,7 +136,7 @@ public final class GtkMainWindow {
     private final NavigationSplitView compactNavigation = new NavigationSplitView();
     private final Button backToChats = new Button();
     private boolean compact, touchInput;
-    private Optional<@NonNull WindowState> closingWindow = Optional.empty();
+    private @Nullable WindowState closingWindow;
     private final Stack chatSurface = new Stack();
     private final Spinner chatLoading = new Spinner();
     private final ChatHeader chatHeader = new ChatHeader();
@@ -318,16 +317,17 @@ public final class GtkMainWindow {
             try {
                 activity.stopTypingOnWorker();
             } finally {
-                closingWindow.filter(state -> !session.windowState().equals(Optional.of(state)))
-                        .ifPresent(WindowState::save);
+                var state = closingWindow;
+                if (state != null && !state.equals(session.windowState()))
+                    state.save();
             }
         });
         this.historyView = new ChatHistory(closed, attachmentActions, runtime.getFileOperations());
     }
 
     public void show() {
-        if (session.windowState().isPresent()) {
-            var state = session.windowState().get();
+        var state = session.windowState();
+        if (state != null) {
             int width = state.width(), height = state.height();
             var surface = window.getSurface();
             if (surface != null) {
@@ -567,7 +567,7 @@ public final class GtkMainWindow {
             var w = width.get();
             var h = height.get();
             if (w != null && h != null && w > 0 && h > 0)
-                closingWindow = Optional.of(new WindowState(w, h, window.isMaximized()));
+                closingWindow = new WindowState(w, h, window.isMaximized());
             globalSearch.close();
             localSearch.close();
             stopTyping();
