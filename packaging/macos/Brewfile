@@ -1,4 +1,5 @@
 brew "bash"
+brew "glib"
 brew "gtk4"
 brew "libadwaita"
 brew "adwaita-icon-theme"

@@ -124,6 +124,10 @@
     <resources>
       <resource>
         <directory>src/main/resources</directory>
+        <excludes>
+          <exclude>icons/**/*.svg</exclude>
+          <exclude>sencentra-icons.gresource.xml</exclude>
+        </excludes>
       </resource>
       <resource>
         <directory>src/main/build-info</directory>
@@ -245,6 +249,21 @@
           <mainClass>io.github.q7nm.sencentra.SencentraApplication</mainClass>
         </configuration>
         <executions>
+          <execution>
+            <id>interface-icons</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <executable>glib-compile-resources</executable>
+              <arguments>
+                <argument>--sourcedir=${project.basedir}/src/main/resources</argument>
+                <argument>--target=${project.build.outputDirectory}/sencentra-icons.gresource</argument>
+                <argument>${project.basedir}/src/main/resources/sencentra-icons.gresource.xml</argument>
+              </arguments>
+            </configuration>
+          </execution>
           <execution>
             <id>gtk</id>
             <goals>

@@ -1,6 +1,6 @@
 # Building Sencentra
 
-Use a native JDK 25, Maven 3.9+, Meson 1.4+, Ninja and GNU gettext. Maven owns Java dependencies and tests. Meson coordinates Java, original runtime JARs, translation catalogs and system or native packaging. The Maven-only build still creates the standalone executable JAR. To launch Java from inside Maven with `exec:java`, set `MAVEN_OPTS=--enable-native-access=ALL-UNNAMED` in the build environment. The packaged launchers and Maven GTK entry point set native access themselves.
+Use a native JDK 25, Maven 3.9+, Meson 1.4+, Ninja, GNU gettext and GLib’s `glib-compile-resources`. Maven owns Java dependencies and tests. Meson coordinates Java, original runtime JARs, translation catalogs and system or native packaging. The Maven-only build still creates the standalone executable JAR. To launch Java from inside Maven with `exec:java`, set `MAVEN_OPTS=--enable-native-access=ALL-UNNAMED` in the build environment. The packaged launchers and Maven GTK entry point set native access themselves.
 
 `meson compile` runs the Maven unit and component suites, checks required Java artifacts and exercises CLI help on the first build and when Java inputs change. On Linux it also checks desktop metadata. Native installer builds check library loading and console help from a relocated app image. In a graphical session on the build host, run `meson compile -C build-meson installer-gui-check` after building the installer to check that GTK maps a window and handles a button event. Use `-Dchecks=false` at setup to skip these acceptance checks during development. Package assembly still fails if a required input is missing.
 
@@ -8,7 +8,7 @@ Run the full regression separately with `meson compile -C build-meson regression
 
 ## Linux
 
-Install GTK 4.14+, Libadwaita 1.5+, and, for the build checks, `desktop-file-utils` and `appstreamcli`.
+Install GTK 4.14+, Libadwaita 1.5+, the GLib development tools (`libglib2.0-dev` on Ubuntu), and, for the build checks, `desktop-file-utils` and `appstreamcli`.
 
 ```sh
 meson setup build-meson --prefix="$HOME/.local"
@@ -25,7 +25,7 @@ Use the **UCRT64** MSYS2 shell with a native Windows JDK 25 and Maven on PATH. I
 
 ```bash
 pacman -Syu
-pacman -S --needed pacman-contrib file mingw-w64-ucrt-x86_64-{gtk4,libadwaita,adwaita-icon-theme,shared-mime-info,librsvg,gettext-tools,imagemagick,meson,ninja}
+pacman -S --needed pacman-contrib file mingw-w64-ucrt-x86_64-{glib2,gtk4,libadwaita,adwaita-icon-theme,shared-mime-info,librsvg,gettext-tools,imagemagick,meson,ninja}
 meson setup build-meson -Dinstaller_version=1.0.0
 meson compile -C build-meson installer
 ```

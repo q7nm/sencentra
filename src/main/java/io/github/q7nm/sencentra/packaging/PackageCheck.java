@@ -40,6 +40,7 @@ import io.netty.handler.timeout.WriteTimeoutHandler;
 
 import io.github.q7nm.sencentra.gui.MacWindowActivation;
 import io.github.q7nm.sencentra.gui.startup.GtkApplication;
+import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 
 public final class PackageCheck {
 
@@ -104,6 +105,7 @@ public final class PackageCheck {
         if (Adw.getMajorVersion() != 1 || Adw.getMinorVersion() < 5)
             throw new IllegalStateException("Libadwaita 1.5 or later is required");
         AlertDialog.getType();
+        SencentraIcons.verifyResources();
         if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
                 && !Arrays.asList(args).contains("--gui")) {
             if (!GraphicsEnvironment.isHeadless())

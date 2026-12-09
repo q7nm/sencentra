@@ -16,6 +16,6 @@ flatpak run --user io.github.q7nm.sencentra
 flatpak run --user io.github.q7nm.sencentra --cli
 ```
 
-Meson stages the bundle and its checksum in `build-meson/dist/`. The manifest builds the checked-out project and pins Maven and its offline artifact inputs by SHA-256. It builds with `-Dchecks=false` in the sandbox. Run the Meson checks in the host build before publishing. The sandbox permits peer networking and desktop display. File chooser access uses desktop integration, and application files are stored in the app's own XDG directories.
+Meson stages the bundle and its checksum in `build-meson/dist/`. The manifest builds the checked-out project and pins Maven and its offline artifact inputs by SHA-256. It builds with `-Dchecks=false` in the sandbox. Maven uses the GNOME SDK’s `glib-compile-resources` to embed the interface icons offline. Run the Meson checks in the host build before publishing. The sandbox permits peer networking and desktop display. File chooser access uses desktop integration, and application files are stored in the app's own XDG directories.
 
 When POM dependencies or plugins change, resolve the Maven closure from Central into a fresh local repository with `mvn -Pdistribution -Dmaven.repo.local=/path/to/cache org.apache.maven.plugins:maven-dependency-plugin:3.11.0:go-offline`. Refresh the file entries in `maven-sources.json` using each resolved JAR or POM's repository-relative path, Central URL and SHA-256. Verify the resulting offline build before release.

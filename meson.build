@@ -12,6 +12,7 @@ endif
 sh = find_program('bash', native: true)
 maven = find_program(platform == 'windows' ? 'mvn.cmd' : 'mvn', native: true)
 java = find_program('java', native: true)
+find_program('glib-compile-resources', native: true)
 checks = get_option('checks') ? 'checks' : 'skip'
 id = 'io.github.q7nm.sencentra'
 pkgdir = get_option('libexecdir') / 'sencentra'

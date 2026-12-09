@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.jar.JarFile;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,12 @@ final class PackagedCliIT {
 
     @Test
     void helpAndInvalidFlagsAreUserFacingAndLeaveProfileUntouched() throws Exception {
+        Path path = Path.of(Objects.requireNonNull(System.getProperty("sencentra.test.jar"),
+                "Failsafe requires the packaged application"));
+        try (var jar = new JarFile(path.toFile())) {
+            var icons = jar.getJarEntry("sencentra-icons.gresource");
+            assertTrue(icons != null && icons.getSize() > 0, "The packaged JAR must include the icon bundle");
+        }
         var help = run("", "--help");
         assertEquals(0, help.exit(), help.output());
         assertTrue(help.output().contains("--restore"));

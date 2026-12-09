@@ -16,7 +16,7 @@ See the [distribution build instructions](packaging/README.md).
 
 ## Build and run
 
-Requirements: Java 25 and Maven 3.9 or newer. The desktop interface also requires GTK 4.14+ and Libadwaita 1.5+.
+Requirements: Java 25, Maven 3.9 or newer, and GLib’s `glib-compile-resources` on PATH. The desktop interface also requires GTK 4.14+ and Libadwaita 1.5+.
 
 ```sh
 mvn clean package

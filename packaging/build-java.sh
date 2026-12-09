@@ -5,7 +5,7 @@ src=$1 build=$2 maven=$3 java=$4 checks=$5
 shift 5
 cd "$src"
 case "$(uname -s)" in
-  MSYS*|MINGW*|UCRT*) build=$(cygpath -am "$build"); src=$(cygpath -am "$src"); maven=${maven%.cmd} ;;
+  MSYS*|MINGW*|UCRT*) build=$(cygpath -am "$build"); src=$(cygpath -am "$src"); maven=${maven%.cmd}; java=$(cygpath -am "$java") ;;
 esac
 if [[ $checks == regression ]]; then
   exec "$maven" -B -ntp -f "$src/pom.xml" "-Dsencentra.build.directory=$build/regression" "$@" clean verify
@@ -38,6 +38,7 @@ fi
 
 if [[ $checks == checks ]]; then
   test -s "$build/sencentra.jar"
+  "$(dirname "$java")/jar" --list --file "$build/sencentra.jar" | grep -Fx 'sencentra-icons.gresource'
   for library in gtk adw sqlite-jdbc; do
     compgen -G "$build/lib/$library-*.jar" >/dev/null
   done
