@@ -16,7 +16,7 @@ import time
 from contextlib import closing
 from datetime import datetime
 
-from check_pre_gui import ROOT, Node, ports, wait
+from benchmark_nodes import ROOT, Node, ports, wait
 
 
 def command(*args):

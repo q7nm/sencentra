@@ -47,6 +47,6 @@ File transfer progress is durable; direct and relay routes use bounded four-chun
 
 ## Development
 
-Use Java 25 and Maven 3.9 or newer. The [README](../README.md) contains command and user instructions; [packaging](../packaging/README.md) describes EXE, DMG and JAR construction. Select relevant local tests with `python3 scripts/check_pre_gui.py --only <suite>`; do not run the full suite by default. CI is disabled on the development branch. Preserve explicit Java imports, Red Hat Java/Eclipse JDT formatting and zero diagnostics without suppressions.
+Use Java 25 and Maven 3.9 or newer. The [README](../README.md) contains command and user instructions; [packaging](../packaging/README.md) describes EXE, DMG and JAR construction. Select relevant local tests with Maven and JUnit tags. Use `mvn test` for component and unit tests, and `mvn verify` for loopback integration as well. CI is disabled on the development branch. Preserve explicit Java imports, Red Hat Java/Eclipse JDT formatting and zero diagnostics without suppressions.
 
 Read the [verification status](validation.md) before treating an implementation as validated.

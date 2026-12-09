@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from check_pre_gui import JAVA, ROOT
+from benchmark_nodes import JAVA, ROOT
 
 
 def command(*args):

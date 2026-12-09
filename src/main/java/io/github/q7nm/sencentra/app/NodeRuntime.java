@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
@@ -163,6 +165,11 @@ public final class NodeRuntime implements AutoCloseable {
 
     public NodeRuntime(NodeIdentity identity, int port, String bindHost, String advertisedHost,
             VaultManager vaultManager) throws IOException, SQLException, GeneralSecurityException {
+        this(identity, port, bindHost, advertisedHost, vaultManager, AppPaths.getDataDirectory());
+    }
+
+    NodeRuntime(NodeIdentity identity, int port, String bindHost, String advertisedHost, VaultManager vaultManager,
+            Path directory) throws IOException, SQLException, GeneralSecurityException {
 
         if (vaultManager == null || !vaultManager.isUnlocked()) {
             throw new IllegalArgumentException("An unlocked vault is required");
@@ -185,9 +192,9 @@ public final class NodeRuntime implements AutoCloseable {
         this.advertisedHost = advertisedHost;
         this.bindAddress = NetworkAddresses.resolveBind(bindHost);
 
-        AppPaths.initialize();
+        Files.createDirectories(directory.resolve("keys"));
 
-        DatabaseManager databaseManager = new DatabaseManager();
+        DatabaseManager databaseManager = new DatabaseManager(directory.resolve("sencentra.db"));
         databaseManager.initializeRuntime();
 
         this.peerStorage = new PeerStorage(databaseManager);
@@ -406,8 +413,8 @@ public final class NodeRuntime implements AutoCloseable {
                 (address, allowed, authenticated, timeout) -> tcpClient.connect(address.host(), address.port(),
                         candidate -> prepareConnection(candidate, address.nodeId(), allowed, authenticated), timeout),
                 () -> events.publish(new AppEvent.NetworkChanged()));
-        this.backupService = new BackupService(databaseManager, AppPaths.getKeysDirectory().resolve("identity.bin"),
-                AppPaths.getDataDirectory(), identity.nodeId(), vaultManager);
+        this.backupService = new BackupService(databaseManager, directory.resolve("keys").resolve("identity.bin"),
+                directory, identity.nodeId(), vaultManager);
         storageMaintenance = new StorageMaintenance(databaseManager, fileSpool, backupService, () -> {
             messagingService.notifyConversationsChanged();
             events.publish(new AppEvent.FileTransfersChanged());

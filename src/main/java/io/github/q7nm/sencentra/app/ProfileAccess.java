@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.app;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Objects;
@@ -25,24 +26,34 @@ public final class ProfileAccess implements AutoCloseable {
     private static final Set<ProfileAccess> FAILED_SHUTDOWNS = ConcurrentHashMap.newKeySet();
 
     private final ProfileLock profileLock;
-    private final VaultManager vaultManager = new VaultManager();
-    private final IdentityStorage identityStorage = new IdentityStorage(vaultManager);
-    private final IdentityManager identityManager = new IdentityManager(identityStorage);
+    private final Path directory;
+    private final VaultManager vaultManager;
+    private final IdentityStorage identityStorage;
+    private final IdentityManager identityManager;
 
     private NodeRuntime runtime;
     private boolean closed;
     private boolean released;
     private Throwable shutdownFailure;
 
-    private ProfileAccess(ProfileLock profileLock) {
+    private ProfileAccess(Path directory, ProfileLock profileLock) {
+        this.directory = directory;
         this.profileLock = profileLock;
+        Path keys = directory.resolve("keys");
+        vaultManager = new VaultManager(keys.resolve("vault.bin"));
+        identityStorage = new IdentityStorage(vaultManager, keys.resolve("identity.bin"));
+        identityManager = new IdentityManager(identityStorage);
     }
 
     public static ProfileAccess open() throws IOException {
-        ProfileLock lock = ProfileLock.acquire(AppPaths.getDataDirectory());
+        return open(AppPaths.getDataDirectory());
+    }
+
+    static ProfileAccess open(Path directory) throws IOException {
+        ProfileLock lock = ProfileLock.acquire(directory);
         try {
             lock.recoverInterruptedReplacement();
-            return new ProfileAccess(lock);
+            return new ProfileAccess(lock.profile(), lock);
         } catch (IOException | RuntimeException | Error failure) {
             try {
                 lock.close();
@@ -64,7 +75,7 @@ public final class ProfileAccess implements AutoCloseable {
 
     public synchronized boolean needsCreation() throws IOException {
         requireOpen();
-        AppPaths.initialize();
+        Files.createDirectories(directory.resolve("keys"));
         validateIdentityFiles();
         return !exists();
     }
@@ -76,7 +87,7 @@ public final class ProfileAccess implements AutoCloseable {
             if (runtime != null)
                 throw new IllegalStateException("Profile runtime already exists");
             try {
-                AppPaths.initialize();
+                Files.createDirectories(directory.resolve("keys"));
                 NodeIdentity identity;
                 try {
                     identity = authenticateIdentity(password, confirmation);
@@ -85,7 +96,7 @@ public final class ProfileAccess implements AutoCloseable {
                 }
                 var network = networkPreferences(networkDefaults, port, bindHost, advertisedHost);
                 runtime = new NodeRuntime(identity, network.port(), network.bindHost(), network.advertisedHost(),
-                        vaultManager);
+                        vaultManager, directory);
                 return runtime;
             } catch (Exception | LinkageError failure) {
                 vaultManager.lock();
@@ -196,13 +207,13 @@ public final class ProfileAccess implements AutoCloseable {
         }
     }
 
-    private static NetworkPreferences networkPreferences(boolean networkDefaults, Integer port, String bindHost,
+    private NetworkPreferences networkPreferences(boolean networkDefaults, Integer port, String bindHost,
             String advertisedHost) throws Exception {
         NetworkPreferences saved;
         if (networkDefaults)
             saved = NetworkPreferences.defaults();
         else {
-            var database = new DatabaseManager();
+            var database = new DatabaseManager(directory.resolve("sencentra.db"));
             database.initialize();
             saved = NetworkPreferences.load(new SettingsStorage(database));
         }

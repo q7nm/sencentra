@@ -27,6 +27,8 @@ For the console interface, append `--cli` to the launch command.
 
 ## Development
 
+Run `mvn test` for unit and component tests and `mvn verify` for the full suite, including loopback and packaged CLI checks. See [test commands and coverage](docs/validation.md).
+
 - [Architecture](docs/architecture.md)
 - [Verification status](docs/validation.md)
 - [Report an issue](https://github.com/q7nm/sencentra/issues)

@@ -59,15 +59,45 @@ These observations apply to the stated fixtures and source revisions, not all fu
 
 ## Running focused checks
 
-With Java 25, Maven and Python 3 installed, from a clean checkout:
+With Java 25 and Maven 3.9 or newer, run the tests from the project root.
 
 ```bash
-python3 scripts/check_pre_gui.py --only core-hardening
-python3 scripts/check_pre_gui.py --only history-search history-export conversations
-python3 scripts/check_pre_gui.py --only file-spool file-live file-failover
+mvn test
+mvn -Dgroups=unit test
+mvn -Dgroups=component test
+mvn -Dgroups=integration verify
+mvn clean verify
 ```
 
-These are examples, not a mandatory combined full run. Use the runner's help and choose suites for the change. It uses isolated profiles and loopback ports; never reuse an actual unlocked identity for test nodes. The full suite (`--all`, also the no-argument default) requires a deliberate separate decision. CI remains disabled. See [build instructions](../packaging/README.md).
+Surefire discovers unit and component `*Test` classes. Failsafe discovers `*IT` classes during `verify`. Jupiter tags select categories and domains. For a focused run, use `mvn -Dgroups='file-spool | file-live | file-failover' verify`. The JaCoCo report is under `target/site/jacoco/index.html`, with no minimum coverage gate.
+
+The migrated tree has 285 production Java files and 72 test Java files. Of the test files, 50 are `*Test` classes, 15 are `*IT` classes and seven are fixtures or measurement support. The POM pins JUnit Jupiter 6.1.3, Mockito 5.25.0, Surefire/Failsafe 3.6.1 and JaCoCo 0.8.16.
+
+The migration's Linux Java 25 verification ran 135 tests with zero failures, errors or skips: 45 unit, 57 component and 33 integration tests. JaCoCo measured 48.90% line coverage and 40.25% branch coverage. Eclipse JDT with JSpecify reported zero diagnostics across all 357 Java files, and the agreed formatter returned zero edits for all 70 changed Java files.
+
+Unit tests exercise deterministic logic. Component tests use temporary SQLite databases, real crypto and ephemeral files. Network integration tests start independent `ProfileAccess` and `NodeRuntime` instances on loopback. The packaged CLI tests launch the product to check help, password prompts and backup/restore flags. Test profiles are disposable, test execution is sequential, and native GTK acceptance is separate. CI stays disabled.
+
+The migration inventory below maps the former Python-only workflows to direct Java tests. Legacy Java coverage now runs under Surefire or Failsafe, with domain tags corresponding to the former suite names. The optional CLI throughput and spool contention scripts remain measurement tools outside the test lifecycle.
+
+| Former workflow | Maven test coverage |
+| --- | --- |
+| `run_vault_password` | `PackagedCliIT.passwordPromptsRejectMismatchesAndWrongSecretsWithoutExposingThem`, `VaultPasswordTest` |
+| `run_backup_cli` | `PackagedCliIT.backupCommandsAndRestoreFlagsPreserveIdentityAndNeverOverwriteRecoveryKey`, backed by archive, snapshot and restore component tests |
+| `run_network` | `MessagingDeliveryIT.offlineDeliverySurvivesRestartsAndZeroQuotaThenKeepsLiveAndOfflineReceipts` |
+| `run_profile_network` | `ProfileNetworkIT`, with field/wire limits in `ProfileTrafficTest` and `ProfileWireTest` |
+| `run_typing` | `MessagingDeliveryIT.typingIsEphemeralAndExpiresWithoutCreatingMessagesOrRelayObjects` |
+| `run_file_offers` | `FileDeliveryIT.offlineConsentCancellationAndContactAutoAcceptance` |
+| `run_attachment_history` | The attachment-history and ownership tests in `FileDeliveryIT` |
+| `run_image_files` | `FileDeliveryIT.originalAndCompressedPhotosAreDeliveredWithCorrectBytesAndMetadata` |
+| `run_offline_image_history` | `FileRelayIT.offlinePhotoKeepsCaptionAndReferenceAfterEncryptedCopyIsRemoved` |
+| `run_live_files` | `FileDeliveryIT.routedFileWaitsForConsentAndBothSidesResumeAcrossRestart` |
+| `run_session_recovery` | `MessagingDeliveryIT.crossedTrafficAndRestartRecoverSecureSessionOnRelayOnlyRoute`, `SessionRecoveryIT` |
+| `run_text_relay` | `MessagingDeliveryIT.disabledRelayIsReplacedWithAnAuthorizedRelayAndForwardedTextKeepsItsFlag`, `TextRelayTest` |
+| `run_file_failover` | `FileRelayIT.acceptedChunksSurviveLiveRelayFailoverWithoutProgressRegression` |
+| `run_offline_files` | `FileRelayIT.replicatedOfflineFileRecoversFromOneRelayAndRetiresBothCopies` |
+| `run_mixed_files` | `FileRelayIT.selectiveTailReceiptSurvivesRestartThenLiveRouteSuppliesOnlyMissingHead` |
+
+The loopback workflows assert service results and durable state. Console formatting and startup diagnostics belong in the packaged CLI tests. The default automated suite runs without GTK.
 
 ## Native GUI and SQLite maintenance follow-up
 

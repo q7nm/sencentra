@@ -20,4 +20,4 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: python3 scripts/check_pre_gui.py --all
+      - run: mvn -B verify

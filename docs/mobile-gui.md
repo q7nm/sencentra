@@ -76,7 +76,7 @@ With Java 25, GTK 4 and Libadwaita installed, run the focused checks and launch 
 
 ```bash
 mvn test-compile
-python3 scripts/check_pre_gui.py --only storage-maintenance privacy notifications
+mvn -Dgroups='storage-maintenance | privacy | notifications' test
 mvn compile exec:exec@gtk
 ```
 
