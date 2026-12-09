@@ -19,6 +19,8 @@
     <testJvmArgs>--enable-native-access=ALL-UNNAMED --illegal-native-access=deny -Djava.awt.headless=true</testJvmArgs>
     <netty.version>4.2.21.Final</netty.version>
     <sencentra.build.directory>${project.basedir}/target</sencentra.build.directory>
+    <sencentra.build.finalName>${project.artifactId}-${project.version}</sencentra.build.finalName>
+    <sencentra.jar.directory>${project.build.directory}</sencentra.jar.directory>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <sencentra.gtk.jvmArgs>--enable-native-access=ALL-UNNAMED</sencentra.gtk.jvmArgs>
     <sencentra.gtk.args></sencentra.gtk.args>
@@ -117,6 +119,7 @@
 
   <build>
     <directory>${sencentra.build.directory}</directory>
+    <finalName>${sencentra.build.finalName}</finalName>
     <resources>
       <resource>
         <directory>src/main/resources</directory>
@@ -155,7 +158,7 @@
         <configuration>
           <argLine>@{argLine} ${testJvmArgs}</argLine>
           <systemPropertyVariables>
-            <sencentra.test.jar>${project.build.directory}/${project.build.finalName}.jar</sencentra.test.jar>
+            <sencentra.test.jar>${sencentra.jar.directory}/${project.build.finalName}.jar</sencentra.test.jar>
           </systemPropertyVariables>
         </configuration>
         <executions>
@@ -214,6 +217,7 @@
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.5.1</version>
         <configuration>
+          <outputDirectory>${sencentra.jar.directory}</outputDirectory>
           <archive>
             <manifest>
               <mainClass>io.github.q7nm.sencentra.packaging.DistributionLauncher</mainClass>

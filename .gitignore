@@ -17,3 +17,4 @@ replay_pid*
 *.db-wal
 /dist/
 __pycache__/
+/build-meson/

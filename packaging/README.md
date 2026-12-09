@@ -18,6 +18,20 @@ Omit `--platform` to select the native installer on Windows/macOS and the JAR el
 
 The JAR build requires no native packaging tools or graphical session. Run it with `java -jar dist/<filename>.jar` (GUI) or append `--cli` (console). Java 25 is required; GUI execution requires GTK 4.14+ and Libadwaita 1.5+ on the host; desktop notifications additionally depend on the platform notification facilities. For Fedora: `sudo dnf install gtk4 libadwaita libnotify`. For Ubuntu 24.04+: `sudo apt install libgtk-4-1 libadwaita-1-0 libnotify4`. Maven is not needed to run it. Other OS/architecture combinations still require compatible JVM/native libraries; the JAR format alone does not establish support. No Linux portable archive or installer is generated.
 
+### Meson coordination (initial candidate)
+
+The shared Meson target delegates the Java build to Maven. It is not yet a replacement for the native installer builders. Install Meson 1.4 or newer and Ninja, and make the same JDK 25 available through JAVA_HOME and PATH. From the repository root:
+
+```sh
+meson setup build-meson
+meson compile -C build-meson
+meson test -C build-meson --no-rebuild jar-help
+```
+
+The target produces `build-meson/sencentra.jar` and uses `build-meson/maven/` for Maven's private build output. Maven runs a clean package with tests skipped each time the Meson target is built, so removed classes and dependencies cannot leak from previous builds. The separate help smoke test launches the resulting JAR and checks its exit status; it is not native GTK acceptance or the Maven regression suite. Use `--no-rebuild` after compilation to avoid a second Maven invocation. Normal `mvn package` still produces the versioned JAR under `target/` and keeps existing test behavior.
+
+This initial coordination configuration is pending execution with Meson itself. The Maven output properties were exercised separately with a minimal Java fixture. Existing Windows/macOS packaging and the previous comparison path remain in place. The Meson target does not produce an installer, install desktop metadata, generate translations or publish release checksums.
+
 ### Windows EXE (native x64, jpackage candidate)
 
 Build on Windows 10/11 x64 in a graphical session with JDK 25, Maven, Git, Python 3.12+, WiX (supported by JDK 25 jpackage), and MSYS2 UCRT64. Follow the [MSYS2 update instructions](https://www.msys2.org/docs/updating/) before installing packages; do not perform partial upgrades or bypass package signature verification. In the MSYS2 UCRT64 shell:
