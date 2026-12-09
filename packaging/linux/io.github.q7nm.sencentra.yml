@@ -10,6 +10,7 @@ finish-args:
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
+  - --device=dri
   - --env=JAVA_HOME=/app/jre
 modules:
   - name: java-runtime

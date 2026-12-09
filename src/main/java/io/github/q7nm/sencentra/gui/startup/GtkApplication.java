@@ -232,6 +232,7 @@ public final class GtkApplication {
         restoreButton.onClicked(() -> {
             if (busy[0])
                 return;
+            window.setFocus(null);
             password.setText("");
             confirmation.setText("");
             feedback.accept("", false);
@@ -245,7 +246,12 @@ public final class GtkApplication {
                 password.grabFocus();
             }).show();
         });
-        window.onCloseRequest(() -> busy[0]);
+        window.onCloseRequest(() -> {
+            if (busy[0])
+                return true;
+            window.setFocus(null);
+            return false;
+        });
         quit.onClicked(window::close);
         Runnable unlock = () -> {
             if (busy[0])
@@ -260,6 +266,7 @@ public final class GtkApplication {
                 feedback.accept(tr("Passwords do not match."), true);
                 return;
             }
+            window.setFocus(null);
             busy[0] = true;
             submit.setSensitive(false);
             quit.setSensitive(false);

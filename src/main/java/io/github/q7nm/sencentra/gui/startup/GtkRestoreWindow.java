@@ -97,6 +97,7 @@ public final class GtkRestoreWindow {
         window.onCloseRequest(() -> {
             if (busy)
                 return true;
+            window.setFocus(null);
             if (!closed) {
                 closed = true;
                 finished.run();
@@ -174,6 +175,9 @@ public final class GtkRestoreWindow {
         FormFields.append(authentication, authenticationPages);
         useRecovery.onToggled(() -> {
             boolean active = useRecovery.getActive();
+            var focus = window.getFocus();
+            if (focus != null && focus.isAncestor(authenticationPages))
+                window.setFocus(useRecovery);
             authenticationPages.setVisibleChildName(active ? "recovery" : "password");
             password.setText("");
             newPassword.setText("");
@@ -217,7 +221,7 @@ public final class GtkRestoreWindow {
                         wipe(repeated);
                         Path file = archive, key = recover ? recovery : null;
                         busy = true;
-                        body.setSensitive(false);
+                        suspendForm();
                         status.setText(tr("Verifying and restoring backup…"));
                         try {
                             worker.execute(() -> {
@@ -232,11 +236,11 @@ public final class GtkRestoreWindow {
                                 var restoredProfile = result;
                                 GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
                                     busy = false;
-                                    body.setSensitive(true);
-                                    if (restoredProfile == null)
+                                    if (restoredProfile == null) {
+                                        body.setSensitive(true);
                                         status.setText(
                                                 tr("Restore failed. Check credentials, archive, disk space and whether a previous profile is already retained."));
-                                    else {
+                                    } else {
                                         restored = true;
                                         showResult(restoredProfile.previousProfile());
                                     }
@@ -291,7 +295,6 @@ public final class GtkRestoreWindow {
         details.append(unlock);
         page.setChild(details);
 
-        body.setSensitive(false);
         status.setText("");
         pages.addNamed(page, "result");
         pages.setVisibleChildName("result");
@@ -319,7 +322,7 @@ public final class GtkRestoreWindow {
         if (busy)
             return;
         busy = true;
-        body.setSensitive(false);
+        suspendForm();
         try {
             GtkFileChoice.choose(window, title, GtkFileChoice.Mode.OPEN, null, path -> {
                 busy = false;
@@ -332,6 +335,13 @@ public final class GtkRestoreWindow {
             body.setSensitive(true);
             status.setText(tr("Could not open chooser."));
         }
+    }
+
+    private void suspendForm() {
+        var focus = window.getFocus();
+        if (focus != null && focus.isAncestor(body))
+            window.setFocus(null);
+        body.setSensitive(false);
     }
 
     private static void wipe(char[] value) {
