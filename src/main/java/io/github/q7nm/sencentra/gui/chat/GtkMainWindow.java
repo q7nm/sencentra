@@ -136,6 +136,7 @@ public final class GtkMainWindow {
     private final Button backToChats = new Button();
     private boolean compact, touchInput;
     private @Nullable WindowState closingWindow;
+    private int lastWindowWidth, lastWindowHeight;
     private final ChatHeader chatHeader = new ChatHeader();
     private final ChatRouteIndicator chatRoute;
     private final Button peerDetails = chatHeader.profile;
@@ -322,6 +323,20 @@ public final class GtkMainWindow {
         this.historyView = new ChatHistory(closed, attachmentActions, runtime.getFileOperations());
     }
 
+    private void rememberWindowSize() {
+        if (window.isMaximized())
+            return;
+        var width = new Out<>(0);
+        var height = new Out<>(0);
+        window.getDefaultSize(width, height);
+        var w = width.get();
+        var h = height.get();
+        if (w != null && h != null && w > 0 && h > 0) {
+            lastWindowWidth = w;
+            lastWindowHeight = h;
+        }
+    }
+
     public void show() {
         var state = session.windowState();
         int initialWidth = state == null ? 1080 : state.width();
@@ -343,6 +358,11 @@ public final class GtkMainWindow {
             }
         }
         window.setDefaultSize(initialWidth, initialHeight);
+        lastWindowWidth = initialWidth;
+        lastWindowHeight = initialHeight;
+        window.onNotify("default-width", _ -> rememberWindowSize());
+        window.onNotify("default-height", _ -> rememberWindowSize());
+        window.onNotify("maximized", _ -> rememberWindowSize());
         if (state != null && state.maximized())
             window.maximize();
         Paned root = new Paned(Orientation.HORIZONTAL);
@@ -549,13 +569,9 @@ public final class GtkMainWindow {
                 historyView.clearSelections();
         });
         window.onCloseRequest(() -> {
-            var width = new Out<>(0);
-            var height = new Out<>(0);
-            window.getDefaultSize(width, height);
-            var w = width.get();
-            var h = height.get();
-            if (w != null && h != null && w > 0 && h > 0)
-                closingWindow = new WindowState(w, h, window.isMaximized());
+            rememberWindowSize();
+            if (lastWindowWidth > 0 && lastWindowHeight > 0)
+                closingWindow = new WindowState(lastWindowWidth, lastWindowHeight, window.isMaximized());
             globalSearch.close();
             localSearch.close();
             stopTyping();
