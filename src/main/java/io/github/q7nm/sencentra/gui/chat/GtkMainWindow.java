@@ -612,11 +612,42 @@ public final class GtkMainWindow {
         });
 
         int[] dividerPosition = { wide.getPosition() };
+        int[] dividerBounds = { -1, -1 };
+        boolean[] restorePending = { false };
+        Runnable restoreDivider = () -> {
+            if (compact || closed.get() || restorePending[0])
+                return;
+            restorePending[0] = true;
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () -> {
+                if (!compact && !closed.get() && wide.getMapped()
+                        && wide.getProperty("min-position") instanceof Integer min
+                        && wide.getProperty("max-position") instanceof Integer max && min <= max) {
+                    dividerBounds[0] = min;
+                    dividerBounds[1] = max;
+                    int position = Math.clamp(dividerPosition[0], min, max);
+                    if (wide.getPosition() != position)
+                        wide.setPosition(position);
+                }
+                restorePending[0] = false;
+                return false;
+            });
+        };
+        wide.onNotify("position", _ -> {
+            if (compact || closed.get() || !wide.getMapped() || restorePending[0])
+                return;
+            if (Objects.equals(wide.getProperty("min-position"), dividerBounds[0])
+                    && Objects.equals(wide.getProperty("max-position"), dividerBounds[1]))
+                dividerPosition[0] = wide.getPosition();
+            else
+                restoreDivider.run();
+        });
+        wide.onNotify("min-position", _ -> restoreDivider.run());
+        wide.onNotify("max-position", _ -> restoreDivider.run());
+        wide.onMap(restoreDivider::run);
         var narrow = new Breakpoint(BreakpointCondition.parse("max-width: 720sp"));
         narrow.onApply(() -> {
             compact = true;
             window.addCssClass("sencentra-compact");
-            dividerPosition[0] = wide.getPosition();
             wide.setStartChild(null);
             wide.setEndChild(null);
             listPage.setChild(sidebar.widget());
@@ -635,6 +666,7 @@ public final class GtkMainWindow {
             wide.setEndChild(chat);
             wide.setPosition(dividerPosition[0]);
             toolbar.setContent(wide);
+            restoreDivider.run();
         });
         window.setSizeRequest(320, 300);
         window.addBreakpoint(narrow);
