@@ -78,6 +78,7 @@ final class ChatHistory {
     private final Label empty = new Label("");
     private final Map<String, RowBinding> rows = new LinkedHashMap<>();
     private final Map<ListItem, RowBinding> bound = new HashMap<>();
+    private @Nullable ListItem spacerOwner, operationsOwner;
     private final Map<String, RowBinding> retiring = new HashMap<>();
     private boolean retirementQueued;
     private Map<String, RowState> states = Map.of();
@@ -572,11 +573,11 @@ final class ChatHistory {
             return;
         String key = value.getString();
         if (SPACER.equals(key)) {
-            item.setChild(spacer);
+            spacerOwner = moveChild(spacerOwner, item, spacer);
             return;
         }
         if (OPERATIONS.equals(key)) {
-            item.setChild(operationCards);
+            operationsOwner = moveChild(operationsOwner, item, operationCards);
             return;
         }
         if (!key.startsWith(MESSAGE_PREFIX))
@@ -595,7 +596,19 @@ final class ChatHistory {
         binding.reveal();
     }
 
+    private static ListItem moveChild(@Nullable ListItem previous, ListItem item, Widget child) {
+        if (previous != null && !previous.equals(item) && Objects.equals(previous.getChild(), child))
+            previous.setChild(null);
+        if (!Objects.equals(item.getChild(), child))
+            item.setChild(child);
+        return item;
+    }
+
     private void unbind(ListItem item) {
+        if (Objects.equals(spacerOwner, item))
+            spacerOwner = null;
+        if (Objects.equals(operationsOwner, item))
+            operationsOwner = null;
         RowBinding binding = bound.remove(item);
         if (binding != null) {
             rows.remove(binding.id, binding);
