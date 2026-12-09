@@ -621,11 +621,8 @@ public final class GtkMainWindow {
         compactNavigation.onNotify("show-content", _ -> {
             boolean showing = compact && compactNavigation.getShowContent();
             backToChats.setVisible(showing);
-            if (compact && !showing) {
-                closeLocalSearch();
-                stopTyping();
-                window.setFocus(null);
-            }
+            if (compact && !showing && selected != null)
+                closeConversation();
         });
 
         int[] dividerPosition = { wide.getPosition() };
@@ -685,8 +682,11 @@ public final class GtkMainWindow {
             return;
         if (localSearch.isOpen())
             closeLocalSearch();
-        if (compact)
+        if (compact) {
             compactNavigation.setShowContent(false);
+            if (selected != null)
+                return;
+        }
         sidebar.showSearch(true);
         globalSearch.open();
     }
@@ -772,6 +772,38 @@ public final class GtkMainWindow {
             switchMode(Mode.CONTACTS);
             select(new Row(entry.nodeId(), entry.label(), "Contact"));
         }, this::restoreComposerFocus);
+    }
+
+    private void closeConversation() {
+        var previousDrafts = drafts.previews();
+        if (!saveDraft()) {
+            compactNavigation.setShowContent(true);
+            return;
+        }
+        selected = selectedLabel = null;
+        selectionGeneration++;
+        closeLocalSearch();
+        stopTyping();
+        activity.clearFocus();
+        window.setFocus(null);
+        sidebar.select(null);
+        chatRoute.select(null);
+        toasts.dismiss();
+        replyId = editId = originalDraft = null;
+        description = "";
+        setComposer("");
+        showActionError("");
+        highlightedMessage = historyAnchor = historyFallback = null;
+        historyNewerCount = 0;
+        historyPrefetchFailed = false;
+        lastHistory = null;
+        lastHistoryRequest = null;
+        historyView.reset();
+        historyView.renderOperations(null, List.of(), List.of());
+        historyView.render(null, List.of(), Map.of(), null, false, false);
+        showLoadedChat();
+        if (!previousDrafts.equals(drafts.previews()))
+            refresh(SIDEBAR);
     }
 
     private void select(Row row) {
