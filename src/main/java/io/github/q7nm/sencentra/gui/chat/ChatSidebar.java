@@ -8,15 +8,23 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import org.gnome.gdk.EventType;
+import org.gnome.gdk.InputSource;
+import org.gnome.gdk.ScrollUnit;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.CssProvider;
 import org.gnome.gtk.Entry;
-import org.gnome.gtk.GestureSwipe;
+import org.gnome.gtk.EventControllerScroll;
+import org.gnome.gtk.EventControllerScrollFlags;
+import org.gnome.gtk.EventSequenceState;
+import org.gnome.gtk.GestureDrag;
 import org.gnome.gtk.Gtk;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.Orientation;
+import org.gnome.gtk.PickFlags;
+import org.gnome.gtk.PropagationPhase;
 import org.gnome.gtk.Revealer;
 import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.Separator;
@@ -61,6 +69,8 @@ final class ChatSidebar {
         }
     }
 
+    private static final double DRAG_THRESHOLD = 8;
+    private static final double SWIPE_DISTANCE = 48;
     private static CssProvider styles;
     private final Box root = new Box(Orientation.VERTICAL, 0);
     private final Stack pages = new Stack(), headers = new Stack(), sections = new Stack();
@@ -280,19 +290,66 @@ final class ChatSidebar {
     }
 
     void onHorizontalSwipe(Consumer<Boolean> action) {
-        // GTK uses one contact on a touchscreen and a multi-finger sequence on a
-        // touchpad.
-        for (int contacts : new int[] { 1, 3 }) {
-            var builder = GestureSwipe.builder();
-            builder.setNPoints(contacts);
-            var swipe = builder.build();
-            swipe.setTouchOnly(true);
-            swipe.onSwipe((x, y) -> {
-                if (Math.abs(x) > 250 && Math.abs(x) > 1.6 * Math.abs(y))
-                    action.accept(x > 0);
-            });
-            pages.addController(swipe);
-        }
+        var drag = new GestureDrag();
+        drag.setTouchOnly(true);
+        drag.setPropagationPhase(PropagationPhase.CAPTURE);
+        drag.onDragBegin((x, y) -> {
+            var target = pages.pick(x, y, PickFlags.DEFAULT);
+            if (target != null && (target.equals(search) || target.isAncestor(search)))
+                drag.setState(EventSequenceState.DENIED);
+        });
+        drag.onDragUpdate((x, y) -> {
+            if (drag.getSequenceState(drag.getLastUpdatedSequence()) != EventSequenceState.NONE)
+                return;
+            if (Math.abs(x) >= DRAG_THRESHOLD && horizontal(x, y))
+                drag.setState(EventSequenceState.CLAIMED);
+            else if (Math.abs(y) >= DRAG_THRESHOLD && Math.abs(y) >= Math.abs(x))
+                drag.setState(EventSequenceState.DENIED);
+        });
+        drag.onDragEnd((x, y) -> {
+            var event = drag.getCurrentEvent();
+            if (event != null && event.getEventType() == EventType.TOUCH_END && horizontalSwipe(x, y)
+                    && drag.getSequenceState(drag.getLastUpdatedSequence()) == EventSequenceState.CLAIMED)
+                action.accept(x > 0);
+        });
+        pages.addController(drag);
+
+        var scroll = new EventControllerScroll(EventControllerScrollFlags.BOTH_AXES);
+        scroll.setPropagationPhase(PropagationPhase.CAPTURE);
+        double[] distance = new double[2];
+        boolean[] vertical = { false };
+        scroll.onScrollBegin(() -> {
+            Arrays.fill(distance, 0);
+            vertical[0] = false;
+        });
+        scroll.onScroll((x, y) -> {
+            var device = scroll.getCurrentEventDevice();
+            if (device == null || device.getSource() != InputSource.TOUCHPAD || vertical[0])
+                return false;
+            double scale = scroll.getUnit() == ScrollUnit.WHEEL ? 12 : 1;
+            distance[0] += x * scale;
+            distance[1] += y * scale;
+            if (Math.abs(distance[1]) >= 12 && Math.abs(distance[1]) >= Math.abs(distance[0])) {
+                vertical[0] = true;
+                return false;
+            }
+            return horizontal(distance[0], distance[1]);
+        });
+        scroll.onScrollEnd(() -> {
+            var device = scroll.getCurrentEventDevice();
+            if (device != null && device.getSource() == InputSource.TOUCHPAD && !vertical[0]
+                    && horizontalSwipe(distance[0], distance[1]))
+                action.accept(distance[0] < 0);
+        });
+        pages.addController(scroll);
+    }
+
+    private static boolean horizontalSwipe(double x, double y) {
+        return Math.abs(x) >= SWIPE_DISTANCE && horizontal(x, y);
+    }
+
+    private static boolean horizontal(double x, double y) {
+        return Math.abs(x) > 1.5 * Math.abs(y);
     }
 
     void onScroll(Runnable callback) {
