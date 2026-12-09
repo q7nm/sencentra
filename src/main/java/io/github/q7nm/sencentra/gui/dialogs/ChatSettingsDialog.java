@@ -1,6 +1,7 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirmDestructive;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 
 import java.util.concurrent.ExecutorService;
@@ -96,20 +97,20 @@ final class ChatSettingsDialog {
                         _ -> done()));
 
         Box danger = section("Privacy and history");
-        action(danger, SencentraIcons.Kind.PRIVACY, view.blocked() ? "Unblock" : "Block…", !view.blocked(),
+        action(danger, SencentraIcons.Kind.PRIVACY, view.blocked() ? "Unblock" : "Block…", false,
                 () -> ask(view.blocked() ? "Unblock this peer?" : "Block messages from this peer?",
-                        view.blocked() ? "Unblock" : "Block", () -> panel.run(() -> {
+                        view.blocked() ? "Unblock" : "Block", false, () -> panel.run(() -> {
                             runtime.setBlocked(peer, !view.blocked());
                             return null;
                         }, _ -> done())));
         if (entry.contact())
             action(danger, SencentraIcons.Kind.CONTACTS, "Remove contact…", true,
-                    () -> ask("Remove contact? History is retained.", "Remove", () -> panel.run(() -> {
+                    () -> ask("Remove contact? History is retained.", "Remove", true, () -> panel.run(() -> {
                         runtime.getContactService().removeContact(peer);
                         return null;
                     }, _ -> done())));
         action(danger, SencentraIcons.Kind.TRASH, "Clear local history…", true,
-                () -> ask("Permanently clear local history? This cannot be undone.", "Clear history",
+                () -> ask("Permanently clear local history? This cannot be undone.", "Clear history", true,
                         () -> panel.stage(() -> runtime.getChatService().clearHistory(peer, true), _ -> done())));
         if (!view.blocked())
             remote.request(runtime, worker, this::profileVisible);
@@ -186,13 +187,17 @@ final class ChatSettingsDialog {
         }, _ -> done());
     }
 
-    private void ask(String prompt, String accept, Runnable action) {
+    private void ask(String prompt, String accept, boolean destructive, Runnable action) {
         if (panel.closed || panel.busy)
             return;
-        confirm(panel.window, prompt, accept, () -> {
+        Runnable confirmed = () -> {
             if (!panel.closed && !panel.busy)
                 action.run();
-        });
+        };
+        if (destructive)
+            confirmDestructive(panel.window, prompt, accept, confirmed);
+        else
+            confirm(panel.window, prompt, accept, confirmed);
     }
 
     private void done() {

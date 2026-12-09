@@ -399,7 +399,6 @@ public final class GtkPanels {
             else if (!closed && !busy && currentPage(anchor)) {
                 if ("Could not save notification preferences.".equals(status.getText()))
                     status.setText("");
-                toast("Notification preferences saved.");
             }
         }
 

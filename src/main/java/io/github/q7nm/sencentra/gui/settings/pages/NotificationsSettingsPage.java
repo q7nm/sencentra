@@ -54,7 +54,7 @@ public final class NotificationsSettingsPage {
             panel.status.setText("Could not save notification preferences.");
         });
         form.info(
-                "Changes are saved automatically. Desktop notifications use your operating system. Sound and visibility also depend on system notification permissions and settings.");
+                "Desktop notifications use your operating system. Sound and visibility also depend on system notification permissions and settings.");
         for (var control : new SwitchRow[] { enabled, messages, files, sender, previews, sound })
             control.onNotify("active", _ -> {
                 if (restoring || panel.closed || !panel.currentPage(previews))

@@ -13,7 +13,10 @@ import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 
+import org.gnome.adw.HeaderBar;
 import org.gnome.adw.StatusPage;
+import org.gnome.adw.ToolbarView;
+import org.gnome.adw.Window;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
 import org.gnome.gtk.ApplicationWindow;
@@ -26,7 +29,6 @@ import org.gnome.gtk.PasswordEntry;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
-import org.gnome.gtk.Window;
 
 import io.github.q7nm.sencentra.backup.BackupRestore;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
@@ -66,13 +68,12 @@ public final class GtkRestoreWindow {
         else
             window.setDefaultSize(480, 600);
         body.setSpacing(12);
-        body.setMarginTop(20);
-        body.setMarginBottom(20);
-        body.setMarginStart(20);
-        body.setMarginEnd(20);
+        body.setMarginTop(18);
+        body.setMarginBottom(18);
+        body.setMarginStart(28);
+        body.setMarginEnd(28);
         var scroll = new ScrolledWindow();
         configureVerticalScroll(scroll);
-        body.setMarginEnd(20);
         scroll.setVexpand(true);
         scroll.setChild(body);
         Box outer = new Box(Orientation.VERTICAL, 6);
@@ -81,12 +82,17 @@ public final class GtkRestoreWindow {
         status.setMarginStart(14);
         status.setMarginEnd(14);
         status.setMarginBottom(10);
+        status.setVisible(false);
+        status.onNotify("label", _ -> status.setVisible(!status.getText().isBlank()));
         pages.setTransitionType(StackTransitionType.CROSSFADE);
         pages.setHhomogeneous(false);
         pages.setVhomogeneous(false);
         pages.onNotify("transition-running", _ -> discardRestorePage());
         pages.addNamed(outer, "restore");
-        window.setChild(pages);
+        var toolbar = new ToolbarView();
+        toolbar.addTopBar(new HeaderBar());
+        toolbar.setContent(pages);
+        window.setContent(toolbar);
         window.onCloseRequest(() -> {
             if (busy)
                 return true;
@@ -279,7 +285,6 @@ public final class GtkRestoreWindow {
         Button unlock = new Button();
         unlock.setLabel("Return to unlock");
         unlock.addCssClass("suggested-action");
-        unlock.addCssClass("pill");
         unlock.setHalign(Align.CENTER);
         unlock.onClicked(window::close);
         details.append(unlock);

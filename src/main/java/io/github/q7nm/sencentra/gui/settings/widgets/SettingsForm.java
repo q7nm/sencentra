@@ -34,7 +34,6 @@ import io.github.q7nm.sencentra.app.NodeRuntime;
 import io.github.q7nm.sencentra.gui.dialogs.GtkPanels;
 import io.github.q7nm.sencentra.gui.widgets.FormFields;
 import io.github.q7nm.sencentra.gui.widgets.GtkWidgets;
-import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
 import io.github.q7nm.sencentra.identity.NodeIdentity;
 
 public final class SettingsForm {
@@ -76,9 +75,11 @@ public final class SettingsForm {
     }
 
     public void section(String title) {
-        group = new PreferencesGroup();
-        group.setTitle(title);
-        group.setMarginTop(16);
+        var next = new PreferencesGroup();
+        next.setTitle(title);
+        if (group != null)
+            next.setMarginTop(8);
+        group = next;
         panel.body.append(group);
     }
 
@@ -291,16 +292,14 @@ public final class SettingsForm {
 
             void insert(String peer) {
                 Box row = new Box(Orientation.HORIZONTAL, 8);
+                row.setMarginTop(6);
+                row.setMarginBottom(6);
                 Label node = copyableLabel(peer);
                 node.addCssClass("monospace");
                 node.setHexpand(true);
                 node.setValign(Align.CENTER);
                 row.append(node);
-                Button removeButton = new Button();
-                removeButton.setChild(SencentraIcons.create(SencentraIcons.Kind.TRASH));
-                removeButton.setTooltipText(remove);
-                removeButton.addCssClass("flat");
-                removeButton.addCssClass("destructive-action");
+                Button removeButton = Button.withLabel(remove);
                 removeButton.setValign(Align.CENTER);
                 removeButton.onClicked(() -> {
                     if (panel.closed || panel.busy)

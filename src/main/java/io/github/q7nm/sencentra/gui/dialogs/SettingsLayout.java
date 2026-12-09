@@ -28,8 +28,8 @@ final class SettingsLayout {
     static NavigationSplitView create(Dialog dialog, Box navigation, Box body, Widget content,
             ScrolledWindow contentScroll) {
         installStyle(dialog);
+        dialog.addCssClass("sencentra-settings");
         var split = new NavigationSplitView();
-        split.addCssClass("sencentra-settings");
         split.setMinSidebarWidth(228);
         split.setMaxSidebarWidth(300);
         split.setSidebarWidthFraction(0.25);

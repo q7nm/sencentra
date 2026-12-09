@@ -1,6 +1,6 @@
 package io.github.q7nm.sencentra.gui.dialogs;
 
-import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirm;
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.confirmDestructive;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.label;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
 import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.text;
@@ -88,6 +88,7 @@ final class ProfileEditor {
         Button choose = Button.withLabel("Change photo");
         choose.addCssClass("flat");
         remove.addCssClass("flat");
+        remove.addCssClass("destructive-action");
         photoActions.setHalign(Align.START);
         photoActions.append(choose);
         photoActions.append(remove);
@@ -102,7 +103,7 @@ final class ProfileEditor {
         remove.onClicked(() -> {
             if (panel.busy || panel.closed)
                 return;
-            confirm(panel.window, "Remove your profile photo?", "Remove photo", () -> {
+            confirmDestructive(panel.window, "Remove your profile photo?", "Remove photo", () -> {
                 if (panel.busy || panel.closed)
                     return;
                 panel.run(() -> {

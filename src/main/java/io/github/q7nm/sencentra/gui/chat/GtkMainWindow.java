@@ -33,7 +33,6 @@ import org.gnome.gdk.InputSource;
 import org.gnome.gdk.ModifierType;
 import org.gnome.gdk.Rectangle;
 import org.gnome.glib.GLib;
-import org.gnome.gtk.Align;
 import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Entry;
@@ -44,7 +43,6 @@ import org.gnome.gtk.MenuButton;
 import org.gnome.gtk.Orientation;
 import org.gnome.gtk.Paned;
 import org.gnome.gtk.PropagationPhase;
-import org.gnome.gtk.Spinner;
 import org.gnome.gtk.Stack;
 import org.gnome.gtk.StackTransitionType;
 import org.gnome.gtk.TextIter;
@@ -137,8 +135,6 @@ public final class GtkMainWindow {
     private final Button backToChats = new Button();
     private boolean compact, touchInput;
     private @Nullable WindowState closingWindow;
-    private final Stack chatSurface = new Stack();
-    private final Spinner chatLoading = new Spinner();
     private final ChatHeader chatHeader = new ChatHeader();
     private final ChatRouteIndicator chatRoute;
     private final Button peerDetails = chatHeader.profile;
@@ -464,17 +460,7 @@ public final class GtkMainWindow {
             return true;
         });
         updateComposer();
-        chatSurface.setVexpand(true);
-        chatSurface.setHexpand(true);
-        chatSurface.setHhomogeneous(false);
-        chatSurface.setVhomogeneous(false);
-        chatSurface.setTransitionType(StackTransitionType.CROSSFADE);
-        chatSurface.addNamed(chatPages, "chat");
-        chatLoading.setHalign(Align.CENTER);
-        chatLoading.setValign(Align.CENTER);
-        chatSurface.addNamed(chatLoading, "loading");
-        chatSurface.setVisibleChildName("chat");
-        chat.append(chatSurface);
+        chat.append(chatPages);
         root.setEndChild(chat);
         root.setResizeStartChild(false);
         root.setResizeEndChild(true);
@@ -818,8 +804,6 @@ public final class GtkMainWindow {
         if (!saveDraft())
             return;
         stopTyping();
-        chatSurface.setVisibleChildFull("loading", StackTransitionType.NONE);
-        chatLoading.setSpinning(!compact);
         toasts.dismiss();
         Draft draft = drafts.restore(row.peerId());
         replyId = draft == null ? null : draft.reply();
@@ -846,6 +830,7 @@ public final class GtkMainWindow {
         UiUpdates.visible(typing, false);
         activity.requestTypingWork();
         historyView.reset();
+        historyView.beginLoading();
         historyView.renderOperations(selected, List.of(), List.of());
         if (compact)
             compactNavigation.setShowContent(true);
@@ -859,11 +844,7 @@ public final class GtkMainWindow {
     }
 
     private void showLoadedChat() {
-        if (!"loading".equals(chatSurface.getVisibleChildName()))
-            return;
-        chatSurface.setVisibleChildFull("chat", compact ? StackTransitionType.NONE : StackTransitionType.CROSSFADE);
-        chatLoading.setSpinning(false);
-        if (!globalSearch.isOpen())
+        if (historyView.finishLoading() && !globalSearch.isOpen())
             restoreComposerFocus();
     }
 
@@ -1135,7 +1116,7 @@ public final class GtkMainWindow {
         if (!closed.get() && selected != null && !actionPending && !attachments.busy() && !confirmationOpen
                 && !panels.isOpen() && !localSearch.isOpen() && !historyView.menuOpen()
                 && window.getVisibleDialog() == null && (!compact || compactNavigation.getShowContent())
-                && composer.getMapped() && "chat".equals(chatSurface.getVisibleChildName())) {
+                && composer.getMapped() && !historyView.loading()) {
             composer.grabFocus();
         }
     }
@@ -1166,7 +1147,7 @@ public final class GtkMainWindow {
         return !closed.get() && selected != null && !actionPending && !attachments.busy() && !confirmationOpen
                 && replyId == null && editId == null && !panels.isOpen() && !globalSearch.isOpen()
                 && !localSearch.isOpen() && window.getVisibleDialog() == null
-                && "chat".equals(chatSurface.getVisibleChildName()) && composer.hasFocus() && composeText().isEmpty();
+                && !historyView.loading() && composer.hasFocus() && composeText().isEmpty();
     }
 
     private boolean editLatest() {
@@ -1348,7 +1329,7 @@ public final class GtkMainWindow {
     private void updateConversationActivity() {
         boolean active = !closed.get() && window.isActive() && !panels.isOpen() && !attachments.busy()
                 && !confirmationOpen && selected != null && !localSearch.isOpen() && window.getVisibleDialog() == null
-                && "chat".equals(chatSurface.getVisibleChildName());
+                && !historyView.loading();
         boolean currentHistory = active && currentHistory(request().history()) && historyView.ready(selected)
                 && !historyView.scrollPending();
         activity.tick(selected, active, currentHistory, historyView.widget(), historyView.content(),

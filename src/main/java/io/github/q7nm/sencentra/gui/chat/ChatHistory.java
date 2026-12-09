@@ -11,6 +11,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.gnome.adw.CallbackAnimationTarget;
+import org.gnome.adw.TimedAnimation;
 import org.gnome.gdk.ModifierType;
 import org.gnome.glib.GLib;
 import org.gnome.graphene.Rect;
@@ -35,6 +37,7 @@ import org.gnome.gtk.RevealerTransitionType;
 import org.gnome.gtk.ScrollablePolicy;
 import org.gnome.gtk.ScrolledWindow;
 import org.gnome.gtk.SignalListItemFactory;
+import org.gnome.gtk.Spinner;
 import org.gnome.gtk.StringList;
 import org.gnome.gtk.StringObject;
 import org.gnome.gtk.Widget;
@@ -86,6 +89,11 @@ final class ChatHistory {
     private final Overlay panel = new Overlay();
     private final Button latest = new Button();
     private final Revealer latestReveal = new Revealer();
+    private final Revealer loadingReveal = new Revealer();
+    private final Spinner loadingSpinner = new Spinner();
+    private final TimedAnimation historyFade;
+    private long loadingGeneration;
+    private boolean loadingHistory;
 
     private static final int MAX_RESTORE_FRAMES = 60;
     private ScrollRestore pendingRestore;
@@ -204,6 +212,20 @@ final class ChatHistory {
         empty.setVisible(false);
         panel.addOverlay(empty);
         panel.setMeasureOverlay(empty, false);
+        loadingReveal.setHalign(Align.CENTER);
+        loadingReveal.setValign(Align.CENTER);
+        loadingReveal.setCanTarget(false);
+        loadingReveal.setTransitionType(RevealerTransitionType.CROSSFADE);
+        loadingReveal.setChild(loadingSpinner);
+        loadingSpinner.onMap(() -> loadingSpinner.setSpinning(true));
+        loadingSpinner.onUnmap(() -> loadingSpinner.setSpinning(false));
+        panel.addOverlay(loadingReveal);
+        panel.setMeasureOverlay(loadingReveal, false);
+        historyFade = new TimedAnimation(historyScroll, 0, 1, loadingReveal.getTransitionDuration(),
+                new CallbackAnimationTarget(value -> {
+                    historyScroll.setOpacity(value);
+                    empty.setOpacity(value);
+                }));
         latest.addCssClass("circular");
         latest.setChild(SencentraIcons.create(SencentraIcons.Kind.DOWN));
         latest.setTooltipText("Go to latest message");
@@ -319,8 +341,38 @@ final class ChatHistory {
         UiUpdates.visible(operationCards, !visible.isEmpty());
     }
 
+    void beginLoading() {
+        loadingHistory = true;
+        long generation = ++loadingGeneration;
+        setInitialHistoryPositioning(true);
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 150, () -> {
+            if (!closed.get() && loadingGeneration == generation && positioningInitialHistory)
+                loadingReveal.setRevealChild(true);
+            return false;
+        });
+    }
+
+    boolean loading() {
+        return loadingHistory;
+    }
+
+    boolean finishLoading() {
+        if (!loadingHistory)
+            return false;
+        loadingHistory = false;
+        if (pendingRestore == null)
+            setInitialHistoryPositioning(false);
+        return true;
+    }
+
     void reset() {
+        loadingGeneration++;
+        loadingHistory = false;
         cancelRestore();
+        loadingReveal.setRevealChild(false);
+        historyFade.reset();
+        historyScroll.setOpacity(1);
+        empty.setOpacity(1);
         clearPhotos();
         clearMessages();
         var adjustment = historyScroll.getVadjustment();
@@ -736,8 +788,15 @@ final class ChatHistory {
         if (positioningInitialHistory == positioning)
             return;
         positioningInitialHistory = positioning;
-        historyScroll.setOpacity(positioning ? 0 : 1);
         historyScroll.setCanTarget(!positioning);
+        if (positioning) {
+            historyFade.reset();
+            historyScroll.setOpacity(0);
+            empty.setOpacity(0);
+        } else {
+            loadingReveal.setRevealChild(false);
+            historyFade.play();
+        }
     }
 
     private void userScroll() {
