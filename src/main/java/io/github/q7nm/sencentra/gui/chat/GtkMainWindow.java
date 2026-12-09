@@ -324,11 +324,11 @@ public final class GtkMainWindow {
 
     public void show() {
         var state = session.windowState();
-        int width = state == null ? 1080 : state.width();
-        int height = state == null ? 720 : state.height();
-        if (width == 440 && (height == 460 || height == 530)) {
-            width = 1080;
-            height = 720;
+        int initialWidth = state == null ? 1080 : state.width();
+        int initialHeight = state == null ? 720 : state.height();
+        if (initialWidth == 440 && (initialHeight == 460 || initialHeight == 530)) {
+            initialWidth = 1080;
+            initialHeight = 720;
         }
         var surface = window.getSurface();
         if (surface != null) {
@@ -337,12 +337,12 @@ public final class GtkMainWindow {
                 try (var arena = Arena.ofConfined()) {
                     var geometry = new Rectangle(arena);
                     monitor.getGeometry(geometry);
-                    width = Math.min(width, geometry.readWidth());
-                    height = Math.min(height, geometry.readHeight());
+                    initialWidth = Math.min(initialWidth, geometry.readWidth());
+                    initialHeight = Math.min(initialHeight, geometry.readHeight());
                 }
             }
         }
-        window.setDefaultSize(width, height);
+        window.setDefaultSize(initialWidth, initialHeight);
         if (state != null && state.maximized())
             window.maximize();
         Paned root = new Paned(Orientation.HORIZONTAL);
