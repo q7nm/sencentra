@@ -49,3 +49,11 @@ The implementation changes 13 Java files (+238/−55) and adds no classes, inter
 | Build and static checks | Offline Maven compilation, HistoryLayoutCheck (74 assertions), MessageTextCheck, NotificationCheck, ShutdownWaitCheck and native PackageCheck passed. Eclipse JDT with Java 25 and JSpecify reported zero diagnostics across 348 files. The formatter and `git diff --check` passed. `jdeps` retained the same 21 direct GTK package edges and no package cycle. |
 
 The initial deployment target remains compatible Linux devices with Java 25, GTK 4.14+ and Libadwaita 1.5+. Xvfb exercised native widgets and viewport sizes. Real touch swipes, a Wayland virtual keyboard and IME, safe-area insets, suspension, battery use and animation smoothness on a physical screen require device validation. Full backup restoration, export and every settings page were outside the focused native smoke run.
+
+## Density and startup follow-up
+
+The startup form now opens at 440×460 for an existing profile and reserves more height for profile creation. The main window returns to 1080×720 after unlocking at the ordinary startup width. A window narrowed below 420 GTK logical pixels retains its size.
+
+Chat messages, action menus, the composer and conversation rows use tighter spacing. Narrow windows still use the same one-column navigation and keep the visible message actions button.
+
+On Linux X11/Xvfb the unlock form showed every action without a scrollbar. Unlock opened a 1080×720 main window. The chat and actions menu were checked at 550×720 and the chat at 360×640 in the dark theme. Maven offline compilation, HistoryLayoutCheck, MessageTextCheck and ShutdownWaitCheck passed. Eclipse JDT with Java 25 and JSpecify reported zero diagnostics across 348 files.
