@@ -14,6 +14,7 @@ import java.lang.foreign.Arena;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
@@ -668,7 +669,8 @@ public final class GtkMainWindow {
             toolbar.setContent(wide);
             restoreDivider.run();
         });
-        window.setSizeRequest(320, 300);
+        boolean macOS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
+        window.setSizeRequest(macOS ? 360 : 320, 300);
         window.addBreakpoint(narrow);
     }
 
