@@ -28,6 +28,7 @@ import org.gnome.adw.HeaderBar;
 import org.gnome.adw.NavigationPage;
 import org.gnome.adw.NavigationSplitView;
 import org.gnome.adw.ToolbarView;
+import org.gnome.gdk.InputSource;
 import org.gnome.gdk.ModifierType;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Align;
@@ -35,6 +36,7 @@ import org.gnome.gtk.Box;
 import org.gnome.gtk.Button;
 import org.gnome.gtk.Entry;
 import org.gnome.gtk.EventControllerKey;
+import org.gnome.gtk.EventControllerLegacy;
 import org.gnome.gtk.Label;
 import org.gnome.gtk.MenuButton;
 import org.gnome.gtk.Orientation;
@@ -95,7 +97,7 @@ public final class GtkMainWindow {
     private final Stack chatHeaders = new Stack(), chatPages = new Stack();
     private final NavigationSplitView compactNavigation = new NavigationSplitView();
     private final Button backToChats = new Button();
-    private boolean compact;
+    private boolean compact, touchInput;
     private final Stack chatSurface = new Stack();
     private final Spinner chatLoading = new Spinner();
     private final ChatHeader chatHeader = new ChatHeader();
@@ -416,6 +418,25 @@ public final class GtkMainWindow {
         root.setPosition(320);
         toolbar.setContent(root);
         installCompactNavigation(root, chat, menu);
+        var inputSource = new EventControllerLegacy();
+        inputSource.setPropagationPhase(PropagationPhase.CAPTURE);
+        inputSource.onEvent(event -> {
+            if (event != null) {
+                switch (event.getEventType()) {
+                    case TOUCH_BEGIN -> touchInput = true;
+                    case BUTTON_PRESS -> {
+                        var device = event.getDevice();
+                        touchInput = event.getPointerEmulated()
+                                || device != null && device.getSource() == InputSource.TOUCHSCREEN;
+                    }
+                    case KEY_PRESS -> touchInput = false;
+                    default -> {
+                    }
+                }
+            }
+            return false;
+        });
+        window.addController(inputSource);
         EventControllerKey searchKeys = new EventControllerKey();
         searchKeys.setPropagationPhase(PropagationPhase.CAPTURE);
         searchKeys.onKeyPressed((key, code, modifiers) -> {
@@ -517,6 +538,7 @@ public final class GtkMainWindow {
         listPage.setTitle("Chats");
         var chatPage = new NavigationPage();
         chatPage.setTitle("Conversation");
+        chatPage.onShown(this::restoreComposerFocus);
         compactNavigation.setSidebar(listPage);
         compactNavigation.setContent(chatPage);
         compactNavigation.setCollapsed(true);
@@ -625,7 +647,7 @@ public final class GtkMainWindow {
         localSearch.close();
         syncLocalSearchView();
         if (restoreFocus)
-            focusComposer();
+            restoreComposerFocus();
     }
 
     private void syncLocalSearchView() {
@@ -735,8 +757,7 @@ public final class GtkMainWindow {
     private void showConversation() {
         if (compact)
             compactNavigation.setShowContent(true);
-        else
-            focusComposer();
+        restoreComposerFocus();
     }
 
     private void showLoadedChat() {
@@ -1014,15 +1035,16 @@ public final class GtkMainWindow {
 
     private void focusComposer() {
         if (!closed.get() && selected != null && !actionPending && !attachments.busy() && !confirmationOpen
-                && !panels.isOpen() && !localSearch.isOpen() && window.getVisibleDialog() == null
-                && "chat".equals(chatSurface.getVisibleChildName())) {
+                && !panels.isOpen() && !localSearch.isOpen() && !historyView.menuOpen()
+                && window.getVisibleDialog() == null && (!compact || compactNavigation.getShowContent())
+                && composer.getMapped() && "chat".equals(chatSurface.getVisibleChildName())) {
             composer.grabFocus();
         }
     }
 
     private void restoreComposerFocus() {
         var focus = window.getFocus();
-        if (compact || globalSearch.isOpen() || localSearch.isOpen()
+        if (touchInput || globalSearch.isOpen() || localSearch.isOpen()
                 || focus != null && (focus.equals(search) || focus.isAncestor(search)))
             return;
         focusComposer();

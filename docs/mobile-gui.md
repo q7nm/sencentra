@@ -22,7 +22,7 @@ The first pass should touch approximately six to ten UI files. Expect roughly 10
 
 ## Implemented behavior
 
-The source revision is `b049bcc349f8cd75d850c43671ce61a9ff09f540`. The breakpoint uses a width of 720sp. The desktop pane and its divider stay available above it. Below it a collapsed Adwaita navigation split shows the sidebar or the selected conversation. Back, Escape and the native navigation page share the same selection and draft state. The compact composer uses Enter for a new line and sends through the existing Send action. Opening a conversation does not explicitly focus the editor in compact mode. The chat continues following the bottom during viewport changes when the user is already following it.
+The source revision is `b049bcc349f8cd75d850c43671ce61a9ff09f540`. The breakpoint uses a width of 720sp. The desktop pane and its divider stay available above it. Below it a collapsed Adwaita navigation split shows the sidebar or the selected conversation. Back, Escape and the native navigation page share the same selection and draft state. The compact composer uses Enter for a new line and sends through the existing Send action. Opening a conversation with a mouse or keyboard focuses the editor at either window width. Touch navigation leaves focus available for an explicit tap in the editor. The chat continues following the bottom during viewport changes when the user is already following it.
 
 Compact messages have a visible actions button, while text selection and the desktop menu shortcuts remain available. The popover has a bounded scroll area. Image cards reduce their minimum width and the mobile image viewer and forward picker share the existing dialog lifecycle. Settings opens its category list on phones and keeps the existing pages, native transitions and theme logic. Unlock and restore use scrollable forms and a narrower preferred field size. GTK and the compositor remain responsible for the actual input method, virtual keyboard and system insets.
 
@@ -57,3 +57,7 @@ The startup form now opens at 440×460 for an existing profile and reserves more
 Chat messages, action menus, the composer and conversation rows use tighter spacing. Narrow windows still use the same one-column navigation and keep the visible message actions button.
 
 On Linux X11/Xvfb the unlock form showed every action without a scrollbar. Unlock opened a 1080×720 main window. The chat and actions menu were checked at 550×720 and the chat at 360×640 in the dark theme. Maven offline compilation, HistoryLayoutCheck, MessageTextCheck and ShutdownWaitCheck passed. Eclipse JDT with Java 25 and JSpecify reported zero diagnostics across 348 files.
+
+## Compact-window keyboard focus
+
+At 550×720 on Linux/Xvfb, typing went directly into the composer after opening a chat with the mouse, returning to the list and reopening it, and activating the chat with Tab and Enter. Returning to the chat preserved the draft. The touchscreen and virtual keyboard paths still require a physical device check.
