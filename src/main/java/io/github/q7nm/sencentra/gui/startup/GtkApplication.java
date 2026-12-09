@@ -108,7 +108,8 @@ public final class GtkApplication {
                 var header = new HeaderBar();
                 toolbar.addTopBar(header);
                 window.setContent(toolbar);
-                showUnlock(window, toolbar, header, workers, profile::exists, startup, profile::restore);
+                showUnlock(application, active, window, toolbar, header, iconName, workers, profile::exists, startup,
+                        profile::restore);
                 window.present();
                 MacWindowActivation.activateAfterPresent();
             });
@@ -123,8 +124,9 @@ public final class GtkApplication {
         }
     }
 
-    private static void showUnlock(ApplicationWindow window, ToolbarView toolbar, HeaderBar header, GuiWorkers workers,
-            BooleanSupplier vaultExists, Startup startup, Restore restore) {
+    private static void showUnlock(Application application, ApplicationWindow[] active, ApplicationWindow window,
+            ToolbarView toolbar, HeaderBar header, String iconName, GuiWorkers workers, BooleanSupplier vaultExists,
+            Startup startup, Restore restore) {
         ExecutorService worker = workers.commands();
         StartupStyle.install(window);
 
@@ -285,7 +287,23 @@ public final class GtkApplication {
                         busy[0] = false;
                         if (result != null) {
                             ThemeStyle.apply(result.theme());
-                            new GtkMainWindow(window, toolbar, header, result, workers).show();
+                            ApplicationWindow mainWindow = new ApplicationWindow(application);
+                            mainWindow.getSettings().setProperty("gtk-label-select-on-focus", false);
+                            mainWindow.setIconName(iconName);
+                            mainWindow.setTitle("Sencentra");
+                            ToolbarView mainToolbar = new ToolbarView();
+                            HeaderBar mainHeader = new HeaderBar();
+                            mainToolbar.addTopBar(mainHeader);
+                            mainWindow.setContent(mainToolbar);
+                            new GtkMainWindow(mainWindow, mainToolbar, mainHeader, result, workers).show();
+                            mainWindow.onCloseRequest(() -> {
+                                if (active[0] == mainWindow)
+                                    active[0] = null;
+                                return false;
+                            });
+                            active[0] = mainWindow;
+                            mainWindow.present();
+                            window.close();
                         } else {
                             create[0] = needsCreation;
                             refresh.run();
