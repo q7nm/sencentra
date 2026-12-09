@@ -90,7 +90,7 @@ final class ChatHistory {
     private static final int MAX_RESTORE_FRAMES = 60;
     private ScrollRestore pendingRestore;
     private int restoreTick;
-    private boolean initialized, historyNavigation;
+    private boolean initialized, historyNavigation, positioningInitialHistory;
     private String forceBottomPeer, jumpMessage;
     private String lastPeer, unreadBoundary;
     private List<ConversationMessage> lastHistory = List.of();
@@ -243,7 +243,7 @@ final class ChatHistory {
 
     void updateLatest(boolean selected, boolean newer) {
         var value = historyScroll.getVadjustment();
-        boolean show = selected && initialized
+        boolean show = selected && initialized && !positioningInitialHistory
                 && (newer || value.getUpper() - value.getPageSize() - value.getValue() > 100);
         if (latestReveal.getCanTarget() != show)
             latestReveal.setCanTarget(show);
@@ -441,8 +441,10 @@ final class ChatHistory {
             stopRestore();
             pendingRestore = new ScrollRestore(anchor, anchorDelta, center, bottom, newConversation ? 0.0 : position);
         }
-        if (newConversation)
+        if (newConversation) {
+            setInitialHistoryPositioning(peer != null && !history.isEmpty());
             clearMessages();
+        }
         unreadBoundary = firstUnread;
         var byId = new HashMap<String, ConversationMessage>(references);
         for (var message : history)
@@ -730,7 +732,17 @@ final class ChatHistory {
         }
     }
 
+    private void setInitialHistoryPositioning(boolean positioning) {
+        if (positioningInitialHistory == positioning)
+            return;
+        positioningInitialHistory = positioning;
+        historyScroll.setOpacity(positioning ? 0 : 1);
+        historyScroll.setCanTarget(!positioning);
+    }
+
     private void userScroll() {
+        if (positioningInitialHistory)
+            return;
         historyNavigation = true;
         cancelRestore();
         forceBottomPeer = null;
@@ -748,6 +760,13 @@ final class ChatHistory {
     private void cancelRestore() {
         stopRestore();
         pendingRestore = null;
+        setInitialHistoryPositioning(false);
+    }
+
+    private void finishRestore() {
+        pendingRestore = null;
+        restoreTick = 0;
+        setInitialHistoryPositioning(false);
     }
 
     private void restoreScroll(ScrollRestore request) {
@@ -771,12 +790,13 @@ final class ChatHistory {
                 return false;
             }
             if (++request.frames > MAX_RESTORE_FRAMES) {
-                if (request.bottom) {
+                if (request.bottom && request.frames == MAX_RESTORE_FRAMES + 1) {
                     var value = historyScroll.getVadjustment();
                     value.setValue(Math.max(value.getLower(), value.getUpper() - value.getPageSize()));
+                    if (positioningInitialHistory)
+                        return true;
                 }
-                pendingRestore = null;
-                restoreTick = 0;
+                finishRestore();
                 return false;
             }
             if (messages.getHeight() <= 0 || historyScroll.getVadjustment().getPageSize() <= 0)
@@ -837,8 +857,7 @@ final class ChatHistory {
             }
             if (!retiring.isEmpty())
                 return true;
-            pendingRestore = null;
-            restoreTick = 0;
+            finishRestore();
             return false;
         });
     }
