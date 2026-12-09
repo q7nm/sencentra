@@ -373,7 +373,7 @@ public final class GtkMainWindow {
                     && !modifiers.contains(ModifierType.CONTROL_MASK) && !modifiers.contains(ModifierType.ALT_MASK)
                     && !modifiers.contains(ModifierType.SUPER_MASK) && editLatest())
                 return true;
-            if (!compact && (key == 0xff0d || key == 0xff8d) && !modifiers.contains(ModifierType.SHIFT_MASK)
+            if ((key == 0xff0d || key == 0xff8d) && !modifiers.contains(ModifierType.SHIFT_MASK)
                     && !modifiers.contains(ModifierType.CONTROL_MASK) && !modifiers.contains(ModifierType.ALT_MASK)) {
                 submit();
                 return true;
