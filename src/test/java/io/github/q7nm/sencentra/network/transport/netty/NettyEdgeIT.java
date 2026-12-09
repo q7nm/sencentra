@@ -1,7 +1,10 @@
 package io.github.q7nm.sencentra.network.transport.netty;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -18,6 +21,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.q7nm.sencentra.config.NetworkLimits;
 import io.github.q7nm.sencentra.network.metrics.NetworkStatistics;
@@ -26,6 +31,7 @@ import io.github.q7nm.sencentra.protocol.Packet;
 import io.github.q7nm.sencentra.protocol.PacketType;
 import io.github.q7nm.sencentra.protocol.codec.FrameCodec;
 import io.netty.bootstrap.Bootstrap;
+import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
@@ -37,6 +43,60 @@ import io.netty.channel.socket.nio.NioSocketChannel;
 @Tag("core-hardening")
 @Timeout(180)
 final class NettyEdgeIT {
+
+    @ParameterizedTest
+    @ValueSource(ints = { 256, 96 * 1024 })
+    void manualReadContinuesAfterPartialFrame(int payloadSize) throws Exception {
+        var address = InetAddress.getLoopbackAddress();
+        var group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
+        var codec = new FrameCodec(new NetworkStatistics());
+        var packets = new LinkedBlockingQueue<Packet>();
+        var errors = new LinkedBlockingQueue<Throwable>();
+        var partialRead = new CountDownLatch(1);
+        var mapper = JsonDecoding.createMapper();
+        var packet = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), "fragmented", 0, List.of(), 0,
+                mapper.createObjectNode().put("data", "x".repeat(payloadSize)));
+        var marker = new Packet(PacketType.PING, "a".repeat(64), "b".repeat(64), "next", 0, List.of(), 0,
+                mapper.createObjectNode());
+        byte[] payload = codec.encodePayload(packet);
+        byte[] next = codec.encodePayload(marker);
+
+        try (var listener = new ServerSocket(0, 1, address)) {
+            listener.setSoTimeout(5000);
+            var channel = (SocketChannel) new Bootstrap().group(group).channel(NioSocketChannel.class)
+                    .option(ChannelOption.AUTO_READ, false).handler(new ChannelInboundHandlerAdapter() {
+
+                        @Override
+                        public void channelReadComplete(ChannelHandlerContext ctx) {
+                            ctx.fireChannelReadComplete();
+                            partialRead.countDown();
+                        }
+                    }).connect(new InetSocketAddress(address, listener.getLocalPort())).sync().channel();
+            try (var remote = listener.accept();
+                    var connection = new NettyPeerConnection(channel, codec, packets::add, errors::add, true)) {
+                connection.start();
+                var output = new DataOutputStream(remote.getOutputStream());
+                output.writeInt(payload.length);
+                output.write(payload, 0, 32);
+                output.flush();
+                assertTrue(partialRead.await(5, TimeUnit.SECONDS));
+                assertNull(packets.poll());
+                output.write(payload, 32, payload.length - 32);
+                output.writeInt(next.length);
+                output.write(next);
+                output.flush();
+                assertEquals(packet, packets.poll(5, TimeUnit.SECONDS));
+                assertEquals(marker, packets.poll(5, TimeUnit.SECONDS));
+                assertTrue(packets.isEmpty());
+                assertTrue(errors.isEmpty());
+                assertTrue(channel.isActive());
+            } finally {
+                channel.close().awaitUninterruptibly(5000);
+            }
+        } finally {
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).sync();
+        }
+    }
 
     @Test
     void stalledWriteHonorsDeadline() throws Exception {
