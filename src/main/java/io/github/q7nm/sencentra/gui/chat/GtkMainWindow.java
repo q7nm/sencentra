@@ -343,10 +343,6 @@ public final class GtkMainWindow {
         var state = session.windowState();
         int initialWidth = state == null ? 1080 : state.width();
         int initialHeight = state == null ? 720 : state.height();
-        if (initialWidth == 440 && (initialHeight == 460 || initialHeight == 530)) {
-            initialWidth = 1080;
-            initialHeight = 720;
-        }
         var surface = window.getSurface();
         if (surface != null) {
             var monitor = window.getDisplay().getMonitorAtSurface(surface);
