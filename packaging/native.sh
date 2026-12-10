@@ -78,7 +78,7 @@ if [[ $platform == windows ]]; then
   [[ $prefix == /ucrt64 ]] || { echo 'Build inside the selected UCRT64 installation' >&2; exit 1; }
   roots=(gtk4 libadwaita adwaita-icon-theme shared-mime-info gdk-pixbuf2 librsvg)
   for root in "${roots[@]}"; do
-    LC_ALL=C pactree -ul "mingw-w64-ucrt-x86_64-$root"
+    LC_ALL=C pactree -ul "mingw-w64-ucrt-x86_64-$root" | sed -E 's/=[^=]+$//'
   done > packages.raw
   sort -u packages.raw > packages
   if grep -vE '^mingw-w64-ucrt-x86_64-[A-Za-z0-9@._+-]+$' packages; then
