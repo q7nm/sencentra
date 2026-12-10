@@ -37,6 +37,7 @@ import org.gnome.gdk.InputSource;
 import org.gnome.gdk.KeyEvent;
 import org.gnome.gdk.KeyMatch;
 import org.gnome.gdk.ModifierType;
+import org.gnome.gdk.Monitor;
 import org.gnome.gdk.Rectangle;
 import org.gnome.glib.GLib;
 import org.gnome.gtk.Box;
@@ -346,30 +347,50 @@ public final class GtkMainWindow {
         return controller.getCurrentEvent() instanceof KeyEvent event && event.matches(key, modifiers) != KeyMatch.NONE;
     }
 
-    public void show() {
-        var state = session.windowState();
-        int initialWidth = state == null ? 1080 : state.width();
-        int initialHeight = state == null ? 720 : state.height();
-        var surface = window.getSurface();
-        if (surface != null) {
-            var monitor = window.getDisplay().getMonitorAtSurface(surface);
-            if (monitor != null) {
-                try (var arena = Arena.ofConfined()) {
-                    var geometry = new Rectangle(arena);
-                    monitor.getGeometry(geometry);
-                    initialWidth = Math.min(initialWidth, geometry.readWidth());
-                    initialHeight = Math.min(initialHeight, geometry.readHeight());
-                }
+    private boolean constrainInitialSize(Monitor monitor) {
+        try (var arena = Arena.ofConfined()) {
+            var geometry = new Rectangle(arena);
+            monitor.getGeometry(geometry);
+            if (geometry.readWidth() <= 0 || geometry.readHeight() <= 0)
+                return false;
+            int width = Math.min(lastWindowWidth, geometry.readWidth());
+            int height = Math.min(lastWindowHeight, geometry.readHeight());
+            if (lastWindowWidth != width || lastWindowHeight != height) {
+                lastWindowWidth = width;
+                lastWindowHeight = height;
+                window.setDefaultSize(width, height);
             }
+            return true;
         }
-        window.setDefaultSize(initialWidth, initialHeight);
-        lastWindowWidth = initialWidth;
-        lastWindowHeight = initialHeight;
+    }
+
+    private void restoreWindowSize() {
+        var state = session.windowState();
+        lastWindowWidth = state == null ? 1080 : state.width();
+        lastWindowHeight = state == null ? 720 : state.height();
+        window.setDefaultSize(lastWindowWidth, lastWindowHeight);
+        var monitors = window.getDisplay().getMonitors();
+        if (!(monitors.getNItems() == 1 && monitors.getItem(0) instanceof Monitor monitor
+                && constrainInitialSize(monitor))) {
+            var restored = new AtomicBoolean();
+            window.onRealize(() -> {
+                var surface = window.getSurface();
+                if (surface != null)
+                    surface.onEnterMonitor(entered -> {
+                        if (!closed.get() && !restored.get() && constrainInitialSize(entered))
+                            restored.set(true);
+                    });
+            });
+        }
         window.onNotify("default-width", _ -> rememberWindowSize());
         window.onNotify("default-height", _ -> rememberWindowSize());
         window.onNotify("maximized", _ -> rememberWindowSize());
         if (state != null && state.maximized())
             window.maximize();
+    }
+
+    public void show() {
+        restoreWindowSize();
         Paned root = new Paned(Orientation.HORIZONTAL);
 
         var menu = ApplicationMenu.install(window, header, () -> {
