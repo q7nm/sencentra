@@ -32,7 +32,10 @@ import org.gnome.adw.HeaderBar;
 import org.gnome.adw.NavigationPage;
 import org.gnome.adw.NavigationSplitView;
 import org.gnome.adw.ToolbarView;
+import org.gnome.gdk.Gdk;
 import org.gnome.gdk.InputSource;
+import org.gnome.gdk.KeyEvent;
+import org.gnome.gdk.KeyMatch;
 import org.gnome.gdk.ModifierType;
 import org.gnome.gdk.Rectangle;
 import org.gnome.glib.GLib;
@@ -339,6 +342,10 @@ public final class GtkMainWindow {
         }
     }
 
+    static boolean matchesShortcut(EventControllerKey controller, int key, ModifierType... modifiers) {
+        return controller.getCurrentEvent() instanceof KeyEvent event && event.matches(key, modifiers) != KeyMatch.NONE;
+    }
+
     public void show() {
         var state = session.windowState();
         int initialWidth = state == null ? 1080 : state.width();
@@ -442,9 +449,7 @@ public final class GtkMainWindow {
         EventControllerKey keys = new EventControllerKey();
         keys.setPropagationPhase(PropagationPhase.CAPTURE);
         keys.onKeyPressed((key, code, modifiers) -> {
-            if ((key == 0x76 || key == 0x56) && modifiers.contains(ModifierType.CONTROL_MASK)
-                    && !modifiers.contains(ModifierType.SHIFT_MASK) && !modifiers.contains(ModifierType.ALT_MASK)
-                    && attachments.pasteImage())
+            if (matchesShortcut(keys, Gdk.KEY_v, ModifierType.CONTROL_MASK) && attachments.pasteImage())
                 return true;
             if (key == 0xff1b && (replyId != null || editId != null) && !actionPending && !attachments.busy()
                     && !confirmationOpen) {
@@ -517,17 +522,17 @@ public final class GtkMainWindow {
                 return false;
             if (key == 0xff1b)
                 return historyView.dismissMenu() || navigateBack();
-            if ((key == 0x66 || key == 0x46) && modifiers.contains(ModifierType.CONTROL_MASK)
-                    && !modifiers.contains(ModifierType.ALT_MASK) && !actionPending && !attachments.busy()
-                    && !confirmationOpen && !panels.isOpen()) {
-                if (modifiers.contains(ModifierType.SHIFT_MASK)) {
-                    if (selected != null)
-                        openLocalSearch();
-                    else
+            if (!actionPending && !attachments.busy() && !confirmationOpen && !panels.isOpen()) {
+                if (matchesShortcut(searchKeys, Gdk.KEY_F, ModifierType.CONTROL_MASK, ModifierType.SHIFT_MASK)) {
+                    if (selected == null)
                         return false;
-                } else
+                    openLocalSearch();
+                    return true;
+                }
+                if (matchesShortcut(searchKeys, Gdk.KEY_f, ModifierType.CONTROL_MASK)) {
                     openGlobalSearch();
-                return true;
+                    return true;
+                }
             }
             return false;
         });

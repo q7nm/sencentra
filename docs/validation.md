@@ -17,6 +17,17 @@ The full Maven `clean verify` lifecycle passed and produced the executable JAR. 
 
 The compiled package graph lost the 33-package strongly connected component that crossed messaging, storage, protocol and networking. The GTK refactor below resolved the remaining nine-package component.
 
+## GTK keyboard regression
+
+Run this opt-in test on a disposable Linux X11 display with a window manager, XTEST, GTK 4, and the US and Russian XKB layouts. With the US group initially active, configure the display and run:
+
+```sh
+setxkbmap -layout us,ru -option '' -option grp:alt_shift_toggle
+GDK_BACKEND=x11 SENCENTRA_X11_KEYBOARD_TEST=true mvn -Dgroups=native-gui -Dit.test=KeyboardShortcutsIT verify
+```
+
+The test uses synthetic input and the real GTK text clipboard. It checks both search shortcuts and clipboard shortcut matching across EN → RU → EN. Physical keyboard, IME, and end-to-end image attachment still require desktop verification.
+
 ## GTK dependency refactor
 
 The Java changes at `e3e0932a182d745f8ccc8cc33451236cc9a3c604` were tested against baseline `d65b023`.
