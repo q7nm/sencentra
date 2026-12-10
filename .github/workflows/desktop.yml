@@ -227,10 +227,29 @@ jobs:
           meson setup build-meson
           meson compile -C build-meson installer
 
+      - name: Cache Homebrew downloads
+        if: matrix.platform == 'macos'
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: homebrew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/macos/Brewfile') }}
+          restore-keys: |
+            homebrew-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install macOS build dependencies
+        if: matrix.platform == 'macos'
+        timeout-minutes: 25
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew bundle install --no-upgrade --verbose --file=packaging/macos/Brewfile
+          brew bundle check --no-upgrade --verbose --file=packaging/macos/Brewfile
+
       - name: Build macOS installer
         if: matrix.platform == 'macos'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          brew bundle --file=packaging/macos/Brewfile
           export PATH="$(brew --prefix bash)/bin:$PATH"
           meson setup build-meson
           meson compile -C build-meson installer
