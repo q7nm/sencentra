@@ -1,6 +1,6 @@
 # Build and package
 
-Build on the target OS and architecture. Cross-compilation is not supported. The canonical application version is the top-level `<version>` in `pom.xml`; Meson, the About dialog, installers, package names and release validation read it automatically.
+Build on the target OS and architecture. Cross-compilation is not supported. The canonical application version is the top-level `<version>` in `pom.xml`; Meson, the About dialog, package names, build metadata and release validation derive it. macOS jpackage requires a positive bundle-version major, so the macOS bundle version increments the project major by one (for example, `0.1.0` becomes `1.1.0`). This compatibility value is only used for macOS bundle metadata; the canonical project version remains unchanged.
 
 Sencentra uses **JDK 25 + Maven** for Java and **Meson + Ninja** for building and packaging.
 

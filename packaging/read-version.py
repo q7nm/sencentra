@@ -20,10 +20,16 @@ SEMVER = re.compile(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pom", type=Path, default=DEFAULT_POM, help="Path to the Maven project descriptor.")
-    parser.add_argument(
+    version_format = parser.add_mutually_exclusive_group()
+    version_format.add_argument(
         "--installer",
         action="store_true",
-        help="Print the numeric MAJOR.MINOR.PATCH version required by jpackage.",
+        help="Print the numeric MAJOR.MINOR.PATCH version for non-macOS jpackage installers.",
+    )
+    version_format.add_argument(
+        "--macos-installer",
+        action="store_true",
+        help="Print a macOS-compatible jpackage version with a positive major component.",
     )
     args = parser.parse_args()
 
@@ -41,8 +47,11 @@ def main() -> int:
         )
         return 1
 
-    if args.installer:
+    if args.installer or args.macos_installer:
         version = SEMVER.fullmatch(version).group("core")
+        if args.macos_installer:
+            major, minor, patch = (int(part) for part in version.split("."))
+            version = f"{major + 1}.{minor}.{patch}"
 
     print(version)
     return 0

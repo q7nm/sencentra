@@ -1,6 +1,8 @@
 project('sencentra', version: run_command('python3', files('packaging/read-version.py')[0], '--pom', files('pom.xml')[0], check: true).stdout().strip(), meson_version: '>=1.4.0')
 
-installer_version = run_command('python3', files('packaging/read-version.py')[0], '--installer', '--pom', files('pom.xml')[0], check: true).stdout().strip()
+installer_version_option = host_machine.system() == 'darwin' ? '--macos-installer' : '--installer'
+installer_version = run_command('python3', files('packaging/read-version.py')[0],
+  installer_version_option, '--pom', files('pom.xml')[0], check: true).stdout().strip()
 
 if meson.is_cross_build()
   error('Build Sencentra packages on the target operating system')

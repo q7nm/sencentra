@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'status=$?; printf "ERROR: %s:%s: command failed (exit %s): %s\n" "${BASH_SOURCE[0]}" "$LINENO" "$status" "$BASH_COMMAND" >&2; exit "$status"' ERR
 
 src=$1 build=$2 platform=$3 installer_version=$4 checks=$5 project_version=${6:-$installer_version}
 work="$build/native-stage"
@@ -119,7 +120,7 @@ else
   eval "$(brew shellenv)"
   python3 "$src/packaging/macos/relocate.py" "$gtk" "$notice"
   for library in libgtk-4.dylib libadwaita-1.dylib; do
-    lipo -verify_arch "$(uname -m)" "$gtk/lib/$library"
+    lipo "$gtk/lib/$library" -verify_arch "$(uname -m)"
   done
   schemas_tool="$(brew --prefix glib)/bin/glib-compile-schemas"
   mime_tool="$(brew --prefix shared-mime-info)/bin/update-mime-database"
@@ -147,26 +148,16 @@ rm -f "$gtk/share/glib-2.0/schemas/gschemas.compiled" "$gtk/share/mime/mime.cach
 "$mime_tool" "$gtk/share/mime"
 loaders=("$gtk"/lib/gdk-pixbuf-2.0/*/loaders/*.{dll,so,dylib})
 if (( ${#loaders[@]} )); then
-  if [[ $platform == windows ]]; then
-    "$pixbuf_tool" "${loaders[@]}" | awk '
-      /^"[^"[:cntrl:]]+\.dll"[[:space:]]*$/ {
-        gsub(/\\\\/, "/")
-        if (!match($0, /\/lib\/gdk-pixbuf-2\.0\//)) {
-          print "Unexpected GdkPixbuf module path: " $0 > "/dev/stderr"
-          exit 1
-        }
-        $0 = "\"@SENCENTRA_GTK@" substr($0, RSTART)
-      } { print }
-    ' > "$gtk/loaders.cache.in"
-  else
-    "$pixbuf_tool" "${loaders[@]}" | awk '
-      /^"/ {
-        gsub(/\\\\/, "/")
-        if (!match($0, /\/lib\/gdk-pixbuf-2\.0\//)) exit 1
-        $0 = "\"@SENCENTRA_GTK@" substr($0, RSTART)
-      } { print }
-    ' > "$gtk/loaders.cache.in"
-  fi
+  "$pixbuf_tool" "${loaders[@]}" | awk '
+    /^"[^"[:cntrl:]]+\.(dll|so|dylib)"[[:space:]]*$/ {
+      gsub(/\\\\/, "/")
+      if (!match($0, /\/lib\/gdk-pixbuf-2\.0\//)) {
+        print "Unexpected GdkPixbuf module path: " $0 > "/dev/stderr"
+        exit 1
+      }
+      $0 = "\"@SENCENTRA_GTK@" substr($0, RSTART)
+    } { print }
+  ' > "$gtk/loaders.cache.in"
   grep -F 'image/svg+xml' "$gtk/loaders.cache.in" >/dev/null
 else
   echo 'No GdkPixbuf modules staged' >&2
