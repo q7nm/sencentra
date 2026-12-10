@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'status=$?; printf "ERROR: %s:%s: command failed (exit %s): %s\\n" "${BASH_SOURCE[0]}" "$LINENO" "$status" "$BASH_COMMAND" >&2; exit "$status"' ERR
 
 src=$1 build=$2 platform=$3 installer_version=$4 checks=$5 project_version=${6:-$installer_version}
 work="$build/native-stage"
@@ -119,7 +120,7 @@ else
   eval "$(brew shellenv)"
   python3 "$src/packaging/macos/relocate.py" "$gtk" "$notice"
   for library in libgtk-4.dylib libadwaita-1.dylib; do
-    lipo -verify_arch "$(uname -m)" "$gtk/lib/$library"
+    lipo "$gtk/lib/$library" -verify_arch "$(uname -m)"
   done
   schemas_tool="$(brew --prefix glib)/bin/glib-compile-schemas"
   mime_tool="$(brew --prefix shared-mime-info)/bin/update-mime-database"

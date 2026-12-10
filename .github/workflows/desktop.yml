@@ -198,6 +198,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tools | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      - name: Install WiX extensions
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          wix extension add --global WixToolset.Util.wixext/6.0.2
+          wix extension add --global WixToolset.UI.wixext/6.0.2
+          wix extension list --global
+
       - uses: msys2/setup-msys2@v2
         if: matrix.platform == 'windows'
         with:
