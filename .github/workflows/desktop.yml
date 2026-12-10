@@ -3,10 +3,9 @@ name: Desktop CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +13,7 @@ permissions:
 
 jobs:
   basic:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
     name: Basic checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -42,7 +41,7 @@ jobs:
           meson test -C build-meson --print-errorlogs
 
   regression:
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'tag') || github.event_name == 'workflow_dispatch' }}
     name: Full Maven regression
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -51,10 +50,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate release tag against project version
-        if: github.event_name == 'release'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           project_version="$(python3 packaging/read-version.py)"
@@ -80,10 +79,10 @@ jobs:
           meson compile -C build-meson regression
 
   package:
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'release' }}
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'tag') }}
     needs: regression
     env:
-      SENCENTRA_RELEASE_TAG: ${{ github.event.release.tag_name }}
+      SENCENTRA_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     name: ${{ matrix.label }}
     strategy:
       fail-fast: false
@@ -211,7 +210,7 @@ jobs:
           meson setup build-meson
           meson compile -C build-meson installer
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'release'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         with:
           name: sencentra-${{ matrix.artifact }}-${{ matrix.arch }}-${{ github.sha }}
           path: build-meson/dist/
@@ -219,7 +218,7 @@ jobs:
           retention-days: 1
 
   publish-release:
-    if: ${{ github.event_name == 'release' && github.event.action == 'published' }}
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     needs: [regression, package]
     runs-on: ubuntu-24.04
     permissions:
@@ -232,7 +231,7 @@ jobs:
           path: release-artifacts
       - name: Prepare release assets
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/sencentra-release-assets"
@@ -297,8 +296,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            is_draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')"
+            if [[ "$is_draft" != "true" ]]; then
+              echo "::error::Release $RELEASE_TAG is already published and cannot accept assets."
+              exit 1
+            fi
+          else
+            gh release create "$RELEASE_TAG" --draft --verify-tag \
+              --title "Sencentra ${RELEASE_TAG#v}" --generate-notes
+          fi
+
           gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/sencentra-release-assets"/* --clobber
+          gh release edit "$RELEASE_TAG" --draft=false
 
