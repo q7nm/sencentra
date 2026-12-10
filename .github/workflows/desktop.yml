@@ -3,7 +3,7 @@ name: Desktop CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,15 +18,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: "25"
           architecture: x64
           cache: maven
+
       - name: Install Linux build tools
         run: |
           sudo apt-get update
@@ -34,6 +36,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/meson"
           "$RUNNER_TEMP/meson/bin/pip" install meson==1.10.1
           echo "$RUNNER_TEMP/meson/bin" >> "$GITHUB_PATH"
+
       - name: Run basic checks
         run: |
           meson setup build-meson
@@ -46,9 +49,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
       - name: Validate release tag against project version
         if: github.event_name == 'push' && github.ref_type == 'tag'
         shell: bash
@@ -61,11 +65,13 @@ jobs:
             echo "::error::Release tag must match pom.xml project version ($project_version)."
             exit 1
           fi
-      - uses: actions/setup-java@v4
+
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: "25"
           cache: maven
+
       - name: Install Meson and build tools
         run: |
           sudo apt-get update
@@ -73,6 +79,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/meson"
           "$RUNNER_TEMP/meson/bin/pip" install meson==1.10.1
           echo "$RUNNER_TEMP/meson/bin" >> "$GITHUB_PATH"
+
       - name: Run full regression
         run: |
           meson setup build-meson
@@ -131,15 +138,17 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: "25"
           architecture: ${{ matrix.arch }}
           cache: maven
+
       - name: Verify native runner and JDK
         shell: bash
         env:
@@ -149,6 +158,7 @@ jobs:
           test "$RUNNER_ARCH" = "$EXPECTED_RUNNER_ARCH"
           settings=$(java -XshowSettings:properties -version 2>&1)
           test "$(awk '$1 == "os.arch" { print $3 }' <<<"$settings")" = "$EXPECTED_JVM_ARCH"
+
       - name: Install Linux build tools
         if: matrix.platform == 'linux'
         run: |
@@ -157,6 +167,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/meson"
           "$RUNNER_TEMP/meson/bin/pip" install meson==1.10.1
           echo "$RUNNER_TEMP/meson/bin" >> "$GITHUB_PATH"
+
       - name: Install Flatpak SDK
         if: matrix.target == 'flatpak-bundle'
         run: |
@@ -164,6 +175,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub org.gnome.Platform//49 org.gnome.Sdk//49 \
             org.freedesktop.Sdk.Extension.openjdk25//25.08
+
       - name: Build Linux distribution
         if: matrix.platform == 'linux'
         env:
@@ -171,10 +183,12 @@ jobs:
         run: |
           meson setup build-meson --prefix=/usr
           meson compile -C build-meson "$MESON_TARGET"
-      - uses: actions/setup-dotnet@v4
+
+      - uses: actions/setup-dotnet@v6
         if: matrix.platform == 'windows'
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: "8.0.x"
+
       - name: Install WiX
         if: matrix.platform == 'windows'
         shell: pwsh
@@ -183,6 +197,7 @@ jobs:
           dotnet tool install wix --version 6.0.2 --tool-path $tools
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tools | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - uses: msys2/setup-msys2@v2
         if: matrix.platform == 'windows'
         with:
@@ -195,6 +210,7 @@ jobs:
             mingw-w64-ucrt-x86_64-adwaita-icon-theme mingw-w64-ucrt-x86_64-shared-mime-info
             mingw-w64-ucrt-x86_64-librsvg mingw-w64-ucrt-x86_64-gettext-tools
             mingw-w64-ucrt-x86_64-imagemagick mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-ninja
+
       - name: Build Windows installer
         if: matrix.platform == 'windows'
         shell: msys2 {0}
@@ -202,6 +218,7 @@ jobs:
           export JAVA_HOME="$(cygpath -am "$JAVA_HOME")"
           meson setup build-meson
           meson compile -C build-meson installer
+
       - name: Build macOS installer
         if: matrix.platform == 'macos'
         run: |
@@ -209,7 +226,8 @@ jobs:
           export PATH="$(brew --prefix bash)/bin:$PATH"
           meson setup build-meson
           meson compile -C build-meson installer
-      - uses: actions/upload-artifact@v4
+
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push' && github.ref_type == 'tag'
         with:
           name: sencentra-${{ matrix.artifact }}-${{ matrix.arch }}-${{ github.sha }}
@@ -225,10 +243,11 @@ jobs:
       contents: write
     steps:
       - name: Download platform packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: sencentra-*-${{ github.sha }}
           path: release-artifacts
+
       - name: Prepare release assets
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -292,6 +311,7 @@ jobs:
             cd "$out"
             sha256sum *.tar.gz *.flatpak *.exe *.dmg > SHA256SUMS
           )
+
       - name: Attach packages to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -312,4 +332,3 @@ jobs:
 
           gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/sencentra-release-assets"/* --clobber
           gh release edit "$RELEASE_TAG" --draft=false
-
