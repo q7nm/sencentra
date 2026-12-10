@@ -1,38 +1,52 @@
 <p align="center">
-  <img src="data/icons/hicolor/scalable/apps/io.github.q7nm.sencentra.svg" alt="Sencentra" width="128" />
+  <img src="data/icons/hicolor/scalable/apps/io.github.q7nm.sencentra.svg" alt="Sencentra" width="112" />
 </p>
 
-# Sencentra
+<h1 align="center">Sencentra</h1>
 
-Sencentra is a peer-to-peer messaging application written in Java, with a GTK 4 and Libadwaita desktop interface. It lets you exchange end-to-end encrypted messages and files without a central messaging server, using direct connections or relay nodes when needed.
+<p align="center">
+  <strong>Your conversations. Your network.</strong><br />
+  A peer-to-peer messenger for private conversations and file sharing,<br />
+  built without a central account server.
+</p>
 
-Sencentra is under active development. It is not production-ready and has not undergone an independent security audit.
+<p align="center">
+  <a href="#why-sencentra">Why Sencentra</a> ·
+  <a href="#project-status">Project status</a> ·
+  <a href="#get-involved">Get involved</a>
+</p>
 
-## Installation
+<p align="center">
+  <img src="https://img.shields.io/badge/status-experimental-orange?style=flat-square" alt="Experimental project" />
+  <img src="https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat-square" alt="GPL-3.0-only license" />
+</p>
 
-Development builds use Meson for Linux installation and Flatpak, Windows x64 EXE, and Intel or Apple Silicon macOS DMG. An executable JAR is also available through Maven. Native packages still require platform validation and are not production releases.
+---
 
-See the [distribution build instructions](packaging/README.md).
+## Stay connected, directly
 
-## Build and run
+Sencentra is built around a simple idea: conversations should not depend on a single messaging provider. It connects people peer to peer whenever possible, while participating relay nodes can help messages find their way when a direct connection is unavailable.
 
-Requirements: Java 25, Maven 3.9 or newer, and GLib’s `glib-compile-resources` on PATH. The desktop interface also requires GTK 4.14+ and Libadwaita 1.5+.
+## Why Sencentra
 
-```sh
-mvn clean package
-java -jar target/sencentra-0.1.0-SNAPSHOT.jar
-```
+| | |
+|:--|:--|
+| 🔒 **Private conversations** | Messages are end-to-end encrypted between peers. |
+| 🌐 **A peer-to-peer network** | Connect directly when possible, or use available relay nodes when needed. No central account server. |
+| 📨 **Offline message delivery** | Participating relays can temporarily hold encrypted messages for people who are offline. Delivery depends on relay and network availability. |
+| 📎 **File and photo sharing** | Share files and photos, with pause and resume controls for transfers. |
+| 🧭 **Your own space** | Manage contacts, conversation history and privacy settings in your local profile. |
 
-For the console interface, append `--cli` to the launch command.
+## Project status
 
-## Development
+Sencentra is an experimental project under active development. It has **not** undergone an independent security audit and is **not ready for production use**. Do not rely on it for sensitive or mission-critical communication. Features and platform support may change.
 
-Run `mvn test` for unit and component tests and `mvn verify` for the full suite, including loopback and packaged CLI checks. See [test commands and coverage](docs/validation.md).
+## Get involved
 
-- [Architecture](docs/architecture.md)
-- [Verification status](docs/validation.md)
-- [Report an issue](https://github.com/q7nm/sencentra/issues)
+There are no stable public releases yet. If you want to explore the project or build it from source, start with the [build guide](packaging/README.md).
+
+Found a bug or have an idea? [Open an issue](https://github.com/q7nm/sencentra/issues) or contribute through a pull request.
 
 ## License
 
-Sencentra is licensed under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only).
+Sencentra is available under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
