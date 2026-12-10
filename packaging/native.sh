@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-trap 'status=$?; printf "ERROR: %s:%s: command failed (exit %s): %s\\n" "${BASH_SOURCE[0]}" "$LINENO" "$status" "$BASH_COMMAND" >&2; exit "$status"' ERR
+trap 'status=$?; printf "ERROR: %s:%s: command failed (exit %s): %s\n" "${BASH_SOURCE[0]}" "$LINENO" "$status" "$BASH_COMMAND" >&2; exit "$status"' ERR
 
 src=$1 build=$2 platform=$3 installer_version=$4 checks=$5 project_version=${6:-$installer_version}
 work="$build/native-stage"
