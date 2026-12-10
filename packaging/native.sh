@@ -149,9 +149,12 @@ rm -f "$gtk/share/glib-2.0/schemas/gschemas.compiled" "$gtk/share/mime/mime.cach
 loaders=("$gtk"/lib/gdk-pixbuf-2.0/*/loaders/*.{dll,so,dylib})
 if (( ${#loaders[@]} )); then
   "$pixbuf_tool" "${loaders[@]}" | awk '
-    /^"/ {
+    /^"[^"[:cntrl:]]+\.(dll|so|dylib)"[[:space:]]*$/ {
       gsub(/\\\\/, "/")
-      if (!match($0, /\/lib\/gdk-pixbuf-2\.0\//)) exit 1
+      if (!match($0, /\/lib\/gdk-pixbuf-2\.0\//)) {
+        print "Unexpected GdkPixbuf module path: " $0 > "/dev/stderr"
+        exit 1
+      }
       $0 = "\"@SENCENTRA_GTK@" substr($0, RSTART)
     } { print }
   ' > "$gtk/loaders.cache.in"
