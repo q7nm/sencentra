@@ -1,0 +1,113 @@
+name: Cleanup closed PR runs
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  pull-requests: read
+
+concurrency:
+  group: cleanup-closed-pr-runs
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Remove expired PR workflow runs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Delete completed runs for PRs closed at least 7 days ago
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { owner, repo } = context.repo;
+            const retentionMs = 7 * 24 * 60 * 60 * 1000;
+            const cutoff = Date.now() - retentionMs;
+
+            const runs = await github.paginate(
+              github.rest.actions.listWorkflowRunsForRepo,
+              {
+                owner,
+                repo,
+                event: 'pull_request',
+                status: 'completed',
+                per_page: 100,
+              },
+            );
+
+            core.info(`Found ${runs.length} completed pull_request workflow runs.`);
+
+            const pullRequestCache = new Map();
+
+            async function getPullRequest(number) {
+              if (!pullRequestCache.has(number)) {
+                pullRequestCache.set(
+                  number,
+                  github.rest.pulls.get({ owner, repo, pull_number: number })
+                    .then(({ data }) => data)
+                    .catch((error) => {
+                      core.warning(`Could not inspect PR #${number}; keeping its runs: ${error.message}`);
+                      return null;
+                    }),
+                );
+              }
+              return pullRequestCache.get(number);
+            }
+
+            let deleted = 0;
+            let retained = 0;
+
+            for (const run of runs) {
+              const linkedPullRequests = run.pull_requests ?? [];
+
+              if (linkedPullRequests.length === 0) {
+                retained += 1;
+                core.info(`Keeping run #${run.id}: no linked PR information.`);
+                continue;
+              }
+
+              const pullRequests = await Promise.all(
+                linkedPullRequests.map(({ number }) =>
+                  Number.isInteger(number) ? getPullRequest(number) : Promise.resolve(null),
+                ),
+              );
+
+              const expired = pullRequests.length === linkedPullRequests.length &&
+                pullRequests.every((pullRequest) => {
+                  if (!pullRequest || pullRequest.state !== 'closed' || !pullRequest.closed_at) {
+                    return false;
+                  }
+
+                  const closedAt = Date.parse(pullRequest.closed_at);
+                  return Number.isFinite(closedAt) && closedAt <= cutoff;
+                });
+
+              if (!expired) {
+                retained += 1;
+                continue;
+              }
+
+              await github.rest.actions.deleteWorkflowRun({
+                owner,
+                repo,
+                run_id: run.id,
+              });
+
+              deleted += 1;
+              core.info(`Deleted run #${run.id} for closed PR(s): ${linkedPullRequests.map((pr) => `#${pr.number}`).join(', ')}.`);
+            }
+
+            core.summary
+              .addHeading('Closed PR workflow run cleanup')
+              .addTable([
+                [{ data: 'Result', header: true }, { data: 'Count', header: true }],
+                ['Completed PR runs inspected', String(runs.length)],
+                ['Runs deleted', String(deleted)],
+                ['Runs retained', String(retained)],
+                ['Retention after PR closure', '7 days'],
+              ])
+              .write();

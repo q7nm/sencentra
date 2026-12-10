@@ -1,0 +1,119 @@
+package io.github.q7nm.sencentra.gui.dialogs;
+
+import static io.github.q7nm.sencentra.gui.widgets.GtkWidgets.scroll;
+import static io.github.q7nm.sencentra.i18n.Translations.tr;
+
+import org.gnome.adw.Breakpoint;
+import org.gnome.adw.BreakpointCondition;
+import org.gnome.adw.Dialog;
+import org.gnome.adw.HeaderBar;
+import org.gnome.adw.NavigationPage;
+import org.gnome.adw.NavigationSplitView;
+import org.gnome.adw.ToolbarView;
+import org.gnome.gtk.Align;
+import org.gnome.gtk.Box;
+import org.gnome.gtk.CssProvider;
+import org.gnome.gtk.Gtk;
+import org.gnome.gtk.PolicyType;
+import org.gnome.gtk.ScrolledWindow;
+import org.gnome.gtk.Spinner;
+import org.gnome.gtk.Widget;
+
+final class SettingsLayout {
+
+    private static CssProvider styles;
+
+    private SettingsLayout() {
+    }
+
+    static NavigationSplitView create(Dialog dialog, Box navigation, Box body, Widget content,
+            ScrolledWindow contentScroll) {
+        installStyle(dialog);
+        dialog.addCssClass("sencentra-settings");
+        var split = new NavigationSplitView();
+        split.setMinSidebarWidth(228);
+        split.setMaxSidebarWidth(300);
+        split.setSidebarWidthFraction(0.25);
+        navigation.setMarginTop(12);
+        navigation.setMarginBottom(12);
+        navigation.setMarginStart(10);
+        navigation.setMarginEnd(10);
+        var navScroll = scroll(navigation);
+        navScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        navScroll.setMinContentWidth(228);
+
+        var sidebarToolbar = new ToolbarView();
+        sidebarToolbar.addTopBar(new HeaderBar());
+        sidebarToolbar.setContent(navScroll);
+        split.setSidebar(new NavigationPage(sidebarToolbar, tr("Settings")));
+
+        configurePage(body, contentScroll);
+        var contentToolbar = new ToolbarView();
+        var header = new HeaderBar();
+        header.setShowTitle(false);
+        split.onNotify("collapsed", _ -> header.setShowTitle(split.getCollapsed()));
+        var progress = new Spinner();
+        header.packStart(progress);
+        contentToolbar.addTopBar(header);
+        contentToolbar.setContent(content);
+        var contentPage = new NavigationPage(contentToolbar, tr("Settings"));
+        split.setContent(contentPage);
+        navigation.onNotify("sensitive", _ -> {
+            boolean ready = navigation.getSensitive();
+            progress.setSpinning(!ready);
+        });
+
+        var narrow = new Breakpoint(BreakpointCondition.parse("max-width: 760sp"));
+        narrow.onApply(() -> split.setCollapsed(true));
+        narrow.onUnapply(() -> split.setCollapsed(false));
+        dialog.addBreakpoint(narrow);
+        dialog.setSizeRequest(300, 240);
+        return split;
+    }
+
+    static void configurePage(Box body, ScrolledWindow contentScroll) {
+        contentScroll.setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC);
+        contentScroll.setHexpand(true);
+        body.setMarginTop(24);
+        body.setMarginBottom(24);
+        body.setMarginStart(24);
+        body.setMarginEnd(30);
+        body.setHalign(Align.FILL);
+        body.setHexpand(true);
+        contentScroll.setPropagateNaturalWidth(false);
+    }
+
+    private static void installStyle(Dialog dialog) {
+        if (styles != null)
+            return;
+        styles = new CssProvider();
+        styles.loadFromString("""
+                .sencentra-settings .sencentra-settings-nav {
+                    padding: 9px 12px;
+                    min-height: 24px;
+                }
+                .sencentra-compact .sencentra-settings .sencentra-settings-nav {
+                    min-height: 26px;
+                }
+                .sencentra-settings .sencentra-settings-nav.sencentra-selected {
+                    background-color: alpha(currentColor, 0.13);
+                }
+                .sencentra-settings .sencentra-settings-custom {
+                    padding: 12px 16px;
+                }
+                .sencentra-settings .sencentra-metric {
+                    padding: 4px 8px;
+                }
+                .sencentra-settings .sencentra-usage progress {
+                    min-width: 0;
+                }
+                .sencentra-settings .sencentra-usage.warning progress {
+                    background-color: @warning_color;
+                }
+                .sencentra-settings .sencentra-usage.error progress {
+                    background-color: @error_color;
+                }
+                """);
+        Gtk.styleContextAddProviderForDisplay(dialog.getDisplay(), styles, 600);
+    }
+}

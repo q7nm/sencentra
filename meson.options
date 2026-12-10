@@ -1,0 +1,2 @@
+option('checks', type: 'boolean', value: true, description: 'Run Maven and distribution checks')
+option('maven_options', type: 'array', value: [], description: 'Extra options for Maven, such as -o')

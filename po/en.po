@@ -1,0 +1,24 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Sencentra 0.1.0\n"
+"PO-Revision-Date: 2026-12-09 16:00+0500\n"
+"Last-Translator: Sencentra contributors\n"
+"Language-Team: English\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Secure peer-to-peer messaging"
+msgstr "Secure peer-to-peer messaging"
+
+msgctxt "sidebar"
+msgid "Chats"
+msgstr "Chats"
+
+#, java-printf-format
+msgid "%d node"
+msgid_plural "%d nodes"
+msgstr[0] "%d node"
+msgstr[1] "%d nodes"

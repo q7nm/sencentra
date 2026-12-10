@@ -1,0 +1,3700 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the Sencentra package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Sencentra 0.1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-09 17:52+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: data/io.github.q7nm.sencentra.desktop:3
+#: data/io.github.q7nm.sencentra.metainfo.xml:6
+msgid "Sencentra"
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.desktop:4
+#: data/io.github.q7nm.sencentra.metainfo.xml:7
+msgid "Secure peer-to-peer messaging"
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.desktop:9
+msgid "Chat;Messaging;P2P;Encryption;File sharing;"
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.metainfo.xml:12
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ApplicationMenu.java:65
+msgid ""
+"Sencentra is a prototype of a secure peer-to-peer messaging system with "
+"adaptive route discovery, relay nodes, and end-to-end encryption."
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.metainfo.xml:13
+msgid ""
+"Sencentra lets you exchange messages and files over a peer-to-peer network "
+"without relying on a central messaging server. Messages are end-to-end "
+"encrypted and can travel through intermediate nodes when a direct connection "
+"is unavailable."
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.metainfo.xml:14
+msgid "Features include:"
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.metainfo.xml:16
+msgid "Automatic route discovery through known peers"
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.metainfo.xml:17
+msgid "Offline message delivery through available relay nodes"
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.metainfo.xml:18
+msgid "File and photo sharing with pause and resume controls"
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.metainfo.xml:19
+msgid "Local chat history, contact management and privacy settings"
+msgstr ""
+
+#: data/io.github.q7nm.sencentra.metainfo.xml:21
+msgid ""
+"Sencentra is under active development and has not undergone an independent "
+"security audit."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:45
+msgid "Sencentra could not start: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:125
+#, java-printf-format
+msgid "Usage: %s [options]"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:127
+msgid "Options:"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:128
+#, java-printf-format
+msgid "TCP port to listen on (default: %d)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:129
+msgid "Listen only on this local address (default: all interfaces)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:130
+msgid "Override advertised address (default: automatic)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:131
+msgid "Ignore saved network preferences for this launch"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:132
+msgid "Restore offline and exit"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:133
+msgid "Explicitly allow replacement of an existing profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:134
+msgid "Restore using a private recovery key file and a new password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:135
+msgid "Open the experimental GTK interface"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/SencentraApplication.java:136
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:216
+msgid "Show this help"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:29
+msgid "Backup created: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:34
+msgid ""
+"Recovery key file created. Keep it private and separate from your archives."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:45
+msgid "Backup recovery key "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:45
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:68
+msgid "disabled"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:45
+msgid "configured"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:68
+msgid "Automatic backup "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:68
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:214
+msgid "enabled"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:93
+msgid "Backup categories configured."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:102
+msgid "Automatic backup: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:103
+msgid "Directory: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:103
+msgid "not configured"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:104
+msgid "Interval: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:104
+msgid " h; versions: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:105
+msgid "Categories: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:106
+msgid "Recovery key: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:107
+msgid "Last automatic backup: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:108
+msgid "never"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:109
+msgid "Automatic backup error: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/BackupCommands.java:110
+msgid "Backup operation running: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:36
+msgid ""
+"Trying a direct connection, selecting the best route and establishing a "
+"secure session..."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:38
+msgid "Route ready. Secure session established."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:58
+msgid "Copy/retry queued: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:68
+msgid "Message saved to outbox."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:68
+msgid " Waiting for delivery. ID: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:81
+msgid "Reply saved to outbox."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:81
+msgid " ID: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:92
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1317
+msgid "Edit queued."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:92
+msgid " Revision: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:108
+msgid "Deleted locally; remote deletion queued."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:108
+msgid "Deleted locally."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:116
+msgid "Typing signal sent: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:122
+msgid "Typing: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:131
+msgid ""
+"Warning: exported history will NOT be encrypted. Anyone with access to the "
+"file can read it."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:132
+msgid "Type EXPORT to confirm: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:137
+msgid "History export cancelled."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:142
+msgid "History exported: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:142
+msgid " messages)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:159
+msgid "No more history search pages."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:169
+msgid "History search results: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:169
+msgid " (scanned "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:175
+msgid "  Peer: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:175
+msgid " | ID: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:176
+msgid " | edited v"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:179
+msgid "More history may match. Type history-search-next."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:183
+msgid "End of history search."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:201
+msgid "No saved messages on this page."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:205
+msgid "Conversation history"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:214
+msgid "  ID: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:215
+msgid " | Reply to: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:250
+msgid "Conversation state: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:257
+msgid ""
+"Warning: local messages and internal file copies will be removed; active "
+"transfers cancelled. Export any files you want to keep first."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:258
+msgid "Type CLEAR to confirm: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:263
+msgid "History clearance cancelled."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:267
+msgid "History cleared: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:267
+msgid " messages."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:275
+msgid "Archived conversations"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:275
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:67
+msgid "Conversations"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:284
+msgid "[PIN] "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:285
+msgid " unread]"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:289
+msgid "YOU: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:294
+msgid "No conversations on this page."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ChatCommands.java:303
+msgid "Marked as read: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:68
+msgid "Stopping Sencentra..."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:166
+msgid "Unknown command."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:166
+msgid " Type "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:173
+msgid "Error: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:190
+msgid "[NEW MESSAGE]"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:190
+msgid " from "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:192
+msgid "ID: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:194
+msgid "Reply to: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:204
+msgid "[DELIVERED]"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:204
+msgid " Message "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:210
+msgid "sencentra> "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:215
+msgid "Available commands:"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:217
+msgid "Show node status"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:218
+msgid "Change master password using interactive prompts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:219
+msgid "Create a manual encrypted .sencentrabackup archive"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:220
+msgid "Generate a separate private recovery key file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:221
+msgid "Configure or disable recovery key for backups"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:222
+msgid "Configure automatic backups"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:223
+msgid "Select backup contents"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:224
+msgid "Show backup policy and last automatic result"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:225
+msgid "Show network traffic and route probe statistics"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:226
+msgid "Show known peers"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:227
+msgid "Show saved automatic reconnect neighbors"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:228
+msgid "Show LAN peers or enable/disable discovery"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:229
+msgid "Show saved contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:230
+msgid "Search discovered nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:231
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:188
+msgid "Browse discovered nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:232
+msgid "Save a node from the last discovered page"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:233
+msgid "Save a contact"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:234
+msgid "Remove a saved contact"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:235
+msgid "Set a private manual address"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:236
+msgid "Clear the manual address"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:237
+msgid "Set or clear a local contact name"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:238
+msgid "Set, show or clear your public profile name"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:239
+msgid "Show or set relay storage quotas"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:240
+msgid "Report physical and logical storage usage"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:241
+msgid "Show or set local file quota"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:242
+msgid "Set local attachment retention (0 disables)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:244
+msgid "Remove delivered local copies after confirmation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:245
+msgid "Reclaim unused SQLite pages after confirmation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:246
+msgid "Query connected peer storage capacity"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:247
+msgid "Configure transit file route limit (0 disables files)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:248
+msgid "Set file transit rate per peer (1024..16384, total twice this rate)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:249
+msgid "Set own relayed file send rate (1024..16384)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:251
+msgid ""
+"Configure encrypted non-file-chunk transit and new offline message storage"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:252
+msgid "Limit non-file-chunk transit (0 unlimited, 128..65536)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:253
+msgid "Configure origin admission for text relay"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:254
+msgid "Avoid an intermediary in routes and new offline placements"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:255
+msgid "Remove intermediary exclusion"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:256
+msgid "List excluded intermediaries"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:257
+msgid "Find permitted file routes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:258
+msgid "Connect and remember the authenticated neighbor"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:259
+msgid "Disconnect and forget automatic reconnect"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:260
+msgid "Show known routes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:261
+msgid "Discover a route"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:262
+msgid "Check a specific route (1 = primary)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:263
+msgid "Find a route and establish a secure session"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:264
+msgid "Save an encrypted message for delivery"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:265
+msgid "Retry expired outgoing text"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:266
+msgid "Forward current text"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:267
+msgid "Retry expired file if a complete local copy exists"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:268
+msgid "Forward verified local file copy"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:269
+msgid "Reply to a message in this conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:270
+msgid "Edit your own message"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:271
+msgid "Delete locally or revoke your own message"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:272
+msgid "Prepare and offer an encrypted file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:274
+msgid "Offer an original or explicitly compressed image"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:275
+msgid "Reply with an encrypted file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:276
+msgid "List incoming and outgoing file offers"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:277
+msgid "Reserve space and accept a file offer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:278
+msgid "Reject a file offer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:279
+msgid "Pause accepted file transfer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:280
+msgid "Release your pause"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:281
+msgid "Cancel unfinished file transfer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:282
+msgid "Show confirmed file progress"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:283
+msgid "Export a received verified file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:284
+msgid "Remove local file copy or cancel active transfer, retaining history"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:285
+msgid "Send an ephemeral typing signal"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:286
+msgid "Show current typing state"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:287
+msgid "List conversations and unread counts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:288
+msgid "List archived conversations"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:289
+msgid "Pin a conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:290
+msgid "Unpin a conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:291
+msgid "Archive and unpin a conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:292
+msgid "Restore an archived conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:293
+msgid "Clear local history and file copies after confirmation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:294
+msgid "Show history and mark displayed messages as read"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:295
+msgid "Search local history without marking as read"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:296
+msgid "Continue the previous history search"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:297
+msgid "Set profile description"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:298
+msgid "Set short profile status"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:299
+msgid "Import or remove profile avatar"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:300
+msgid "Show local expanded profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:301
+msgid "Check cached peer profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:302
+msgid "Set expanded profile visibility"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:303
+msgid "Request an authenticated peer profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:305
+msgid "Configure desktop notification preferences"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:307
+msgid "Configure incoming and outgoing privacy"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:308
+msgid "Block new incoming messages and file offers from a peer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:309
+msgid "Unblock a peer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:310
+msgid "List blocked peers"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:311
+msgid "Mute notifications for a conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:312
+msgid "Unmute notifications for a conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:314
+msgid "Export readable unencrypted history after confirmation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:315
+msgid "Mark the whole conversation as read"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleApplication.java:316
+msgid "Stop Sencentra"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:30
+msgid "Sencentra is running."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:31
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:182
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:86
+msgid "Node ID: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:33
+msgid "Profile name: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:35
+msgid "Listening on port: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:36
+msgid "Bind: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:37
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:184
+msgid "Advertised addresses: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:38
+#, java-printf-format
+msgid "Type %s to see available commands."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:51
+msgid "Backup master password: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:55
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:36
+msgid "New master password: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:56
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:37
+msgid "Repeat new master password: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:62
+#, java-printf-format
+msgid "Profile restored. Node ID: %s"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:64
+#, java-printf-format
+msgid "Previous profile retained: %s"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:65
+msgid "Start Sencentra normally to use the restored profile."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:80
+msgid "No identity found. Creating a new Sencentra vault."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:85
+msgid "Create master password: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:85
+msgid "Master password: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ConsoleLauncher.java:87
+msgid "Repeat master password: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:30
+msgid "; remotePaused="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:31
+msgid "; localCopy="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:31
+msgid "; exported="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:38
+msgid "File saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:45
+msgid "Local file copy removed."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:46
+msgid "No removable file copy."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:54
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:70
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:81
+msgid "File offer queued: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:92
+msgid " bytes "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:101
+msgid "File decision queued."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:101
+msgid "File offer already decided."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:113
+msgid "File lifecycle control queued."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:114
+msgid "File lifecycle unchanged."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:129
+msgid "Permitted file routes ("
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:129
+msgid " MiB)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:132
+#, java-printf-format
+msgid "%s hops=%d cost=%.1f %s%n"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/FileCommands.java:135
+msgid "Policy checked; no file was transferred."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:37
+msgid "LAN discovery: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:39
+msgid "UDP multicast port: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:47
+msgid "No current LAN announcements."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:74
+msgid "Text relay: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:74
+msgid " scope="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:74
+msgid "contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:74
+msgid "all"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:75
+msgid " rate="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:75
+msgid "unlimited"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:75
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:104
+msgid " KiB/s"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:88
+msgid "Excluded intermediaries: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:104
+msgid "File relay per-peer rate: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:104
+msgid "Relayed file send rate: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:119
+msgid "Configured maximum relay file size: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:119
+msgid " MiB"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:120
+msgid ""
+"This limit applies to files forwarded through this node, not direct "
+"transfers."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:131
+msgid "Connection started."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:131
+msgid " Waiting for peer authentication."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:140
+msgid "Peer disconnected. Automatic reconnect disabled."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:145
+msgid "Automatic reconnect neighbors"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:155
+msgid "No remembered neighbors."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:165
+msgid "Route discovery started."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:165
+msgid " Request ID: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:177
+msgid "Route is reachable."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:177
+msgid "Route is not reachable."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:181
+msgid "Node status"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:183
+msgid "Listening: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:183
+msgid " (TCP "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:185
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:219
+msgid "Connected peers: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:186
+msgid "Known peers: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:187
+msgid "Known routes: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:194
+msgid "No known peers."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:198
+msgid "Known peers"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:217
+msgid "Network statistics (since startup)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:218
+msgid "Uptime: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:220
+msgid "Sent: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:220
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:221
+msgid " frames, "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:220
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:221
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:226
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:228
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:78
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:90
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:133
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:44
+msgid " bytes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:221
+msgid "Received: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:222
+msgid "Rejected frames: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:223
+msgid "Rate-limited control packets: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:224
+msgid "Invalid decoded packets: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:226
+msgid "Originated routed packets: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:228
+msgid "Relayed routed packets: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:229
+msgid "Locally processed routed packets: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:230
+msgid "Failed forwarding attempts: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:232
+msgid "Route probes: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:232
+msgid " successful, "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:232
+msgid " failed"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:239
+msgid "No routes found."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:243
+msgid "Known routes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/NetworkCommands.java:261
+msgid "  hops="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/PasswordInput.java:30
+msgid "Warning: password input cannot be hidden in this terminal."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:35
+msgid "Current master password: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:44
+msgid ""
+"Master password change refused: incorrect current password or damaged vault."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:47
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:75
+msgid "Master password changed."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:67
+msgid "Profile status updated."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:75
+msgid "Profile avatar removed."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:78
+msgid "Profile avatar updated: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:87
+msgid "Public name: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:88
+msgid "Description: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:89
+msgid "Status: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:90
+msgid "Avatar: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:90
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:133
+msgid "none"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:91
+msgid "Visibility: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:97
+msgid "Cached profile: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:98
+msgid "available"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:98
+msgid "unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:106
+msgid "Profile description updated."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:116
+msgid "Profile visibility: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:124
+msgid "Peer profile: unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:128
+msgid "Peer profile: available"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:129
+msgid "  Description: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:132
+msgid "  Status: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:133
+msgid "  Avatar: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:134
+msgid "  Revision: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:162
+msgid "Privacy: incoming="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:162
+msgid " read="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:163
+msgid "on"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:163
+msgid "off"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:163
+msgid " typing="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:170
+msgid "Peer blocked."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:170
+msgid "Peer unblocked."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:176
+msgid "Blocked peers: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:205
+msgid "Notifications: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:206
+msgid "Muted conversations: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:207
+msgid "System notification display will be integrated with the desktop UI."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:214
+msgid "Conversation notifications "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:214
+msgid "muted"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:235
+msgid "Contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:235
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:82
+msgid "Discovered nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:245
+msgid "Manual address: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:248
+msgid "No matching entries."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:250
+msgid "More entries may exist. Offset: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:269
+msgid "Contact saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:272
+msgid "Contact resolved. Secure session established."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:277
+msgid "Contact saved, but resolution failed: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:279
+msgid "Retry with session <nodeId> or set a manual address."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:288
+msgid "Contact removed."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:304
+msgid "Manual address updated."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:315
+msgid "Contact name cleared."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:316
+msgid "Contact renamed to "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:323
+msgid "No public profile name is set."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:324
+msgid "Public profile name: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:336
+msgid "Public profile name cleared."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:342
+msgid "Public profile name updated."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/ProfileCommands.java:342
+msgid " It will be shared with connected peers."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:23
+msgid "Type "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:23
+msgid " to confirm: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:33
+msgid "Storage report (bytes)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:35
+#, java-printf-format
+msgid ""
+"Database=%d sidecars=%d other profile files=%d free disk=%d reusable "
+"database pages=%d%n"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:38
+#, java-printf-format
+msgid "History payload=%d local files=%d reserved=%d quota=%d transfers=%d%n"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:41
+#, java-printf-format
+msgid "Relay messages=%d files=%d reserved=%d reservations=%d%n"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:44
+msgid "Automatic backups: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:44
+msgid " files, "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:45
+msgid "Automatic backup directory unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:46
+msgid ""
+"Payload categories are inside the database; do not add them to its physical "
+"size."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:61
+msgid ""
+"Automatic cleanup may remove old unexported local file copies; active "
+"transfers are retained."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:63
+msgid "Storage change cancelled."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:70
+msgid "Local storage: quota="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:70
+msgid " MiB retention="
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:71
+msgid " days (0 = off)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:81
+msgid "Warning: unexported delivered attachments may be permanently lost."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:82
+msgid "Only delivered attachments previously exported are selected."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:84
+msgid "Storage cleanup cancelled."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:91
+msgid "Local copies removed: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:91
+msgid ", released logical bytes: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:98
+msgid ""
+"SQLite VACUUM may temporarily block other database work and require "
+"additional free disk space."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:100
+msgid "Storage optimization cancelled."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:104
+msgid "Database optimized: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:104
+msgid " bytes."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:120
+#, java-printf-format
+msgid "Relay storage: quota=%d MiB, file quota=%d MiB, allocated=%d bytes%n"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:122
+#, java-printf-format
+msgid "Available=%d bytes, files=%d bytes, slots=%d%n"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:125
+msgid ""
+"Offline text and accepted file placement, retrieval and signed delivery "
+"receipts are enabled."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:132
+#, java-printf-format
+msgid "Peer capacity: %d bytes, files=%d bytes, slots=%d, retention=%d h%n"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/cli/StorageCommands.java:135
+msgid "Signed snapshot, not a reservation."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:89
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:97
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:151
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:152
+msgid "Send an image"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:89
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:97
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:151
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:152
+msgid "Send a file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:145
+msgid "Send as file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:154
+msgid "Caption"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:168
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/DeleteDialog.java:29
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:115
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:189
+#: src/main/java/io/github/q7nm/sencentra/gui/widgets/GtkWidgets.java:151
+msgid "Cancel"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentDialog.java:177
+msgid "Send"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:76
+msgid "Open photo"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:79
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ImageViewer.java:41
+msgid "Loading photo…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:161
+msgid "Click to accept"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:161
+msgid "Waiting for acceptance"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:162
+msgid "Transferring"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:163
+msgid "Paused"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:164
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:180
+msgid "Awaiting verification"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:165
+msgid "Verified delivery"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:166
+msgid "Rejected"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:167
+msgid "Cancelled"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:168
+msgid "Expired"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:175
+msgid "Paused by both sides"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:176
+msgid "Paused by you"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:176
+msgid "Paused by the other peer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:179
+msgid "Verified delivery · "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:182
+msgid "Local copy unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:183
+msgid "Saved previously"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:264
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:298
+msgid "Accept file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:266
+msgid "Resume transfer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:268
+msgid "Pause transfer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:270
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:328
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ImageViewer.java:87
+msgid "Save as…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:272
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:323
+msgid "Preview"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:273
+msgid "File actions"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:282
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:300
+msgid "File accepted."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:284
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:310
+msgid "Local pause released."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:286
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:315
+msgid "Transfer paused locally."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:302
+msgid "Reject file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:304
+msgid "Reject this file?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:304
+msgid "File rejected."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:308
+msgid "Resume"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:313
+msgid "Pause"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:318
+msgid "Cancel transfer"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:320
+msgid "Cancel this transfer?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:320
+msgid "Transfer cancelled."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:333
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:156
+msgid "Forward"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:338
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:158
+msgid "Retry"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:340
+msgid "New file offer queued."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:343
+msgid "Remove copy"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:345
+msgid "Remove the local stored copy? Exported files and history are retained."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/AttachmentWidgets.java:346
+msgid "Local copy removed."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:114
+msgid "Drop one file at a time."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:133
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:158
+msgid "Choose a local file."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:145
+msgid "Choose a file or image"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:167
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:134
+msgid "Could not open file chooser."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:179
+msgid "Attachment preparation timed out."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:211
+msgid "Could not open the selected file."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:226
+msgid "Could not prepare the attachment."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:253
+msgid "Clipboard image exceeds supported dimensions."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:261
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:265
+msgid "Could not read the clipboard image."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:303
+msgid "Could not prepare the clipboard image."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:331
+msgid "Could not display the attachment."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:357
+msgid "Save verified file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:373
+msgid "Choose a local destination."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatAttachments.java:386
+msgid "Verified file saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatComposer.java:32
+msgid "Write a message…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatComposer.java:45
+msgid "Cancel reply or edit"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatComposer.java:53
+msgid "Attach file or photo"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatComposer.java:126
+msgid "Save edit"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatComposer.java:126
+msgid "Send message"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatHeader.java:22
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatRouteIndicator.java:112
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSnapshotLoader.java:118
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/SidebarRow.java:147
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/SidebarRow.java:161
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:65
+msgid "Checking…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatHeader.java:54
+msgid "Contact and conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatHeader.java:57
+msgid "Search chat"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatHistory.java:234
+msgid "Go to latest message"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatHistory.java:540
+msgid "Select a conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatHistory.java:540
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSnapshotLoader.java:133
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSnapshotLoader.java:147
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:393
+msgid "No messages yet"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:114
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:117
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:177
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:76
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:593
+msgid "Add contact"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:116
+msgid "Global search"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:130
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:93
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:612
+msgctxt "sidebar"
+msgid "Chats"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:131
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:96
+msgctxt "sidebar"
+msgid "Contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:135
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ForwardDialog.java:40
+msgid "Search contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:153
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:168
+msgid "Archived chats"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:164
+msgid "Open archived chats"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:175
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:620
+msgid "Back to chats"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:188
+msgid "My profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:204
+msgid "Quit Sencentra"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:276
+msgid "Local profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSidebar.java:281
+msgid "No direct peers"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSnapshotLoader.java:134
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:365
+msgid "You: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ChatSnapshotLoader.java:178
+msgid "Node not yet discovered"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/ConversationActivity.java:33
+msgid "Typing…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/DeleteDialog.java:26
+msgid "Delete message?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/DeleteDialog.java:27
+msgid "Deleting an active attachment also cancels its transfer."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/DeleteDialog.java:28
+msgid "This message will be removed from your device."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/DeleteDialog.java:30
+msgid "Delete"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/DeleteDialog.java:36
+msgid "Delete for everyone"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/DeleteDialog.java:38
+msgid ""
+"The other device will remove the message when it receives the deletion "
+"request."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:88
+msgid "Search messages or chats"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:92
+msgid "Search"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:93
+msgid "Messages"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:121
+msgid "Close search"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:128
+msgid "Search in this chat"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:148
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:293
+msgid "Search messages and filenames in this chat"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:149
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:294
+msgid "Search chats by name"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:149
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:294
+msgid "Search messages and filenames"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:297
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:431
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ForwardDialog.java:94
+msgid "Searching…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:398
+msgid "Archived · "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:421
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ForwardDialog.java:162
+msgid "Search unavailable. Change the query to retry."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:431
+msgid "No results found"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:582
+msgid "Message no longer available."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GlobalSearchPage.java:590
+msgid "Could not open message."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:199
+msgid "Message queued for retry."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:614
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:82
+msgid "Conversation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:812
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:69
+msgid "Contact"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:985
+msgid "Could not load local data."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1020
+msgid "Original message unavailable."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1075
+msgid "Confirm"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1100
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1294
+msgid "Could not display confirmation."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1118
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1126
+msgid "File offer queued."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1149
+msgid "Too many open drafts. Send or clear this draft before switching."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1230
+msgid "Could not load the last sent message."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1287
+msgid "Deletion requested."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1310
+msgid "Message is too long."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/GtkMainWindow.java:1373
+msgid ""
+"Operation failed. Check message state and settings; retry if appropriate."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:60
+msgid "Unread messages"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:90
+msgid "Forwarded message"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:105
+msgid "Go to original message"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:150
+msgid "Reply"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:152
+msgid "Copy text"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:154
+msgid "Edit"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:154
+msgid "Edit caption"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:161
+msgid "Delete…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:165
+msgid "Message actions"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:228
+msgid "Read more"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:262
+msgid "Waiting to send"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:264
+msgid "Delivered"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:265
+msgid "Read"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:266
+msgid "Delivery expired"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:275
+msgid "Message"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:361
+msgid "Original message not loaded"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/MessageBubble.java:365
+msgid "Reply: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/SidebarList.java:33
+msgid "Loading…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/SidebarList.java:266
+msgid "No matching contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/SidebarList.java:267
+msgid "No archived conversations"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/SidebarList.java:268
+msgid "No conversations yet"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/SidebarRow.java:37
+msgid "Draft:"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/chat/SidebarRow.java:88
+msgid "Pinned chat"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:67
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileIdentityView.java:37
+msgid "Node ID"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:68
+msgid "Name (optional)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:68
+msgid "Use their display name"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:75
+msgid "Advanced connection settings"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:80
+msgid "Address (optional)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:82
+msgid "IPv4, IPv6 or hostname"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:86
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:73
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:98
+msgid "TCP port"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:128
+msgid "Enter another node's complete 64-character hexadecimal ID."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:132
+msgid "Invalid contact name."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:138
+msgid "Enter an address when specifying a port."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:151
+msgid "Enter a valid address and port (1–65535)."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/AddContactDialog.java:176
+msgid ""
+"This Node ID has not been discovered yet. It may be offline or incorrect. "
+"Add it anyway?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ApplicationMenu.java:38
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:173
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:601
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/SettingsLayout.java:48
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/SettingsLayout.java:59
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:97
+msgid "Settings"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ApplicationMenu.java:39
+msgid "About Sencentra"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ApplicationMenu.java:42
+msgid "Main Menu"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ApplicationMenu.java:83
+msgid "Development build"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:63
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:133
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:158
+msgid "Identity"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:66
+msgid "Connection"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:67
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:62
+msgid "Connection route"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:70
+msgid "Local nickname"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:70
+msgid "Optional nickname"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:71
+msgid "Manual connection"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:72
+msgid "Manual address"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:72
+msgid "Automatic if empty"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:76
+msgid "Save contact"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:83
+msgid "Unmute notifications"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:83
+msgid "Mute notifications"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:89
+msgid "Unpin chat"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:89
+msgid "Pin chat"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:94
+msgid "Unarchive chat"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:94
+msgid "Archive chat"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:100
+msgid "Privacy and history"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:101
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:103
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:45
+msgid "Unblock"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:101
+msgid "Block…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:102
+msgid "Unblock this peer?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:102
+msgid "Block messages from this peer?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:103
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:45
+msgid "Block"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:108
+msgid "Remove contact…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:109
+msgid "Remove contact? History is retained."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:109
+msgid "Remove"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:113
+msgid "Clear local history…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:114
+msgid "Permanently clear local history? This cannot be undone."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:114
+msgid "Clear history"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsDialog.java:171
+msgid "Invalid address or port."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:108
+msgid "Node profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:148
+msgid "Network addresses"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:154
+msgid "Observed TCP endpoint"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:154
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:168
+msgid "Copy address"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:156
+msgid ""
+"Observed from your device when the route was read. An incoming TCP port may "
+"be temporary."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:161
+msgid "Advertised address"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:161
+msgid "Known address"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:163
+msgid "Address information unavailable."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:165
+msgid "No known addresses."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ChatSettingsNavigation.java:171
+msgid ""
+"Known and advertised addresses are not evidence of the TCP links between "
+"remote nodes."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:147
+msgid "Connection unknown"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:151
+msgid "Could not read the route."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:197
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:605
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:85
+msgid "Your profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:203
+msgid "Node "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:229
+msgid "Address information unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:231
+msgid "No known address"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:232
+msgid "Advertised · "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ConnectionRouteSection.java:232
+msgid "Known · "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:33
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:106
+msgid "Enter a Node ID"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:58
+msgid "New contact"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:111
+msgid "This is your own Node ID"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:111
+msgid "Enter the complete Node ID"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:114
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:177
+msgid "Looking for node…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:154
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:164
+msgid "Node lookup unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:173
+msgid "Profile found"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:177
+msgid "Known node · looking for profile…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:180
+msgid "Known node · profile unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ContactPreview.java:180
+msgid "Node not found yet"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:54
+msgid "Search by name or Node ID"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:76
+msgid "Back to new contact"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:88
+msgid "Known nodes, including offline ones."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:89
+msgid "Green dot: directly connected. No dot: current availability unknown."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:201
+msgid "Finding nodes…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:242
+msgid "Could not load discovered nodes."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:266
+msgid "No matching nodes."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:346
+msgid "Unnamed node"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:352
+msgid "Directly connected"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/DiscoveredNodesPage.java:352
+msgid "Known node · availability unknown"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ForwardDialog.java:64
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:618
+msgid "Forward message"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ForwardDialog.java:67
+msgid "Choose a saved contact. A new encrypted copy will be sent."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ForwardDialog.java:172
+msgid "No contacts."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:464
+msgid "Working…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:510
+msgid "Operation failed. Check input, availability and permissions."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:516
+msgid "Could not display result."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:611
+msgid "Chat settings"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/GtkPanels.java:642
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ImageViewer.java:57
+msgid "Image preview"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ImageViewer.java:42
+msgid "Fit"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ImageViewer.java:80
+msgid "Verified local image"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ImageViewer.java:147
+msgid "Fit image to window"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ImageViewer.java:148
+msgid "Actual preview pixels"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ImageViewer.java:216
+msgid "Image unavailable or could not be verified."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:42
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:107
+msgid "Remove photo"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:89
+msgid "Change photo"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:96
+msgid "Photo changes are saved immediately."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:107
+msgid "Remove your profile photo?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:113
+msgid "Photo removed."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:118
+msgid "Personal information"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:120
+msgid "Display name"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:120
+msgid "Your name"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:121
+msgid "Status"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:121
+msgid "Optional status"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:125
+msgid "About"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:136
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:20
+msgid "Privacy"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:139
+msgid "Who can see your photo, status and about"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:149
+msgid "Only me"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:149
+msgid "My contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:149
+msgid "Everyone"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:152
+msgid "Your display name is shared separately with the network."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:173
+msgid "Close"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:176
+msgid "Save changes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:201
+msgid "Check the profile text and character limits."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:247
+msgid "Choose PNG, JPEG or SVG"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:276
+msgid "Photo saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileEditor.java:278
+msgid "Could not import image."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/ProfileIdentityView.java:37
+msgid "Copy Node ID"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/dialogs/RemoteProfileView.java:27
+msgid "No shared profile available."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/AppearanceSettingsPage.java:20
+msgid "Appearance"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/AppearanceSettingsPage.java:21
+msgid "Theme"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/AppearanceSettingsPage.java:23
+msgid "Color scheme"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/AppearanceSettingsPage.java:23
+msgid "System"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/AppearanceSettingsPage.java:23
+msgid "Light"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/AppearanceSettingsPage.java:23
+msgid "Dark"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/AppearanceSettingsPage.java:47
+msgid "Appearance saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/AppearanceSettingsPage.java:50
+msgid "Could not save appearance."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:52
+msgid "Backups"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:53
+msgid "Encrypted archives"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:55
+msgid ""
+"Archives are encrypted. The identity and vault are always included. Restore "
+"requires the password used when the archive was made, or its separate "
+"recovery key."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:57
+msgid ""
+"A recovery key is an optional secret 32-byte file. It can unlock only "
+"backups created with that key if you forget the original password. "
+"Generating a key alone does not protect an existing archive. Anyone with the "
+"matching key and archive can restore your identity and data. Store them "
+"separately."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:58
+msgid "Create backup…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:59
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:201
+msgid "Automatic backups"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:60
+msgid "Generate recovery key file…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:60
+msgid "Save private recovery key"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:65
+msgid "Recovery key saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:66
+msgid "Keep the recovery key separate from backups."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:68
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:191
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:201
+msgid "Restore"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:70
+msgid ""
+"To restore a backup, close Sencentra and reopen it. Choose Restore from "
+"backup on the unlock screen. The current profile is retained separately if "
+"replaced."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:75
+msgid "Automatic backup running"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:76
+msgid "Backup operation pending"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:76
+msgid "Backup service ready"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:77
+msgid ""
+"\n"
+"Last automatic backup: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:78
+msgid "Never"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:80
+msgid ""
+"\n"
+"Status: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:98
+msgid "Profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:99
+msgid "Known node directory"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:100
+msgid "Message history"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:101
+msgid "Completed local attachments"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:139
+msgid "Not selected"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:143
+msgid "Create backup"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:144
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:223
+msgid "Include in archive"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:146
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:225
+msgid "Recovery"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:148
+msgid "Password only"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:149
+msgid "Use configured recovery key"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:149
+msgid "Use a separate recovery key file"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:152
+msgid "Recovery key: not selected"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:154
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:160
+msgid "Choose recovery key…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:155
+msgid "Select private recovery key"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:157
+#, java-printf-format
+msgid "Recovery key: %s"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:166
+msgid "Save backup…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:171
+msgid "No configured recovery key."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:175
+msgid "Choose a recovery key file."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:180
+msgid "Save encrypted backup"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:194
+msgid "Backup saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:195
+#, java-printf-format
+msgid "Backup saved: %s"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:203
+msgid "Schedule"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:204
+msgid "Enable scheduled backups"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:206
+msgid ""
+"Archives are created while Sencentra is running. Only its own older "
+"automatic backups are rotated."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:210
+msgid "Choose backup directory…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:211
+msgid "Choose existing backup directory"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:220
+msgid "Backup interval"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:220
+msgid "Every 6 hours"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:220
+msgid "Every 12 hours"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:221
+msgid "Every 24 hours"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:221
+msgid "Weekly"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:222
+msgid "Keep latest versions (1–30)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:226
+msgid "Enable recovery key for new backups"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:227
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:268
+msgid "Existing configured key retained unless replaced."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:228
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:269
+msgid "No recovery key selected."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:230
+msgid "Choose / replace recovery key…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:231
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:160
+msgid "Choose private recovery key"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:236
+msgid "Save automatic backup policy"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:245
+msgid "Check directory, retention and recovery key."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:270
+msgid "Automatic backup policy saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:273
+msgid "Usage"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:274
+msgid "Loading usage…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:280
+msgid "Backup directory unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/BackupSettingsPage.java:281
+msgid "Usage unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:48
+msgid "Network"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:52
+msgid "Current connection"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:53
+msgid "Current listener"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:56
+msgid "Advertised addresses"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:61
+msgid "Connected"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:62
+msgid "Known nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:63
+msgid "Routes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:71
+msgid "Discover nodes on the local network"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:72
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:87
+msgid "LAN discovery running"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:72
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:87
+msgid "LAN discovery not running"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:73
+msgid "Network statistics unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:95
+msgid "Next startup"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:96
+msgid ""
+"These settings take effect after restart. Explicit launch arguments override "
+"them."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:99
+msgid "Listen on address (empty = all interfaces)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:100
+msgid "Advertised host (empty = automatic)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:112
+msgid "Save startup settings"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:126
+msgid "Startup settings saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:127
+msgid "Restart Sencentra to apply."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:130
+msgid "Reset startup settings…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:132
+msgid ""
+"Reset saved startup network settings to defaults? Changes apply on restart."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:133
+msgid "Reset"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NetworkSettingsPage.java:139
+msgid "Defaults saved for next start."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:26
+msgid "Notifications"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:27
+msgid "Delivery and previews"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:30
+msgid "Enable notifications"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:31
+msgid "New messages"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:32
+msgid "Incoming file offers"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:33
+msgid "Show sender name and avatar"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:34
+msgid "Show message previews (may expose text on screen)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:35
+msgid "Play notification sound"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:56
+msgid "Could not save notification preferences."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:59
+msgid ""
+"Desktop notifications use your operating system. Sound and visibility also "
+"depend on system notification permissions and settings."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:68
+msgid "Muted conversations…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:69
+msgid "Muted conversations"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:69
+msgid "Mute"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/NotificationsSettingsPage.java:69
+msgid "Unmute"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:21
+msgid "Message privacy"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:23
+msgid "Receive messages only from saved contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:24
+msgid "Send read receipts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:25
+msgid "Share typing status"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:26
+msgid ""
+"Disabling receipts does not prevent local unread counts from being updated."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:43
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:44
+msgid "Blocked nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/PrivacySettingsPage.java:44
+msgid "Blocked nodes…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:41
+msgid "Relay and offline storage"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:45
+msgid "Text relay"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:46
+msgid "Relay text messages for other nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:47
+msgid "Restrict text relay to contacts"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:48
+msgid "Text relay rate (KiB/s; 0 = no additional limit)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:62
+msgid "Apply text relay rate"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:75
+msgid "Text relay rate saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:77
+msgid "File relay"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:78
+msgid "Maximum size of each relayed file (MiB; 0 = off)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:80
+msgid "Apply file relay limit"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:91
+msgid "File relay limit saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:93
+msgid "Forwarding rate per peer (KiB/s; total twice this rate)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:95
+msgid "Apply forwarding rate"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:107
+msgid "File forwarding rate saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:109
+msgid "Own file send rate through relay (KiB/s)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:111
+msgid "Apply relayed send rate"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:123
+msgid "Relayed file send rate saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:125
+msgid "Excluded intermediaries…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:125
+msgid "Excluded intermediaries"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:126
+msgid "Exclude"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:126
+msgid "Allow"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:127
+msgid "Offline relay storage"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:131
+msgid "Relay statistics unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:135
+msgid "Total relay quota"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:136
+msgid "File relay quota (included in total)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:137
+msgid "Available for relay"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:138
+msgid "Available for files"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:139
+msgid "Reservations"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:140
+msgid "Available slots"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:159
+msgid "Total relay quota (MiB)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:160
+msgid "File relay quota (MiB; part of total)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:162
+msgid "Save relay storage limits"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/RelaySettingsPage.java:174
+msgid "Relay storage limits saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:42
+msgid "Security"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:43
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:164
+msgid "Master password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:45
+msgid ""
+"Change the master password used to unlock your local encrypted profile. "
+"Identity and history remain unchanged."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:46
+msgid "Current password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:47
+msgid "New password (at least 8 characters)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:48
+msgid "Repeat new password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:49
+msgid "Change master password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/SecuritySettingsPage.java:65
+msgid "Passwords must match and contain at least 8 characters."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:37
+msgid "Local storage"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:40
+msgid "Storage usage"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:43
+msgid "Loading storage report…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:46
+msgid "Allocated local quota"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:48
+msgid "Stored local files / quota"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:50
+msgid "Outstanding reservations / quota"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:52
+msgid "Reusable database space"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:54
+msgid "Database"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:56
+msgid "Database sidecars"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:58
+msgid "Encrypted history"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:60
+msgid "Other profile data"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:62
+msgid "Free disk"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:64
+msgid "Relay text / files"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:66
+msgid "Relay allocation"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:68
+msgid "Local transfers"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:70
+msgid "Relay reservations"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:87
+msgid "Storage statistics up to date"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:88
+msgid "Storage statistics unavailable"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:89
+msgid "File retention and quotas"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:90
+msgid "Automatically accept files from contacts up to (MiB; 0 = off)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:92
+msgid "Local encrypted file quota (MiB)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:93
+msgid "Keep completed files (days; 0 = indefinitely)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:96
+msgid "Save file storage policy"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:108
+msgid "File storage policy saved."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:112
+msgid ""
+"Changing automatic retention can permanently remove old local file copies, "
+"including copies not exported elsewhere. Continue?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:113
+msgid "Save policy"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:117
+msgid "Maintenance"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:118
+msgid "Clean completed copies older than (days)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:119
+msgid "Include files not exported to another location"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:120
+msgid "Clean local file copies…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:130
+msgid ""
+"Permanently remove matching completed local copies, including files not "
+"exported elsewhere?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:131
+msgid "Permanently remove matching exported local copies?"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:131
+msgid "Clean copies"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:134
+msgid "Removed "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:137
+msgid "Reclaim database space"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:138
+msgid "Compact database…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:140
+msgid ""
+"Reclaim unused database space? This can take time and requires free disk "
+"space and no active file transfers."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:141
+msgid "Compact"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/pages/StorageSettingsPage.java:143
+msgid "Database: "
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:90
+msgid "General"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:210
+msgid "Invalid value. Check units and limits."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:244
+msgid "Manage nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:245
+msgid "Full Node ID"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:247
+msgid "Nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:253
+msgid "No nodes"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:273
+#, java-printf-format
+msgid "%d node"
+msgid_plural "%d nodes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:315
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsForm.java:343
+msgid "Node list updated."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsMetrics.java:97
+msgid "No capacity; existing data remains"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/settings/widgets/SettingsMetrics.java:97
+msgid "No capacity"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:174
+msgid "Repeat master password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:192
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:229
+msgid "Unlock"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:198
+msgid "Restore from backup…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:203
+msgid "Quit"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:218
+msgid "Create your profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:218
+msgid "Welcome back"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:219
+msgid "Choose a master password for your local encrypted profile."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:220
+msgid "Unlock your local encrypted profile to continue."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:229
+msgid "Create profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:260
+msgid "Passwords do not match."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:269
+msgid "Starting Sencentra…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:279
+msgid ""
+"Could not unlock or start Sencentra. Check the password and local network "
+"settings."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkApplication.java:333
+msgid "Could not start Sencentra."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:63
+msgid "Restore encrypted backup"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:118
+msgid "Restore your profile"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:123
+msgid ""
+"Restore before unlocking. An existing profile is moved aside, not merged. "
+"Never operate two copies of the same identity at once."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:126
+msgid "Backup archive"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:130
+msgid "No backup selected"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:133
+msgid "Choose backup…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:133
+msgid "Choose encrypted backup"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:139
+msgid "Unlock backup"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:145
+msgid ""
+"Restore using the separate recovery key file instead of the backup password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:148
+msgid "Password used when backup was created"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:158
+msgid "No recovery key selected"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:164
+msgid "New master password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:168
+msgid "Repeat new master password"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:183
+msgid "Allow replacing an existing profile (retained separately)"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:196
+msgid "Select the required archive and recovery key."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:200
+msgid ""
+"Restore the backup and retain the existing profile separately? Never operate "
+"both copies of the same identity."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:201
+msgid ""
+"Restore the selected encrypted backup? An existing profile will not be "
+"replaced."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:214
+msgid "New passwords must match and have at least 8 characters."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:221
+msgid "Verifying and restoring backup…"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:238
+msgid ""
+"Restore failed. Check credentials, archive, disk space and whether a "
+"previous profile is already retained."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:251
+msgid "Could not start restore."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:264
+msgid "Restore complete"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:265
+msgid ""
+"Profile restored. Unlock it using the backup password or the new password."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:271
+msgid "Previous profile retained at:"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:287
+msgid "Return to unlock"
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/startup/GtkRestoreWindow.java:333
+msgid "Could not open chooser."
+msgstr ""
+
+#: src/main/java/io/github/q7nm/sencentra/gui/widgets/GtkWidgets.java:150
+msgid "Confirm action"
+msgstr ""

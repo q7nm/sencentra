@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sencentra
+Comment=Secure peer-to-peer messaging
+Exec=sencentra
+Icon=io.github.q7nm.sencentra
+Terminal=false
+Categories=Network;InstantMessaging;
+Keywords=Chat;Messaging;P2P;Encryption;File sharing;

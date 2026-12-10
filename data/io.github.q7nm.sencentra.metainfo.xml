@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.q7nm.sencentra</id>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Sencentra</name>
+  <summary>Secure peer-to-peer messaging</summary>
+  <developer id="io.github.q7nm">
+    <name>q7nm</name>
+  </developer>
+  <description>
+    <p>Sencentra is a prototype of a secure peer-to-peer messaging system with adaptive route discovery, relay nodes, and end-to-end encryption.</p>
+    <p>Sencentra lets you exchange messages and files over a peer-to-peer network without relying on a central messaging server. Messages are end-to-end encrypted and can travel through intermediate nodes when a direct connection is unavailable.</p>
+    <p>Features include:</p>
+    <ul>
+      <li>Automatic route discovery through known peers</li>
+      <li>Offline message delivery through available relay nodes</li>
+      <li>File and photo sharing with pause and resume controls</li>
+      <li>Local chat history, contact management and privacy settings</li>
+    </ul>
+    <p>Sencentra is under active development and has not undergone an independent security audit.</p>
+  </description>
+  <launchable type="desktop-id">io.github.q7nm.sencentra.desktop</launchable>
+  <url type="homepage">https://github.com/q7nm/sencentra</url>
+  <url type="bugtracker">https://github.com/q7nm/sencentra/issues</url>
+  <url type="vcs-browser">https://github.com/q7nm/sencentra</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#332280</color>
+    <color type="primary" scheme_preference="dark">#24144f</color>
+  </branding>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+  <requires>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </requires>
+</component>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/q7nm/sencentra">
+    <file>icons/categories/sencentra-appearance-symbolic.svg</file>
+    <file>icons/categories/sencentra-network-symbolic.svg</file>
+    <file>icons/categories/sencentra-privacy-symbolic.svg</file>
+    <file>icons/categories/sencentra-bell-symbolic.svg</file>
+    <file>icons/categories/sencentra-relay-symbolic.svg</file>
+    <file>icons/categories/sencentra-storage-symbolic.svg</file>
+    <file>icons/categories/sencentra-backup-symbolic.svg</file>
+    <file>icons/categories/sencentra-security-symbolic.svg</file>
+    <file>icons/categories/sencentra-chat-symbolic.svg</file>
+    <file>icons/categories/sencentra-contacts-symbolic.svg</file>
+    <file>icons/categories/sencentra-archive-symbolic.svg</file>
+    <file>icons/actions/sencentra-plus-symbolic.svg</file>
+    <file>icons/actions/sencentra-search-symbolic.svg</file>
+    <file>icons/categories/sencentra-settings-symbolic.svg</file>
+    <file>icons/actions/sencentra-logout-symbolic.svg</file>
+    <file>icons/actions/sencentra-left-symbolic.svg</file>
+    <file>icons/actions/sencentra-right-symbolic.svg</file>
+    <file>icons/actions/sencentra-pin-symbolic.svg</file>
+    <file>icons/actions/sencentra-down-symbolic.svg</file>
+    <file>icons/actions/sencentra-reply-symbolic.svg</file>
+    <file>icons/actions/sencentra-copy-symbolic.svg</file>
+    <file>icons/actions/sencentra-edit-symbolic.svg</file>
+    <file>icons/actions/sencentra-forward-symbolic.svg</file>
+    <file>icons/actions/sencentra-retry-symbolic.svg</file>
+    <file>icons/actions/sencentra-trash-symbolic.svg</file>
+    <file>icons/actions/sencentra-check-symbolic.svg</file>
+    <file>icons/actions/sencentra-close-symbolic.svg</file>
+    <file>icons/actions/sencentra-play-symbolic.svg</file>
+    <file>icons/actions/sencentra-pause-symbolic.svg</file>
+    <file>icons/actions/sencentra-download-symbolic.svg</file>
+    <file>icons/mimetypes/sencentra-image-symbolic.svg</file>
+    <file>icons/status/sencentra-clock-symbolic.svg</file>
+    <file>icons/status/sencentra-sent-symbolic.svg</file>
+    <file>icons/status/sencentra-delivered-symbolic.svg</file>
+    <file>icons/status/sencentra-read.svg</file>
+    <file>icons/status/sencentra-delivery-error.svg</file>
+    <file>icons/actions/sencentra-paperclip-symbolic.svg</file>
+    <file>icons/actions/sencentra-send.svg</file>
+    <file>icons/actions/sencentra-save-edit.svg</file>
+    <file>icons/mimetypes/sencentra-document-symbolic.svg</file>
+    <file>icons/status/sencentra-connection-direct.svg</file>
+    <file>icons/status/sencentra-connection-relayed.svg</file>
+  </gresource>
+</gresources>

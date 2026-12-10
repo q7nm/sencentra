@@ -1,0 +1,45 @@
+app-id: io.github.q7nm.sencentra
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.openjdk25
+command: sencentra
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --env=JAVA_HOME=/app/jre
+modules:
+  - name: java-runtime
+    buildsystem: simple
+    build-commands:
+      - /usr/lib/sdk/openjdk25/install.sh
+
+  - name: sencentra
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/openjdk25/bin
+      env:
+        JAVA_HOME: /usr/lib/sdk/openjdk25/jvm/openjdk-25
+    build-commands:
+      - export PATH="$PWD/maven/bin:$PATH"; meson setup _build --prefix=/app -Dchecks=false -Dmaven_options="-o,-Dmaven.repo.local=$PWD/maven-repository"
+      - export PATH="$PWD/maven/bin:$PATH"; meson compile -C _build
+      - meson install -C _build --no-rebuild
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .flatpak-builder
+          - target
+          - dist
+          - build-meson
+          - build-flatpak
+      - type: archive
+        url: https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.tar.gz
+        sha256: 4b7195b6a4f5c81af4c0212677a32ee8143643401bc6e1e8412e6b06ea82beac
+        dest: maven
+      - maven-sources.json

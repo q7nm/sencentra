@@ -1,0 +1,191 @@
+package io.github.q7nm.sencentra;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.github.q7nm.sencentra.files.crypto.FileManifest;
+import io.github.q7nm.sencentra.files.crypto.FileProof;
+import io.github.q7nm.sencentra.files.offline.FileShardPlacementStorage;
+import io.github.q7nm.sencentra.files.shard.FileShardHeader;
+import io.github.q7nm.sencentra.files.shard.FileShardReceipt;
+import io.github.q7nm.sencentra.files.storage.FileProgressStorage;
+import io.github.q7nm.sencentra.identity.NodeIdentity;
+import io.github.q7nm.sencentra.messaging.model.FileAttachment;
+import io.github.q7nm.sencentra.messaging.model.Message;
+import io.github.q7nm.sencentra.protocol.payload.files.FileControl;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
+import io.github.q7nm.sencentra.storage.messaging.MessageStorage;
+
+@Tag("component")
+@Tag("file-progress")
+@Timeout(180)
+final class FileShardProgressTest {
+
+    @Test
+    void reportsSelectiveProgressAndFinalCompletion(@TempDir Path root) throws Exception {
+        var sender = identity();
+        var recipient = identity();
+        var relay = identity();
+        long now = System.currentTimeMillis();
+        var manifest = new FileManifest(id(), sender.nodeId(), recipient.nodeId(), now, "sample.bin",
+                "application/octet-stream", 3L * FileManifest.CHUNK_BYTES + 1, "a".repeat(64));
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        byte[] proof = FileProof.create(manifest, key, true, -1);
+        try (var control = FileControl.completion(manifest.transferId(), proof);
+                var decoded = FileControl.decode(control.encode())) {
+            assertTrue(control.encode().length == 52 && decoded.type() == FileControl.Type.COMPLETE,
+                    "completion encoding");
+            assertTrue(FileProof.verify(manifest, key, true, -1, decoded.copyProof()), "completion HMAC");
+            assertTrue(!FileProof.verify(manifest, key, true, -1, FileProof.create(manifest, key, false, -1)),
+                    "reflected finish proof");
+            byte[] forged = decoded.copyProof();
+            forged[0] ^= 1;
+            assertTrue(!FileProof.verify(manifest, key, true, -1, forged), "forged completion");
+            assertThrows(IOException.class, () -> FileControl.decode(Arrays.copyOf(control.encode(), 51)));
+            assertThrows(IOException.class, () -> FileControl.decode(Arrays.copyOf(control.encode(), 53)));
+            assertThrows(IllegalStateException.class, decoded::copyKey);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+            Arrays.fill(proof, (byte) 0);
+        }
+        try {
+            var db = new DatabaseManager(root.resolve("test.db"));
+            db.initialize();
+            var messages = new MessageStorage(db);
+            var store = new FileShardPlacementStorage(db);
+            var progress = new FileProgressStorage(db);
+            String transfer = manifest.transferId(), a = sender.nodeId(), b = recipient.nodeId();
+            messages.recordFileOffer(message(transfer, a, b, now, true), now, new byte[] { 3 });
+            assertTrue(messages.findAttachment(transfer).orElseThrow().confirmedBytes(manifest, true) == 0,
+                    "pending attachment progress");
+            var finalMessage = message(id(), b, a, now, false);
+            assertThrows(SecurityException.class,
+                    () -> messages.recordFileCompletion(finalMessage, transfer, manifest.chunkCount()));
+            assertTrue(messages.findMessageById(finalMessage.messageId()).isEmpty(), "pending completion retained");
+            messages.recordFileDecision(message(id(), b, a, now, false), transfer, true);
+            var h = FileShardHeader.create(sender, manifest, id(), relay.nodeId(),
+                    new FileShardHeader.Range(manifest.size(), 1, 2), now, now + FileShardHeader.DEFAULT_RETENTION,
+                    new byte[32]);
+            assertTrue(store.begin(manifest, h, now), "placement");
+            var receipt = FileShardReceipt.create(recipient, h);
+            assertTrue(!store.acceptReceipt(a, relay.nodeId(), manifest, receipt, now), "uncommitted receipt");
+            assertTrue(store.markCommitting(h.reservationId(), now), "commit intent");
+            assertThrows(GeneralSecurityException.class, () -> store.acceptReceipt(a, b, manifest, receipt, now));
+            var changedHash = new byte[32];
+            changedHash[0] = 1;
+            var wrong = FileShardHeader.create(sender, manifest, h.reservationId(), relay.nodeId(), h.range(),
+                    h.createdAt(), h.expiresAt(), changedHash);
+            assertThrows(GeneralSecurityException.class, () -> store.acceptReceipt(a, relay.nodeId(), manifest,
+                    FileShardReceipt.create(recipient, wrong), now));
+            assertTrue(store.acceptReceipt(a, relay.nodeId(), manifest, receipt, now), "receipt for ambiguous commit");
+            assertTrue(!store.acceptReceipt(a, relay.nodeId(), manifest, receipt, now + 1), "duplicate progress");
+            assertTrue(progress.find(transfer).orElseThrow().nextChunk() == 0, "gap skipped");
+            assertTrue(store.confirmed(manifest).cardinality() == 2, "selective count");
+            assertTrue(messages.findAttachment(transfer).orElseThrow().confirmedBytes(manifest, true) == 2L
+                    * FileManifest.CHUNK_BYTES, "attachment selective progress");
+            assertTrue(!progress.find(transfer).orElseThrow().delivered(), "receipt completed file");
+            assertTrue(progress.acknowledge(transfer, a, b, 0, manifest.chunkCount()), "live gap ACK");
+            assertTrue(progress.find(transfer).orElseThrow().nextChunk() == 3, "merged prefix");
+            assertTrue(!progress.acknowledge(transfer, a, b, 1, manifest.chunkCount()), "late ACK regressed prefix");
+            assertTrue(new FileShardPlacementStorage(db).confirmed(manifest).cardinality() == 3,
+                    "restart lost progress");
+            assertThrows(SecurityException.class, () -> messages.recordFileCompletion(message(id(), a, b, now, false),
+                    transfer, manifest.chunkCount()));
+            assertTrue(messages.recordFileCompletion(finalMessage, transfer, manifest.chunkCount()),
+                    "whole-file completion");
+            assertTrue(progress.find(transfer).orElseThrow().delivered()
+                    && progress.find(transfer).orElseThrow().nextChunk() == 4, "final proof did not complete");
+            assertTrue(
+                    messages.findAttachment(transfer).orElseThrow().confirmedBytes(manifest, true) == manifest.size(),
+                    "attachment final progress");
+            assertTrue(!messages.recordFileCompletion(finalMessage, transfer, manifest.chunkCount()),
+                    "completion replay");
+            assertTrue(!store.acceptReceipt(a, relay.nodeId(), manifest, receipt, now + 2),
+                    "late receipt updated delivered file");
+
+            var tailManifest = new FileManifest(id(), a, b, now, "tail.bin", "application/octet-stream",
+                    2L * FileManifest.CHUNK_BYTES + 1, "a".repeat(64));
+            String tailId = tailManifest.transferId();
+            messages.recordFileOffer(message(tailId, a, b, now, true), now, new byte[] { 3 });
+            messages.recordFileDecision(message(id(), b, a, now, false), tailId, true);
+            var tailHeader = FileShardHeader.create(sender, tailManifest, id(), relay.nodeId(),
+                    new FileShardHeader.Range(tailManifest.size(), 2, 1), now, now + FileShardHeader.DEFAULT_RETENTION,
+                    new byte[32]);
+            assertTrue(
+                    store.begin(tailManifest, tailHeader, now) && store.markCommitting(tailHeader.reservationId(), now),
+                    "tail placement");
+            assertTrue(store.acceptReceipt(a, relay.nodeId(), tailManifest,
+                    FileShardReceipt.create(recipient, tailHeader), now), "tail receipt");
+            assertTrue(messages.findAttachment(tailId).orElseThrow().confirmedBytes(tailManifest, true) == 1,
+                    "partial final chunk overcount");
+            assertTrue(progress.acknowledge(tailId, a, b, 0, tailManifest.chunkCount()), "tail prefix");
+            assertTrue(messages.findAttachment(tailId).orElseThrow().confirmedBytes(tailManifest,
+                    true) == FileManifest.CHUNK_BYTES + 1, "prefix plus short tail progress");
+            var view = new FileAttachment(tailId, "tail.bin", "application/octet-stream", tailManifest.size(),
+                    "ACCEPTED", false, true, false, true, "COMPLETE", 1, false);
+            assertTrue(view.phase() == FileAttachment.Phase.PAUSED && view.canPause() && !view.canResume()
+                    && !view.canExport() && view.canCancel(), "remote pause capabilities");
+            var zero = new FileAttachment(id(), "empty.bin", "application/octet-stream", 0, "ACCEPTED", false, false,
+                    false, false, "COMPLETE", 0, false);
+            assertTrue(zero.phase() == FileAttachment.Phase.VERIFYING && !zero.canExport(),
+                    "zero-byte file not yet delivered");
+            var removed = new FileAttachment(id(), "removed.bin", "application/octet-stream", 1, "ACCEPTED", true,
+                    false, false, false, null, 1, false);
+            assertTrue(removed.phase() == FileAttachment.Phase.DELIVERED && !removed.canCancel()
+                    && !removed.localCopyAvailable() && !removed.canExport(), "retired file capabilities");
+            String cancelled = id();
+            messages.recordFileOffer(message(cancelled, a, b, now, true), now, null);
+            messages.recordFileDecision(message(id(), b, a, now, false), cancelled, true);
+            messages.recordFileLifecycle(message(id(), a, b, now, true), cancelled, FileControl.Type.CANCEL, 1);
+            assertTrue(messages.recordFileCompletion(message(id(), b, a, now, false), cancelled, 1),
+                    "terminal completion not deduplicated");
+            assertTrue(!messages.findFileOffer(cancelled).orElseThrow().delivered(), "terminal state revived");
+
+            String incoming = id();
+            messages.recordFileOffer(message(incoming, b, a, now, false), now, null);
+            messages.recordFileDecision(message(id(), a, b, now, true), incoming, true);
+            var outgoing = message(id(), a, b, now, true);
+            assertTrue(!messages.recordFileCompletion(outgoing, incoming, 0), "completion without spool");
+            assertTrue(messages.findMessageById(outgoing.messageId()).isEmpty(), "premature completion queued");
+        } finally {
+            try (var paths = Files.walk(root)) {
+                for (var path : paths.sorted(Comparator.reverseOrder()).toList())
+                    Files.deleteIfExists(path);
+            }
+        }
+    }
+
+    private static Message message(String id, String source, String destination, long now, boolean outgoing) {
+        return new Message(id, source, destination, outgoing ? new byte[0] : new byte[] { 1 }, new byte[] { 2 }, now,
+                outgoing ? "QUEUED" : "RECEIVED", false, true);
+    }
+
+    private static NodeIdentity identity() throws Exception {
+        var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        return new NodeIdentity(
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded())),
+                pair);
+    }
+
+    private static String id() {
+        return UUID.randomUUID().toString();
+    }
+}
