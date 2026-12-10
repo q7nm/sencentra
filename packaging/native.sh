@@ -168,7 +168,7 @@ fi
   cd input
   "${hash[@]}" sencentra.jar lib/*.jar > notices/java-sha256.txt
 )
-modules=java.se,jdk.unsupported,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.localedata,jdk.charsets,jdk.zipfs,jdk.accessibility,jdk.management,jdk.net,jdk.security.auth,jdk.security.jgss,jdk.unsupported.desktop
+modules=java.se,jdk.unsupported,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.localedata,jdk.charsets,jdk.jfr,jdk.zipfs,jdk.accessibility,jdk.management,jdk.net,jdk.security.auth,jdk.security.jgss,jdk.unsupported.desktop
 "$JAVA_HOME/bin/jlink" --add-modules "$modules" --output runtime \
   --strip-debug --no-header-files --no-man-pages
 "$JAVA_HOME/bin/jpackage" --type app-image --name Sencentra --app-version "$installer_version" --vendor Sencentra \

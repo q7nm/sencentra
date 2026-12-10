@@ -6,7 +6,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.DriverManager;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -41,6 +40,7 @@ import io.netty.handler.timeout.WriteTimeoutHandler;
 import io.github.q7nm.sencentra.gui.MacWindowActivation;
 import io.github.q7nm.sencentra.gui.startup.GtkApplication;
 import io.github.q7nm.sencentra.gui.widgets.SencentraIcons;
+import io.github.q7nm.sencentra.storage.DatabaseManager;
 
 public final class PackageCheck {
 
@@ -85,11 +85,16 @@ public final class PackageCheck {
     public static void main(String[] args) throws Exception {
         checkNetty();
         Class.forName("org.sqlite.JDBC");
-        try (var db = DriverManager.getConnection("jdbc:sqlite::memory:");
-                var stmt = db.createStatement();
-                var row = stmt.executeQuery("SELECT 1")) {
-            if (!row.next() || row.getInt(1) != 1)
-                throw new IllegalStateException("SQLite smoke check");
+        Path database = Files.createTempFile("sencentra-package-check-", ".db");
+        try {
+            try (var db = new DatabaseManager(database).getConnection();
+                    var stmt = db.createStatement();
+                    var row = stmt.executeQuery("SELECT 1")) {
+                if (!row.next() || row.getInt(1) != 1)
+                    throw new IllegalStateException("SQLite DatabaseManager smoke check");
+            }
+        } finally {
+            Files.deleteIfExists(database);
         }
         var argon = new Argon2BytesGenerator();
         argon.init(new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id).withSalt(new byte[16]).withMemoryAsKB(32)
