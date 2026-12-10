@@ -78,7 +78,7 @@ if [[ $platform == windows ]]; then
   [[ $prefix == /ucrt64 ]] || { echo 'Build inside the selected UCRT64 installation' >&2; exit 1; }
   roots=(gtk4 libadwaita adwaita-icon-theme shared-mime-info gdk-pixbuf2 librsvg)
   for root in "${roots[@]}"; do
-    LC_ALL=C pactree -ul "mingw-w64-ucrt-x86_64-$root"
+    LC_ALL=C pactree -ul "mingw-w64-ucrt-x86_64-$root" | sed -E 's/=[^=]+$//'
   done > packages.raw
   sort -u packages.raw > packages
   if grep -vE '^mingw-w64-ucrt-x86_64-[A-Za-z0-9@._+-]+$' packages; then
@@ -147,13 +147,26 @@ rm -f "$gtk/share/glib-2.0/schemas/gschemas.compiled" "$gtk/share/mime/mime.cach
 "$mime_tool" "$gtk/share/mime"
 loaders=("$gtk"/lib/gdk-pixbuf-2.0/*/loaders/*.{dll,so,dylib})
 if (( ${#loaders[@]} )); then
-  "$pixbuf_tool" "${loaders[@]}" | awk '
-    /^"/ {
-      gsub(/\\\\/, "/")
-      if (!match($0, /\/lib\/gdk-pixbuf-2\.0\//)) exit 1
-      $0 = "\"@SENCENTRA_GTK@" substr($0, RSTART)
-    } { print }
-  ' > "$gtk/loaders.cache.in"
+  if [[ $platform == windows ]]; then
+    "$pixbuf_tool" "${loaders[@]}" | awk '
+      /^"[^"[:cntrl:]]+\.dll"[[:space:]]*$/ {
+        gsub(/\\\\/, "/")
+        if (!match($0, /\/lib\/gdk-pixbuf-2\.0\//)) {
+          print "Unexpected GdkPixbuf module path: " $0 > "/dev/stderr"
+          exit 1
+        }
+        $0 = "\"@SENCENTRA_GTK@" substr($0, RSTART)
+      } { print }
+    ' > "$gtk/loaders.cache.in"
+  else
+    "$pixbuf_tool" "${loaders[@]}" | awk '
+      /^"/ {
+        gsub(/\\\\/, "/")
+        if (!match($0, /\/lib\/gdk-pixbuf-2\.0\//)) exit 1
+        $0 = "\"@SENCENTRA_GTK@" substr($0, RSTART)
+      } { print }
+    ' > "$gtk/loaders.cache.in"
+  fi
   grep -F 'image/svg+xml' "$gtk/loaders.cache.in" >/dev/null
 else
   echo 'No GdkPixbuf modules staged' >&2
