@@ -15,6 +15,8 @@ Sencentra is a Java 25 peer-to-peer messaging prototype. The console and GTK des
 | Storage | SQLite JDBC, vault-protected content, directory, messages, file/relay records, placement history and settings |
 | Backup | Encrypted snapshots and explicit profile restoration; no automatic merge |
 
+Backup export writes and flushes a temporary archive in the destination directory, then publishes it with a hard link. Choose a destination filesystem that supports hard links. If publication fails, the export reports the error and cleans up the temporary archive.
+
 The reviewed Maven dependency families are Netty 4.2.21.Final, Java-GI GTK/Adw 1.0.0-RC3, Batik 1.20, Jackson Databind 3.3.0, Bouncy Castle 1.87 and SQLite JDBC 3.54.1.0. The POM is authoritative for versions. Transitive versions follow upstream POMs/BOMs; the Netty BOM aligns its modules. The executable JAR preserves original dependency JARs, including signed provider and native SQLite resources. Native GTK versions depend on the actual operating system or distribution bundle.
 
 ## GTK desktop boundaries

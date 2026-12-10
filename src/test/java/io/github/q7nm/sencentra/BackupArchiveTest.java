@@ -1,15 +1,25 @@
 package io.github.q7nm.sencentra;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Tag;
@@ -30,6 +40,75 @@ final class BackupArchiveTest {
         var failure = assertThrows(Exception.class, action);
         assertTrue(failure instanceof IOException || failure instanceof GeneralSecurityException,
                 () -> "Unexpected rejection: " + failure);
+    }
+
+    @Test
+    void reportsUnsupportedPublicationAndRemovesTheTemporaryArchive(@TempDir Path dir) throws Exception {
+        var payload = Files.writeString(dir.resolve("payload"), "contents");
+        try (var vault = new VaultManager(dir.resolve("vault.bin"));
+                var zip = FileSystems.newFileSystem(dir.resolve("filesystem.zip"), Map.of("create", "true"))) {
+            vault.create("disposable-password".toCharArray());
+            var destination = zip.getPath("/backup");
+            var failure = assertThrows(IOException.class, () -> BackupArchive.write(payload, destination, vault, null));
+            assertTrue(failure.getMessage().contains("destination must allow hard links"));
+            assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
+            try (var files = Files.list(destination.getParent())) {
+                assertEquals(0, files.count());
+            }
+        }
+    }
+
+    @Test
+    void publishesOnlyOneCompleteArchiveWhenWritersCompete(@TempDir Path dir) throws Exception {
+        var first = Files.writeString(dir.resolve("first"), "first payload");
+        var second = Files.writeString(dir.resolve("second"), "second payload");
+        var destination = dir.resolve("backup");
+        try (var vault = new VaultManager(dir.resolve("vault.bin"));
+                var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            vault.create("disposable-password".toCharArray());
+            var start = new CyclicBarrier(2);
+            var left = workers.submit(() -> tryPublish(start, first, destination, vault));
+            var right = workers.submit(() -> tryPublish(start, second, destination, vault));
+            boolean firstWon = Boolean.TRUE.equals(left.get(15, TimeUnit.SECONDS));
+            assertEquals(!firstWon, right.get(15, TimeUnit.SECONDS));
+            var staging = dir.resolve("restored");
+            BackupArchive.restore(destination, staging, "disposable-password".toCharArray());
+            assertEquals(Files.readString(firstWon ? first : second), Files.readString(staging.resolve("payload.bin")));
+            try (var files = Files.list(dir)) {
+                assertFalse(files.anyMatch(path -> path.getFileName().toString().startsWith(".sencentra-backup-")));
+            }
+        }
+    }
+
+    private static boolean tryPublish(CyclicBarrier start, Path payload, Path destination, VaultManager vault)
+            throws Exception {
+        start.await(5, TimeUnit.SECONDS);
+        try {
+            BackupArchive.write(payload, destination, vault, null);
+            return true;
+        } catch (FileAlreadyExistsException exists) {
+            return false;
+        }
+    }
+
+    @Test
+    void cleansTheTemporaryArchiveWhenWritingIsInterrupted(@TempDir Path dir) throws Exception {
+        var payload = Files.writeString(dir.resolve("payload"), "contents");
+        var destination = dir.resolve("backup");
+        try (var vault = new VaultManager(dir.resolve("vault.bin"))) {
+            vault.create("disposable-password".toCharArray());
+            Thread.currentThread().interrupt();
+            try {
+                assertThrows(InterruptedIOException.class,
+                        () -> BackupArchive.write(payload, destination, vault, null));
+            } finally {
+                Thread.interrupted();
+            }
+            assertFalse(Files.exists(destination));
+            try (var files = Files.list(dir)) {
+                assertFalse(files.anyMatch(path -> path.getFileName().toString().startsWith(".sencentra-backup-")));
+            }
+        }
     }
 
     @Test

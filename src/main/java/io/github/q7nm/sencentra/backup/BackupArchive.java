@@ -69,6 +69,7 @@ public final class BackupArchive {
             key = archiveKey(vault, id);
         }
         Path temporary = null;
+        Throwable failure = null;
         try {
             Path parent = destination.getParent();
             if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS))
@@ -83,11 +84,28 @@ public final class BackupArchive {
             try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                 channel.force(true);
             }
-            Files.createLink(destination, temporary);
+            try {
+                Files.createLink(destination, temporary);
+            } catch (FileAlreadyExistsException exists) {
+                throw exists;
+            } catch (IOException | UnsupportedOperationException linkFailure) {
+                throw new IOException("Could not publish backup without replacing an existing file. "
+                        + "The destination must allow hard links.", linkFailure);
+            }
+        } catch (IOException | GeneralSecurityException | RuntimeException | Error error) {
+            failure = error;
+            throw error;
         } finally {
             Arrays.fill(key, (byte) 0);
-            if (temporary != null)
-                Files.deleteIfExists(temporary);
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException cleanup) {
+                    if (failure == null)
+                        throw cleanup;
+                    failure.addSuppressed(cleanup);
+                }
+            }
         }
     }
 
