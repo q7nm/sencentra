@@ -1,8 +1,10 @@
 package io.github.q7nm.sencentra.concurrent;
 
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public final class ShutdownWait {
 
@@ -93,6 +95,18 @@ public final class ShutdownWait {
         boolean awaitTermination(long millis) throws InterruptedException;
     }
 
+    private record NamedAwaiter(String name, Awaiter delegate) implements Awaiter {
+
+        @Override
+        public boolean awaitTermination(long millis) throws InterruptedException {
+            return delegate.awaitTermination(millis);
+        }
+    }
+
+    public static Awaiter named(String name, Awaiter worker) {
+        return new NamedAwaiter(name, worker);
+    }
+
     public static Awaiter executor(ExecutorService executor) {
         return millis -> executor.awaitTermination(millis, TimeUnit.MILLISECONDS);
     }
@@ -102,11 +116,19 @@ public final class ShutdownWait {
     }
 
     public static boolean awaitAll(long millis, Awaiter... workers) throws InterruptedException {
+        return awaitAll(millis, _ -> {
+        }, workers);
+    }
+
+    private static boolean awaitAll(long millis, Consumer<Awaiter> pending, Awaiter... workers)
+            throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
         boolean terminated = true;
         for (Awaiter worker : workers) {
-            if (!worker.awaitTermination(remainingMillis(deadline)))
+            if (!worker.awaitTermination(remainingMillis(deadline))) {
                 terminated = false;
+                pending.accept(worker);
+            }
         }
         return terminated;
     }
@@ -115,16 +137,24 @@ public final class ShutdownWait {
         boolean interrupted = Thread.interrupted();
         long start = System.nanoTime();
         boolean reported = false;
+        var pending = new ArrayList<String>();
+        Consumer<Awaiter> rememberPending = worker -> {
+            if (worker instanceof NamedAwaiter named)
+                pending.add(named.name());
+        };
         try {
             for (;;) {
+                pending.clear();
                 try {
-                    if (awaitAll(1000, workers))
+                    if (awaitAll(1000, rememberPending, workers))
                         return;
                 } catch (InterruptedException exception) {
                     interrupted = true;
                 }
                 if (!reported && System.nanoTime() - start >= SLOW_SHUTDOWN_NANOS) {
-                    LOG.log(System.Logger.Level.WARNING, "Still waiting for " + description + " to stop after 5 s");
+                    String remaining = pending.isEmpty() ? "" : " (pending: " + String.join(", ", pending) + ")";
+                    LOG.log(System.Logger.Level.WARNING,
+                            "Still waiting for " + description + " to stop after 5 s" + remaining);
                     reported = true;
                 }
             }

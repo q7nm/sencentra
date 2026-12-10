@@ -971,10 +971,15 @@ public final class NodeRuntime implements AutoCloseable {
                 chatService::close, backupService::close, events::close, fileOperations::close, typingService::close,
                 profileRefresh::close, profileExchange::close, offlineInbox::close, fileTransfers::stop,
                 offlineFiles::close, liveFiles::close);
-        ShutdownWait.finish("background operations", chatService::awaitTermination, connectionTasks::awaitTermination,
-                maintenance::awaitTermination, offlineInbox::awaitTermination, profileExchange::awaitTermination,
-                reconnectService::awaitTermination, lanDiscovery::awaitTermination, typingService::awaitTermination,
-                events::awaitTermination);
+        ShutdownWait.finish("background operations", ShutdownWait.named("chat delivery", chatService::awaitTermination),
+                ShutdownWait.named("connection tasks", connectionTasks::awaitTermination),
+                ShutdownWait.named("maintenance", maintenance::awaitTermination),
+                ShutdownWait.named("offline inbox", offlineInbox::awaitTermination),
+                ShutdownWait.named("profile exchange", profileExchange::awaitTermination),
+                ShutdownWait.named("reconnect", reconnectService::awaitTermination),
+                ShutdownWait.named("LAN discovery", lanDiscovery::awaitTermination),
+                ShutdownWait.named("typing notifications", typingService::awaitTermination),
+                ShutdownWait.named("application events", events::awaitTermination));
         fileTransfers.close();
         handshakeService.close();
         historyEncryptionService.close();

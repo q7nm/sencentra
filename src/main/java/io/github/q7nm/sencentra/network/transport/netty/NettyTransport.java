@@ -312,7 +312,9 @@ public final class NettyTransport implements TransportListener, TransportDialer 
 
     private void closeConnections() {
         ShutdownWait.stopAll(preparation::shutdownNow, this::closePeers, this::closeChannels);
-        ShutdownWait.finish("network preparation and dials", ShutdownWait.executor(preparation), this::awaitDials);
+        ShutdownWait.finish("network preparation and dials",
+                ShutdownWait.named("connection preparation", ShutdownWait.executor(preparation)),
+                ShutdownWait.named("outbound dials", this::awaitDials));
         ShutdownWait.stopAll(this::closePeers, this::closeChannels);
         var workers = new ArrayList<>(peers);
         var waits = new ArrayList<ShutdownWait.Awaiter>(workers.size());

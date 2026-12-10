@@ -219,14 +219,21 @@ final class ShutdownWaitTest {
         var logger = Logger.getLogger(ShutdownWait.class.getName());
         var reported = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var waiting = Thread.ofPlatform().daemon().unstarted(() -> ShutdownWait.finish("slow test worker",
-                millis -> release.await(millis, TimeUnit.MILLISECONDS)));
+        var entered = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        var warning = new AtomicReference<String>();
+        var worker = Executors.newSingleThreadExecutor();
+        var waiting = Thread.ofPlatform().daemon().unstarted(() -> ShutdownWait.finish("test operations",
+                ShutdownWait.named("blocked worker", ShutdownWait.executor(worker)),
+                ShutdownWait.named("finished worker", _ -> true)));
         var handler = new Handler() {
 
             @Override
             public void publish(LogRecord record) {
-                if (record.getMessage().contains("slow test worker"))
+                if (record.getMessage().contains("test operations")) {
+                    warning.set(record.getMessage());
                     reported.countDown();
+                }
             }
 
             @Override
@@ -239,11 +246,29 @@ final class ShutdownWaitTest {
         };
         logger.addHandler(handler);
         try {
+            var task = worker.submit(() -> {
+                entered.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException expected) {
+                    interrupted.countDown();
+                    release.await();
+                }
+                return true;
+            });
+            assertTrue(entered.await(2, TimeUnit.SECONDS), "Worker did not start");
+            worker.shutdownNow();
+            assertTrue(interrupted.await(2, TimeUnit.SECONDS), "Worker did not receive interrupt");
             waiting.start();
             assertTrue(reported.await(12, TimeUnit.SECONDS), "Slow shutdown was not reported");
+            assertTrue("Still waiting for test operations to stop after 5 s (pending: blocked worker)"
+                    .equals(warning.get()), () -> "Unexpected warning: " + warning.get());
             assertTrue(waiting.isAlive(), "Shutdown stopped waiting for the worker");
+            release.countDown();
+            assertTrue(Boolean.TRUE.equals(task.get(3, TimeUnit.SECONDS)), "Worker did not complete after release");
         } finally {
             release.countDown();
+            worker.shutdown();
             waiting.join(3000);
             logger.removeHandler(handler);
         }
